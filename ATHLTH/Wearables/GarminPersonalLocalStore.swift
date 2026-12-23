@@ -47,7 +47,7 @@ final class GarminPersonalLocalStore: ObservableObject {
                 hasStoredKey = try GarminPersonalKeychain.read(account) != nil
                 connected = hasStoredKey
             }
-            catch { message = "Unable to access the local Keychain." }
+            catch { message = ATHLTHLocalization.choose(english: "Unable to access the local Keychain.", norwegian: "Får ikke tilgang til nøkkelringen på telefonen.") }
         }
     }
 
@@ -97,7 +97,7 @@ final class GarminPersonalLocalStore: ObservableObject {
                 return
             }
             begin(account: account, key: key, replaceKey: false)
-        } catch { message = "Unable to access the local Keychain." }
+        } catch { message = ATHLTHLocalization.choose(english: "Unable to access the local Keychain.", norwegian: "Får ikke tilgang til nøkkelringen på telefonen.") }
     }
 
     /// Clear sensitive preview on leaving the private page, retaining connection state.
@@ -118,11 +118,11 @@ final class GarminPersonalLocalStore: ObservableObject {
         reset()
         do {
             try GarminPersonalKeychain.remove(account)
-            message = "Local key and cached Garmin data removed. Revoke the key at Garmin if needed."
+            message = ATHLTHLocalization.choose(english: "Local key and cached Garmin data removed. Revoke the key at Garmin if needed.", norwegian: "Nøkkelen og lagrede Garmin-data er fjernet. Trekk tilbake nøkkelen hos Garmin ved behov.")
         } catch {
             // Keep a visible retry action, but never resume sync in this session.
             needsKeyRemoval = true
-            message = "Local data cleared, but key removal failed. Retry disconnect or revoke at Garmin."
+            message = ATHLTHLocalization.choose(english: "Local data cleared, but key removal failed. Retry disconnect or revoke at Garmin.", norwegian: "Lokale data er slettet, men nøkkelen ble ikke fjernet. Prøv igjen, eller trekk den tilbake hos Garmin.")
         }
     }
 
@@ -177,11 +177,11 @@ final class GarminPersonalLocalStore: ObservableObject {
                     self.connected = false
                     self.preview = nil
                     self.lastRefresh = nil
-                    self.message = "Garmin rejected access. Replace or revoke your key."
+                    self.message = ATHLTHLocalization.choose(english: "Garmin rejected access. Replace or revoke your key.", norwegian: "Garmin avslo tilgangen. Bytt eller trekk tilbake nøkkelen.")
                 case .some(.throttled):
-                    self.message = "Garmin rate limit reached. Try again later."
+                    self.message = ATHLTHLocalization.choose(english: "Garmin rate limit reached. Try again later.", norwegian: "For mange forespørsler til Garmin. Prøv igjen senere.")
                 default:
-                    self.message = "Garmin refresh failed. Check your connection or key."
+                    self.message = ATHLTHLocalization.choose(english: "Garmin refresh failed. Check your connection or key.", norwegian: "Oppdateringen fra Garmin mislyktes. Kontroller nettet eller nøkkelen.")
                 }
                 self.recordSync(success: false, message: ATHLTHLocalization.choose(english: "Refresh failed", norwegian: "Oppdatering mislyktes"))
             }

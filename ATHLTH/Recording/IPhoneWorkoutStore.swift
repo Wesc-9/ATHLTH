@@ -103,9 +103,9 @@ private enum IPhoneWorkoutHealthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .operationFailed(let operation):
-            return "Apple Health could not \(operation)."
+            return ATHLTHLocalization.choose(english: "Apple Health could not \(operation).", norwegian: "Apple Helse kunne ikke fullføre: \(operation).")
         case .workoutNotCreated:
-            return "Apple Health did not return the completed workout."
+            return ATHLTHLocalization.choose(english: "Apple Health did not return the completed workout.", norwegian: "Apple Helse returnerte ikke den fullførte økten.")
         }
     }
 }

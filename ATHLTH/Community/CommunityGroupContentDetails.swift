@@ -98,7 +98,7 @@ struct CommunityGroupEventDetailView: View {
 
                                 if result != nil {
                                     actionMessage =
-                                        "A draft copy was created."
+                                        ATHLTHLocalization.choose(english: "A draft copy was created.", norwegian: "En kopi ble lagret som utkast.")
                                 }
                             }
                         } label: {
@@ -297,8 +297,8 @@ struct CommunityGroupEventDetailView: View {
                     Text(
                         current.organizerKind ==
                             .group
-                            ? "Group organizer"
-                            : "Event organizer"
+                            ? ATHLTHLocalization.choose(english: "Group organizer", norwegian: "Arrangør i gruppen")
+                            : ATHLTHLocalization.choose(english: "Event organizer", norwegian: "Arrangør")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -519,7 +519,7 @@ struct CommunityGroupEventDetailView: View {
             if let deadline =
                 current.rsvpDeadline {
                 Text(
-                    "RSVP by " +
+                    ATHLTHLocalization.choose(english: "RSVP by ", norwegian: "Svar innen ") +
                     deadline.formatted(
                         date: .abbreviated,
                         time: .shortened
@@ -595,7 +595,7 @@ struct CommunityGroupEventDetailView: View {
                 : base
         }
 
-        return "\(going) going"
+        return ATHLTHLocalization.choose(english: "\(going) going", norwegian: "\(going) kommer")
     }
 
     private var systemActionsCard: some View {
@@ -613,7 +613,7 @@ struct CommunityGroupEventDetailView: View {
                                     group: group
                                 )
                         actionMessage =
-                            "Added to Calendar."
+                            ATHLTHLocalization.choose(english: "Added to Calendar.", norwegian: "Lagt til i kalenderen.")
                     } catch {
                         actionMessage =
                             error.localizedDescription
@@ -724,7 +724,7 @@ struct CommunityGroupEventDetailView: View {
         if let route = configuration.route {
             infoRow(
                 icon: "map.fill",
-                title: "Route",
+                title: ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),
                 value:
                     String(
                         format:
@@ -739,7 +739,7 @@ struct CommunityGroupEventDetailView: View {
             configuration.runningWorkout {
             infoRow(
                 icon: "figure.run.circle",
-                title: "Workout",
+                title: ATHLTHLocalization.choose(english: "Workout", norwegian: "Økt"),
                 value: workout.title
             )
         }
@@ -748,7 +748,7 @@ struct CommunityGroupEventDetailView: View {
             configuration.strengthDurationMinutes {
             infoRow(
                 icon: "clock",
-                title: "Duration",
+                title: ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"),
                 value: "\(minutes) min"
             )
         }
@@ -758,7 +758,7 @@ struct CommunityGroupEventDetailView: View {
            !exercises.isEmpty {
             infoRow(
                 icon: "dumbbell.fill",
-                title: "Exercises",
+                title: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"),
                 value:
                     exercises
                         .map(\.name)
@@ -878,7 +878,7 @@ struct CommunityGroupChallengeDetailView: View {
 
                                 if result != nil {
                                     actionMessage =
-                                        "A draft copy was created."
+                                        ATHLTHLocalization.choose(english: "A draft copy was created.", norwegian: "En kopi ble lagret som utkast.")
                                 }
                             }
                         } label: {
@@ -1116,8 +1116,8 @@ struct CommunityGroupChallengeDetailView: View {
                     Text(
                         current.organizerKind ==
                             .group
-                            ? "Group organizer"
-                            : "Challenge organizer"
+                            ? ATHLTHLocalization.choose(english: "Group organizer", norwegian: "Arrangør i gruppen")
+                            : ATHLTHLocalization.choose(english: "Challenge organizer", norwegian: "Arrangør av utfordringen")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1132,7 +1132,7 @@ struct CommunityGroupChallengeDetailView: View {
                     .padding(.vertical, 8)
 
                 Text(
-                    "\(advanced.hosts.count) co-host\(advanced.hosts.count == 1 ? "" : "s")"
+                    ATHLTHLocalization.choose(english: "\(advanced.hosts.count) co-host\(advanced.hosts.count == 1 ? "" : "s")", norwegian: "\(advanced.hosts.count) \(advanced.hosts.count == 1 ? "medarrangør" : "medarrangører")")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1165,7 +1165,7 @@ struct CommunityGroupChallengeDetailView: View {
                             configuration
                                 .activityType
                         ),
-                    title: "Activity",
+                    title: ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet"),
                     value:
                         configuration
                             .compactSummary
@@ -1174,13 +1174,13 @@ struct CommunityGroupChallengeDetailView: View {
 
             infoRow(
                 icon: current.metric.icon,
-                title: "Goal",
+                title: ATHLTHLocalization.choose(english: "Goal", norwegian: "Mål"),
                 value: goalDescription
             )
 
             infoRow(
                 icon: "calendar",
-                title: "Window",
+                title: ATHLTHLocalization.choose(english: "Window", norwegian: "Periode"),
                 value:
                     current.startsAt.formatted(
                         date: .abbreviated,
@@ -1195,11 +1195,11 @@ struct CommunityGroupChallengeDetailView: View {
 
             infoRow(
                 icon: "arrow.triangle.2.circlepath",
-                title: "Attempts",
+                title: ATHLTHLocalization.choose(english: "Attempts", norwegian: "Forsøk"),
                 value:
                     current.attemptLimit.map {
                         "\($0) maximum"
-                    } ?? "Unlimited"
+                    } ?? ATHLTHLocalization.choose(english: "Unlimited", norwegian: "Ubegrenset")
             )
 
             if current.routeVerificationEnabled {
@@ -1207,7 +1207,7 @@ struct CommunityGroupChallengeDetailView: View {
                     icon:
                         "checkmark.seal.fill",
                     title:
-                        "Route verification",
+                        ATHLTHLocalization.choose(english: "Route verification", norwegian: "Rutekontroll"),
                     value:
                         "90% match · \(current.routeToleranceMeters) m tolerance"
                 )
@@ -1237,7 +1237,7 @@ struct CommunityGroupChallengeDetailView: View {
         case .workouts:
             return String(
                 format:
-                    "%.0f workouts · %@",
+                    ATHLTHLocalization.choose(english: "%.0f workouts · %@", norwegian: "%.0f økter · %@"),
                 current.targetValue,
                 current.scoringMode.title
             )
@@ -1249,11 +1249,11 @@ struct CommunityGroupChallengeDetailView: View {
                 current.scoringMode.title
             )
         case .fastestTime:
-            return "Fastest qualifying time"
+            return ATHLTHLocalization.choose(english: "Fastest qualifying time", norwegian: "Raskeste gyldige tid")
         case .strengthVolume:
             return String(
                 format:
-                    "%.0f kg total volume · %@",
+                    ATHLTHLocalization.choose(english: "%.0f kg total volume · %@", norwegian: "%.0f kg totalt volum · %@"),
                 current.targetValue,
                 current.scoringMode.title
             )
@@ -1286,8 +1286,8 @@ struct CommunityGroupChallengeDetailView: View {
 
                     Text(
                         current.joinRequired
-                            ? "\(joinedCount) joined"
-                            : "Open participation"
+                            ? ATHLTHLocalization.choose(english: "\(joinedCount) joined", norwegian: "\(joinedCount) har blitt med")
+                            : ATHLTHLocalization.choose(english: "Open participation", norwegian: "Åpen for alle")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1388,8 +1388,8 @@ struct CommunityGroupChallengeDetailView: View {
                 Text(
                     isJoined ||
                     !current.joinRequired
-                        ? "No qualifying attempts yet."
-                        : "Join the challenge to start tracking progress."
+                        ? ATHLTHLocalization.choose(english: "No qualifying attempts yet.", norwegian: "Ingen gyldige forsøk ennå.")
+                        : ATHLTHLocalization.choose(english: "Join the challenge to start tracking progress.", norwegian: "Bli med i utfordringen for å følge fremgangen.")
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1425,7 +1425,7 @@ struct CommunityGroupChallengeDetailView: View {
                 Spacer()
 
                 Text(
-                    "\(leaderboard.count) participant\(leaderboard.count == 1 ? "" : "s")"
+                    ATHLTHLocalization.choose(english: "\(leaderboard.count) participant\(leaderboard.count == 1 ? "" : "s")", norwegian: "\(leaderboard.count) \(leaderboard.count == 1 ? "deltaker" : "deltakere")")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1529,7 +1529,7 @@ struct CommunityGroupChallengeDetailView: View {
 
             if unverified > 0 {
                 Label(
-                    "\(unverified) attempt\(unverified == 1 ? "" : "s") did not pass route verification and are excluded.",
+                    ATHLTHLocalization.choose(english: "\(unverified) attempt\(unverified == 1 ? "" : "s") did not pass route verification and are excluded.", norwegian: "\(unverified) \(unverified == 1 ? "forsøk" : "forsøk") besto ikke rutekontrollen og teller ikke med."),
                     systemImage:
                         "exclamationmark.shield"
                 )
@@ -1732,7 +1732,7 @@ struct CommunityGroupChallengeDetailView: View {
             CommunityGroupLeaderboardEntry
     ) -> String {
         let base =
-            "\(entry.attemptCount) attempt\(entry.attemptCount == 1 ? "" : "s")"
+            ATHLTHLocalization.choose(english: "\(entry.attemptCount) attempt\(entry.attemptCount == 1 ? "" : "s")", norwegian: "\(entry.attemptCount) \(entry.attemptCount == 1 ? "forsøk" : "forsøk")")
 
         guard entry.manualAttemptCount > 0 else {
             return base
@@ -1771,7 +1771,7 @@ struct CommunityGroupDiscussionSection: View {
 
             if store.comments.isEmpty {
                 Text(
-                    "No comments yet. Ask a question or share an update about this \(contentType)."
+                    ATHLTHLocalization.choose(english: "No comments yet. Ask a question or share an update about this \(contentType).", norwegian: "Ingen kommentarer ennå. Still et spørsmål eller del en oppdatering.")
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1801,7 +1801,7 @@ struct CommunityGroupDiscussionSection: View {
 
             HStack(alignment: .bottom, spacing: 8) {
                 TextField(
-                    "Comment",
+                    ATHLTHLocalization.choose(english: "Comment", norwegian: "Kommentar"),
                     text: $draft,
                     axis: .vertical
                 )
@@ -1891,7 +1891,7 @@ struct CommunityGroupDiscussionSection: View {
                         for:
                             comment.authorID
                     )?.resolvedName ??
-                    "Member"
+                    ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
                 )
                 .font(
                     .caption.weight(.semibold)

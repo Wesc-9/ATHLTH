@@ -354,8 +354,8 @@ enum ATHLTHEquipmentVisionOutcome: Equatable {
     var reportValue: String {
         switch self {
         case .match(let name): return name
-        case .noMatch: return "No reliable match"
-        case .unavailable: return "Recognition unavailable"
+        case .noMatch: return ATHLTHLocalization.choose(english: "No reliable match", norwegian: "Ingen sikre treff")
+        case .unavailable: return ATHLTHLocalization.choose(english: "Recognition unavailable", norwegian: "Gjenkjenning er utilgjengelig")
         }
     }
 }
@@ -373,7 +373,7 @@ struct ATHLTHEquipmentFeedbackDraft: Identifiable {
         let names = publicExerciseNames.prefix(40).map { String($0.prefix(60)) }
         let selected = selectedEquipment.isEmpty ? "Not selected" : String(selectedEquipment.prefix(120))
         let recognized = String((outcome?.reportValue ?? "Not scanned (manual selection)").prefix(120))
-        let exercises = !hasExerciseResults ? "Not requested" : (names.isEmpty ? "None" : names.joined(separator: ", "))
+        let exercises = !hasExerciseResults ? ATHLTHLocalization.choose(english: "Not requested", norwegian: "Ikke spurt") : (names.isEmpty ? "None" : names.joined(separator: ", "))
         message = [
             "Apple Vision / ATHLTH equipment scanner",
             "App: " + String(appVersion.prefix(60)),

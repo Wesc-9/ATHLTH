@@ -32,7 +32,7 @@ struct CommunityGroupManualStrengthResultView: View {
                     }
 
                     TextField(
-                        "Note (optional)",
+                        ATHLTHLocalization.choose(english: "Note (optional)", norwegian: "Notat (valgfritt)"),
                         text: $note,
                         axis: .vertical
                     )
@@ -123,13 +123,13 @@ struct CommunityGroupManualStrengthResultView: View {
     private var valuePlaceholder: String {
         switch challenge.metric {
         case .strengthVolume:
-            return "Total volume"
+            return ATHLTHLocalization.choose(english: "Total volume", norwegian: "Totalt volum")
         case .heaviestWeight:
-            return "Weight"
+            return ATHLTHLocalization.choose(english: "Weight", norwegian: "Vekt")
         case .strengthReps:
             return "Reps"
         default:
-            return "Result"
+            return ATHLTHLocalization.choose(english: "Result", norwegian: "Resultat")
         }
     }
 
@@ -138,7 +138,7 @@ struct CommunityGroupManualStrengthResultView: View {
               value > 0
         else {
             localError =
-                "Enter a result greater than zero."
+                ATHLTHLocalization.choose(english: "Enter a result greater than zero.", norwegian: "Legg inn et resultat over null.")
             return
         }
 

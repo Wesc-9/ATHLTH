@@ -83,7 +83,7 @@ struct CommunityGroupEventEditView: View {
             Form {
                 Section("Event") {
                     TextField(
-                        "Title",
+                        ATHLTHLocalization.choose(english: "Title", norwegian: "Tittel"),
                         text: $title
                     )
 
@@ -95,7 +95,7 @@ struct CommunityGroupEventEditView: View {
                     .lineLimit(2...5)
 
                     DatePicker(
-                        "Starts",
+                        ATHLTHLocalization.choose(english: "Starts", norwegian: "Starter"),
                         selection: $startsAt,
                         displayedComponents: [
                             .date,
@@ -110,7 +110,7 @@ struct CommunityGroupEventEditView: View {
 
                 Section("Meet") {
                     TextField(
-                        "Meeting point (optional)",
+                        ATHLTHLocalization.choose(english: "Meeting point (optional)", norwegian: "Møtested (valgfritt)"),
                         text: $meetingName
                     )
                 }
@@ -207,14 +207,14 @@ struct CommunityGroupEventEditView: View {
         if let deadline = options.rsvpDeadline,
            deadline > startsAt {
             saveError =
-                "RSVP deadline must be before the event starts."
+                ATHLTHLocalization.choose(english: "RSVP deadline must be before the event starts.", norwegian: "Svarfristen må være før arrangementet starter.")
             return
         }
 
         if let endsAt = options.endsAt,
            endsAt <= startsAt {
             saveError =
-                "Event end must be after the start."
+                ATHLTHLocalization.choose(english: "Event end must be after the start.", norwegian: "Slutten må være etter starten.")
             return
         }
 
@@ -373,7 +373,7 @@ struct CommunityGroupChallengeEditView: View {
             Form {
                 Section("Challenge") {
                     TextField(
-                        "Title",
+                        ATHLTHLocalization.choose(english: "Title", norwegian: "Tittel"),
                         text: $title
                     )
 
@@ -440,7 +440,7 @@ struct CommunityGroupChallengeEditView: View {
 
                     Section("Window") {
                         DatePicker(
-                            "Starts",
+                            ATHLTHLocalization.choose(english: "Starts", norwegian: "Starter"),
                             selection: $startsAt,
                             displayedComponents: [
                                 .date,
@@ -449,7 +449,7 @@ struct CommunityGroupChallengeEditView: View {
                         )
 
                         DatePicker(
-                            "Ends",
+                            ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutter"),
                             selection: $endsAt,
                             in: startsAt...,
                             displayedComponents: [
@@ -563,7 +563,7 @@ struct CommunityGroupChallengeEditView: View {
               targetValue > 0
         else {
             saveError =
-                "Choose a valid target."
+                ATHLTHLocalization.choose(english: "Choose a valid target.", norwegian: "Velg et gyldig mål.")
             return
         }
 

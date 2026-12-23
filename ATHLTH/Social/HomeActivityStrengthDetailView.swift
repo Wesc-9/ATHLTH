@@ -2339,7 +2339,7 @@ struct HomeActivityStrengthDetailView: View {
         }
 
         return values.isEmpty
-            ? "Recorded"
+            ? ATHLTHLocalization.choose(english: "Recorded", norwegian: "Registrert")
             : values.joined(
                 separator: " · "
             )
@@ -2376,7 +2376,7 @@ struct HomeActivityStrengthDetailView: View {
                     " session"
             }
 
-            return "Strength session"
+            return ATHLTHLocalization.choose(english: "Strength session", norwegian: "Styrkeøkt")
         }
 
         return value
@@ -2490,21 +2490,21 @@ struct HomeActivityStrengthDetailView: View {
     private var coachUnavailableText: String {
         if !session.hasPaidAccess {
             return
-                "Coach insight is available with ATHLTH+."
+                ATHLTHLocalization.choose(english: "Coach insight is available with ATHLTH+.", norwegian: "Innsikt fra Coach følger med ATHLTH+.")
         }
 
         if !session
             .aiHealthDataSharingEnabled {
             return
-                "Enable Coach health-data sharing in Settings to analyze this workout."
+                ATHLTHLocalization.choose(english: "Enable Coach health-data sharing in Settings to analyze this workout.", norwegian: "Slå på deling av helsedata med Coach i innstillingene for å analysere økten.")
         }
 
         if resolvedStrengthWorkout == nil {
             return
-                "Detailed strength data is not available for this workout."
+                ATHLTHLocalization.choose(english: "Detailed strength data is not available for this workout.", norwegian: "Økten mangler detaljerte styrkedata.")
         }
 
         return
-            "Coach insight is not available for this workout yet."
+            ATHLTHLocalization.choose(english: "Coach insight is not available for this workout yet.", norwegian: "Coach har ingen innsikt for denne økten ennå.")
     }
 }

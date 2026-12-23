@@ -1185,7 +1185,7 @@ struct StructuredWorkoutSessionView: View {
                     Text(
                         (
                             workout.workoutCategory ??
-                            "Structured workout"
+                            ATHLTHLocalization.choose(english: "Structured workout", norwegian: "Strukturert økt")
                         )
                         .uppercased()
                     )
@@ -1644,7 +1644,7 @@ struct StructuredWorkoutSessionView: View {
 
     private var blockTimeline: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("WORKOUT")
+            Text(ATHLTHLocalization.choose(english: "WORKOUT", norwegian: "ØKT"))
                 .font(.caption2.weight(.bold))
                 .tracking(1.8)
                 .foregroundStyle(
@@ -1720,7 +1720,7 @@ struct StructuredWorkoutSessionView: View {
 
                         if index == currentIndex &&
                             !savedCompletion {
-                            Text("NOW")
+                            Text(ATHLTHLocalization.choose(english: "NOW", norwegian: "NÅ"))
                                 .font(
                                     .system(
                                         size: 8,

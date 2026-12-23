@@ -34,7 +34,7 @@ struct PasswordUpdateView: View {
 
                     OnboardingCard {
                         VStack(spacing: 14) {
-                            SecureField("New password", text: $password)
+                            SecureField(ATHLTHLocalization.choose(english: "New password", norwegian: "Nytt passord"), text: $password)
                                 .textContentType(.newPassword)
                                 .padding(14)
                                 .background(.white.opacity(0.90), in: RoundedRectangle(cornerRadius: 14))
@@ -43,7 +43,7 @@ struct PasswordUpdateView: View {
                                         .stroke(OnboardingTheme.border, lineWidth: 1)
                                 }
 
-                            SecureField("Confirm new password", text: $confirmPassword)
+                            SecureField(ATHLTHLocalization.choose(english: "Confirm new password", norwegian: "Gjenta nytt passord"), text: $confirmPassword)
                                 .textContentType(.newPassword)
                                 .padding(14)
                                 .background(.white.opacity(0.90), in: RoundedRectangle(cornerRadius: 14))
@@ -103,14 +103,14 @@ struct PasswordUpdateView: View {
 
     private func passwordValidationMessage(_ value: String) -> String? {
         guard value.count >= 12 else {
-            return "Password must contain at least 12 characters."
+            return ATHLTHLocalization.choose(english: "Password must contain at least 12 characters.", norwegian: "Passordet må ha minst 12 tegn.")
         }
 
         guard value.contains(where: { $0.isLowercase }),
               value.contains(where: { $0.isUppercase }),
               value.contains(where: { $0.isNumber })
         else {
-            return "Password must include uppercase, lowercase and a number."
+            return ATHLTHLocalization.choose(english: "Password must include uppercase, lowercase and a number.", norwegian: "Passordet må ha store og små bokstaver og et tall.")
         }
 
         return nil
@@ -125,7 +125,7 @@ struct PasswordUpdateView: View {
         }
 
         guard password == confirmPassword else {
-            errorMessage = "The passwords do not match."
+            errorMessage = ATHLTHLocalization.choose(english: "The passwords do not match.", norwegian: "Passordene er ikke like.")
             return
         }
 

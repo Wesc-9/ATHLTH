@@ -26,9 +26,9 @@ enum WorkoutTemplateBlockKind: String, Codable, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .run: return "Run"
-        case .exercise: return "Exercise"
-        case .rest: return "Rest"
+        case .run: return ATHLTHLocalization.choose(english: "Run", norwegian: "Løp")
+        case .exercise: return ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse")
+        case .rest: return ATHLTHLocalization.choose(english: "Rest", norwegian: "Pause")
         case .note: return "Note"
         }
     }
@@ -4145,7 +4145,7 @@ extension WorkoutTemplateCatalogEntry {
                 slug: "hyrox-full-race-simulation",
                 title: "HYROX Full Race Simulation",
                 summary:
-                    "Full race-order simulation with eight 1 km runs and all eight stations.",
+                    ATHLTHLocalization.choose(english: "Full race-order simulation with eight 1 km runs and all eight stations.", norwegian: "Full simulering i konkurranserekkefølge med åtte løp på 1 km og alle åtte stasjonene."),
                 category: "hybrid",
                 difficulty: "Advanced",
                 estimatedDurationMinutes: 90,
@@ -4169,7 +4169,7 @@ extension WorkoutTemplateCatalogEntry {
                 slug: "hyrox-half-simulation",
                 title: "HYROX Half Simulation",
                 summary:
-                    "Shorter race-order session with 500 m runs and reduced station volume.",
+                    ATHLTHLocalization.choose(english: "Shorter race-order session with 500 m runs and reduced station volume.", norwegian: "Kortere økt i konkurranserekkefølge med løp på 500 m og mindre mengde på stasjonene."),
                 category: "hybrid",
                 difficulty: "Intermediate",
                 estimatedDurationMinutes: 50,
@@ -4193,9 +4193,9 @@ extension WorkoutTemplateCatalogEntry {
                 slug: "hyrox-pft",
                 title: "HYROX PFT",
                 summary:
-                    "Official HYROX Physical Fitness Test performed for time.",
+                    ATHLTHLocalization.choose(english: "Official HYROX Physical Fitness Test performed for time.", norwegian: "Den offisielle HYROX Physical Fitness Test på tid."),
                 category: "hybrid",
-                difficulty: "All levels",
+                difficulty: ATHLTHLocalization.choose(english: "All levels", norwegian: "Alle nivåer"),
                 estimatedDurationMinutes: 35,
                 tags: ["hyrox", "pft", "fitness-test"],
                 sourceLabel: "HYROX PFT",
@@ -4305,7 +4305,7 @@ extension WorkoutTemplateCatalogEntry {
                     loadNote:
                         block.loadNote == nil
                             ? nil
-                            : "Use a controlled training load",
+                            : ATHLTHLocalization.choose(english: "Use a controlled training load", norwegian: "Bruk en kontrollert treningsvekt"),
                     notes: block.notes
                 )
             }
@@ -4351,7 +4351,7 @@ extension WorkoutTemplateCatalogEntry {
             WorkoutTemplateBlock(
                 sequence: 4,
                 kind: .exercise,
-                title: "Rowing Machine / Run",
+                title: ATHLTHLocalization.choose(english: "Rowing Machine / Run", norwegian: "Romaskin / løp"),
                 exerciseSlug: "rowing-erg",
                 distanceMeters: 1_000,
                 repetitions: nil,
@@ -4359,7 +4359,7 @@ extension WorkoutTemplateCatalogEntry {
                 targetWeightKilograms: nil,
                 loadNote: nil,
                 notes:
-                    "Use the rower, or run if the rower option is unavailable."
+                    ATHLTHLocalization.choose(english: "Use the rower, or run if the rower option is unavailable.", norwegian: "Bruk romaskinen, eller løp hvis den ikke er ledig.")
             ),
             WorkoutTemplateBlock(
                 sequence: 5,
@@ -13932,10 +13932,10 @@ struct SavedWorkoutPickerView: View {
             List {
                 if session.personalWorkoutTemplates.isEmpty {
                     ContentUnavailableView(
-                        "No saved workouts",
+                        ATHLTHLocalization.choose(english: "No saved workouts", norwegian: "Ingen lagrede økter"),
                         systemImage: "rectangle.stack",
                         description: Text(
-                            "Save or create a workout in Library first."
+                            ATHLTHLocalization.choose(english: "Save or create a workout in Library first.", norwegian: "Lagre eller opprett en økt i Bibliotek først.")
                         )
                     )
                     .listRowBackground(Color.clear)
@@ -14001,7 +14001,7 @@ struct SavedWorkoutPickerView: View {
                     }
                 }
             }
-            .navigationTitle("My Workouts")
+            .navigationTitle(ATHLTHLocalization.choose(english: "My Workouts", norwegian: "Mine økter"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(

@@ -3318,8 +3318,8 @@ struct LibraryFavoriteButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(
             selected
-                ? "Remove from favorites"
-                : "Add to favorites"
+                ? ATHLTHLocalization.choose(english: "Remove from favorites", norwegian: "Fjern fra favoritter")
+                : ATHLTHLocalization.choose(english: "Add to favorites", norwegian: "Legg til i favoritter")
         )
     }
 }
@@ -3385,18 +3385,18 @@ enum TrainingPlanCatalogSessionBlueprint: String, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .running: return "Run"
-        case .walking: return "Walk"
-        case .strength: return "Strength"
-        case .mobility: return "Mobility"
-        case .recovery: return "Recovery"
-        case .custom: return "Workout"
-        case .easyRun: return "Easy Run"
-        case .walkRun: return "Run / Walk"
-        case .tempoRun: return "Tempo Run"
-        case .intervalRun: return "Intervals"
-        case .longRun: return "Long Run"
-        case .fullBodyA: return "Full Body A"
+        case .running: return ATHLTHLocalization.choose(english: "Run", norwegian: "Løp")
+        case .walking: return ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur")
+        case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
+        case .mobility: return ATHLTHLocalization.choose(english: "Mobility", norwegian: "Mobilitet")
+        case .recovery: return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
+        case .custom: return ATHLTHLocalization.choose(english: "Workout", norwegian: "Økt")
+        case .easyRun: return ATHLTHLocalization.choose(english: "Easy Run", norwegian: "Rolig løpetur")
+        case .walkRun: return ATHLTHLocalization.choose(english: "Run / Walk", norwegian: "Løp / gange")
+        case .tempoRun: return ATHLTHLocalization.choose(english: "Tempo Run", norwegian: "Tempotur")
+        case .intervalRun: return ATHLTHLocalization.choose(english: "Intervals", norwegian: "Intervaller")
+        case .longRun: return ATHLTHLocalization.choose(english: "Long Run", norwegian: "Langtur")
+        case .fullBodyA: return ATHLTHLocalization.choose(english: "Full Body A", norwegian: "Helkropp A")
         case .fullBodyB: return "Full Body B"
         case .fullBodyC: return "Full Body C"
         case .upperBody: return ATHLTHLocalization.choose(english: "Upper Body", norwegian: "Overkropp")
@@ -3486,36 +3486,36 @@ enum TrainingPlanCatalogSessionBlueprint: String, Codable, Hashable {
         totalWeeks: Int
     ) -> String? {
         if totalWeeks >= 12 && week >= totalWeeks - 1 {
-            return "Taper week · keep the effort controlled."
+            return ATHLTHLocalization.choose(english: "Taper week · keep the effort controlled.", norwegian: "Nedtrappingsuke · hold innsatsen kontrollert.")
         }
 
         if week.isMultiple(of: 4) && week < totalWeeks {
-            return "Deload week · absorb the previous training block."
+            return ATHLTHLocalization.choose(english: "Deload week · absorb the previous training block.", norwegian: "Rolig uke · la kroppen ta til seg treningen.")
         }
 
         switch self {
         case .easyRun:
-            return "Conversational effort. Keep this genuinely easy."
+            return ATHLTHLocalization.choose(english: "Conversational effort. Keep this genuinely easy.", norwegian: "Pratetempo. Hold det virkelig rolig.")
         case .walkRun:
-            return "Alternate comfortable running and walking as needed."
+            return ATHLTHLocalization.choose(english: "Alternate comfortable running and walking as needed.", norwegian: "Veksle mellom rolig løping og gange etter behov.")
         case .tempoRun:
-            return "Controlled quality work. Finish with something left."
+            return ATHLTHLocalization.choose(english: "Controlled quality work. Finish with something left.", norwegian: "Kontrollert kvalitetsøkt. Avslutt med litt igjen.")
         case .intervalRun:
-            return "Quality intervals with easy recovery between efforts."
+            return ATHLTHLocalization.choose(english: "Quality intervals with easy recovery between efforts.", norwegian: "Harde intervaller med rolig pause mellom dragene.")
         case .longRun:
-            return "Build endurance at an easy, sustainable effort."
+            return ATHLTHLocalization.choose(english: "Build endurance at an easy, sustainable effort.", norwegian: "Bygg utholdenhet i et rolig tempo du kan holde.")
         case .fullBodyA, .fullBodyB, .fullBodyC, .upperBody, .lowerBody,
              .push, .pull, .legs, .chest, .back, .quads, .glutes,
              .arms, .core, .home:
-            return "Strength recipe with complete sets, repetitions and recovery. Adjust to your level."
+            return ATHLTHLocalization.choose(english: "Strength recipe with complete sets, repetitions and recovery. Adjust to your level.", norwegian: "Styrkeøkt med ferdige sett, repetisjoner og pauser. Tilpass til nivået ditt.")
         case .powerSquat, .powerBench, .powerDeadlift:
-            return "Focus on technique and controlled effort; do not test a maximum during normal training."
+            return ATHLTHLocalization.choose(english: "Focus on technique and controlled effort; do not test a maximum during normal training.", norwegian: "Fokuser på teknikk og kontrollert innsats. Ikke test maks i vanlig trening.")
         case .hyroxSkills, .hyroxCircuit:
-            return "Practice station transitions with manageable loads and technique before speed."
+            return ATHLTHLocalization.choose(english: "Practice station transitions with manageable loads and technique before speed.", norwegian: "Øv på bytter mellom stasjoner med vekter du mestrer. Teknikk før fart.")
         case .racePaceRun:
-            return "Controlled race-pace intervals. Calibrate effort to your current fitness."
+            return ATHLTHLocalization.choose(english: "Controlled race-pace intervals. Calibrate effort to your current fitness.", norwegian: "Kontrollerte intervaller i konkurransefart. Tilpass innsatsen til formen din.")
         case .hillRun:
-            return "Run uphill with good form and recover easily downhill."
+            return ATHLTHLocalization.choose(english: "Run uphill with good form and recover easily downhill.", norwegian: "Løp opp med god teknikk og ta det rolig ned.")
         default:
             return nil
         }
@@ -3797,11 +3797,11 @@ extension TrainingPlanCatalogEntry {
         TrainingPlanCatalogEntry(
             id: UUID(uuidString: "B1000000-0000-0000-0000-000000000001")!,
             slug: "first-5k",
-            title: "First 5K",
-            summary: "An approachable 8-week run plan that builds consistency before speed.",
+            title: ATHLTHLocalization.choose(english: "First 5K", norwegian: "Første 5 km"),
+            summary: ATHLTHLocalization.choose(english: "An approachable 8-week run plan that builds consistency before speed.", norwegian: "En enkel løpeplan på 8 uker som bygger jevn trening før fart."),
             category: "running",
-            goal: "Complete a comfortable 5K",
-            level: "Beginner",
+            goal: ATHLTHLocalization.choose(english: "Complete a comfortable 5K", norwegian: "Fullføre 5 km uten stress"),
+            level: ATHLTHLocalization.choose(english: "Beginner", norwegian: "Nybegynner"),
             durationWeeks: 8,
             sessionsPerWeek: 3,
             workoutPattern: ["walk_run", "easy_run", "long_run"],
@@ -3813,10 +3813,10 @@ extension TrainingPlanCatalogEntry {
             id: UUID(uuidString: "B1000000-0000-0000-0000-000000000002")!,
             slug: "10k-builder",
             title: "10K Builder",
-            summary: "Build aerobic volume with running plus one supporting strength session each week.",
+            summary: ATHLTHLocalization.choose(english: "Build aerobic volume with running plus one supporting strength session each week.", norwegian: "Bygg utholdenhet med løping og én styrkeøkt i uken."),
             category: "running",
             goal: "Build toward 10K",
-            level: "Intermediate",
+            level: ATHLTHLocalization.choose(english: "Intermediate", norwegian: "Middels erfaren"),
             durationWeeks: 10,
             sessionsPerWeek: 4,
             workoutPattern: ["easy_run", "tempo_run", "strength", "long_run"],
@@ -3828,10 +3828,10 @@ extension TrainingPlanCatalogEntry {
             id: UUID(uuidString: "B1000000-0000-0000-0000-000000000003")!,
             slug: "half-marathon-foundation",
             title: "Half Marathon Foundation",
-            summary: "A balanced 12-week structure with easy running, long-run volume and strength support.",
+            summary: ATHLTHLocalization.choose(english: "A balanced 12-week structure with easy running, long-run volume and strength support.", norwegian: "En balansert plan på 12 uker med rolig løping, langturer og styrke."),
             category: "running",
             goal: "Half marathon",
-            level: "Intermediate",
+            level: ATHLTHLocalization.choose(english: "Intermediate", norwegian: "Middels erfaren"),
             durationWeeks: 12,
             sessionsPerWeek: 4,
             workoutPattern: ["easy_run", "strength", "tempo_run", "long_run"],
@@ -3843,10 +3843,10 @@ extension TrainingPlanCatalogEntry {
             id: UUID(uuidString: "B1000000-0000-0000-0000-000000000004")!,
             slug: "marathon-build",
             title: "Marathon Build",
-            summary: "A 16-week endurance structure for runners ready for higher weekly volume.",
+            summary: ATHLTHLocalization.choose(english: "A 16-week endurance structure for runners ready for higher weekly volume.", norwegian: "En utholdenhetsplan på 16 uker for løpere som tåler større ukesmengde."),
             category: "running",
             goal: "Marathon",
-            level: "Advanced",
+            level: ATHLTHLocalization.choose(english: "Advanced", norwegian: "Avansert"),
             durationWeeks: 16,
             sessionsPerWeek: 5,
             workoutPattern: ["easy_run", "strength", "interval_run", "easy_run", "long_run"],
@@ -3857,11 +3857,11 @@ extension TrainingPlanCatalogEntry {
         TrainingPlanCatalogEntry(
             id: UUID(uuidString: "B1000000-0000-0000-0000-000000000005")!,
             slug: "strength-foundations",
-            title: "Strength Foundations",
-            summary: "Three full-body sessions each week with room to customize exercises and progression.",
+            title: ATHLTHLocalization.choose(english: "Strength Foundations", norwegian: "Grunnstyrke"),
+            summary: ATHLTHLocalization.choose(english: "Three full-body sessions each week with room to customize exercises and progression.", norwegian: "Tre helkroppsøkter i uken der du kan tilpasse øvelser og progresjon."),
             category: "strength",
-            goal: "Build strength",
-            level: "Beginner",
+            goal: ATHLTHLocalization.choose(english: "Build strength", norwegian: "Bli sterkere"),
+            level: ATHLTHLocalization.choose(english: "Beginner", norwegian: "Nybegynner"),
             durationWeeks: 8,
             sessionsPerWeek: 3,
             workoutPattern: ["full_body_a", "full_body_b", "full_body_c"],
@@ -3873,10 +3873,10 @@ extension TrainingPlanCatalogEntry {
             id: UUID(uuidString: "B1000000-0000-0000-0000-000000000006")!,
             slug: "hybrid-foundation",
             title: "Hybrid Foundation",
-            summary: "Two running and two strength sessions each week for balanced all-round fitness.",
+            summary: ATHLTHLocalization.choose(english: "Two running and two strength sessions each week for balanced all-round fitness.", norwegian: "To løpeøkter og to styrkeøkter i uken for allsidig form."),
             category: "hybrid",
             goal: "General fitness",
-            level: "All levels",
+            level: ATHLTHLocalization.choose(english: "All levels", norwegian: "Alle nivåer"),
             durationWeeks: 8,
             sessionsPerWeek: 4,
             workoutPattern: ["easy_run", "full_body_a", "tempo_run", "full_body_b"],
@@ -4537,7 +4537,7 @@ struct TrainingPlanLibraryView: View {
                 kind: .plan,
                 itemID: entry.id.uuidString,
                 title: entry.title,
-                subtitle: "\(entry.durationWeeks) weeks · \(entry.level)",
+                subtitle: ATHLTHLocalization.choose(english: "\(entry.durationWeeks) weeks · \(entry.level)", norwegian: "\(entry.durationWeeks) uker · \(entry.level)"),
                 icon: "calendar.badge.clock"
             )
             .padding(6)
@@ -4617,7 +4617,7 @@ struct TrainingPlanLibraryView: View {
                 kind: .plan,
                 itemID: entry.id.uuidString,
                 title: entry.title,
-                subtitle: "\(entry.durationWeeks) weeks · \(entry.level)",
+                subtitle: ATHLTHLocalization.choose(english: "\(entry.durationWeeks) weeks · \(entry.level)", norwegian: "\(entry.durationWeeks) uker · \(entry.level)"),
                 icon: "calendar.badge.clock"
             )
             .padding(8)
@@ -4852,7 +4852,7 @@ struct TrainingPlanCatalogDetailView: View {
                 itemID: entry.id.uuidString,
                 title: entry.title,
                 subtitle:
-                    "\(entry.durationWeeks) weeks · \(entry.level)",
+                    ATHLTHLocalization.choose(english: "\(entry.durationWeeks) weeks · \(entry.level)", norwegian: "\(entry.durationWeeks) uker · \(entry.level)"),
                 icon: "calendar.badge.clock"
             )
         }
@@ -4863,7 +4863,7 @@ struct TrainingPlanCatalogDetailView: View {
                     itemID: entry.id.uuidString,
                     title: entry.title,
                     subtitle:
-                        "\(entry.durationWeeks) weeks · \(entry.level)",
+                        ATHLTHLocalization.choose(english: "\(entry.durationWeeks) weeks · \(entry.level)", norwegian: "\(entry.durationWeeks) uker · \(entry.level)"),
                     icon: "calendar.badge.clock"
                 )
             }
@@ -5806,7 +5806,7 @@ struct PersonalizeTrainingPlanView: View {
                                 spacing: 3
                             ) {
                                 Text(
-                                    "Plan already scheduled"
+                                    ATHLTHLocalization.choose(english: "Plan already scheduled", norwegian: "Planen er allerede planlagt")
                                 )
                                 .font(
                                     .subheadline
@@ -5816,7 +5816,7 @@ struct PersonalizeTrainingPlanView: View {
                                 )
 
                                 Text(
-                                    "\(existing.title) starts \((existing.startDate ?? resolvedStartDate).formatted(date: .abbreviated, time: .omitted)). Open it instead of creating a duplicate."
+                                    ATHLTHLocalization.choose(english: "\(existing.title) starts \((existing.startDate ?? resolvedStartDate).formatted(date: .abbreviated, time: .omitted)). Open it instead of creating a duplicate.", norwegian: "\(existing.title) starter \((existing.startDate ?? resolvedStartDate).formatted(date: .abbreviated, time: .omitted)). Åpne den i stedet for å lage en kopi.")
                                 )
                                 .font(.caption)
                                 .foregroundStyle(
@@ -7133,12 +7133,12 @@ struct MissedWorkoutsReviewView: View {
                             eyebrow: "PLAN REVIEW",
                             title:
                                 progress.missed.isEmpty
-                                    ? "You’re caught up"
-                                    : "Missed workouts",
+                                    ? ATHLTHLocalization.choose(english: "You’re caught up", norwegian: "Alt er oppdatert")
+                                    : ATHLTHLocalization.choose(english: "Missed workouts", norwegian: "Økter du gikk glipp av"),
                             subtitle:
                                 progress.missed.isEmpty
-                                    ? "There are no unresolved workouts in \(plan.title)."
-                                    : "Decide what happens next. ATHLTH will never move or mark a missed workout without you choosing.",
+                                    ? ATHLTHLocalization.choose(english: "There are no unresolved workouts in \(plan.title).", norwegian: "Det er ingen uavklarte økter i \(plan.title).")
+                                    : ATHLTHLocalization.choose(english: "Decide what happens next. ATHLTH will never move or mark a missed workout without you choosing.", norwegian: "Velg hva som skal skje videre. ATHLTH flytter eller markerer aldri en økt uten at du velger det."),
                             icon: "clock.arrow.circlepath",
                             accent:
                                 progress.missed.isEmpty
@@ -7246,7 +7246,7 @@ struct MissedWorkoutsReviewView: View {
                         }
                     } else {
                         ContentUnavailableView(
-                            "Plan unavailable",
+                            ATHLTHLocalization.choose(english: "Plan unavailable", norwegian: "Planen er utilgjengelig"),
                             systemImage: "calendar.badge.exclamationmark",
                             description: Text(
                                 "This plan is no longer available."
@@ -7513,7 +7513,7 @@ struct MissedWorkoutsReviewView: View {
             to: tomorrow
         ) else {
             actionError =
-                "This workout cannot be moved to tomorrow because that date is outside the plan window."
+                ATHLTHLocalization.choose(english: "This workout cannot be moved to tomorrow because that date is outside the plan window.", norwegian: "Økten kan ikke flyttes til i morgen fordi datoen er utenfor planen.")
             return
         }
     }

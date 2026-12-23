@@ -12,10 +12,10 @@ final class GhostReplaySimulatorStore: ObservableObject {
         var title: String {
             switch self {
             case .idle: return "Idle"
-            case .ready: return "Ready"
-            case .running: return "Running"
+            case .ready: return ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar")
+            case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
             case .paused: return "Paused"
-            case .completed: return "Completed"
+            case .completed: return ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
             }
         }
     }
@@ -299,7 +299,7 @@ struct GhostReplaySimulatorView: View {
                 } else if ghostRace.reference != nil {
                     ATHLTHCard {
                         ContentUnavailableView(
-                            "Replay ready",
+                            ATHLTHLocalization.choose(english: "Replay ready", norwegian: "Avspilling klar"),
                             systemImage:
                                 "play.circle.fill",
                             description: Text(
@@ -463,7 +463,7 @@ struct GhostReplaySimulatorView: View {
                                         $0
                                     )
                                 } ??
-                                "No distance",
+                                ATHLTHLocalization.choose(english: "No distance", norwegian: "Ingen distanse"),
                             systemImage:
                                 "location.fill"
                         )
@@ -663,7 +663,7 @@ struct GhostReplaySimulatorView: View {
             )
 
         if percent == 0 {
-            return "Same speed"
+            return ATHLTHLocalization.choose(english: "Same speed", norwegian: "Samme fart")
         }
 
         if percent > 0 {
@@ -729,7 +729,7 @@ struct GhostReplaySimulatorView: View {
             .hasActiveMirroredWorkout
         else {
             errorMessage =
-                "Finish the real mirrored workout before using the replay simulator."
+                ATHLTHLocalization.choose(english: "Finish the real mirrored workout before using the replay simulator.", norwegian: "Avslutt den aktive økten før du bruker simulatoren.")
             return
         }
 

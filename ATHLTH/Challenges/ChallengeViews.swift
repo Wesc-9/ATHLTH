@@ -179,7 +179,7 @@ struct ChallengeHubView: View {
                 }
 
                 if !officialChallenges.upcomingChallenges.isEmpty {
-                    sectionTitle("Coming Up")
+                    sectionTitle(ATHLTHLocalization.choose(english: "Coming Up", norwegian: "På vei"))
 
                     VStack(spacing: 10) {
                         ForEach(
@@ -218,7 +218,7 @@ struct ChallengeHubView: View {
                 }
 
                 if !currentPersonal.isEmpty {
-                    sectionTitle("Your Challenges")
+                    sectionTitle(ATHLTHLocalization.choose(english: "Your Challenges", norwegian: "Dine utfordringer"))
 
                     ForEach(currentPersonal) { challenge in
                         NavigationLink {
@@ -236,7 +236,7 @@ struct ChallengeHubView: View {
 
                 if !officialHistory.isEmpty ||
                     !finishedPersonal.isEmpty {
-                    sectionTitle("History")
+                    sectionTitle(ATHLTHLocalization.choose(english: "History", norwegian: "Historikk"))
 
                     VStack(spacing: 10) {
                         ForEach(officialHistory.prefix(8)) {
@@ -252,7 +252,7 @@ struct ChallengeHubView: View {
                                         officialChallenges.isCompleted(
                                             challenge.id
                                         )
-                                        ? "Completed"
+                                        ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
                                         : "Finished"
                                 )
                             }
@@ -286,7 +286,7 @@ struct ChallengeHubView: View {
                 if officialChallenges.challenges.isEmpty &&
                     challenges.visibleChallenges.isEmpty {
                     ContentUnavailableView(
-                        "No challenges yet",
+                        ATHLTHLocalization.choose(english: "No challenges yet", norwegian: "Ingen utfordringer ennå"),
                         systemImage: "figure.run.circle",
                         description: Text(
                             "The next ATHLTH Weekly challenge will appear here. You can also create a challenge with friends."
@@ -5481,7 +5481,7 @@ struct ChallengeCreationView: View {
                 ATHLTHLocalization.choose(
                     english:
                         waitingName.map {
-                            "A matching challenge invite to \($0) is already waiting for a response."
+                            ATHLTHLocalization.choose(english: "A matching challenge invite to \($0) is already waiting for a response.", norwegian: "En lik utfordring til \($0) venter allerede på svar.")
                         } ??
                         "A matching challenge invite is already waiting for a response.",
                     norwegian:
@@ -5889,7 +5889,7 @@ struct ChallengeCreationView: View {
 
         return String(
             format:
-                "A %.1f km challenge accepts approximately %.2f–%.2f km.",
+                ATHLTHLocalization.choose(english: "A %.1f km challenge accepts approximately %.2f–%.2f km.", norwegian: "En utfordring på %.1f km godtar omtrent %.2f–%.2f km."),
             target,
             lower,
             upper
@@ -6144,7 +6144,7 @@ private struct ChallengeRouteSelectionView: View {
         List {
             if session.savedRoutes.isEmpty {
                 ContentUnavailableView(
-                    "No saved routes",
+                    ATHLTHLocalization.choose(english: "No saved routes", norwegian: "Ingen lagrede ruter"),
                     systemImage: "map",
                     description: Text(
                         "Create a route first, then return here to use it in the challenge."
@@ -7098,7 +7098,7 @@ struct ChallengeDetailView: View {
                 }
             } else {
                 ContentUnavailableView(
-                    "Challenge unavailable",
+                    ATHLTHLocalization.choose(english: "Challenge unavailable", norwegian: "Utfordringen er utilgjengelig"),
                     systemImage: "person.2.slash"
                 )
             }
@@ -7888,7 +7888,7 @@ struct ChallengeDetailView: View {
                 spacing: 14
             ) {
                 challengeSectionHeader(
-                    title: "Leaderboard",
+                    title: ATHLTHLocalization.choose(english: "Leaderboard", norwegian: "Ledertavle"),
                     trailing:
                         ATHLTHLocalization.counted(
                             board.count,
@@ -8206,7 +8206,7 @@ struct ChallengeDetailView: View {
                 HStack(spacing: 8) {
                     ghostCapabilityPill(
                         title:
-                            "Target",
+                            ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"),
                         icon:
                             "timer",
                         active:
@@ -8650,26 +8650,26 @@ struct ChallengeDetailView: View {
                 )
                 .padding(.bottom, 8)
 
-            ruleRow("Scoring", challenge.rules.scoring.title)
+            ruleRow(ATHLTHLocalization.choose(english: "Scoring", norwegian: "Poengberegning"), challenge.rules.scoring.title)
             if challenge.sport != .strength ||
                 challenge.rules.verificationPolicy != .manualAllowed {
                 // Existing strength challenges with older verification policies
                 // still disclose their original restrictions.
-                ruleRow("Verification", challenge.rules.verificationPolicy.title)
+                ruleRow(ATHLTHLocalization.choose(english: "Verification", norwegian: "Verifisering"), challenge.rules.verificationPolicy.title)
             }
 
             if let target = challenge.rules.targetDistanceMeters {
-                ruleRow("Distance", String(format: "%.2f km", target / 1_000))
+                ruleRow(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"), String(format: "%.2f km", target / 1_000))
             }
 
             if let duration = challenge.rules.targetDurationSeconds {
-                ruleRow("Time", challengeDuration(duration))
+                ruleRow(ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"), challengeDuration(duration))
             }
 
             if let route = challenge.rules.route {
-                ruleRow("Route", route.title)
+                ruleRow(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"), route.title)
                 ruleRow(
-                    "Match required",
+                    ATHLTHLocalization.choose(english: "Match required", norwegian: "Krav til rutetreff"),
                     "\(Int(challenge.rules.minimumRouteMatchPercent ?? 90))%"
                 )
 
@@ -8690,40 +8690,40 @@ struct ChallengeDetailView: View {
                 }
 
                 ruleRow(
-                    "Target ghost",
+                    ATHLTHLocalization.choose(english: "Target ghost", norwegian: "Målghost"),
                     challenge.rules.targetGhostAllowed
-                        ? "Allowed"
-                        : "Disabled by creator"
+                        ? ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt")
+                        : ATHLTHLocalization.choose(english: "Disabled by creator", norwegian: "Slått av av oppretteren")
                 )
                 ruleRow(
                     "Live Ghost",
                     challenge.rules.liveGhostAllowed
-                        ? "Allowed"
-                        : "Disabled by creator"
+                        ? ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt")
+                        : ATHLTHLocalization.choose(english: "Disabled by creator", norwegian: "Slått av av oppretteren")
                 )
             } else if challenge.sport == .running ||
                       challenge.sport == .walking {
                 ruleRow(
-                    "Course",
+                    ATHLTHLocalization.choose(english: "Course", norwegian: "Løype"),
                     challenge.sport == .walking
                         ? ATHLTHLocalization.choose(
                             english: "Walk Anywhere",
                             norwegian: "Gå hvor som helst"
                         )
-                        : "Run Anywhere"
+                        : ATHLTHLocalization.choose(english: "Run Anywhere", norwegian: "Løp hvor som helst")
                 )
                 ruleRow(
                     "Live Ghost",
                     challenge.rules.liveGhostAllowed
-                        ? "Allowed"
-                        : "Disabled by creator"
+                        ? ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt")
+                        : ATHLTHLocalization.choose(english: "Disabled by creator", norwegian: "Slått av av oppretteren")
                 )
 
                 if let tolerance =
                     challenge.rules.distanceTolerancePercent,
                    challenge.rules.scoring == .fastestDistance {
                     ruleRow(
-                        "Distance tolerance",
+                        ATHLTHLocalization.choose(english: "Distance tolerance", norwegian: "Distanseavvik"),
                         "±\(tolerance.formatted(.number.precision(.fractionLength(0...1))))%"
                     )
                 }
@@ -8731,10 +8731,10 @@ struct ChallengeDetailView: View {
                 if let allowTreadmill =
                     challenge.rules.allowTreadmill {
                     ruleRow(
-                        "Treadmill",
+                        ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle"),
                         allowTreadmill
-                            ? "Allowed"
-                            : "Not allowed"
+                            ? ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt")
+                            : ATHLTHLocalization.choose(english: "Not allowed", norwegian: "Ikke tillatt")
                     )
                 }
             }
@@ -8742,14 +8742,14 @@ struct ChallengeDetailView: View {
             if challenge.sport == .running ||
                 challenge.sport == .walking {
                 ruleRow(
-                    "Timing",
+                    ATHLTHLocalization.choose(english: "Timing", norwegian: "Tidtaking"),
                     challenge.rules.timeBasis.title
                 )
                 ruleRow(
                     "GPS",
                     challenge.rules.gpsRequired
-                        ? "Required"
-                        : "Optional"
+                        ? ATHLTHLocalization.choose(english: "Required", norwegian: "Påkrevd")
+                        : ATHLTHLocalization.choose(english: "Optional", norwegian: "Valgfritt")
                 )
 
                 let attemptPolicy =
@@ -8760,16 +8760,16 @@ struct ChallengeDetailView: View {
 
                 if challenge.rules.allowMultipleAttempts {
                     ruleRow(
-                        "Attempt policy",
+                        ATHLTHLocalization.choose(english: "Attempt policy", norwegian: "Forsøksregel"),
                         attemptPolicy.title
                     )
                     ruleRow(
                         "Attempt limit",
                         maxAttempts.map(String.init)
-                            ?? "Unlimited"
+                            ?? ATHLTHLocalization.choose(english: "Unlimited", norwegian: "Ubegrenset")
                     )
                 } else {
-                    ruleRow("Attempts", "One")
+                    ruleRow(ATHLTHLocalization.choose(english: "Attempts", norwegian: "Forsøk"), "One")
                 }
             }
 
@@ -8778,36 +8778,36 @@ struct ChallengeDetailView: View {
                     max(challenge.rules.heartRateZone ?? 5, 1),
                     5
                 )
-                ruleRow("Zone", "Zone \(zone)")
+                ruleRow(ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone"), "Zone \(zone)")
                 ruleRow(
                     "Zone range",
                     challengeHeartRateZonePercentText(zone)
                 )
                 ruleRow(
-                    "Leaderboard",
+                    ATHLTHLocalization.choose(english: "Leaderboard", norwegian: "Ledertavle"),
                     (
                         challenge.rules.heartRateAggregation ??
                         .totalChallenge
                     ).title
                 )
                 ruleRow(
-                    "Heart-rate source",
+                    ATHLTHLocalization.choose(english: "Heart-rate source", norwegian: "Pulskilde"),
                     "Verified Apple Health"
                 )
             }
 
             if let exercise = challenge.rules.exerciseName {
-                ruleRow("Exercise", exercise)
+                ruleRow(ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse"), exercise)
             }
 
             if let required = challenge.rules.fixedWeightKilograms {
-                ruleRow("Required weight", String(format: "%.1f kg", required))
+                ruleRow(ATHLTHLocalization.choose(english: "Required weight", norwegian: "Påkrevd vekt"), String(format: "%.1f kg", required))
             }
 
-            ruleRow("Starts", challenge.rules.startsAt.formatted(date: .abbreviated, time: .shortened))
+            ruleRow(ATHLTHLocalization.choose(english: "Starts", norwegian: "Starter"), challenge.rules.startsAt.formatted(date: .abbreviated, time: .shortened))
 
             if let endsAt = challenge.rules.endsAt {
-                ruleRow("Ends", endsAt.formatted(date: .abbreviated, time: .shortened))
+                ruleRow(ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutter"), endsAt.formatted(date: .abbreviated, time: .shortened))
             }
             }
         }
@@ -8879,8 +8879,8 @@ struct ChallengeDetailView: View {
                 if let checkIn {
                     Label(
                         checkIn.verifiedNearMeetup
-                            ? "Checked in · location verified"
-                            : "Checked in",
+                            ? ATHLTHLocalization.choose(english: "Checked in · location verified", norwegian: "Sjekket inn · posisjon bekreftet")
+                            : ATHLTHLocalization.choose(english: "Checked in", norwegian: "Sjekket inn"),
                         systemImage: checkIn.verifiedNearMeetup
                             ? "checkmark.seal.fill"
                             : "checkmark.circle.fill"
@@ -9150,7 +9150,7 @@ struct ChallengeDetailView: View {
                             }
 
                             if let match = attempt.routeMatchPercent {
-                                Text("Route match \(match, specifier: "%.0f")%")
+                                Text(ATHLTHLocalization.choose(english: "Route match", norwegian: "Rutetreff") + String(format: " %.0f %%", match))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -9313,7 +9313,7 @@ struct ChallengeDetailView: View {
         }
 
         if challenge.status == .upcoming || challenge.status == .invited {
-            return "Starts " + challenge.rules.startsAt.formatted(date: .abbreviated, time: .shortened)
+            return ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ") + challenge.rules.startsAt.formatted(date: .abbreviated, time: .shortened)
         }
 
         return challenge.status.rawValue.capitalized
@@ -9359,38 +9359,38 @@ struct ManualStrengthAttemptView: View {
                         switch challenge.rules.scoring {
                         case .heaviestWeight:
                             numericField(
-                                title: "Weight",
+                                title: ATHLTHLocalization.choose(english: "Weight", norwegian: "Vekt"),
                                 suffix: "kg",
                                 value: $weightKg
                             )
                             Stepper(
-                                "Reps: \(reps)",
+                                ATHLTHLocalization.choose(english: "Reps: \(reps)", norwegian: "Repetisjoner: \(reps)"),
                                 value: $reps,
                                 in: 0...200
                             )
 
                         case .mostReps:
                             if let fixed = challenge.rules.fixedWeightKilograms {
-                                LabeledContent("Required weight") {
+                                LabeledContent(ATHLTHLocalization.choose(english: "Required weight", norwegian: "Påkrevd vekt")) {
                                     Text("\(fixed, specifier: "%.1f") kg")
                                 }
                             } else {
                                 numericField(
-                                    title: "Weight",
+                                    title: ATHLTHLocalization.choose(english: "Weight", norwegian: "Vekt"),
                                     suffix: "kg",
                                     value: $weightKg
                                 )
                             }
 
                             Stepper(
-                                "Reps: \(reps)",
+                                ATHLTHLocalization.choose(english: "Reps: \(reps)", norwegian: "Repetisjoner: \(reps)"),
                                 value: $reps,
                                 in: 0...500
                             )
 
                         case .exerciseVolume, .workoutVolume:
                             numericField(
-                                title: "Total volume",
+                                title: ATHLTHLocalization.choose(english: "Total volume", norwegian: "Totalt volum"),
                                 suffix: "kg",
                                 value: $volumeKg
                             )
@@ -9408,7 +9408,7 @@ struct ManualStrengthAttemptView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        TextField("Note or context (optional)", text: $note, axis: .vertical)
+                        TextField(ATHLTHLocalization.choose(english: "Note or context (optional)", norwegian: "Notat (valgfritt)"), text: $note, axis: .vertical)
                     }
                 }
 

@@ -1875,7 +1875,7 @@ final class HealthKitManager: ObservableObject {
                                 domain: "ATHLTH.HealthKit",
                                 code: 502,
                                 userInfo: [NSLocalizedDescriptionKey:
-                                    "Could not preserve recovered workout pauses"]
+                                    ATHLTHLocalization.choose(english: "Could not preserve recovered workout pauses", norwegian: "Pausene i den gjenopprettede økten kunne ikke lagres")]
                             ))
                         }
                     }
@@ -1904,7 +1904,7 @@ final class HealthKitManager: ObservableObject {
         } catch {
             builder.discardWorkout()
             authorizationError =
-                "Could not save the ATHLTH strength workout to Apple Health: \(error.localizedDescription)"
+                ATHLTHLocalization.choose(english: "Could not save the ATHLTH strength workout to Apple Health: \(error.localizedDescription)", norwegian: "Styrkeøkten kunne ikke lagres i Apple Helse: \(error.localizedDescription)")
             return nil
         }
     }
@@ -3384,7 +3384,7 @@ final class HealthKitManager: ObservableObject {
                     result: result,
                     duration: selectedDuration,
                     routeMatch: nil,
-                    reason: "This interval challenge requires an outdoor GPS workout."
+                    reason: ATHLTHLocalization.choose(english: "This interval challenge requires an outdoor GPS workout.", norwegian: "Denne intervallutfordringen krever en GPS-økt ute.")
                 )
             }
             if venue != .outdoor && !isIndoor {
@@ -3392,7 +3392,7 @@ final class HealthKitManager: ObservableObject {
                     result: result,
                     duration: selectedDuration,
                     routeMatch: nil,
-                    reason: "This interval challenge requires a verified indoor workout."
+                    reason: ATHLTHLocalization.choose(english: "This interval challenge requires a verified indoor workout.", norwegian: "Denne intervallutfordringen krever en bekreftet økt inne.")
                 )
             }
         }
@@ -3404,7 +3404,7 @@ final class HealthKitManager: ObservableObject {
                 duration: selectedDuration,
                 routeMatch: nil,
                 reason:
-                    "Indoor treadmill runs are not allowed for this challenge."
+                    ATHLTHLocalization.choose(english: "Indoor treadmill runs are not allowed for this challenge.", norwegian: "Tredemølle er ikke tillatt i denne utfordringen.")
             )
         }
 
@@ -3415,7 +3415,7 @@ final class HealthKitManager: ObservableObject {
                 duration: selectedDuration,
                 routeMatch: nil,
                 reason:
-                    "GPS verification is required, so an indoor treadmill run cannot qualify."
+                    ATHLTHLocalization.choose(english: "GPS verification is required, so an indoor treadmill run cannot qualify.", norwegian: "GPS-kontroll er påkrevd, så en tur på tredemølle teller ikke.")
             )
         }
 
@@ -3432,7 +3432,7 @@ final class HealthKitManager: ObservableObject {
                 duration: selectedDuration,
                 routeMatch: nil,
                 reason:
-                    "No qualifying GPS route was available for this attempt."
+                    ATHLTHLocalization.choose(english: "No qualifying GPS route was available for this attempt.", norwegian: "Forsøket mangler en gyldig GPS-rute.")
             )
         }
 
@@ -3463,13 +3463,13 @@ final class HealthKitManager: ObservableObject {
                     score: 0,
                     detail: String(
                         format:
-                            "%.0f%% route match",
+                            ATHLTHLocalization.choose(english: "%.0f%% route match", norwegian: "%.0f %% rutetreff"),
                         routeMatch ?? 0
                     ),
                     isEligible: false,
                     ineligibilityReason: String(
                         format:
-                            "Route match %.0f%% · required %.0f%%.",
+                            ATHLTHLocalization.choose(english: "Route match %.0f%% · required %.0f%%.", norwegian: "Rutetreff %.0f %% · krav %.0f %%."),
                         routeMatch ?? 0,
                         requiredMatch
                     )
@@ -3493,7 +3493,7 @@ final class HealthKitManager: ObservableObject {
                     duration: selectedDuration,
                     routeMatch: routeMatch,
                     reason:
-                        "Start or finish was outside the allowed \(Int(tolerance)) m tolerance."
+                        ATHLTHLocalization.choose(english: "Start or finish was outside the allowed \(Int(tolerance)) m tolerance.", norwegian: "Start eller mål var utenfor grensen på \(Int(tolerance)) m.")
                 )
             }
         }
@@ -3513,7 +3513,7 @@ final class HealthKitManager: ObservableObject {
                     result: result,
                     duration: selectedDuration,
                     routeMatch: routeMatch,
-                    reason: "Completed ATHLTH structured work intervals are required. Warmup and cooldown are not counted."
+                    reason: ATHLTHLocalization.choose(english: "Completed ATHLTH structured work intervals are required. Warmup and cooldown are not counted.", norwegian: "Fullførte intervalldrag i ATHLTH er påkrevd. Oppvarming og nedjogging teller ikke.")
                 )
             }
 
@@ -3527,7 +3527,7 @@ final class HealthKitManager: ObservableObject {
                     result: result,
                     duration: selectedDuration,
                     routeMatch: routeMatch,
-                    reason: "Not enough GPS-measured climbing and descending for the required hill repeats."
+                    reason: ATHLTHLocalization.choose(english: "Not enough GPS-measured climbing and descending for the required hill repeats.", norwegian: "For lite stigning og fall målt med GPS til bakkedragene som kreves.")
                 )
             }
 
@@ -3544,7 +3544,7 @@ final class HealthKitManager: ObservableObject {
                                 work.meters / 1_000, work.count)
             case .completedRepeats:
                 score = Double(work.count)
-                detail = "\(work.count) completed work reps"
+                detail = ATHLTHLocalization.choose(english: "\(work.count) completed work reps", norwegian: "\(work.count) fullførte drag")
             }
             return ChallengeRunningEvidence(
                 startedAt: result.startedAt,
@@ -3570,7 +3570,7 @@ final class HealthKitManager: ObservableObject {
                     duration: selectedDuration,
                     routeMatch: routeMatch,
                     reason:
-                        "This challenge has no valid target distance."
+                        ATHLTHLocalization.choose(english: "This challenge has no valid target distance.", norwegian: "Utfordringen har ingen gyldig måldistanse.")
                 )
             }
 
@@ -3603,7 +3603,7 @@ final class HealthKitManager: ObservableObject {
                             routeMatch,
                         reason: String(
                             format:
-                                "%.2f km completed · allowed %.2f–%.2f km.",
+                                ATHLTHLocalization.choose(english: "%.2f km completed · allowed %.2f–%.2f km.", norwegian: "%.2f km fullført · tillatt %.2f–%.2f km."),
                             result.distanceMeters /
                                 1_000,
                             lower / 1_000,
@@ -3625,7 +3625,7 @@ final class HealthKitManager: ObservableObject {
                             routeMatch,
                         reason: String(
                             format:
-                                "%.2f km completed · %.2f km required.",
+                                ATHLTHLocalization.choose(english: "%.2f km completed · %.2f km required.", norwegian: "%.2f km fullført · krav %.2f km."),
                             result.distanceMeters /
                                 1_000,
                             target / 1_000
@@ -3651,7 +3651,7 @@ final class HealthKitManager: ObservableObject {
                         routeMatch:
                             routeMatch,
                         reason:
-                            "ATHLTH could not verify the target distance from the GPS track."
+                            ATHLTHLocalization.choose(english: "ATHLTH could not verify the target distance from the GPS track.", norwegian: "ATHLTH kunne ikke bekrefte måldistansen fra GPS-sporet.")
                     )
                 }
 
@@ -3671,7 +3671,7 @@ final class HealthKitManager: ObservableObject {
                     routeMatch:
                         routeMatch,
                     reason:
-                        "GPS verification is required for this attempt."
+                        ATHLTHLocalization.choose(english: "GPS verification is required for this attempt.", norwegian: "Forsøket krever GPS-kontroll.")
                 )
             }
 
@@ -3697,7 +3697,7 @@ final class HealthKitManager: ObservableObject {
                     duration: selectedDuration,
                     routeMatch: routeMatch,
                     reason:
-                        "A specific route is required for this challenge."
+                        ATHLTHLocalization.choose(english: "A specific route is required for this challenge.", norwegian: "Utfordringen krever en bestemt rute.")
                 )
             }
 
@@ -3727,7 +3727,7 @@ final class HealthKitManager: ObservableObject {
                     duration: selectedDuration,
                     routeMatch: routeMatch,
                     reason:
-                        "This challenge has no valid time target."
+                        ATHLTHLocalization.choose(english: "This challenge has no valid time target.", norwegian: "Utfordringen har ikke noe gyldig tidsmål.")
                 )
             }
 
@@ -3742,7 +3742,7 @@ final class HealthKitManager: ObservableObject {
                     duration: selectedDuration,
                     routeMatch: routeMatch,
                     reason:
-                        "ATHLTH could not verify distance inside the required time window."
+                        ATHLTHLocalization.choose(english: "ATHLTH could not verify distance inside the required time window.", norwegian: "ATHLTH kunne ikke bekrefte distansen innenfor tidskravet.")
                 )
             }
 
@@ -3793,7 +3793,7 @@ final class HealthKitManager: ObservableObject {
                 duration: selectedDuration,
                 routeMatch: routeMatch,
                 reason:
-                    "This is not a running scoring rule."
+                    ATHLTHLocalization.choose(english: "This is not a running scoring rule.", norwegian: "Dette er ikke en poengregel for løping.")
             )
         }
     }
@@ -3995,7 +3995,7 @@ final class HealthKitManager: ObservableObject {
         let peak = values.max()
 
         var detail =
-            "\(challengeClock(zoneSeconds)) in Zone \(zone)"
+            ATHLTHLocalization.choose(english: "\(challengeClock(zoneSeconds)) in Zone \(zone)", norwegian: "\(challengeClock(zoneSeconds)) i sone \(zone)")
 
         if let peak {
             detail +=
@@ -4743,7 +4743,7 @@ final class HealthKitManager: ObservableObject {
             return GoalAutomationEvidence(
                 currentValue: sample.0,
                 evidenceDate: sample.1,
-                description: String(format: "Apple Health weight: %.1f kg", sample.0)
+                description: String(format: ATHLTHLocalization.choose(english: "Apple Health weight: %.1f kg", norwegian: "Vekt i Apple Helse: %.1f kg"), sample.0)
             )
 
         case .singleWorkoutDistanceMeters:
@@ -4786,7 +4786,7 @@ final class HealthKitManager: ObservableObject {
             return GoalAutomationEvidence(
                 currentValue: Double(candidates.count),
                 evidenceDate: candidates.map(\.endDate).max() ?? endDate,
-                description: "\(candidates.count) qualifying workouts since this goal started"
+                description: ATHLTHLocalization.choose(english: "\(candidates.count) qualifying workouts since this goal started", norwegian: "\(candidates.count) gyldige økter siden målet startet")
             )
 
         case .dailySteps:

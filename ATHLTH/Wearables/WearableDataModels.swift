@@ -71,11 +71,11 @@ enum GarminIntegrationState: String, Codable, Hashable {
         case .awaitingDeveloperAccess:
             return "Awaiting Garmin access"
         case .readyForAuthorization:
-            return "Ready to connect"
+            return ATHLTHLocalization.choose(english: "Ready to connect", norwegian: "Klar til å kobles til")
         case .connected:
             return "Connected"
         case .unavailable:
-            return "Unavailable"
+            return ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig")
         }
     }
 }

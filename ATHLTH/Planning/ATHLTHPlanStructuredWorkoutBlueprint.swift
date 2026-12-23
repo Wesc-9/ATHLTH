@@ -178,7 +178,7 @@ struct ATHLTHPlanWeekDayEdit: Codable, Hashable {
 
     func applying(to original: PlannedSession?) -> PlannedSession {
         var result = original ?? PlannedSession(
-            id: UUID(), title: title ?? kind?.title ?? "Workout",
+            id: UUID(), title: title ?? kind?.title ?? ATHLTHLocalization.choose(english: "Workout", norwegian: "Økt"),
             kind: kind ?? .strength, scheduledStart: nil,
             durationMinutes: durationMinutes ?? 45,
             targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil,

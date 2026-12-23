@@ -688,11 +688,11 @@ struct RunQuickStartConfiguration {
         }
         switch mode {
         case .free:
-            return "Free Run"
+            return ATHLTHLocalization.choose(english: "Free Run", norwegian: "Fri løpetur")
         case .route:
-            return route?.title ?? "Route Run"
+            return route?.title ?? ATHLTHLocalization.choose(english: "Route Run", norwegian: "Rutetur")
         case .structured:
-            return workout?.title ?? "Running Workout"
+            return workout?.title ?? ATHLTHLocalization.choose(english: "Running Workout", norwegian: "Løpeøkt")
         }
     }
 }
@@ -1219,7 +1219,7 @@ struct QuickStartWorkoutDeviceCard: View {
 
     var body: some View {
         ATHLTHCard {
-            ATHLTHSectionHeader(title: "Workout device")
+            ATHLTHSectionHeader(title: ATHLTHLocalization.choose(english: "Workout device", norwegian: "Øktenhet"))
 
             VStack(spacing: 10) {
                 deviceRow(
@@ -2043,7 +2043,7 @@ struct RunQuickStartSheet: View {
             }) {
                 NavigationStack {
                     RunningWorkoutLibraryView(
-                        selectionTitle: "Choose Workout"
+                        selectionTitle: ATHLTHLocalization.choose(english: "Choose Workout", norwegian: "Velg økt")
                     ) { workout in
                         advancedWorkout = nil
                         selectedExerciseSource = false
@@ -3130,7 +3130,7 @@ struct RunQuickStartSheet: View {
                                         : ATHLTHLocalization
                                             .format(
                                                 english:
-                                                    "%d routes available",
+                                                    ATHLTHLocalization.choose(english: "%d routes available", norwegian: "%d ruter tilgjengelig"),
                                                 norwegian:
                                                     "%d ruter tilgjengelig",
                                                 session
@@ -3283,7 +3283,7 @@ struct RunQuickStartSheet: View {
                         Text(
                             advancedWorkout?.title ??
                                 selectedWorkout?.title ??
-                                "Choose a running workout"
+                                ATHLTHLocalization.choose(english: "Choose a running workout", norwegian: "Velg en løpeøkt")
                         )
                         .font(.headline)
 
@@ -3309,8 +3309,8 @@ struct RunQuickStartSheet: View {
                     } label: {
                         Text(
                             selectedWorkout == nil && advancedWorkout == nil
-                                ? "Choose"
-                                : "Change"
+                                ? ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg")
+                                : ATHLTHLocalization.choose(english: "Change", norwegian: "Endre")
                         )
                     }
                     .buttonStyle(.borderedProminent)
@@ -4279,12 +4279,12 @@ struct RunQuickStartSheet: View {
         if meters >= 1_000 {
             return String(
                 format:
-                    "%.1f km from route start",
+                    ATHLTHLocalization.choose(english: "%.1f km from route start", norwegian: "%.1f km fra rutestart"),
                 meters / 1_000
             )
         }
 
-        return "\(Int(meters.rounded())) m from route start"
+        return ATHLTHLocalization.choose(english: "\(Int(meters.rounded())) m from route start", norwegian: "\(Int(meters.rounded())) m fra rutestart")
     }
 
     private func openDirectionsToRouteStart() {
@@ -5291,10 +5291,10 @@ private func watchIntensityText(
     case .none:
         return nil
     case .easy:
-        return "Easy effort"
+        return ATHLTHLocalization.choose(english: "Easy effort", norwegian: "Rolig innsats")
     case .heartRateZone:
         return intensity.heartRateZone.map {
-            "Heart-rate zone \($0)"
+            ATHLTHLocalization.choose(english: "Heart-rate zone \($0)", norwegian: "Pulssone \($0)")
         }
     case .rpe:
         return intensity.rpe.map {

@@ -853,7 +853,7 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             pendingPlaybackURI = nil
             pendingPlaybackPlaylist = nil
             lastErrorMessage =
-                "Spotify playback control is unavailable in this build."
+                ATHLTHLocalization.choose(english: "Spotify playback control is unavailable in this build.", norwegian: "Spotify-kontroll er ikke tilgjengelig i denne versjonen.")
             return
         }
 
@@ -899,7 +899,7 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         } else {
             workoutAutoplayGate.end()
             lastErrorMessage =
-                "Spotify is not installed on this iPhone."
+                ATHLTHLocalization.choose(english: "Spotify is not installed on this iPhone.", norwegian: "Spotify er ikke installert på denne iPhonen.")
         }
     }
 
@@ -1388,7 +1388,7 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         pkceAuthorizationStarted = true
         connectionState = .connecting
         lastErrorMessage =
-            "Opening secure Spotify sign-in…"
+            ATHLTHLocalization.choose(english: "Opening secure Spotify sign-in…", norwegian: "Åpner sikker innlogging til Spotify…")
 
         let verifier = Self.makeCodeVerifier()
         let state = UUID().uuidString
@@ -1403,10 +1403,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             pkceAuthorizationStarted = false
             connectionState =
                 .error(
-                    "Could not prepare Spotify login."
+                    ATHLTHLocalization.choose(english: "Could not prepare Spotify login.", norwegian: "Kunne ikke klargjøre innloggingen til Spotify.")
                 )
             lastErrorMessage =
-                "Could not prepare Spotify login."
+                ATHLTHLocalization.choose(english: "Could not prepare Spotify login.", norwegian: "Kunne ikke klargjøre innloggingen til Spotify.")
             return
         }
 
@@ -1438,10 +1438,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             pkceAuthorizationStarted = false
             connectionState =
                 .error(
-                    "Could not prepare Spotify login."
+                    ATHLTHLocalization.choose(english: "Could not prepare Spotify login.", norwegian: "Kunne ikke klargjøre innloggingen til Spotify.")
                 )
             lastErrorMessage =
-                "Could not prepare Spotify login."
+                ATHLTHLocalization.choose(english: "Could not prepare Spotify login.", norwegian: "Kunne ikke klargjøre innloggingen til Spotify.")
             return
         }
 
@@ -1468,10 +1468,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             pkceAuthorizationStarted = false
             connectionState =
                 .error(
-                    "Could not open Spotify login."
+                    ATHLTHLocalization.choose(english: "Could not open Spotify login.", norwegian: "Kunne ikke åpne innloggingen til Spotify.")
                 )
             lastErrorMessage =
-                "Could not open Spotify login."
+                ATHLTHLocalization.choose(english: "Could not open Spotify login.", norwegian: "Kunne ikke åpne innloggingen til Spotify.")
         }
     }
 
@@ -1505,10 +1505,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         guard let callbackURL else {
             connectionState =
                 .error(
-                    "Spotify did not return to ATHLTH."
+                    ATHLTHLocalization.choose(english: "Spotify did not return to ATHLTH.", norwegian: "Spotify gikk ikke tilbake til ATHLTH.")
                 )
             lastErrorMessage =
-                "Spotify did not return a callback URL to ATHLTH."
+                ATHLTHLocalization.choose(english: "Spotify did not return a callback URL to ATHLTH.", norwegian: "Spotify sendte ikke innloggingen tilbake til ATHLTH.")
             return
         }
 
@@ -1517,10 +1517,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         ) else {
             connectionState =
                 .error(
-                    "Spotify returned an unexpected callback."
+                    ATHLTHLocalization.choose(english: "Spotify returned an unexpected callback.", norwegian: "Spotify sendte et uventet svar.")
                 )
             lastErrorMessage =
-                "Spotify returned an unexpected callback location. Expected \(redirectURI), received \(callbackLocationForDiagnostics(callbackURL))."
+                ATHLTHLocalization.choose(english: "Spotify returned an unexpected callback location. Expected \(redirectURI), received \(callbackLocationForDiagnostics(callbackURL)).", norwegian: "Spotify svarte fra en uventet adresse. Forventet \(redirectURI), fikk \(callbackLocationForDiagnostics(callbackURL)).")
             return
         }
 
@@ -1530,10 +1530,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         ) else {
             connectionState =
                 .error(
-                    "Spotify callback could not be read."
+                    ATHLTHLocalization.choose(english: "Spotify callback could not be read.", norwegian: "Svaret fra Spotify kunne ikke leses.")
                 )
             lastErrorMessage =
-                "Spotify returned a callback URL that ATHLTH could not parse."
+                ATHLTHLocalization.choose(english: "Spotify returned a callback URL that ATHLTH could not parse.", norwegian: "Spotify sendte et svar ATHLTH ikke kunne lese.")
             return
         }
 
@@ -1558,8 +1558,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
               let code = values["code"],
               !code.isEmpty
         else {
-            connectionState = .error("Spotify login could not be verified.")
-            lastErrorMessage = "Spotify login could not be verified."
+            connectionState = .error(ATHLTHLocalization.choose(english: "Spotify login could not be verified.", norwegian: "Innloggingen til Spotify kunne ikke bekreftes."))
+            lastErrorMessage = ATHLTHLocalization.choose(english: "Spotify login could not be verified.", norwegian: "Innloggingen til Spotify kunne ikke bekreftes.")
             return
         }
 
@@ -2096,7 +2096,7 @@ extension SpotifyPlaybackStore: SPTSessionManagerDelegate {
             self.deleteStoredSession()
             self.pkceAuthorizationStarted = false
             self.lastErrorMessage =
-                "Spotify sign-in needs to be refreshed securely."
+                ATHLTHLocalization.choose(english: "Spotify sign-in needs to be refreshed securely.", norwegian: "Du må logge inn på Spotify på nytt.")
             self.beginPKCEAuthorizationIfNeeded()
         }
     }
@@ -2241,7 +2241,7 @@ private enum SpotifyPlaybackError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "Spotify returned an invalid response."
+            return ATHLTHLocalization.choose(english: "Spotify returned an invalid response.", norwegian: "Spotify sendte et ugyldig svar.")
         case .authorizationExpired:
             return "Spotify authorization has expired. Reconnect Spotify."
         case .authorizationMessage(let message):

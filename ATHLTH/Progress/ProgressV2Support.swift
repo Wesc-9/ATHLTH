@@ -12,11 +12,11 @@ enum ProgressTrendMetric: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .training: return "Training"
-        case .workouts: return "Workouts"
-        case .distance: return "Distance"
+        case .training: return ATHLTHLocalization.choose(english: "Training", norwegian: "Trening")
+        case .workouts: return ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter")
+        case .distance: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
         case .steps: return "Steps"
-        case .sleep: return "Sleep"
+        case .sleep: return ATHLTHLocalization.choose(english: "Sleep", norwegian: "Søvn")
         }
     }
 
@@ -39,8 +39,8 @@ enum ProgressMetricDetailKind: String, Identifiable {
 
     var title: String {
         switch self {
-        case .training: return "Training Time"
-        case .distance: return "Distance"
+        case .training: return ATHLTHLocalization.choose(english: "Training Time", norwegian: "Treningstid")
+        case .distance: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
         }
     }
 
@@ -92,7 +92,7 @@ struct ProgressPersonalRecordsView: View {
             }
 
             if !repRecords.isEmpty {
-                Section("Rep Records") {
+                Section(ATHLTHLocalization.choose(english: "Rep Records", norwegian: "Repetisjonsrekorder")) {
                     ForEach(repRecords) { record in
                         HStack {
                             Text(record.exerciseName)

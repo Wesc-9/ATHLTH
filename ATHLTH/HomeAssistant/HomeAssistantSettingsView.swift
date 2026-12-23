@@ -854,7 +854,7 @@ struct HomeAssistantSettingsView: View {
             )
 
             sharingToggle(
-                title: "Recovery",
+                title: ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon"),
                 detail: ATHLTHLocalization.choose(
                     english:
                         "Shares ATHLTH's 0–100 recovery score. Off by default.",

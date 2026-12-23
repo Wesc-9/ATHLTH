@@ -69,7 +69,7 @@ struct CommunityGroupEventAdvancedEditor: View {
 
             if options.capacity != nil {
                 Stepper(
-                    "Capacity: \(options.capacity ?? 20)",
+                    ATHLTHLocalization.choose(english: "Capacity: \(options.capacity ?? 20)", norwegian: "Plasser: \(options.capacity ?? 20)"),
                     value: capacityValue,
                     in: 1...5_000
                 )
@@ -114,7 +114,7 @@ struct CommunityGroupEventAdvancedEditor: View {
 
             if let end = options.endsAt {
                 DatePicker(
-                    "Ends",
+                    ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutter"),
                     selection:
                         Binding(
                             get: { end },
@@ -156,7 +156,7 @@ struct CommunityGroupEventAdvancedEditor: View {
                 if let repeatUntil =
                     options.repeatUntil {
                     DatePicker(
-                        "Repeat until",
+                        ATHLTHLocalization.choose(english: "Repeat until", norwegian: "Gjenta til"),
                         selection:
                             Binding(
                                 get: {
@@ -377,7 +377,7 @@ struct CommunityGroupChallengeAdvancedEditor:
 
             if options.attemptLimit != nil {
                 Stepper(
-                    "Attempts: \(options.attemptLimit ?? 1)",
+                    ATHLTHLocalization.choose(english: "Attempts: \(options.attemptLimit ?? 1)", norwegian: "Forsøk: \(options.attemptLimit ?? 1)"),
                     value: attemptLimitValue,
                     in: 1...100
                 )
@@ -403,7 +403,7 @@ struct CommunityGroupChallengeAdvancedEditor:
 
             if options.routeVerificationEnabled {
                 Stepper(
-                    "GPS tolerance: \(options.routeToleranceMeters) m",
+                    ATHLTHLocalization.choose(english: "GPS tolerance: \(options.routeToleranceMeters) m", norwegian: "GPS-toleranse: \(options.routeToleranceMeters) m"),
                     value:
                         $options.routeToleranceMeters,
                     in: 25...500,

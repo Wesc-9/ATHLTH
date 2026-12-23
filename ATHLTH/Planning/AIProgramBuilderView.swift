@@ -10,7 +10,7 @@ private enum AIProgramTimelineMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .weeks: return "Weeks"
-        case .endDate: return "End date"
+        case .endDate: return ATHLTHLocalization.choose(english: "End date", norwegian: "Sluttdato")
         }
     }
 }
@@ -4041,8 +4041,8 @@ struct AIProgramBuilderView: View {
 
                 Text(
                     showingQuestions
-                        ? "Build around\nyour life."
-                        : "Your plan,\nmade personal."
+                        ? ATHLTHLocalization.choose(english: "Build around\nyour life.", norwegian: "Bygg rundt\nlivet ditt.")
+                        : ATHLTHLocalization.choose(english: "Your plan,\nmade personal.", norwegian: "Planen din,\nlaget for deg.")
                 )
                 .font(
                     .system(
@@ -4056,8 +4056,8 @@ struct AIProgramBuilderView: View {
 
                 Text(
                     showingQuestions
-                        ? "Tell ATHLTH what matters. We’ll combine it with your goals, schedule and training profile."
-                        : "Review the inputs that shape your adaptive training plan before ATHLTH Coach builds it."
+                        ? ATHLTHLocalization.choose(english: "Tell ATHLTH what matters. We’ll combine it with your goals, schedule and training profile.", norwegian: "Fortell hva som er viktig for deg. Vi kombinerer det med målene, timeplanen og treningsprofilen din.")
+                        : ATHLTHLocalization.choose(english: "Review the inputs that shape your adaptive training plan before ATHLTH Coach builds it.", norwegian: "Se over valgene som former planen før ATHLTH Coach bygger den.")
                 )
                 .font(.subheadline)
                 .foregroundStyle(
@@ -4110,7 +4110,7 @@ struct AIProgramBuilderView: View {
                         coachChip(trainingFocus.title)
                         coachChip(
                             gymAccess == "Yes"
-                                ? "Gym access"
+                                ? ATHLTHLocalization.choose(english: "Gym access", norwegian: "Tilgang til treningssenter")
                                 : "Home / outdoors"
                         )
                     }
@@ -4129,7 +4129,7 @@ struct AIProgramBuilderView: View {
         VStack(alignment: .leading, spacing: 10) {
             coachSectionHeading(
                 eyebrow: "PLAN DETAILS",
-                title: "How should training fit?"
+                title: ATHLTHLocalization.choose(english: "How should training fit?", norwegian: "Hvordan skal treningen passe inn?")
             )
 
             coachCard {
@@ -4179,7 +4179,7 @@ struct AIProgramBuilderView: View {
                 Divider()
 
                 Stepper(
-                    "About \(sessionDurationMinutes) min per session",
+                    ATHLTHLocalization.choose(english: "About \(sessionDurationMinutes) min per session", norwegian: "Omtrent \(sessionDurationMinutes) min per økt"),
                     value: $sessionDurationMinutes,
                     in: 20...180,
                     step: 5
@@ -4191,7 +4191,7 @@ struct AIProgramBuilderView: View {
                 Divider()
 
                 TextField(
-                    "Any other preferences? Preferred split, race details…",
+                    ATHLTHLocalization.choose(english: "Any other preferences? Preferred split, race details…", norwegian: "Andre ønsker? Oppdeling av øktene, detaljer om løpet …"),
                     text: $userNotes,
                     axis: .vertical
                 )
@@ -4218,7 +4218,7 @@ struct AIProgramBuilderView: View {
                     }
                     Text(
                         isGenerating
-                            ? "Building your plan…"
+                            ? ATHLTHLocalization.choose(english: "Building your plan…", norwegian: "Bygger planen din…")
                             : mode.actionTitle
                     )
                     .font(.headline)
@@ -4325,7 +4325,7 @@ struct AIProgramBuilderView: View {
 
         let interests = useProfileInterests
             ? (session.onboardingProfile?.interests.map(\.title).sorted().joined(separator: ", ") ?? "")
-            : "Not shared"
+            : ATHLTHLocalization.choose(english: "Not shared", norwegian: "Ikke delt")
         let equipment = homeEquipment.sorted().joined(separator: ", ")
         return """
         Confirmed training profile:
@@ -4348,7 +4348,7 @@ struct AIProgramBuilderView: View {
         VStack(alignment: .leading, spacing: 10) {
             coachSectionHeading(
                 eyebrow: "01 · EXPERIENCE",
-                title: "Where are you starting?"
+                title: ATHLTHLocalization.choose(english: "Where are you starting?", norwegian: "Hvor starter du?")
             )
 
             coachCard {
@@ -4363,7 +4363,7 @@ struct AIProgramBuilderView: View {
                 Divider()
 
                 Stepper(
-                    "Currently \(currentSessionsPerWeek) sessions per week",
+                    ATHLTHLocalization.choose(english: "Currently \(currentSessionsPerWeek) sessions per week", norwegian: "Nå \(currentSessionsPerWeek) økter i uken"),
                     value: $currentSessionsPerWeek,
                     in: 0...14
                 )
@@ -4491,7 +4491,7 @@ struct AIProgramBuilderView: View {
                         }
                     }
                     TextField(
-                        "Example: Improve my 10K pace without losing strength. Keep Mondays light and prioritize recovery after long runs.",
+                        ATHLTHLocalization.choose(english: "Example: Improve my 10K pace without losing strength. Keep Mondays light and prioritize recovery after long runs.", norwegian: "For eksempel: Bli raskere på 10 km uten å miste styrke. Rolige mandager og god restitusjon etter langturer."),
                         text: $coachFocusNotes,
                         axis: .vertical
                     )
@@ -4532,7 +4532,7 @@ struct AIProgramBuilderView: View {
         VStack(alignment: .leading, spacing: 10) {
             coachSectionHeading(
                 eyebrow: "03 · ENVIRONMENT",
-                title: "Where can you train?"
+                title: ATHLTHLocalization.choose(english: "Where can you train?", norwegian: "Hvor kan du trene?")
             )
 
             coachCard {
@@ -4566,7 +4566,7 @@ struct AIProgramBuilderView: View {
                 }
 
                 TextField(
-                    "Other equipment (optional)",
+                    ATHLTHLocalization.choose(english: "Other equipment (optional)", norwegian: "Annet utstyr (valgfritt)"),
                     text: $otherEquipment,
                     axis: .vertical
                 )
@@ -4581,7 +4581,7 @@ struct AIProgramBuilderView: View {
 
             coachCard {
                 TextField(
-                    "Injuries, limitations or movements to avoid (optional)",
+                    ATHLTHLocalization.choose(english: "Injuries, limitations or movements to avoid (optional)", norwegian: "Skader, begrensninger eller bevegelser du vil unngå (valgfritt)"),
                     text: $limitations,
                     axis: .vertical
                 )
@@ -4623,8 +4623,8 @@ struct AIProgramBuilderView: View {
     private var goalsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             coachSectionHeading(
-                eyebrow: "GOALS",
-                title: "What are we training for?"
+                eyebrow: ATHLTHLocalization.choose(english: "GOALS", norwegian: "MÅL"),
+                title: ATHLTHLocalization.choose(english: "What are we training for?", norwegian: "Hva trener vi mot?")
             )
 
             coachCard {
@@ -4670,10 +4670,10 @@ struct AIProgramBuilderView: View {
 
     private var timelineSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            coachSectionHeading(eyebrow: "TIMELINE", title: "Set the training window")
+            coachSectionHeading(eyebrow: "TIMELINE", title: ATHLTHLocalization.choose(english: "Set the training window", norwegian: "Velg treningsperioden"))
             coachCard {
             DatePicker(
-                "Start date",
+                ATHLTHLocalization.choose(english: "Start date", norwegian: "Startdato"),
                 selection: $startDate,
                 displayedComponents: .date
             )
@@ -4700,7 +4700,7 @@ struct AIProgramBuilderView: View {
 
             if timelineMode == .weeks {
                 Stepper(
-                    "\(weekCount) \(weekCount == 1 ? "week" : "weeks")",
+                    ATHLTHLocalization.choose(english: "\(weekCount) \(weekCount == 1 ? "week" : "weeks")", norwegian: "\(weekCount) \(weekCount == 1 ? "uke" : "uker")"),
                     value: $weekCount,
                     in: 1...52
                 )
@@ -4709,7 +4709,7 @@ struct AIProgramBuilderView: View {
                 }
             } else {
                 DatePicker(
-                    "End date",
+                    ATHLTHLocalization.choose(english: "End date", norwegian: "Sluttdato"),
                     selection: $endDate,
                     in: startDate...(
                         Calendar.current.date(
@@ -4726,7 +4726,7 @@ struct AIProgramBuilderView: View {
             }
 
             LabeledContent(
-                "Program window",
+                ATHLTHLocalization.choose(english: "Program window", norwegian: "Programperiode"),
                 value: "\(resolvedWeeks) \(resolvedWeeks == 1 ? "week" : "weeks")"
             )
 
@@ -4746,7 +4746,7 @@ struct AIProgramBuilderView: View {
 
     private var availabilitySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            coachSectionHeading(eyebrow: "SCHEDULE", title: "When can you train?")
+            coachSectionHeading(eyebrow: "SCHEDULE", title: ATHLTHLocalization.choose(english: "When can you train?", norwegian: "Når kan du trene?"))
             coachCard {
             HStack(spacing: 7) {
                 ForEach(1...7, id: \.self) { index in
@@ -4825,7 +4825,7 @@ struct AIProgramBuilderView: View {
                 value: "\(draft.weeks.count) weeks"
             )
             LabeledContent(
-                "Sessions",
+                ATHLTHLocalization.choose(english: "Sessions", norwegian: "Økter"),
                 value: "\(draft.sessionCount)"
             )
 
@@ -5541,10 +5541,10 @@ struct AIProgramBuilderView: View {
                        endDate: endDate
                    ) {
                     errorMessage =
-                        "This program overlaps with \(conflict.title). Adjust the dates so only one plan is active at a time."
+                        ATHLTHLocalization.choose(english: "This program overlaps with \(conflict.title). Adjust the dates so only one plan is active at a time.", norwegian: "Programmet overlapper med \(conflict.title). Juster datoene slik at bare én plan er aktiv om gangen.")
                 } else {
                     errorMessage =
-                        "ATHLTH could not add this program to your plan timeline."
+                        ATHLTHLocalization.choose(english: "ATHLTH could not add this program to your plan timeline.", norwegian: "Programmet kunne ikke legges til i planen din.")
                 }
                 return
             }
@@ -5559,7 +5559,7 @@ struct AIProgramBuilderView: View {
                 generated, expectedPlanID: completingPlanID,
                 expectedVersion: completingPlanVersion
             ) else {
-                errorMessage = "The plan changed while this draft was being prepared. Close ATHLTH Coach and reopen the plan to generate a fresh draft."
+                errorMessage = ATHLTHLocalization.choose(english: "The plan changed while this draft was being prepared. Close ATHLTH Coach and reopen the plan to generate a fresh draft.", norwegian: "Planen ble endret mens utkastet ble laget. Lukk ATHLTH Coach og åpne planen på nytt for å lage et nytt utkast.")
                 return
             }
 

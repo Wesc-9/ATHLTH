@@ -965,7 +965,7 @@ struct GoalDetailView: View {
                     Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
                 }
             } else {
-                ContentUnavailableView("Goal unavailable", systemImage: "target")
+                ContentUnavailableView(ATHLTHLocalization.choose(english: "Goal unavailable", norwegian: "Målet er utilgjengelig"), systemImage: "target")
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -1379,8 +1379,8 @@ struct GoalDetailView: View {
                     } else if let rule = milestone.automationRule, rule.isEnabled {
                         Label(
                             milestone.manualOverride == .forceIncomplete
-                                ? "Automatic tracking paused by manual override"
-                                : "Automatic from \(rule.dataSource.title)",
+                                ? ATHLTHLocalization.choose(english: "Automatic tracking paused by manual override", norwegian: "Automatisk sporing er satt på pause av en manuell endring")
+                                : ATHLTHLocalization.choose(english: "Automatic from \(rule.dataSource.title)", norwegian: "Automatisk fra \(rule.dataSource.title)"),
                             systemImage: rule.dataSource.systemImage
                         )
                         .font(.caption2)
@@ -1668,9 +1668,9 @@ struct GoalDetailView: View {
 
     private func completionText(_ method: GoalCompletionMethod) -> String {
         switch method {
-        case .automaticAppleHealth: return "Completed from Apple Health"
-        case .automaticATHLTH: return "Completed from ATHLTH"
-        case .manual: return "Completed manually"
+        case .automaticAppleHealth: return ATHLTHLocalization.choose(english: "Completed from Apple Health", norwegian: "Fullført fra Apple Helse")
+        case .automaticATHLTH: return ATHLTHLocalization.choose(english: "Completed from ATHLTH", norwegian: "Fullført fra ATHLTH")
+        case .manual: return ATHLTHLocalization.choose(english: "Completed manually", norwegian: "Fullført manuelt")
         }
     }
 
@@ -4752,8 +4752,8 @@ struct GoalCreationView: View {
         case .endurance: return "\(activity.title) \(targetValue.cleanNumber) km"
         case .strength: return "\(exerciseName) \(targetValue.cleanNumber) kg"
         case .body: return "Reach \(targetValue.cleanNumber) kg"
-        case .consistency: return "Complete \(targetValue.cleanNumber) workouts"
-        case .recovery: return "Sleep \(targetValue.cleanNumber) hours"
+        case .consistency: return ATHLTHLocalization.choose(english: "Complete \(targetValue.cleanNumber) workouts", norwegian: "Fullfør \(targetValue.cleanNumber) økter")
+        case .recovery: return ATHLTHLocalization.choose(english: "Sleep \(targetValue.cleanNumber) hours", norwegian: "Sov \(targetValue.cleanNumber) timer")
         case .custom: return ""
         }
     }
@@ -5000,7 +5000,7 @@ struct GoalCreationView: View {
                 return GoalMilestone(
                     createdAt: createdAt,
                     title: "\(activity.title) \((milestoneMeters / 1_000).cleanNumber) km",
-                    targetDescription: "Single qualifying workout",
+                    targetDescription: ATHLTHLocalization.choose(english: "Single qualifying workout", norwegian: "Én gyldig økt"),
                     automationRule: GoalAutomationRule(
                         dataSource: .appleHealth,
                         metric: .singleWorkoutDistanceMeters,
@@ -5019,7 +5019,7 @@ struct GoalCreationView: View {
                 GoalMilestone(
                     createdAt: createdAt,
                     title: "\(exerciseName) \(weight.cleanNumber) kg",
-                    targetDescription: "Logged set in ATHLTH after goal creation",
+                    targetDescription: ATHLTHLocalization.choose(english: "Logged set in ATHLTH after goal creation", norwegian: "Sett registrert i ATHLTH etter at målet ble opprettet"),
                     automationRule: GoalAutomationRule(
                         dataSource: .athlth,
                         metric: .strengthWeightKilograms,
@@ -5037,7 +5037,7 @@ struct GoalCreationView: View {
                     GoalMilestone(
                         createdAt: createdAt,
                         title: "Reach \(targetValue.cleanNumber) kg",
-                        targetDescription: "Manual until an Apple Health baseline is available",
+                        targetDescription: ATHLTHLocalization.choose(english: "Manual until an Apple Health baseline is available", norwegian: "Manuelt til det finnes et utgangspunkt i Apple Helse"),
                         completesGoal: true
                     )
                 ]
@@ -5049,7 +5049,7 @@ struct GoalCreationView: View {
                     GoalMilestone(
                         createdAt: createdAt,
                         title: "Maintain \(targetValue.cleanNumber) kg",
-                        targetDescription: "New Apple Health weight sample",
+                        targetDescription: ATHLTHLocalization.choose(english: "New Apple Health weight sample", norwegian: "Ny vektmåling i Apple Helse"),
                         automationRule: GoalAutomationRule(
                             dataSource: .appleHealth,
                             metric: .bodyWeightKilograms,
@@ -5069,7 +5069,7 @@ struct GoalCreationView: View {
                 GoalMilestone(
                     createdAt: createdAt,
                     title: "Reach \(halfway.cleanNumber) kg",
-                    targetDescription: "Halfway from \(baseline.cleanNumber) kg",
+                    targetDescription: ATHLTHLocalization.choose(english: "Halfway from \(baseline.cleanNumber) kg", norwegian: "Halvveis fra \(baseline.cleanNumber) kg"),
                     automationRule: GoalAutomationRule(
                         dataSource: .appleHealth,
                         metric: .bodyWeightKilograms,
@@ -5081,7 +5081,7 @@ struct GoalCreationView: View {
                 GoalMilestone(
                     createdAt: createdAt,
                     title: "Reach \(targetValue.cleanNumber) kg",
-                    targetDescription: "Target weight",
+                    targetDescription: ATHLTHLocalization.choose(english: "Target weight", norwegian: "Målvekt"),
                     automationRule: GoalAutomationRule(
                         dataSource: .appleHealth,
                         metric: .bodyWeightKilograms,
@@ -5100,8 +5100,8 @@ struct GoalCreationView: View {
             return values.enumerated().map { index, count in
                 GoalMilestone(
                     createdAt: createdAt,
-                    title: "Complete \(count) workouts",
-                    targetDescription: "Workouts recorded after goal creation",
+                    title: ATHLTHLocalization.choose(english: "Complete \(count) workouts", norwegian: "Fullfør \(count) økter"),
+                    targetDescription: ATHLTHLocalization.choose(english: "Workouts recorded after goal creation", norwegian: "Økter registrert etter at målet ble opprettet"),
                     automationRule: GoalAutomationRule(
                         dataSource: .appleHealth,
                         metric: .workoutCount,
@@ -5118,8 +5118,8 @@ struct GoalCreationView: View {
             return [
                 GoalMilestone(
                     createdAt: createdAt,
-                    title: "Sleep \(targetValue.cleanNumber) hours",
-                    targetDescription: "A qualifying night recorded after goal creation",
+                    title: ATHLTHLocalization.choose(english: "Sleep \(targetValue.cleanNumber) hours", norwegian: "Sov \(targetValue.cleanNumber) timer"),
+                    targetDescription: ATHLTHLocalization.choose(english: "A qualifying night recorded after goal creation", norwegian: "En gyldig natt registrert etter at målet ble opprettet"),
                     automationRule: GoalAutomationRule(
                         dataSource: .appleHealth,
                         metric: .sleepDurationSeconds,
@@ -5134,7 +5134,7 @@ struct GoalCreationView: View {
             return [
                 GoalMilestone(
                     createdAt: createdAt,
-                    title: "Complete goal",
+                    title: ATHLTHLocalization.choose(english: "Complete goal", norwegian: "Fullfør målet"),
                     targetDescription: "Manual milestone",
                     completesGoal: true
                 )

@@ -246,13 +246,13 @@ enum GhostRacePreparationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .runningOnly:
-            return "Ghost Race currently supports outdoor running workouts."
+            return ATHLTHLocalization.choose(english: "Ghost Race currently supports outdoor running workouts.", norwegian: "Ghost Race støtter foreløpig bare løping ute.")
         case .missingRoute:
-            return "This workout does not contain a GPS route, so it cannot be used as a ghost."
+            return ATHLTHLocalization.choose(english: "This workout does not contain a GPS route, so it cannot be used as a ghost.", norwegian: "Økten har ingen GPS-rute og kan ikke brukes som ghost.")
         case .routeTooShort:
-            return "There is not enough GPS data in this workout to create a reliable ghost."
+            return ATHLTHLocalization.choose(english: "There is not enough GPS data in this workout to create a reliable ghost.", norwegian: "Økten har for få GPS-data til å lage en pålitelig ghost.")
         case .invalidTargetTime:
-            return "Choose a valid target finish time before starting the target ghost."
+            return ATHLTHLocalization.choose(english: "Choose a valid target finish time before starting the target ghost.", norwegian: "Velg en gyldig måltid før du starter.")
         }
     }
 }

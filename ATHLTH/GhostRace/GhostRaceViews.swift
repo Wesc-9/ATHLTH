@@ -63,11 +63,11 @@ private enum GhostRaceHubMode:
     var subtitle: String {
         switch self {
         case .live:
-            return "Race someone now"
+            return ATHLTHLocalization.choose(english: "Race someone now", norwegian: "Løp mot noen nå")
         case .past:
-            return "Race a previous run"
+            return ATHLTHLocalization.choose(english: "Race a previous run", norwegian: "Løp mot en tidligere tur")
         case .target:
-            return "Choose your finish time"
+            return ATHLTHLocalization.choose(english: "Choose your finish time", norwegian: "Velg måltiden din")
         }
     }
 
@@ -1187,8 +1187,8 @@ struct GhostRaceHubView: View {
         let kind =
             liveSession.ghostChallengeID ==
             nil
-                ? "Live run"
-                : "Live Ghost Run"
+                ? ATHLTHLocalization.choose(english: "Live run", norwegian: "Direkte løp")
+                : ATHLTHLocalization.choose(english: "Live Ghost Run", norwegian: "Live Ghost-løp")
 
         if let routeTitle =
                 liveSession.routeTitle,
@@ -1241,8 +1241,8 @@ struct GhostRaceHubView: View {
                         Text(
                             settings
                                 .ghostRaceAudioEnabled
-                                ? "Race status and lead changes · tap to adjust"
-                                : "Silent · live comparison remains visible"
+                                ? ATHLTHLocalization.choose(english: "Race status and lead changes · tap to adjust", norwegian: "Status og lederbytter · trykk for å justere")
+                                : ATHLTHLocalization.choose(english: "Silent · live comparison remains visible", norwegian: "Stille · sammenligningen vises fortsatt")
                         )
                         .font(.caption)
                         .foregroundStyle(
@@ -2214,21 +2214,21 @@ struct GhostRaceHubView: View {
         switch captureDevice {
         case .iPhone:
             if phoneWorkout.active != nil {
-                return "Finish the active iPhone workout before starting Ghost Race."
+                return ATHLTHLocalization.choose(english: "Finish the active iPhone workout before starting Ghost Race.", norwegian: "Avslutt den aktive økten på iPhone før du starter Ghost Race.")
             }
             return "iPhone is ready."
 
         case .appleWatch:
             if !watchConnection.isReady {
-                return "Connect Apple Watch or choose iPhone."
+                return ATHLTHLocalization.choose(english: "Connect Apple Watch or choose iPhone.", norwegian: "Koble til Apple Watch eller velg iPhone.")
             }
 
             if watchConnection
                 .workoutLaunchInProgress {
-                return "Apple Watch is already preparing a workout."
+                return ATHLTHLocalization.choose(english: "Apple Watch is already preparing a workout.", norwegian: "Apple Watch klargjør allerede en økt.")
             }
 
-            return "Apple Watch is ready."
+            return ATHLTHLocalization.choose(english: "Apple Watch is ready.", norwegian: "Apple Watch er klar.")
         }
     }
 
@@ -2455,7 +2455,7 @@ struct GhostRaceLivePanel: View {
             spacing: 10
         ) {
             ghostMetric(
-                title: "Distance",
+                title: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
                 value: String(
                     format: "%.2f km",
                     snapshot.distanceMeters /
@@ -2474,7 +2474,7 @@ struct GhostRaceLivePanel: View {
             )
 
             ghostMetric(
-                title: "Avg pace",
+                title: ATHLTHLocalization.choose(english: "Avg pace", norwegian: "Snittempo"),
                 value:
                     averagePaceText,
                 icon: "gauge.with.dots.needle.50percent"
@@ -2502,7 +2502,7 @@ struct GhostRaceLivePanel: View {
         ATHLTHUnifiedCard {
             VStack(spacing: 13) {
                 progressRow(
-                    title: "You",
+                    title: ATHLTHLocalization.choose(english: "You", norwegian: "Du"),
                     progress:
                         comparison.userProgress,
                     detail:
@@ -2728,14 +2728,14 @@ struct GhostRaceLivePanel: View {
             )
 
         if meters < 8 {
-            return "Neck and neck"
+            return ATHLTHLocalization.choose(english: "Neck and neck", norwegian: "Side om side")
         }
 
         if comparison.userIsAhead {
-            return "You are \(meters) m ahead"
+            return ATHLTHLocalization.choose(english: "You are \(meters) m ahead", norwegian: "Du ligger \(meters) m foran")
         }
 
-        return "Ghost is \(meters) m ahead"
+        return ATHLTHLocalization.choose(english: "Ghost is \(meters) m ahead", norwegian: "Ghost ligger \(meters) m foran")
     }
 
     private var averagePaceText: String {
@@ -3849,7 +3849,7 @@ struct ATHLTHGhostRuntimeObserver: View {
         case .reconnecting:
             return "RECONNECTING"
         case .waiting:
-            return "WAITING"
+            return ATHLTHLocalization.choose(english: "WAITING", norwegian: "VENTER")
         }
     }
 

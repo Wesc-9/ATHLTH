@@ -16,7 +16,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
     @Published private(set) var enabled = false
     @Published private(set) var isBusy = false
     @Published private(set) var conflicts: [Conflict] = []
-    @Published private(set) var status = "Sign in to synchronize training plans."
+    @Published private(set) var status = ATHLTHLocalization.choose(english: "Sign in to synchronize training plans.", norwegian: "Logg inn for å synkronisere treningsplaner.")
     @Published private(set) var lastSuccessfulSync: Date?
     // nil means the current account has not completed a remote listing yet.
     // An empty set means the server has been checked and has no plan documents.

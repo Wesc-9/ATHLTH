@@ -9,10 +9,10 @@ enum OnboardingArtworkKind {
 
     var title: String {
         switch self {
-        case .username: return "YOUR ATHLTH ID"
+        case .username: return ATHLTHLocalization.choose(english: "YOUR ATHLTH ID", norwegian: "DIN ATHLTH-ID")
         case .goals: return "TRAIN • RECOVER • PROGRESS"
-        case .connections: return "YOUR HEALTH, CONNECTED"
-        case .ready: return "BUILT AROUND YOU"
+        case .connections: return ATHLTHLocalization.choose(english: "YOUR HEALTH, CONNECTED", norwegian: "HELSEN DIN, SAMLET")
+        case .ready: return ATHLTHLocalization.choose(english: "BUILT AROUND YOU", norwegian: "LAGET RUNDT DEG")
         }
     }
 

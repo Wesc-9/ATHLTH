@@ -90,8 +90,8 @@ struct EmailAuthView: View {
 
                 Text(
                     mode == .signIn
-                        ? "Sign in with your email and password."
-                        : "Create an account, then verify your email before continuing."
+                        ? ATHLTHLocalization.choose(english: "Sign in with your email and password.", norwegian: "Logg inn med e-post og passord.")
+                        : ATHLTHLocalization.choose(english: "Create an account, then verify your email before continuing.", norwegian: "Opprett en konto og bekreft e-posten din før du fortsetter.")
                 )
                 .foregroundStyle(OnboardingTheme.mutedText)
                 .multilineTextAlignment(.center)
@@ -231,8 +231,8 @@ struct EmailAuthView: View {
                     Text(
                         isSubmitting
                             ? (mode == .signIn
-                                ? "Signing In…"
-                                : "Creating Account…")
+                                ? ATHLTHLocalization.choose(english: "Signing In…", norwegian: "Logger inn…")
+                                : ATHLTHLocalization.choose(english: "Creating Account…", norwegian: "Oppretter konto…"))
                             : (mode == .signIn
                                 ? "Sign In"
                                 : "Create Account")
@@ -297,7 +297,7 @@ struct EmailAuthView: View {
 
     private var firstNameField: some View {
         TextField(
-            "First name",
+            ATHLTHLocalization.choose(english: "First name", norwegian: "Fornavn"),
             text: $firstName
         )
         .textContentType(.givenName)
@@ -323,7 +323,7 @@ struct EmailAuthView: View {
 
     private var lastNameField: some View {
         TextField(
-            "Last name",
+            ATHLTHLocalization.choose(english: "Last name", norwegian: "Etternavn"),
             text: $lastName
         )
         .textContentType(.familyName)
@@ -359,7 +359,7 @@ struct EmailAuthView: View {
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)
 
-            Text("We sent a confirmation link to \(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()). Open it on this iPhone to verify your address and return to ATHLTH.")
+            Text(ATHLTHLocalization.choose(english: "We sent a confirmation link to \(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()). Open it on this iPhone to verify your address and return to ATHLTH.", norwegian: "Vi har sendt en bekreftelse til \(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()). Åpne lenken på denne iPhonen for å bekrefte adressen og gå tilbake til ATHLTH."))
                 .font(.subheadline)
                 .foregroundStyle(OnboardingTheme.mutedText)
                 .multilineTextAlignment(.center)
@@ -389,14 +389,14 @@ struct EmailAuthView: View {
 
     private func passwordValidationMessage(_ value: String) -> String? {
         guard value.count >= 12 else {
-            return "Password must contain at least 12 characters."
+            return ATHLTHLocalization.choose(english: "Password must contain at least 12 characters.", norwegian: "Passordet må ha minst 12 tegn.")
         }
 
         guard value.contains(where: { $0.isLowercase }),
               value.contains(where: { $0.isUppercase }),
               value.contains(where: { $0.isNumber })
         else {
-            return "Password must include uppercase, lowercase and a number."
+            return ATHLTHLocalization.choose(english: "Password must include uppercase, lowercase and a number.", norwegian: "Passordet må ha store og små bokstaver og et tall.")
         }
 
         return nil
@@ -410,12 +410,12 @@ struct EmailAuthView: View {
             .lowercased()
 
         guard cleanEmail.contains("@"), cleanEmail.contains(".") else {
-            errorMessage = "Enter a valid email address."
+            errorMessage = ATHLTHLocalization.choose(english: "Enter a valid email address.", norwegian: "Skriv inn en gyldig e-postadresse.")
             return
         }
 
         guard !password.isEmpty else {
-            errorMessage = "Enter your password."
+            errorMessage = ATHLTHLocalization.choose(english: "Enter your password.", norwegian: "Skriv inn passordet ditt.")
             return
         }
 
@@ -429,17 +429,17 @@ struct EmailAuthView: View {
             let cleanLastName = lastName.trimmingCharacters(in: .whitespacesAndNewlines)
 
             guard !cleanFirstName.isEmpty, !cleanLastName.isEmpty else {
-                errorMessage = "Enter your first and last name."
+                errorMessage = ATHLTHLocalization.choose(english: "Enter your first and last name.", norwegian: "Skriv inn fornavn og etternavn.")
                 return
             }
 
             guard password == confirmPassword else {
-                errorMessage = "The passwords do not match."
+                errorMessage = ATHLTHLocalization.choose(english: "The passwords do not match.", norwegian: "Passordene er ikke like.")
                 return
             }
 
             guard acceptedLegal else {
-                errorMessage = "Please accept the Terms and Privacy Policy."
+                errorMessage = ATHLTHLocalization.choose(english: "Please accept the Terms and Privacy Policy.", norwegian: "Du må godta bruksvilkårene og personvernerklæringen.")
                 return
             }
         }
@@ -504,8 +504,8 @@ enum EmailAuthMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .signIn: return "Sign In"
-        case .createAccount: return "Create Account"
+        case .signIn: return ATHLTHLocalization.choose(english: "Sign In", norwegian: "Logg inn")
+        case .createAccount: return ATHLTHLocalization.choose(english: "Create Account", norwegian: "Opprett konto")
         }
     }
 }
@@ -531,7 +531,7 @@ private struct PasswordResetRequestView: View {
                         Label("Check your email", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(OnboardingTheme.success)
 
-                        Text("If an ATHLTH account exists for this email address, a password-reset link has been sent. Open the link on this iPhone to return to ATHLTH and choose a new password.")
+                        Text(ATHLTHLocalization.choose(english: "If an ATHLTH account exists for this email address, a password-reset link has been sent. Open the link on this iPhone to return to ATHLTH and choose a new password.", norwegian: "Hvis det finnes en ATHLTH-konto med denne e-postadressen, har vi sendt en lenke for nytt passord. Åpne lenken på denne iPhonen for å velge et nytt passord."))
                             .font(.subheadline)
                             .foregroundStyle(OnboardingTheme.mutedText)
                     }
@@ -587,7 +587,7 @@ private struct PasswordResetRequestView: View {
             .lowercased()
 
         guard cleanEmail.contains("@"), cleanEmail.contains(".") else {
-            errorMessage = "Enter a valid email address."
+            errorMessage = ATHLTHLocalization.choose(english: "Enter a valid email address.", norwegian: "Skriv inn en gyldig e-postadresse.")
             return
         }
 

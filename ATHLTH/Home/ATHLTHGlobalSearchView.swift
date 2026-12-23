@@ -1075,7 +1075,7 @@ struct ATHLTHGlobalRouteDetailView: View {
 
                     HStack(spacing: 18) {
                         routeMetric(
-                            title: "Distance",
+                            title: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
                             value: String(
                                 format: "%.1f km",
                                 route.distanceKilometers

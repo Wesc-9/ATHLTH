@@ -3343,7 +3343,7 @@ final class SocialStore: ObservableObject {
     ) async -> Bool {
         guard service.currentUserID != nil else {
             errorMessage =
-                "Sign in to use ATHLTH social features."
+                ATHLTHLocalization.choose(english: "Sign in to use ATHLTH social features.", norwegian: "Logg inn for å bruke de sosiale funksjonene i ATHLTH.")
             return false
         }
 
@@ -3393,7 +3393,7 @@ final class SocialStore: ObservableObject {
     ) async -> Bool {
         guard service.currentUserID != nil else {
             errorMessage =
-                "Sign in to use ATHLTH social features."
+                ATHLTHLocalization.choose(english: "Sign in to use ATHLTH social features.", norwegian: "Logg inn for å bruke de sosiale funksjonene i ATHLTH.")
             return false
         }
 
@@ -3435,7 +3435,7 @@ final class SocialStore: ObservableObject {
     ) async -> Bool {
         guard service.currentUserID != nil else {
             errorMessage =
-                "Sign in to use ATHLTH social features."
+                ATHLTHLocalization.choose(english: "Sign in to use ATHLTH social features.", norwegian: "Logg inn for å bruke de sosiale funksjonene i ATHLTH.")
             return false
         }
 
@@ -3459,7 +3459,7 @@ final class SocialStore: ObservableObject {
     ) async -> Bool {
         guard service.currentUserID != nil else {
             errorMessage =
-                "Sign in to use ATHLTH social features."
+                ATHLTHLocalization.choose(english: "Sign in to use ATHLTH social features.", norwegian: "Logg inn for å bruke de sosiale funksjonene i ATHLTH.")
             return false
         }
 
@@ -3841,7 +3841,7 @@ final class SocialStore: ObservableObject {
                   configuredVisibility != .privateOnly
             else {
                 errorMessage =
-                    "Trophy sharing is disabled in your profile privacy settings."
+                    ATHLTHLocalization.choose(english: "Trophy sharing is disabled in your profile privacy settings.", norwegian: "Deling av trofeer er slått av under personvern for profilen.")
                 return false
             }
 

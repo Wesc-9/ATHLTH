@@ -478,11 +478,11 @@ struct CommunityFriendsVsFriendsDetailView: View {
             VStack(spacing: 14) {
                 if friends.isEmpty {
                     ContentUnavailableView(
-                        "No mutual follows yet",
+                        ATHLTHLocalization.choose(english: "No mutual follows yet", norwegian: "Ingen felles følgere ennå"),
                         systemImage:
                             "person.2.badge.plus",
                         description: Text(
-                            "Follow each other to unlock head-to-head matchups."
+                            ATHLTHLocalization.choose(english: "Follow each other to unlock head-to-head matchups.", norwegian: "Følg hverandre for å kunne måles mot hverandre.")
                         )
                     )
                     .padding(.top, 80)
@@ -509,7 +509,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
             )
             .ignoresSafeArea()
         }
-        .navigationTitle("Head-to-head")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Head-to-head", norwegian: "Duell mot duell"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -1069,7 +1069,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     .frame(width: 25, height: 19)
                     .accessibilityHidden(true)
 
-                Text("HEAD-TO-HEAD")
+                Text(ATHLTHLocalization.choose(english: "HEAD-TO-HEAD", norwegian: "MOT HVERANDRE"))
                     .font(.system(size: 11, weight: .heavy))
                     .tracking(1.8)
                     .foregroundStyle(ATHLTHTheme.accentDeep)
@@ -2623,7 +2623,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
         }
         .opacity(emphasis == .dimmed ? 0.73 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(format(mine)) versus \(format(theirs))")
+        .accessibilityLabel("\(title): \(format(mine)) \(ATHLTHLocalization.choose(english: "versus", norwegian: "mot")) \(format(theirs))")
     }
 
     private func metricTint(

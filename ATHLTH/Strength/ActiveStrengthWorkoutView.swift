@@ -2276,7 +2276,7 @@ struct ActiveStrengthWorkoutView: View {
                         )
 
                     var english =
-                        "\(active.totalCompletedSets) of \(totalSets) sets complete. Current exercise: \(exerciseName)."
+                        ATHLTHLocalization.choose(english: "\(active.totalCompletedSets) of \(totalSets) sets complete. Current exercise: \(exerciseName).", norwegian: "\(active.totalCompletedSets) av \(totalSets) sett fullført. Øvelse nå: \(exerciseName).")
                     var norwegian =
                         "\(active.totalCompletedSets) av \(totalSets) sett fullført. Nåværende øvelse: \(exerciseName)."
 
@@ -8381,14 +8381,14 @@ struct ActiveStrengthWorkoutView: View {
         ATHLTHUnifiedCard {
             HStack {
                 Label(
-                    workout.captureDevice == .appleWatch ? "Apple Watch workout" : "iPhone workout",
+                    workout.captureDevice == .appleWatch ? ATHLTHLocalization.choose(english: "Apple Watch workout", norwegian: "Økt på Apple Watch") : ATHLTHLocalization.choose(english: "iPhone workout", norwegian: "iPhone-økt"),
                     systemImage: workout.captureDevice == .appleWatch ? "applewatch" : "iphone"
                 )
                 Spacer()
                 Text(
                     strengthWatchSnapshot != nil
-                        ? "Live"
-                        : "Running continuously"
+                        ? ATHLTHLocalization.choose(english: "Live", norwegian: "Live")
+                        : ATHLTHLocalization.choose(english: "Running continuously", norwegian: "Går kontinuerlig")
                 )
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.accent)
@@ -8422,15 +8422,15 @@ struct ActiveStrengthWorkoutView: View {
                     strengthWatchMetric(
                         icon: "clock.fill",
                         value: snapshot.elapsedTime.clockDuration,
-                        label: "WATCH"
+                        label: ATHLTHLocalization.choose(english: "WATCH", norwegian: "KLOKKE")
                     )
                 }
             }
 
             Text(
                 workout.captureDevice == .appleWatch
-                    ? "Apple Watch records heart rate, calories and duration while ATHLTH keeps weight, reps, sets and rest on this screen."
-                    : "A wearable is optional. The ATHLTH workout runs continuously on iPhone from Start until Finish."
+                    ? ATHLTHLocalization.choose(english: "Apple Watch records heart rate, calories and duration while ATHLTH keeps weight, reps, sets and rest on this screen.", norwegian: "Apple Watch registrerer puls, kalorier og varighet, mens vekt, repetisjoner, sett og pauser styres på denne skjermen.")
+                    : ATHLTHLocalization.choose(english: "A wearable is optional. The ATHLTH workout runs continuously on iPhone from Start until Finish.", norwegian: "Du trenger ikke klokke. Økten går på iPhone fra start til du avslutter.")
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -8701,7 +8701,7 @@ struct ActiveStrengthWorkoutView: View {
                                 set.resolvedCompletedDistanceMeters.map {
                                     String(
                                         format:
-                                            "%.0f m registered · tap to edit",
+                                            ATHLTHLocalization.choose(english: "%.0f m registered · tap to edit", norwegian: "%.0f m registrert · trykk for å endre"),
                                         $0
                                     )
                                 } ??

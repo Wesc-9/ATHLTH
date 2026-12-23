@@ -8,9 +8,9 @@ enum WatchRouteTransferError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .watchUnavailable:
-            return "Apple Watch is not ready for ATHLTH route transfer."
+            return ATHLTHLocalization.choose(english: "Apple Watch is not ready for ATHLTH route transfer.", norwegian: "Apple Watch er ikke klar til å ta imot ruter.")
         case .encodingFailed:
-            return "ATHLTH couldn't prepare this route for Apple Watch."
+            return ATHLTHLocalization.choose(english: "ATHLTH couldn't prepare this route for Apple Watch.", norwegian: "Ruten kunne ikke klargjøres for Apple Watch.")
         }
     }
 }

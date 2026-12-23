@@ -517,12 +517,12 @@ struct QuickWorkoutStartSheet: View {
         switch trainingDeviceProvider {
         case .appleWatch:
             return watchConnected
-                ? "Ready to start on Apple Watch."
-                : "Finish Apple Watch setup before starting this outdoor workout."
+                ? ATHLTHLocalization.choose(english: "Ready to start on Apple Watch.", norwegian: "Klar til start på Apple Watch.")
+                : ATHLTHLocalization.choose(english: "Finish Apple Watch setup before starting this outdoor workout.", norwegian: "Fullfør oppsettet av Apple Watch før du starter denne uteøkten.")
         case .garmin:
-            return "Garmin is selected. Record this workout on Garmin for now; direct Garmin sync will unlock after authorization is approved."
+            return ATHLTHLocalization.choose(english: "Garmin is selected. Record this workout on Garmin for now; direct Garmin sync will unlock after authorization is approved.", norwegian: "Garmin er valgt. Registrer økten på Garmin foreløpig. Direkte synkronisering kommer når tilgangen er godkjent.")
         case .none:
-            return "No watch selected. ATHLTH stays fully usable, but direct outdoor workout capture is not enabled for this quick start yet."
+            return ATHLTHLocalization.choose(english: "No watch selected. ATHLTH stays fully usable, but direct outdoor workout capture is not enabled for this quick start yet.", norwegian: "Ingen klokke er valgt. ATHLTH fungerer som vanlig, men direkte registrering av uteøkter er ikke slått på for denne hurtigstarten ennå.")
         }
     }
 
@@ -625,8 +625,8 @@ struct QuickWorkoutStartSheet: View {
                     } label: {
                         Label(
                             selectedFriendIDs.isEmpty
-                                ? "Start Solo"
-                                : "Start with \(selectedFriendIDs.count) Partner\(selectedFriendIDs.count == 1 ? "" : "s")",
+                                ? ATHLTHLocalization.choose(english: "Start Solo", norwegian: "Start alene")
+                                : ATHLTHLocalization.choose(english: "Start with \(selectedFriendIDs.count) Partner\(selectedFriendIDs.count == 1 ? "" : "s")", norwegian: "Start med \(selectedFriendIDs.count) \(selectedFriendIDs.count == 1 ? "partner" : "partnere")"),
                             systemImage: "play.fill"
                         )
                         .font(.headline)
@@ -1896,28 +1896,28 @@ struct WorkoutPublishView: View {
                         }
                     }
 
-                    Section("Route privacy") {
-                        Toggle("Include route map", isOn: $includeRoute)
+                    Section(ATHLTHLocalization.choose(english: "Route privacy", norwegian: "Personvern for ruten")) {
+                        Toggle(ATHLTHLocalization.choose(english: "Include route map", norwegian: "Ta med rutekart"), isOn: $includeRoute)
                             .disabled(loadingRoute || sharingRoute.count < 2)
                         Toggle("Hide route start & end", isOn: $hideRouteStartAndEnd)
-                        Text("Review this choice for each post. The first and last 250 m areas stay hidden when protection is on.")
+                        Text(ATHLTHLocalization.choose(english: "Review this choice for each post. The first and last 250 m areas stay hidden when protection is on.", norwegian: "Se over valget for hvert innlegg. De første og siste 250 m er skjult når beskyttelsen er på."))
                             .font(.caption).foregroundStyle(.secondary)
                         if loadingRoute {
-                            ProgressView("Loading route…")
+                            ProgressView(ATHLTHLocalization.choose(english: "Loading route…", norwegian: "Laster rute…"))
                         } else if includeRoute {
                             let preview = WorkoutRouteSharing.preview(sharingRoute, hideStartAndEnd: hideRouteStartAndEnd)
                             if preview.isEmpty {
-                                Text("A safe route preview is unavailable. The map will stay private.")
+                                Text(ATHLTHLocalization.choose(english: "A safe route preview is unavailable. The map will stay private.", norwegian: "En trygg forhåndsvisning er ikke tilgjengelig. Kartet forblir privat."))
                                     .font(.caption)
                             } else {
                                 WorkoutRouteSharePreview(coordinates: preview)
                             }
                             if !hideRouteStartAndEnd {
-                                Label("The full route may reveal your home or workplace.", systemImage: "exclamationmark.shield")
+                                Label(ATHLTHLocalization.choose(english: "The full route may reveal your home or workplace.", norwegian: "Hele ruten kan vise hvor du bor eller jobber."), systemImage: "exclamationmark.shield")
                                     .font(.caption).foregroundStyle(.orange)
                             }
                         } else {
-                            Text("The GPS route is not included in this post.")
+                            Text(ATHLTHLocalization.choose(english: "The GPS route is not included in this post.", norwegian: "GPS-ruten er ikke med i innlegget."))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -1935,7 +1935,7 @@ struct WorkoutPublishView: View {
 
                     Section("Post") {
                         TextField(
-                            "Add a caption (optional)",
+                            ATHLTHLocalization.choose(english: "Add a caption (optional)", norwegian: "Skriv en tekst (valgfritt)"),
                             text: $caption,
                             axis: .vertical
                         )
@@ -2144,8 +2144,8 @@ struct WorkoutPublishView: View {
             selectedAlreadyPublished = true
             successMessage =
                 wasPublished
-                    ? "Workout updated in Activity."
-                    : "Workout published to Activity."
+                    ? ATHLTHLocalization.choose(english: "Workout updated in Activity.", norwegian: "Økten er oppdatert i Aktivitet.")
+                    : ATHLTHLocalization.choose(english: "Workout published to Activity.", norwegian: "Økten er delt i Aktivitet.")
 
             try? await Task.sleep(for: .milliseconds(650))
             dismiss()

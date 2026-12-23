@@ -256,7 +256,7 @@ struct OnboardingFlowView: View {
                 }
             }
 
-            Text("\(step.rawValue + 1) of 5")
+            Text(ATHLTHLocalization.choose(english: "\(step.rawValue + 1) of 5", norwegian: "\(step.rawValue + 1) av 5"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(OnboardingTheme.mutedText)
         }
@@ -705,8 +705,8 @@ struct OnboardingFlowView: View {
     private var usernameStep: some View {
         VStack(alignment: .leading, spacing: 26) {
             onboardingTitle(
-                "Choose your username",
-                subtitle: "This is how friends will find you across ATHLTH."
+                ATHLTHLocalization.choose(english: "Choose your username", norwegian: "Velg brukernavn"),
+                subtitle: ATHLTHLocalization.choose(english: "This is how friends will find you across ATHLTH.", norwegian: "Slik finner venner deg i ATHLTH.")
             )
 
             VStack(alignment: .leading, spacing: 10) {
@@ -977,8 +977,8 @@ struct OnboardingFlowView: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
                 onboardingTitle(
-                    "How do you train?",
-                    subtitle: "Choose the training identity that fits you best. You can change it later."
+                    ATHLTHLocalization.choose(english: "How do you train?", norwegian: "Hvordan trener du?"),
+                    subtitle: ATHLTHLocalization.choose(english: "Choose the training identity that fits you best. You can change it later.", norwegian: "Velg treningsprofilen som passer deg best. Du kan endre den senere.")
                 )
 
                 HStack(spacing: 7) {
@@ -1032,8 +1032,8 @@ struct OnboardingFlowView: View {
                 onboardingTitle(
                     goalSelectionTitle,
                     subtitle: selectedGoalFocus == nil
-                        ? "Choose one area first. Your options will update without leaving this step."
-                        : "Choose one primary goal. This personalizes ATHLTH, but does not make it public."
+                        ? ATHLTHLocalization.choose(english: "Choose one area first. Your options will update without leaving this step.", norwegian: "Velg ett område først. Valgene oppdateres her.")
+                        : ATHLTHLocalization.choose(english: "Choose one primary goal. This personalizes ATHLTH, but does not make it public.", norwegian: "Velg ett hovedmål. Det tilpasser ATHLTH til deg, men blir ikke synlig for andre.")
                 )
 
                 HStack(spacing: 7) {
@@ -1276,7 +1276,7 @@ struct OnboardingFlowView: View {
 
     private var goalSelectionTitle: String {
         guard let selectedGoalFocus else {
-            return "What matters most right now?"
+            return ATHLTHLocalization.choose(english: "What matters most right now?", norwegian: "Hva er viktigst akkurat nå?")
         }
 
         return goalDetailPrompt(for: selectedGoalFocus)
@@ -1285,13 +1285,13 @@ struct OnboardingFlowView: View {
     private func goalDetailPrompt(for focus: GoalFocusArea) -> String {
         switch focus {
         case .strengthBody:
-            return "What would you like to change?"
+            return ATHLTHLocalization.choose(english: "What would you like to change?", norwegian: "Hva vil du endre?")
         case .performance:
-            return "What would you like to improve?"
+            return ATHLTHLocalization.choose(english: "What would you like to improve?", norwegian: "Hva vil du bli bedre på?")
         case .healthMovement:
-            return "What would feel better day to day?"
+            return ATHLTHLocalization.choose(english: "What would feel better day to day?", norwegian: "Hva vil gjøre hverdagen bedre?")
         case .recovery:
-            return "What would you like to recover?"
+            return ATHLTHLocalization.choose(english: "What would you like to recover?", norwegian: "Hva vil du restituere bedre?")
         }
     }
 
@@ -1309,8 +1309,8 @@ struct OnboardingFlowView: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
                 onboardingTitle(
-                    "Your training devices",
-                    subtitle: "Apple Watch is recommended for the full ATHLTH experience. You can always record a workout with iPhone."
+                    ATHLTHLocalization.choose(english: "Your training devices", norwegian: "Treningsenhetene dine"),
+                    subtitle: ATHLTHLocalization.choose(english: "Apple Watch is recommended for the full ATHLTH experience. You can always record a workout with iPhone.", norwegian: "Apple Watch gir den beste opplevelsen. Du kan alltid registrere økter med iPhone.")
                 )
 
                 HStack(spacing: 7) {
@@ -1326,7 +1326,7 @@ struct OnboardingFlowView: View {
                 deviceChoiceCard(
                     provider: .appleWatch,
                     title: "Apple Watch",
-                    subtitle: "Recommended for live heart rate, workouts and recovery insights.",
+                    subtitle: ATHLTHLocalization.choose(english: "Recommended for live heart rate, workouts and recovery insights.", norwegian: "Anbefalt for puls underveis, økter og innsikt i restitusjonen."),
                     icon: "applewatch",
                     badge: "RECOMMENDED",
                     status: appleWatchConnectionLabel,
@@ -1343,7 +1343,7 @@ struct OnboardingFlowView: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "applewatch")
-                            Text("Finish Apple Watch setup")
+                            Text(ATHLTHLocalization.choose(english: "Finish Apple Watch setup", norwegian: "Fullfør oppsettet av Apple Watch"))
                                 .fontWeight(.semibold)
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -1357,11 +1357,11 @@ struct OnboardingFlowView: View {
                 deviceChoiceCard(
                     provider: .garmin,
                     title: "Garmin",
-                    subtitle: "Garmin Connect integration is coming soon.",
+                    subtitle: ATHLTHLocalization.choose(english: "Garmin Connect integration is coming soon.", norwegian: "Støtte for Garmin Connect kommer snart."),
                     icon: "watch.analog",
                     isAvailable: false,
-                    badge: "COMING SOON",
-                    status: "Setup will be required",
+                    badge: ATHLTHLocalization.choose(english: "COMING SOON", norwegian: "KOMMER SNART"),
+                    status: ATHLTHLocalization.choose(english: "Setup will be required", norwegian: "Må settes opp"),
                     statusTint: OnboardingTheme.faintText,
                     infoAction: {
                         showingGarminSetup = true
@@ -1371,7 +1371,7 @@ struct OnboardingFlowView: View {
                 deviceChoiceCard(
                     provider: .none,
                     title: "iPhone",
-                    subtitle: "No Watch needed. Record runs and walks on iPhone, or log workouts manually.",
+                    subtitle: ATHLTHLocalization.choose(english: "No Watch needed. Record runs and walks on iPhone, or log workouts manually.", norwegian: "Du trenger ikke klokke. Registrer løpe- og gåturer på iPhone, eller før inn økter selv."),
                     icon: "iphone",
                     status: settings.trainingDeviceProvider == .none
                         ? "iPhone recording"
@@ -1388,7 +1388,7 @@ struct OnboardingFlowView: View {
                         .padding(.top, 1)
 
                     Text(
-                        "ATHLTH adapts to your setup. Apple Health can still power workouts, activity and compatible health insights. Watch-only sections stay hidden when they have no data, and if you skip Apple Health too, ATHLTH keeps the experience focused on features you can use without a wearable."
+                        ATHLTHLocalization.choose(english: "ATHLTH adapts to your setup. Apple Health can still power workouts, activity and compatible health insights. Watch-only sections stay hidden when they have no data, and if you skip Apple Health too, ATHLTH keeps the experience focused on features you can use without a wearable.", norwegian: "ATHLTH tilpasser seg oppsettet ditt. Apple Helse kan fortsatt gi økter, aktivitet og helseinnsikt. Det som krever klokke, skjules når det ikke finnes data. Hopper du også over Apple Helse, viser ATHLTH det du kan bruke uten klokke.")
                     )
                     .font(.caption)
                     .foregroundStyle(OnboardingTheme.mutedText)
@@ -1401,7 +1401,7 @@ struct OnboardingFlowView: View {
                 )
             }
 
-            Text("You can choose iPhone recording when starting a workout, even if Apple Watch is selected here.")
+            Text(ATHLTHLocalization.choose(english: "You can choose iPhone recording when starting a workout, even if Apple Watch is selected here.", norwegian: "Du kan velge iPhone når du starter en økt, selv om Apple Watch er valgt her."))
                 .font(.caption)
                 .foregroundStyle(OnboardingTheme.faintText)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -1537,7 +1537,7 @@ struct OnboardingFlowView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(title) setup details")
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "\(title) setup details", norwegian: "Detaljer om oppsett av \(title)"))
             }
         }
         .padding(16)
@@ -1579,15 +1579,15 @@ struct OnboardingFlowView: View {
         case .checking:
             return "Checking connection…"
         case .unsupported:
-            return "Apple Watch unavailable"
+            return ATHLTHLocalization.choose(english: "Apple Watch unavailable", norwegian: "Apple Watch er utilgjengelig")
         case .notPaired:
-            return "Watch not connected"
+            return ATHLTHLocalization.choose(english: "Watch not connected", norwegian: "Klokken er ikke tilkoblet")
         case .appNotInstalled:
-            return "Paired · ATHLTH app not installed"
+            return ATHLTHLocalization.choose(english: "Paired · ATHLTH app not installed", norwegian: "Tilkoblet · ATHLTH er ikke installert")
         case .ready:
             return watchConnection.isVerifiedForLiveLaunch
-                ? "Watch connection verified"
-                : "Paired · ATHLTH installed"
+                ? ATHLTHLocalization.choose(english: "Watch connection verified", norwegian: "Tilkoblingen til klokken er bekreftet")
+                : ATHLTHLocalization.choose(english: "Paired · ATHLTH installed", norwegian: "Tilkoblet · ATHLTH installert")
         }
     }
 
@@ -1607,7 +1607,7 @@ struct OnboardingFlowView: View {
             VStack(alignment: .leading, spacing: 8) {
                 onboardingTitle(
                     "Connect Apple Health",
-                    subtitle: "Bring your health and workout data into ATHLTH."
+                    subtitle: ATHLTHLocalization.choose(english: "Bring your health and workout data into ATHLTH.", norwegian: "Ta med helse- og treningsdataene dine inn i ATHLTH.")
                 )
 
                 HStack(spacing: 7) {
@@ -1634,16 +1634,16 @@ struct OnboardingFlowView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(
                             health.hasRequestedAuthorization
-                                ? "Apple Health setup finished"
-                                : "Your health. In one place."
+                                ? ATHLTHLocalization.choose(english: "Apple Health setup finished", norwegian: "Apple Helse er satt opp")
+                                : ATHLTHLocalization.choose(english: "Your health. In one place.", norwegian: "Helsen din. På ett sted.")
                         )
                         .font(.title3.weight(.bold))
                         .foregroundStyle(OnboardingTheme.primaryText)
 
                         Text(
                             health.hasRequestedAuthorization
-                                ? "You can change Health access anytime in iPhone Settings."
-                                : "Choose exactly what ATHLTH is allowed to read."
+                                ? ATHLTHLocalization.choose(english: "You can change Health access anytime in iPhone Settings.", norwegian: "Du kan når som helst endre tilgangen til Helse i iPhone-innstillingene.")
+                                : ATHLTHLocalization.choose(english: "Choose exactly what ATHLTH is allowed to read.", norwegian: "Velg nøyaktig hva ATHLTH får lese.")
                         )
                         .font(.subheadline)
                         .foregroundStyle(OnboardingTheme.mutedText)
@@ -1654,24 +1654,24 @@ struct OnboardingFlowView: View {
                 VStack(spacing: 0) {
                     healthBenefitRow(
                         icon: "figure.run",
-                        title: "Workouts",
-                        detail: "Training history, duration, distance and routes"
+                        title: ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"),
+                        detail: ATHLTHLocalization.choose(english: "Training history, duration, distance and routes", norwegian: "Treningshistorikk, varighet, distanse og ruter")
                     )
 
                     Divider().padding(.leading, 42)
 
                     healthBenefitRow(
                         icon: "heart.text.square",
-                        title: "Heart & recovery",
-                        detail: "Heart rate, resting heart rate and recovery signals"
+                        title: ATHLTHLocalization.choose(english: "Heart & recovery", norwegian: "Hjerte og restitusjon"),
+                        detail: ATHLTHLocalization.choose(english: "Heart rate, resting heart rate and recovery signals", norwegian: "Puls, hvilepuls og tegn på restitusjon")
                     )
 
                     Divider().padding(.leading, 42)
 
                     healthBenefitRow(
                         icon: "bed.double.fill",
-                        title: "Sleep & activity",
-                        detail: "Sleep and activity data that helps complete the picture"
+                        title: ATHLTHLocalization.choose(english: "Sleep & activity", norwegian: "Søvn og aktivitet"),
+                        detail: ATHLTHLocalization.choose(english: "Sleep and activity data that helps complete the picture", norwegian: "Søvn- og aktivitetsdata som gir et helt bilde")
                     )
                 }
 
@@ -1710,7 +1710,7 @@ struct OnboardingFlowView: View {
                     .padding(.horizontal, 4)
             } else if let backgroundError = health.backgroundSyncError {
                 Label(
-                    "Background Health sync needs attention: \(backgroundError)",
+                    ATHLTHLocalization.choose(english: "Background Health sync needs attention: \(backgroundError)", norwegian: "Synkroniseringen med Apple Helse trenger tilsyn: \(backgroundError)"),
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption)
@@ -1803,7 +1803,7 @@ struct OnboardingFlowView: View {
 
                 if let selectedGoal {
                     readySetupRow(
-                        title: "Primary goal",
+                        title: ATHLTHLocalization.choose(english: "Primary goal", norwegian: "Hovedmål"),
                         value: selectedGoal.title,
                         icon: selectedGoal.systemImage,
                         tint: OnboardingTheme.accent,
@@ -1826,7 +1826,7 @@ struct OnboardingFlowView: View {
                     .padding(.leading, 44)
 
                 readySetupRow(
-                    title: "Training device",
+                    title: ATHLTHLocalization.choose(english: "Training device", norwegian: "Treningsenhet"),
                     value: readyDeviceSummary,
                     icon: settings.trainingDeviceProvider.systemImage,
                     tint: OnboardingTheme.accent,
@@ -1897,7 +1897,7 @@ struct OnboardingFlowView: View {
 
     private var readyAppleHealthSummary: String {
         if appleHealthSkipped && !health.hasRequestedAuthorization {
-            return "Not connected"
+            return ATHLTHLocalization.choose(english: "Not connected", norwegian: "Ikke tilkoblet")
         }
 
         if health.authorizationError != nil {
@@ -1905,14 +1905,14 @@ struct OnboardingFlowView: View {
         }
 
         guard health.hasRequestedAuthorization else {
-            return "Not connected"
+            return ATHLTHLocalization.choose(english: "Not connected", norwegian: "Ikke tilkoblet")
         }
 
         if readyAppleHealthConnected {
-            return "Connected"
+            return ATHLTHLocalization.choose(english: "Connected", norwegian: "Tilkoblet")
         }
 
-        return "No readable Health data available"
+        return ATHLTHLocalization.choose(english: "No readable Health data available", norwegian: "Ingen lesbare helsedata")
     }
 
     private var readyAppleHealthTint: Color {
@@ -1931,8 +1931,8 @@ struct OnboardingFlowView: View {
         switch settings.trainingDeviceProvider {
         case .appleWatch:
             return watchConnection.isReady
-                ? "Apple Watch paired · ATHLTH installed"
-                : "Apple Watch selected · finish setup when ready"
+                ? ATHLTHLocalization.choose(english: "Apple Watch paired · ATHLTH installed", norwegian: "Apple Watch tilkoblet · ATHLTH installert")
+                : ATHLTHLocalization.choose(english: "Apple Watch selected · finish setup when ready", norwegian: "Apple Watch valgt · fullfør oppsettet når du er klar")
         case .garmin:
             return "Garmin selected · authorization pending"
         case .none:
@@ -1942,30 +1942,30 @@ struct OnboardingFlowView: View {
 
     private var readyGoalMessage: String {
         guard let selectedGoal else {
-            return "Your ATHLTH setup is complete."
+            return ATHLTHLocalization.choose(english: "Your ATHLTH setup is complete.", norwegian: "Oppsettet av ATHLTH er ferdig.")
         }
 
         switch selectedGoal {
         case .loseWeight:
-            return "ATHLTH is ready to help you build consistent habits around your body-weight goal."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you build consistent habits around your body-weight goal.", norwegian: "ATHLTH er klar til å hjelpe deg med gode vaner for vektmålet ditt.")
         case .buildMuscle:
-            return "ATHLTH is ready to help you train with more structure and track your progress."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you train with more structure and track your progress.", norwegian: "ATHLTH er klar til å gi treningen mer struktur og følge fremgangen din.")
         case .getStronger:
-            return "ATHLTH is ready to help you build strength and see your progress over time."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you build strength and see your progress over time.", norwegian: "ATHLTH er klar til å hjelpe deg med å bli sterkere og se fremgangen over tid.")
         case .improveEndurance:
-            return "ATHLTH is ready to help you build fitness, stamina and consistency."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you build fitness, stamina and consistency.", norwegian: "ATHLTH er klar til å hjelpe deg med form, utholdenhet og jevn trening.")
         case .runBetter:
-            return "ATHLTH is ready to help you run farther, faster and with better insight."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you run farther, faster and with better insight.", norwegian: "ATHLTH er klar til å hjelpe deg med å løpe lenger, raskere og med bedre innsikt.")
         case .moveMore:
-            return "ATHLTH is ready to help you move more and build a more active routine."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you move more and build a more active routine.", norwegian: "ATHLTH er klar til å hjelpe deg med å bevege deg mer i hverdagen.")
         case .recoverySleep:
-            return "ATHLTH is ready to help you understand recovery, sleep and readiness."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you understand recovery, sleep and readiness.", norwegian: "ATHLTH er klar til å hjelpe deg med å forstå restitusjon, søvn og dagsform.")
         case .mobility:
-            return "ATHLTH is ready to help you move better and build lasting mobility."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you move better and build lasting mobility.", norwegian: "ATHLTH er klar til å hjelpe deg med å bevege deg bedre og bli mykere.")
         case .event:
-            return "ATHLTH is ready to help you prepare with purpose for what’s ahead."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you prepare with purpose for what’s ahead.", norwegian: "ATHLTH er klar til å hjelpe deg med å forberede deg til det som kommer.")
         case .maintainHealth:
-            return "ATHLTH is ready to help you stay active and maintain your fitness."
+            return ATHLTHLocalization.choose(english: "ATHLTH is ready to help you stay active and maintain your fitness.", norwegian: "ATHLTH er klar til å hjelpe deg med å holde deg aktiv og i form.")
         }
     }
 
@@ -2030,7 +2030,7 @@ struct OnboardingFlowView: View {
 
             case .username:
                 footerButton(
-                    title: "Continue",
+                    title: ATHLTHLocalization.choose(english: "Continue", norwegian: "Fortsett"),
                     disabled: usernameValidation != .available
                 ) {
                     claimUsernameAndContinue()
@@ -2043,7 +2043,7 @@ struct OnboardingFlowView: View {
 
                 case .goalSelection:
                     footerButton(
-                        title: "Continue",
+                        title: ATHLTHLocalization.choose(english: "Continue", norwegian: "Fortsett"),
                         disabled:
                             selectedGoal == nil ||
                             interests.isEmpty
@@ -2058,7 +2058,7 @@ struct OnboardingFlowView: View {
             case .connections:
                 switch connectionStage {
                 case .device:
-                    footerButton(title: "Continue") {
+                    footerButton(title: ATHLTHLocalization.choose(english: "Continue", norwegian: "Fortsett")) {
                         if settings.trainingDeviceProvider == .appleWatch {
                             watchConnection.connect()
                         }
@@ -2080,7 +2080,7 @@ struct OnboardingFlowView: View {
                     connectionsPrivacyFooter
 
                     if health.hasRequestedAuthorization {
-                        footerButton(title: "Continue") {
+                        footerButton(title: ATHLTHLocalization.choose(english: "Continue", norwegian: "Fortsett")) {
                             appleHealthSkipped = false
                             saveProfileData()
                             step = .ready
@@ -2242,15 +2242,15 @@ struct OnboardingFlowView: View {
     private var watchSetupActionTitle: String {
         switch watchConnection.state {
         case .ready:
-            return "Verified"
+            return ATHLTHLocalization.choose(english: "Verified", norwegian: "Verifisert")
         case .appNotInstalled:
             return "Install"
         case .checking:
             return "Checking…"
         case .notPaired:
-            return "Not paired"
+            return ATHLTHLocalization.choose(english: "Not paired", norwegian: "Ikke tilkoblet")
         case .unsupported:
-            return "Unavailable"
+            return ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig")
         }
     }
 
@@ -2310,7 +2310,7 @@ struct OnboardingFlowView: View {
             parts.append(sex.title)
         }
 
-        return parts.isEmpty ? "Apple Health data is available to ATHLTH." : parts.joined(separator: " · ")
+        return parts.isEmpty ? ATHLTHLocalization.choose(english: "Apple Health data is available to ATHLTH.", norwegian: "ATHLTH har tilgang til data fra Apple Helse.") : parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -2676,20 +2676,20 @@ private struct WatchInstallHelpView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         watchInstallStep(
                             number: "1",
-                            title: "Open the Watch app",
-                            detail: "ATHLTH opens Apple’s Watch app on this iPhone."
+                            title: ATHLTHLocalization.choose(english: "Open the Watch app", norwegian: "Åpne Watch-appen"),
+                            detail: ATHLTHLocalization.choose(english: "ATHLTH opens Apple’s Watch app on this iPhone.", norwegian: "ATHLTH åpner Watch-appen på denne iPhonen.")
                         )
 
                         watchInstallStep(
                             number: "2",
                             title: "Find ATHLTH",
-                            detail: "Scroll to Available Apps, then find ATHLTH."
+                            detail: ATHLTHLocalization.choose(english: "Scroll to Available Apps, then find ATHLTH.", norwegian: "Bla ned til Tilgjengelige apper og finn ATHLTH.")
                         )
 
                         watchInstallStep(
                             number: "3",
                             title: "Tap Install",
-                            detail: "Install ATHLTH, then return here. We’ll check the Watch automatically."
+                            detail: ATHLTHLocalization.choose(english: "Install ATHLTH, then return here. We’ll check the Watch automatically.", norwegian: "Installer ATHLTH og kom tilbake hit. Vi sjekker klokken automatisk.")
                         )
                     }
                     .padding(18)
@@ -2736,8 +2736,8 @@ private struct WatchInstallHelpView: View {
                             Spacer()
                             Text(
                                 state == .appNotInstalled
-                                    ? "Install ATHLTH on Apple Watch"
-                                    : "Open Watch app"
+                                    ? ATHLTHLocalization.choose(english: "Install ATHLTH on Apple Watch", norwegian: "Installer ATHLTH på Apple Watch")
+                                    : ATHLTHLocalization.choose(english: "Open Watch app", norwegian: "Åpne Watch-appen")
                             )
                             .font(.headline)
                             Image(
@@ -2836,30 +2836,30 @@ private struct WatchInstallHelpView: View {
     private var watchHeaderTitle: String {
         switch state {
         case .ready:
-            return "Apple Watch connected"
+            return ATHLTHLocalization.choose(english: "Apple Watch connected", norwegian: "Apple Watch er tilkoblet")
         case .appNotInstalled:
-            return "Install ATHLTH on Apple Watch"
+            return ATHLTHLocalization.choose(english: "Install ATHLTH on Apple Watch", norwegian: "Installer ATHLTH på Apple Watch")
         case .notPaired:
-            return "Apple Watch isn’t connected"
+            return ATHLTHLocalization.choose(english: "Apple Watch isn’t connected", norwegian: "Apple Watch er ikke tilkoblet")
         case .checking:
-            return "Checking Apple Watch"
+            return ATHLTHLocalization.choose(english: "Checking Apple Watch", norwegian: "Sjekker Apple Watch")
         case .unsupported:
-            return "Apple Watch unavailable"
+            return ATHLTHLocalization.choose(english: "Apple Watch unavailable", norwegian: "Apple Watch er utilgjengelig")
         }
     }
 
     private var watchHeaderDetail: String {
         switch state {
         case .ready:
-            return "Your paired Apple Watch has the ATHLTH companion app installed and is ready to use."
+            return ATHLTHLocalization.choose(english: "Your paired Apple Watch has the ATHLTH companion app installed and is ready to use.", norwegian: "Apple Watch har ATHLTH installert og er klar til bruk.")
         case .appNotInstalled:
-            return "Your Apple Watch is paired, but the ATHLTH Watch app still needs to be installed."
+            return ATHLTHLocalization.choose(english: "Your Apple Watch is paired, but the ATHLTH Watch app still needs to be installed.", norwegian: "Apple Watch er tilkoblet, men ATHLTH må fortsatt installeres på klokken.")
         case .notPaired:
-            return "ATHLTH can’t find a paired Apple Watch on this iPhone."
+            return ATHLTHLocalization.choose(english: "ATHLTH can’t find a paired Apple Watch on this iPhone.", norwegian: "ATHLTH finner ingen Apple Watch koblet til denne iPhonen.")
         case .checking:
-            return "ATHLTH is checking the paired Watch and companion-app installation."
+            return ATHLTHLocalization.choose(english: "ATHLTH is checking the paired Watch and companion-app installation.", norwegian: "ATHLTH sjekker klokken og om appen er installert.")
         case .unsupported:
-            return "Apple Watch connectivity is not available on this device."
+            return ATHLTHLocalization.choose(english: "Apple Watch connectivity is not available on this device.", norwegian: "Apple Watch kan ikke kobles til denne enheten.")
         }
     }
 

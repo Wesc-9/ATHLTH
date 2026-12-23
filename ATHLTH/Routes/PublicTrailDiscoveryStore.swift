@@ -507,7 +507,7 @@ final class PublicTrailDiscoveryStore:
             // Preserve already-discovered routes when a refresh fails.
             if trails.isEmpty {
                 errorMessage =
-                    "Public trails are temporarily unavailable."
+                    ATHLTHLocalization.choose(english: "Public trails are temporarily unavailable.", norwegian: "Offentlige stier er midlertidig utilgjengelige.")
             }
             isWarmingCache = false
         }

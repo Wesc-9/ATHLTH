@@ -14,10 +14,10 @@ private enum WorkoutHistoryFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: return "All"
-        case .running: return "Run"
-        case .walking: return "Walk"
-        case .strength: return "Strength"
+        case .all: return ATHLTHLocalization.choose(english: "All", norwegian: "Alle")
+        case .running: return ATHLTHLocalization.choose(english: "Run", norwegian: "Løp")
+        case .walking: return ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur")
+        case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
         }
     }
 
@@ -412,20 +412,20 @@ struct WorkoutHistoryDetailView: View {
 
                     VStack(alignment: .leading, spacing: 12) {
                         reviewRow(
-                            "Visibility",
+                            ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"),
                             activity.flatMap {
                                 ProfileVisibility(rawValue: $0.visibility)?.title
-                            } ?? "Not shared"
+                            } ?? ATHLTHLocalization.choose(english: "Not shared", norwegian: "Ikke delt")
                         )
 
                         reviewRow(
-                            "Effort",
+                            ATHLTHLocalization.choose(english: "Effort", norwegian: "Anstrengelse"),
                             effortText
                         )
 
                         if let names = activity?.metadata?["with_names"],
                            !names.isEmpty {
-                            reviewRow("Trained with", names)
+                            reviewRow(ATHLTHLocalization.choose(english: "Trained with", norwegian: "Trente med"), names)
                         }
 
                         if let caption = activity?.metadata?["caption"],
@@ -885,8 +885,8 @@ struct WorkoutHistoryDetailView: View {
 
                     Text(
                         assignedGear.isEmpty
-                            ? "No gear attached to this workout."
-                            : "Equipment used for this workout."
+                            ? ATHLTHLocalization.choose(english: "No gear attached to this workout.", norwegian: "Ikke noe utstyr er knyttet til økten.")
+                            : ATHLTHLocalization.choose(english: "Equipment used for this workout.", norwegian: "Utstyr brukt i økten.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1070,7 +1070,7 @@ struct WorkoutHistoryDetailView: View {
         guard let raw = activity?.metadata?["effort"],
               let effort = Int(raw)
         else {
-            return "Not rated"
+            return ATHLTHLocalization.choose(english: "Not rated", norwegian: "Ikke vurdert")
         }
 
         return "\(effort)/10 · \(PostWorkoutReviewView.effortLabel(effort))"
@@ -1192,12 +1192,12 @@ struct WorkoutLocationMapCard: View {
         ATHLTHUnifiedCard {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(isRoute ? "Route" : "Workout Location")
+                    Text(isRoute ? ATHLTHLocalization.choose(english: "Route", norwegian: "Rute") : ATHLTHLocalization.choose(english: "Workout Location", norwegian: "Treningssted"))
                         .font(.headline)
 
                     Text(
                         isRoute
-                            ? "GPS route from Apple Health"
+                            ? ATHLTHLocalization.choose(english: "GPS route from Apple Health", norwegian: "GPS-rute fra Apple Helse")
                             : locationSubtitle
                     )
                     .font(.caption)
@@ -1229,14 +1229,14 @@ struct WorkoutLocationMapCard: View {
                     }
 
                     if let finish = coordinates.last {
-                        Marker("Finish", coordinate: finish)
+                        Marker(ATHLTHLocalization.choose(english: "Finish", norwegian: "Avslutt"), coordinate: finish)
                             .tint(.red)
                     }
                 } else if let singleLocation {
                     Marker(
                         activity == .strength
-                            ? "Training location"
-                            : "Workout location",
+                            ? ATHLTHLocalization.choose(english: "Training location", norwegian: "Treningssted")
+                            : ATHLTHLocalization.choose(english: "Workout location", norwegian: "Treningssted"),
                         coordinate: singleLocation.coordinate
                     )
                     .tint(ATHLTHTheme.accent)
@@ -1260,10 +1260,10 @@ struct WorkoutLocationMapCard: View {
 
     private var locationSubtitle: String {
         if activity == .strength {
-            return "Location saved with this strength workout"
+            return ATHLTHLocalization.choose(english: "Location saved with this strength workout", norwegian: "Sted lagret med styrkeøkten")
         }
 
-        return "Location saved with this workout"
+        return ATHLTHLocalization.choose(english: "Location saved with this workout", norwegian: "Sted lagret med økten")
     }
 }
 
@@ -2131,7 +2131,7 @@ struct PostWorkoutReviewView: View {
         let genericEnglish = [
             workout.activity.rawValue,
             "\(workout.activity.rawValue) completed",
-            "Run completed",
+            ATHLTHLocalization.choose(english: "Run completed", norwegian: "Løpetur fullført"),
             "Walk completed",
             "Løp completed",
             "Styrke completed"
@@ -2780,14 +2780,14 @@ struct PostWorkoutReviewView: View {
                     alignment: .leading,
                     spacing: 4
                 ) {
-                    Text("WHAT THIS WORKOUT CHANGED")
+                    Text(ATHLTHLocalization.choose(english: "WHAT THIS WORKOUT CHANGED", norwegian: "DETTE ENDRET ØKTEN"))
                         .font(.caption2.weight(.bold))
                         .tracking(1.65)
                         .foregroundStyle(
                             ATHLTHTheme.mutedText
                         )
 
-                    Text("Your session is already connected across ATHLTH.")
+                    Text(ATHLTHLocalization.choose(english: "Your session is already connected across ATHLTH.", norwegian: "Økten er allerede oppdatert i hele ATHLTH."))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(
                             ATHLTHTheme.primaryText
@@ -4434,8 +4434,8 @@ struct PostWorkoutReviewView: View {
                     .autoPublishCompletedWorkouts {
                     Label(
                         alreadyPublished
-                            ? "Shared with friends. Set Private and save to hide it."
-                            : "Your workout is shared when you save.",
+                            ? ATHLTHLocalization.choose(english: "Shared with friends. Set Private and save to hide it.", norwegian: "Delt med venner. Velg Privat og lagre for å skjule den.")
+                            : ATHLTHLocalization.choose(english: "Your workout is shared when you save.", norwegian: "Økten deles når du lagrer."),
                         systemImage: "bolt.fill"
                     )
                     .font(

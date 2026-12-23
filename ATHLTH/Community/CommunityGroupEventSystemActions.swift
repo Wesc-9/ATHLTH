@@ -132,7 +132,7 @@ enum CommunityGroupEventSystemActions {
         let content = UNMutableNotificationContent()
         content.title = event.title
         content.body =
-            "Group event starts " +
+            ATHLTHLocalization.choose(english: "Group event starts ", norwegian: "Gruppearrangementet starter ") +
             event.startsAt.formatted(
                 date: .abbreviated,
                 time: .shortened
@@ -194,11 +194,11 @@ enum CommunityGroupSystemActionError:
     var errorDescription: String? {
         switch self {
         case .calendarAccessDenied:
-            return "Calendar access is required to add this event."
+            return ATHLTHLocalization.choose(english: "Calendar access is required to add this event.", norwegian: "Du må gi tilgang til kalenderen for å legge til arrangementet.")
         case .notificationAccessDenied:
-            return "Notifications are disabled for ATHLTH."
+            return ATHLTHLocalization.choose(english: "Notifications are disabled for ATHLTH.", norwegian: "Varsler er slått av for ATHLTH.")
         case .reminderAlreadyPassed:
-            return "That reminder time has already passed."
+            return ATHLTHLocalization.choose(english: "That reminder time has already passed.", norwegian: "Tidspunktet for påminnelsen er passert.")
         }
     }
 }

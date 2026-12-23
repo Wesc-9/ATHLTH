@@ -1352,8 +1352,8 @@ struct TrophyDetailView: View {
                                         Text(
                                             shareSucceeded ||
                                             isSharedInFeed(unlock)
-                                                ? "Shared to ATHLTH"
-                                                : "Share to ATHLTH"
+                                                ? ATHLTHLocalization.choose(english: "Shared to ATHLTH", norwegian: "Delt i ATHLTH")
+                                                : ATHLTHLocalization.choose(english: "Share to ATHLTH", norwegian: "Del i ATHLTH")
                                         )
                                     }
                                     .frame(maxWidth: .infinity)
@@ -1412,7 +1412,7 @@ struct TrophyDetailView: View {
                     )
                 }
             } else {
-                ContentUnavailableView("Trophy unavailable", systemImage: "trophy")
+                ContentUnavailableView(ATHLTHLocalization.choose(english: "Trophy unavailable", norwegian: "Trofeet er utilgjengelig"), systemImage: "trophy")
             }
         }
         .sheet(item: $awardShare) { payload in NavigationStack { ATHLTHAwardShareView(payload: payload) } }
@@ -1825,15 +1825,15 @@ struct TrophyDetailView: View {
     private func verificationText(_ source: TrophyVerificationSource) -> String {
         switch source {
         case .appleHealth:
-            return "Built from qualifying workout or sleep data stored in Apple Health."
+            return ATHLTHLocalization.choose(english: "Built from qualifying workout or sleep data stored in Apple Health.", norwegian: "Bygger på gyldige trenings- eller søvndata i Apple Helse.")
         case .athlth:
-            return "Built from training detail recorded directly inside ATHLTH."
+            return ATHLTHLocalization.choose(english: "Built from training detail recorded directly inside ATHLTH.", norwegian: "Bygger på trening registrert i ATHLTH.")
         case .goal:
-            return "Built from the milestones and completion state of an ATHLTH Goal."
+            return ATHLTHLocalization.choose(english: "Built from the milestones and completion state of an ATHLTH Goal.", norwegian: "Bygger på delmål og fullføring av et mål i ATHLTH.")
         case .challenge:
-            return "Built from ATHLTH Challenge participation, verified results and final leaderboards."
+            return ATHLTHLocalization.choose(english: "Built from ATHLTH Challenge participation, verified results and final leaderboards.", norwegian: "Bygger på utfordringer, bekreftede resultater og endelige resultatlister.")
         case .mixed:
-            return "Built from multiple verified ATHLTH data sources."
+            return ATHLTHLocalization.choose(english: "Built from multiple verified ATHLTH data sources.", norwegian: "Bygger på flere bekreftede datakilder i ATHLTH.")
         }
     }
 }

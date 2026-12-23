@@ -555,7 +555,7 @@ struct RouteDetailView: View {
             if resultsKey != nil { await loadAttempts(forceHealthSync: true) }
         }
         .confirmationDialog(
-            "Delete \(currentRoute.title)?",
+            ATHLTHLocalization.choose(english: "Delete \(currentRoute.title)?", norwegian: "Slette \(currentRoute.title)?"),
             isPresented: $showingDeleteConfirmation,
             titleVisibility: .visible
         ) {
@@ -575,7 +575,7 @@ struct RouteDetailView: View {
             "Rename Route",
             isPresented: $editingTitle
         ) {
-            TextField("Route name", text: $draftTitle)
+            TextField(ATHLTHLocalization.choose(english: "Route name", norwegian: "Navn på ruten"), text: $draftTitle)
 
             Button("Save") {
                 updateTitle()
@@ -2780,7 +2780,7 @@ struct RouteDetailView: View {
         if captureDevice == .iPhone,
            phoneWorkout.active != nil {
             watchError =
-                "Finish the active iPhone workout before starting Ghost Race."
+                ATHLTHLocalization.choose(english: "Finish the active iPhone workout before starting Ghost Race.", norwegian: "Avslutt den aktive økten på iPhone før du starter Ghost Race.")
             return
         }
 
@@ -2826,11 +2826,11 @@ struct RouteDetailView: View {
     ) -> String {
         switch visibility {
         case .privateOnly:
-            return "Only me"
+            return ATHLTHLocalization.choose(english: "Only me", norwegian: "Bare meg")
         case .friends:
-            return "Friends"
+            return ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
         case .publicProfile:
-            return "Public"
+            return ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")
         }
     }
 

@@ -70,14 +70,14 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         let firstEffort = members.first {
             $0.kind == .run && !$0.isActiveRecovery
         } ?? WorkoutTemplateBlock(
-            sequence: 0, kind: .run, title: "Run interval",
+            sequence: 0, kind: .run, title: ATHLTHLocalization.choose(english: "Run interval", norwegian: "Løpeintervall"),
             exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
             durationSeconds: 240, targetWeightKilograms: nil,
             loadNote: nil, notes: nil, phase: .main
         )
         let firstRecovery = members.first(where: \.isRestOrActiveRecovery)
             ?? WorkoutTemplateBlock(
-                sequence: 0, kind: .rest, title: "Recovery",
+                sequence: 0, kind: .rest, title: ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon"),
                 exerciseSlug: nil, distanceMeters: nil, repetitions: nil,
                 durationSeconds: 60, targetWeightKilograms: nil,
                 loadNote: nil, notes: nil, phase: firstEffort.resolvedPhase

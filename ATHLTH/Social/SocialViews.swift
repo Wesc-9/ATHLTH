@@ -11,9 +11,9 @@ enum SocialHubTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .feed: return "Feed"
-        case .messages: return "Messages"
-        case .requests: return "Requests"
-        case .discover: return "Discover"
+        case .messages: return ATHLTHLocalization.choose(english: "Messages", norwegian: "Meldinger")
+        case .requests: return ATHLTHLocalization.choose(english: "Requests", norwegian: "Forespørsler")
+        case .discover: return ATHLTHLocalization.choose(english: "Discover", norwegian: "Oppdag")
         }
     }
 }
@@ -477,7 +477,7 @@ struct SocialHubView: View {
                     social.outgoingRequests.isEmpty &&
                     social.workoutInvites.isEmpty {
                     ContentUnavailableView(
-                        "No requests",
+                        ATHLTHLocalization.choose(english: "No requests", norwegian: "Ingen forespørsler"),
                         systemImage: "person.crop.circle.badge.checkmark",
                         description: Text("Follow and workout requests will appear here.")
                     )
@@ -489,7 +489,7 @@ struct SocialHubView: View {
                 }
 
                 if !social.incomingRequests.isEmpty {
-                    sectionTitle("Follow Requests")
+                    sectionTitle(ATHLTHLocalization.choose(english: "Follow Requests", norwegian: "Følgeforespørsler"))
 
                     ForEach(social.incomingRequests) { request in
                         SocialProfileRow(profile: request.profile) {
@@ -512,7 +512,7 @@ struct SocialHubView: View {
                 }
 
                 if !social.outgoingRequests.isEmpty {
-                    sectionTitle("Follow Requests Sent")
+                    sectionTitle(ATHLTHLocalization.choose(english: "Follow Requests Sent", norwegian: "Sendte følgeforespørsler"))
 
                     ForEach(social.outgoingRequests) { request in
                         SocialProfileRow(profile: request.profile) {
@@ -1011,8 +1011,8 @@ struct SocialHubView: View {
         } else if social.isFollowedBy(profile.userID) {
             Button(
                 profile.requiresFollowRequest
-                    ? "Request back"
-                    : "Follow back"
+                    ? ATHLTHLocalization.choose(english: "Request back", norwegian: "Be om å følge tilbake")
+                    : ATHLTHLocalization.choose(english: "Follow back", norwegian: "Følg tilbake")
             ) {
                 Task {
                     if profile.requiresFollowRequest {
@@ -1092,7 +1092,7 @@ struct SocialFeedView: View {
             LazyVStack(spacing: 12) {
                 if social.feed.isEmpty {
                     ContentUnavailableView(
-                        "Your social feed is quiet",
+                        ATHLTHLocalization.choose(english: "Your social feed is quiet", norwegian: "Det er stille i feeden din"),
                         systemImage: "bolt.heart.fill",
                         description: Text("Workouts, trophies, goals and challenges can appear here when athletes you follow choose to share them.")
                     )
@@ -1168,7 +1168,7 @@ struct SocialActivityCard: View {
                 if let names = item.activity.metadata?["with_names"],
                    !names.isEmpty {
                     Label(
-                        "with \(names)",
+                        ATHLTHLocalization.choose(english: "with \(names)", norwegian: "med \(names)"),
                         systemImage: "person.2.fill"
                     )
                     .font(.caption.weight(.semibold))
@@ -1197,8 +1197,9 @@ struct SocialActivityCard: View {
 
                     if item.comments.count > 3 {
                         Text(
-                            "\(item.comments.count - 3) more comment" +
-                            (item.comments.count - 3 == 1 ? "" : "s")
+                            ATHLTHLocalization.choose(
+                                english: "\(item.comments.count - 3) more comment" + (item.comments.count - 3 == 1 ? "" : "s"),
+                                norwegian: "\(item.comments.count - 3) " + (item.comments.count - 3 == 1 ? "kommentar til" : "kommentarer til"))
                         )
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(ATHLTHTheme.mutedText)
@@ -1375,7 +1376,7 @@ struct SocialActivityCard: View {
             if comment.userID == social.currentUserID ||
                 item.actor.userID == social.currentUserID {
                 Button(
-                    "Delete comment",
+                    ATHLTHLocalization.choose(english: "Delete comment", norwegian: "Slett kommentar"),
                     role: .destructive
                 ) {
                     Task {
@@ -1392,7 +1393,7 @@ struct SocialActivityCard: View {
         _ comment: SocialActivityCommentRecord
     ) -> String {
         if comment.userID == social.currentUserID {
-            return "You"
+            return ATHLTHLocalization.choose(english: "You", norwegian: "Du")
         }
 
         return social.profile(
@@ -1747,7 +1748,7 @@ struct FriendProfileView: View {
         } message: {
             Text(
                 followActionError ??
-                    "ATHLTH could not update this follow right now."
+                    ATHLTHLocalization.choose(english: "ATHLTH could not update this follow right now.", norwegian: "Kunne ikke oppdatere følgingen akkurat nå.")
             )
         }
     }
@@ -3455,7 +3456,7 @@ struct BlockedUsersView: View {
         List {
             if social.blockedUsers.isEmpty {
                 ContentUnavailableView(
-                    "No blocked users",
+                    ATHLTHLocalization.choose(english: "No blocked users", norwegian: "Ingen blokkerte brukere"),
                     systemImage: "person.crop.circle.badge.checkmark"
                 )
             } else {
@@ -3529,7 +3530,7 @@ struct ReportUserView: View {
                     }
 
                     TextField(
-                        "Additional details (optional)",
+                        ATHLTHLocalization.choose(english: "Additional details (optional)", norwegian: "Flere detaljer (valgfritt)"),
                         text: $details,
                         axis: .vertical
                     )

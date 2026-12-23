@@ -557,7 +557,7 @@ struct TargetGhostSetupView: View {
 
             add(
                 id: "match-pb",
-                title: "Match PB",
+                title: ATHLTHLocalization.choose(english: "Match PB", norwegian: "Lik persen"),
                 detail:
                     GhostTargetTimeFormatter
                         .string(best),
@@ -614,7 +614,7 @@ struct TargetGhostSetupView: View {
 
             add(
                 id: "latest-match",
-                title: "Match last run",
+                title: ATHLTHLocalization.choose(english: "Match last run", norwegian: "Lik forrige tur"),
                 detail:
                     GhostTargetTimeFormatter
                         .string(latest),
@@ -624,7 +624,7 @@ struct TargetGhostSetupView: View {
 
             add(
                 id: "latest-30",
-                title: "Last run − 30 sec",
+                title: ATHLTHLocalization.choose(english: "Last run − 30 sec", norwegian: "Forrige tur − 30 sek"),
                 detail:
                     GhostTargetTimeFormatter
                         .string(latest - 30),
@@ -634,7 +634,7 @@ struct TargetGhostSetupView: View {
 
             add(
                 id: "latest-60",
-                title: "Last run − 1 min",
+                title: ATHLTHLocalization.choose(english: "Last run − 1 min", norwegian: "Forrige tur − 1 min"),
                 detail:
                     GhostTargetTimeFormatter
                         .string(latest - 60),
@@ -1590,7 +1590,7 @@ struct TargetGhostSetupView: View {
                         detail:
                             String(
                                 format:
-                                    "%.0f%% route match",
+                                    ATHLTHLocalization.choose(english: "%.0f%% route match", norwegian: "%.0f %% rutetreff"),
                                 personalBest
                                     .routeMatchPercent
                             ),
@@ -1604,7 +1604,7 @@ struct TargetGhostSetupView: View {
                         Divider()
 
                         historyRow(
-                            title: "Last run",
+                            title: ATHLTHLocalization.choose(english: "Last run", norwegian: "Forrige tur"),
                             value:
                                 GhostTargetTimeFormatter
                                     .string(
@@ -1631,7 +1631,7 @@ struct TargetGhostSetupView: View {
                     !loadingHistory {
                     Text(
                         historyError ??
-                        "No matched attempts on this route yet."
+                        ATHLTHLocalization.choose(english: "No matched attempts on this route yet.", norwegian: "Ingen forsøk på denne ruten ennå.")
                     )
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

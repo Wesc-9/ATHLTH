@@ -286,31 +286,31 @@ enum AchievementGoal: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .loseWeight: return "Lose weight"
+        case .loseWeight: return ATHLTHLocalization.choose(english: "Lose weight", norwegian: "Gå ned i vekt")
         case .buildMuscle: return "Build muscle"
         case .getStronger: return "Get stronger"
         case .improveEndurance: return "Improve fitness & endurance"
-        case .runBetter: return "Run faster or farther"
+        case .runBetter: return ATHLTHLocalization.choose(english: "Run faster or farther", norwegian: "Løpe raskere eller lenger")
         case .moveMore: return "Move more"
-        case .recoverySleep: return "Improve recovery & sleep"
+        case .recoverySleep: return ATHLTHLocalization.choose(english: "Improve recovery & sleep", norwegian: "Bedre restitusjon og søvn")
         case .mobility: return "Improve mobility & flexibility"
-        case .event: return "Prepare for an event"
+        case .event: return ATHLTHLocalization.choose(english: "Prepare for an event", norwegian: "Forberede meg til et arrangement")
         case .maintainHealth: return "Maintain health & fitness"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .loseWeight: return "Work toward a healthier body-weight goal."
-        case .buildMuscle: return "Prioritize muscle growth and progressive training."
-        case .getStronger: return "Increase strength and track performance over time."
-        case .improveEndurance: return "Build cardiovascular fitness and stamina."
-        case .runBetter: return "Improve pace, distance and running performance."
-        case .moveMore: return "Increase everyday movement and activity."
-        case .recoverySleep: return "Focus on sleep, recovery and readiness."
-        case .mobility: return "Improve movement quality and flexibility."
-        case .event: return "Prepare for a race, challenge or target date."
-        case .maintainHealth: return "Stay active and maintain your current fitness."
+        case .loseWeight: return ATHLTHLocalization.choose(english: "Work toward a healthier body-weight goal.", norwegian: "Jobb mot en sunnere vekt.")
+        case .buildMuscle: return ATHLTHLocalization.choose(english: "Prioritize muscle growth and progressive training.", norwegian: "Prioriter muskelvekst og gradvis økning.")
+        case .getStronger: return ATHLTHLocalization.choose(english: "Increase strength and track performance over time.", norwegian: "Bli sterkere og følg fremgangen over tid.")
+        case .improveEndurance: return ATHLTHLocalization.choose(english: "Build cardiovascular fitness and stamina.", norwegian: "Bygg kondisjon og utholdenhet.")
+        case .runBetter: return ATHLTHLocalization.choose(english: "Improve pace, distance and running performance.", norwegian: "Bedre tempo, distanse og løpeform.")
+        case .moveMore: return ATHLTHLocalization.choose(english: "Increase everyday movement and activity.", norwegian: "Mer bevegelse og aktivitet i hverdagen.")
+        case .recoverySleep: return ATHLTHLocalization.choose(english: "Focus on sleep, recovery and readiness.", norwegian: "Fokus på søvn, restitusjon og dagsform.")
+        case .mobility: return ATHLTHLocalization.choose(english: "Improve movement quality and flexibility.", norwegian: "Bedre bevegelighet og smidighet.")
+        case .event: return ATHLTHLocalization.choose(english: "Prepare for a race, challenge or target date.", norwegian: "Forbered deg til et løp, en utfordring eller en dato.")
+        case .maintainHealth: return ATHLTHLocalization.choose(english: "Stay active and maintain your current fitness.", norwegian: "Hold deg aktiv og behold formen.")
         }
     }
 
@@ -340,19 +340,19 @@ enum GoalFocusArea: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .strengthBody: return "Strength & Body"
-        case .performance: return "Performance"
+        case .strengthBody: return ATHLTHLocalization.choose(english: "Strength & Body", norwegian: "Styrke og kropp")
+        case .performance: return ATHLTHLocalization.choose(english: "Performance", norwegian: "Prestasjon")
         case .healthMovement: return "Health & Movement"
-        case .recovery: return "Recovery"
+        case .recovery: return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .strengthBody: return "Strength, muscle & body goals"
-        case .performance: return "Fitness, running & events"
+        case .strengthBody: return ATHLTHLocalization.choose(english: "Strength, muscle & body goals", norwegian: "Mål for styrke, muskler og kropp")
+        case .performance: return ATHLTHLocalization.choose(english: "Fitness, running & events", norwegian: "Kondisjon, løping og arrangementer")
         case .healthMovement: return "Daily movement & mobility"
-        case .recovery: return "Sleep, readiness & recovery"
+        case .recovery: return ATHLTHLocalization.choose(english: "Sleep, readiness & recovery", norwegian: "Søvn, dagsform og restitusjon")
         }
     }
 
@@ -398,14 +398,14 @@ enum ATHLTHInterest: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .strength: return "Strength"
-        case .running: return "Running"
-        case .walking: return "Walking"
-        case .recovery: return "Recovery"
+        case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
+        case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
+        case .walking: return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing")
+        case .recovery: return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
         case .nutrition: return "Nutrition"
-        case .trainingPlans: return "Training plans"
+        case .trainingPlans: return ATHLTHLocalization.choose(english: "Training plans", norwegian: "Treningsplaner")
         case .healthTracking: return "Health tracking"
-        case .social: return "Friends & challenges"
+        case .social: return ATHLTHLocalization.choose(english: "Friends & challenges", norwegian: "Venner og utfordringer")
         }
     }
 
@@ -430,7 +430,7 @@ enum PersonalizedOfferConsent: String, Codable, Hashable {
 
     var title: String {
         switch self {
-        case .notAsked: return "Not requested"
+        case .notAsked: return ATHLTHLocalization.choose(english: "Not requested", norwegian: "Ikke spurt")
         case .declined: return "Declined"
         case .granted: return "Allowed"
         }

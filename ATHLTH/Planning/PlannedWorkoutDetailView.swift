@@ -692,7 +692,7 @@ struct PlannedWorkoutDetailView: View {
                 if let duration = currentWorkout.durationMinutes {
                     detailRow(
                         icon: "timer",
-                        title: "Duration",
+                        title: ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"),
                         value: "\(duration) min"
                     )
                 }
@@ -700,7 +700,7 @@ struct PlannedWorkoutDetailView: View {
                 if let distance = currentWorkout.targetDistanceKilometers {
                     detailRow(
                         icon: "point.topleft.down.to.point.bottomright.curvepath",
-                        title: "Distance",
+                        title: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
                         value: String(format: "%.1f km", distance)
                     )
                 }
@@ -742,7 +742,7 @@ struct PlannedWorkoutDetailView: View {
                 if let pace = currentWorkout.targetPaceSecondsPerKilometer {
                     detailRow(
                         icon: "speedometer",
-                        title: "Target pace",
+                        title: ATHLTHLocalization.choose(english: "Target pace", norwegian: "Måltempo"),
                         value: paceText(pace)
                     )
                 }
@@ -751,7 +751,7 @@ struct PlannedWorkoutDetailView: View {
                    let route = session.savedRoutes.first(where: { $0.id == routeID }) {
                     detailRow(
                         icon: "map",
-                        title: "Route",
+                        title: ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),
                         value: route.title
                     )
                 }
@@ -771,7 +771,7 @@ struct PlannedWorkoutDetailView: View {
                     detailRow(
                         icon: "speaker.slash",
                         title: "Spotify",
-                        value: "Off"
+                        value: ATHLTHLocalization.choose(english: "Off", norwegian: "Av")
                     )
                 }
 
@@ -1216,8 +1216,8 @@ struct PlannedWorkoutDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle(
                     runningWorkouts.count == 1
-                        ? "Running workout"
-                        : "Running workouts"
+                        ? ATHLTHLocalization.choose(english: "Running workout", norwegian: "Løpeøkt")
+                        : ATHLTHLocalization.choose(english: "Running workouts", norwegian: "Løpeøkter")
                 )
 
                 ForEach(

@@ -707,7 +707,7 @@ struct CoachPlanAdaptationView: View {
                             Button(tr("Undo", "Angre")) {
                                 if session.revertCoachPlanAdaptation(record.id) {
                                     appliedRecordID = nil
-                                    infoMessage = "The previous plan version was restored."
+                                    infoMessage = ATHLTHLocalization.choose(english: "The previous plan version was restored.", norwegian: "Den forrige versjonen av planen er gjenopprettet.")
                                 } else {
                                     errorMessage =
                                         tr("This change can no longer be undone because the plan has been edited since.", "Planen er endret siden sist. Du kan ikke lenger angre denne endringen.")
@@ -891,10 +891,10 @@ struct CoachPlanAdaptationView: View {
         switch kind {
         case .moveWorkout: return "Move"
         case .replaceWorkout: return "Replace"
-        case .adjustDuration: return "Duration"
-        case .adjustIntensity: return "Intensity"
-        case .addRecovery: return "Recovery"
-        case .removeWorkout: return "Remove"
+        case .adjustDuration: return ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet")
+        case .adjustIntensity: return ATHLTHLocalization.choose(english: "Intensity", norwegian: "Intensitet")
+        case .addRecovery: return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
+        case .removeWorkout: return ATHLTHLocalization.choose(english: "Remove", norwegian: "Fjern")
         }
     }
 }

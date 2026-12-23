@@ -33,7 +33,7 @@ final class AthleteToolsStore: ObservableObject {
                     cycleEntries = try JSONDecoder().decode([AthleteCycleEntry].self, from: Data(contentsOf: file))
                 }
                 cycleReady = true
-            } catch { self.error = "Unable to open the private diary. Existing data has been preserved." }
+            } catch { self.error = ATHLTHLocalization.choose(english: "Unable to open the private diary. Existing data has been preserved.", norwegian: "Kunne ikke åpne den private dagboken. Dataene dine er beholdt.") }
         }
         fuelEndsAt = nil
         // Migration: legacy time-based Fuel notifications are no longer valid.
@@ -68,13 +68,13 @@ final class AthleteToolsStore: ObservableObject {
         return folder.appendingPathComponent(id.uuidString + ".json")
     }
     func replaceCycleEntries(_ entries: [AthleteCycleEntry]) {
-        guard let userID, cycleReady else { error = "Unlock the device and reopen the diary before saving. Existing entries have been preserved."; return }
+        guard let userID, cycleReady else { error = ATHLTHLocalization.choose(english: "Unlock the device and reopen the diary before saving. Existing entries have been preserved.", norwegian: "Lås opp enheten og åpne dagboken på nytt før du lagrer. Tidligere notater er beholdt."); return }
         guard entries.allSatisfy({ (1...5).contains($0.energy) && $0.symptoms.count <= 2000 && $0.notes.count <= 2000 }) else { return }
         do {
             let file = try cycleFile(for: userID)
             try JSONEncoder().encode(entries).write(to: file, options: [.atomic, .completeFileProtection])
             cycleEntries = entries.sorted { $0.date > $1.date }
-        } catch { self.error = "The private diary could not be saved. Try again after unlocking the device." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "The private diary could not be saved. Try again after unlocking the device.", norwegian: "Dagboken kunne ikke lagres. Prøv igjen etter at enheten er låst opp.") }
     }
 
     func requestNotifications() async -> Bool {
@@ -82,7 +82,7 @@ final class AthleteToolsStore: ObservableObject {
         do {
             let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             guard userID == id else { return false }
-            if !granted { error = "Notifications are disabled. Enable them in iOS Settings to receive reminders." }
+            if !granted { error = ATHLTHLocalization.choose(english: "Notifications are disabled. Enable them in iOS Settings to receive reminders.", norwegian: "Varsler er slått av. Slå dem på i iOS-innstillingene for å få påminnelser.") }
             return granted
         } catch { self.error = error.localizedDescription; return false }
     }
@@ -108,10 +108,10 @@ final class AthleteToolsStore: ObservableObject {
         guard let id = userID, data.loadNotifications, assessment.shouldWarn,
               data.lastLoadWarning.map({ Date().timeIntervalSince($0) > 7 * 86_400 }) ?? true else { return }
         do {
-            try await notify(id: id, category: "load", title: "Review your training load", body: "Your recent load is above your baseline. Open Athlete Tools to review the data and recovery context.")
+            try await notify(id: id, category: "load", title: ATHLTHLocalization.choose(english: "Review your training load", norwegian: "Se over treningsbelastningen"), body: ATHLTHLocalization.choose(english: "Your recent load is above your baseline. Open Athlete Tools to review the data and recovery context.", norwegian: "Belastningen i det siste er høyere enn normalt for deg. Åpne Utøververktøy for å se dataene og restitusjonen."))
             guard userID == id else { return }
             data.lastLoadWarning = Date()
-        } catch { self.error = "The training-load notification could not be scheduled." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "The training-load notification could not be scheduled.", norwegian: "Varselet om treningsbelastning kunne ikke planlegges.") }
     }
     func checkGear(_ gear: ProfileGearStore) async {
         guard !checkingGear else { return }
@@ -121,11 +121,11 @@ final class AthleteToolsStore: ObservableObject {
             guard var rule = data.gearRules[item.id], rule.notifications, !rule.notified,
                   rule.intervalKM > 0, rule.remaining(at: gear.usageStats(for: item).totalDistanceMeters / 1000) <= 0 else { continue }
             do {
-                try await notify(id: id, category: "gear.\(item.id.uuidString)", title: "Gear maintenance due", body: "\(item.name) has reached your selected service interval.")
+                try await notify(id: id, category: "gear.\(item.id.uuidString)", title: "Gear maintenance due", body: ATHLTHLocalization.choose(english: "\(item.name) has reached your selected service interval.", norwegian: "\(item.name) har nådd serviceintervallet du har valgt."))
                 guard userID == id else { return }
                 rule.notified = true
                 data.gearRules[item.id] = rule
-            } catch { self.error = "The gear-maintenance notification could not be scheduled." }
+            } catch { self.error = ATHLTHLocalization.choose(english: "The gear-maintenance notification could not be scheduled.", norwegian: "Varselet om vedlikehold av utstyr kunne ikke planlegges.") }
         }
     }
     private func notify(id: UUID, category: String, title: String, body: String) async throws {

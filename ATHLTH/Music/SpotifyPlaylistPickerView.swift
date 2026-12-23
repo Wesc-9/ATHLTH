@@ -8,7 +8,7 @@ struct SpotifyPlaylistPickerView: View {
     let title: String
 
     init(
-        title: String = "Choose Playlist",
+        title: String = ATHLTHLocalization.choose(english: "Choose Playlist", norwegian: "Velg spilleliste"),
         selection: Binding<SpotifyPlaylistReference?>
     ) {
         self.title = title
@@ -20,11 +20,11 @@ struct SpotifyPlaylistPickerView: View {
             Group {
                 if !spotify.isConfigured {
                     ContentUnavailableView(
-                        "Spotify Setup Required",
+                        ATHLTHLocalization.choose(english: "Spotify Setup Required", norwegian: "Spotify må settes opp"),
                         systemImage: "music.note",
                         description: Text(
                             spotify.setupMessage
-                                ?? "Spotify is not configured for this build."
+                                ?? ATHLTHLocalization.choose(english: "Spotify is not configured for this build.", norwegian: "Spotify er ikke satt opp i denne versjonen.")
                         )
                     )
                 } else if !spotify.isConnected {
@@ -45,7 +45,7 @@ struct SpotifyPlaylistPickerView: View {
                     .padding()
                 } else if spotify.isRefreshingPlaylists &&
                             spotify.playlists.isEmpty {
-                    ProgressView("Loading playlists…")
+                    ProgressView(ATHLTHLocalization.choose(english: "Loading playlists…", norwegian: "Laster spillelister…"))
                 } else {
                     List {
                         Section {

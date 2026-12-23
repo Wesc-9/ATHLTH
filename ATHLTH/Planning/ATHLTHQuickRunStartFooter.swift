@@ -40,7 +40,7 @@ struct ATHLTHQuickRunStartFooter: View {
 
             HStack(spacing: 10) {
                 deviceButton(.iPhone, label: "iPhone", icon: "iphone")
-                deviceButton(.appleWatch, label: "Watch", icon: "applewatch")
+                deviceButton(.appleWatch, label: ATHLTHLocalization.choose(english: "Watch", norwegian: "Klokke"), icon: "applewatch")
             }
             }
 

@@ -26,8 +26,8 @@ enum ATHLTHTrainGoalEvidence {
             return .init(
                 observed: nil, baseline: nil, target: nil,
                 unit: nil, completionFraction: nil,
-                evidenceLabel: "Not linked",
-                description: "This goal is not linked to the chosen training plan.",
+                evidenceLabel: ATHLTHLocalization.choose(english: "Not linked", norwegian: "Ikke tilknyttet"),
+                description: ATHLTHLocalization.choose(english: "This goal is not linked to the chosen training plan.", norwegian: "Målet er ikke knyttet til den valgte treningsplanen."),
                 sampleCount: 0
             )
         }
@@ -36,8 +36,8 @@ enum ATHLTHTrainGoalEvidence {
             return .init(
                 observed: nil, baseline: nil, target: nil,
                 unit: nil, completionFraction: nil,
-                evidenceLabel: "Manual goal",
-                description: "No numerical target. See the goal's milestones for progress.",
+                evidenceLabel: ATHLTHLocalization.choose(english: "Manual goal", norwegian: "Manuelt mål"),
+                description: ATHLTHLocalization.choose(english: "No numerical target. See the goal's milestones for progress.", norwegian: "Ikke noe tallfestet mål. Se delmålene for fremgang."),
                 sampleCount: 0
             )
         }
@@ -56,15 +56,15 @@ enum ATHLTHTrainGoalEvidence {
                     baseline: target.baselineValue ?? 0,
                     target: target.targetValue
                 ),
-                evidenceLabel: "Plan session completions",
-                description: "Counts completed planned workouts only; future sessions never count.",
+                evidenceLabel: ATHLTHLocalization.choose(english: "Plan session completions", norwegian: "Fullførte økter i planen"),
+                description: ATHLTHLocalization.choose(english: "Counts completed planned workouts only; future sessions never count.", norwegian: "Teller bare fullførte planlagte økter. Kommende økter teller ikke."),
                 sampleCount: completedSessionIDs.count
             )
 
         case .strengthWeightKilograms:
             let rawName = target.exerciseName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !rawName.isEmpty else {
-                return unavailable(target: target, reason: "Choose an exercise for this strength goal.")
+                return unavailable(target: target, reason: ATHLTHLocalization.choose(english: "Choose an exercise for this strength goal.", norwegian: "Velg en øvelse for styrkemålet."))
             }
 
             // ATHLTH strength data are joined through planned-session IDs.
@@ -97,7 +97,7 @@ enum ATHLTHTrainGoalEvidence {
             guard let best = weights.max() else {
                 return unavailable(
                     target: target,
-                    reason: "No linked, completed working set with a recorded weight for this exercise."
+                    reason: ATHLTHLocalization.choose(english: "No linked, completed working set with a recorded weight for this exercise.", norwegian: "Ingen fullførte arbeidssett med registrert vekt for denne øvelsen.")
                 )
             }
             return .init(
@@ -108,15 +108,15 @@ enum ATHLTHTrainGoalEvidence {
                 completionFraction: target.baselineValue.flatMap {
                     ratio(current: best, baseline: $0, target: target.targetValue)
                 },
-                evidenceLabel: "Recorded working-set load",
-                description: "Highest recorded working-set weight for this exercise in linked ATHLTH strength sessions. Not estimated 1RM.",
+                evidenceLabel: ATHLTHLocalization.choose(english: "Recorded working-set load", norwegian: "Registrert vekt i arbeidssett"),
+                description: ATHLTHLocalization.choose(english: "Highest recorded working-set weight for this exercise in linked ATHLTH strength sessions. Not estimated 1RM.", norwegian: "Høyeste registrerte vekt i arbeidssett for øvelsen i tilknyttede styrkeøkter. Ikke estimert 1RM."),
                 sampleCount: weights.count
             )
 
         default:
             return unavailable(
                 target: target,
-                reason: "This metric is managed by ATHLTH Goals. No unsupported plan-specific estimate is shown."
+                reason: ATHLTHLocalization.choose(english: "This metric is managed by ATHLTH Goals. No unsupported plan-specific estimate is shown.", norwegian: "Dette følges i Mål. Vi viser ikke et anslag for planen når det ikke støttes.")
             )
         }
     }
@@ -128,7 +128,7 @@ enum ATHLTHTrainGoalEvidence {
             target: target.targetValue,
             unit: target.unit,
             completionFraction: nil,
-            evidenceLabel: "Waiting for verified results",
+            evidenceLabel: ATHLTHLocalization.choose(english: "Waiting for verified results", norwegian: "Venter på bekreftede resultater"),
             description: reason,
             sampleCount: 0
         )

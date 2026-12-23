@@ -372,7 +372,7 @@ enum ATHLTHPersonalInsightEngine {
             kind: .sleepConsistency,
             sampleCount: hours.count,
             evidence: [
-                evidence("Gjennomsnitt", "Average",
+                evidence("Gjennomsnitt", ATHLTHLocalization.choose(english: "Average", norwegian: "Gjennomsnitt"),
                          number(average, places: 1) + " t"),
                 evidence("Typisk variasjon", "Typical variation",
                          number(standardDeviation, places: 1) + " t")

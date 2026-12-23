@@ -9,7 +9,7 @@ enum RunningWorkoutLibrarySection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .library: return "Library"
-        case .mine: return "My Workouts"
+        case .mine: return ATHLTHLocalization.choose(english: "My Workouts", norwegian: "Mine økter")
         }
     }
 }
@@ -125,7 +125,7 @@ struct RunningWorkoutLibraryView: View {
                         favoritesOnly.toggle()
                     } label: {
                         typeChip(
-                            "Favorites",
+                            ATHLTHLocalization.choose(english: "Favorites", norwegian: "Favoritter"),
                             selected: favoritesOnly
                         )
                     }
@@ -135,7 +135,7 @@ struct RunningWorkoutLibraryView: View {
                     Button {
                         selectedType = nil
                     } label: {
-                        typeChip("All", selected: selectedType == nil)
+                        typeChip(ATHLTHLocalization.choose(english: "All", norwegian: "Alle"), selected: selectedType == nil)
                     }
                     .buttonStyle(.plain)
 
@@ -177,7 +177,7 @@ struct RunningWorkoutLibraryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if templates.isEmpty {
                 ContentUnavailableView(
-                    "No workouts",
+                    ATHLTHLocalization.choose(english: "No workouts", norwegian: "Ingen økter"),
                     systemImage: "figure.run",
                     description: Text("Try another workout type.")
                 )
@@ -233,7 +233,7 @@ struct RunningWorkoutLibraryView: View {
             Text("Older workouts on this device have no account identifier. Only restore them if they belong to you.")
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle(selectionTitle ?? "Running Workouts")
+        .navigationTitle(selectionTitle ?? ATHLTHLocalization.choose(english: "Running Workouts", norwegian: "Løpeøkter"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refreshRunHistory)
         .onReceive(NotificationCenter.default.publisher(for: .athlthTrainingDataDidChange)) { _ in
@@ -246,7 +246,7 @@ struct RunningWorkoutLibraryView: View {
         .searchable(
             text: $query,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Search running workouts"
+            prompt: ATHLTHLocalization.choose(english: "Search running workouts", norwegian: "Søk i løpeøkter")
         )
         .toolbar {
             if selectedSection == .mine {
@@ -1247,7 +1247,7 @@ struct RunningWorkoutBuilderView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: RunningWorkoutLibraryStore
 
-    @State private var title = "My Running Workout"
+    @State private var title = ATHLTHLocalization.choose(english: "My Running Workout", norwegian: "Min løpeøkt")
     @State private var type: RunningWorkoutType = .custom
     @State private var summary = ""
     @State private var blocks: [RunningWorkoutBlock] = []
@@ -1417,11 +1417,11 @@ struct RunningBlockEditorView: View {
                         }
                     }
 
-                    TextField("Title", text: $title)
+                    TextField(ATHLTHLocalization.choose(english: "Title", norwegian: "Tittel"), text: $title)
 
                     if kind == .work {
                         Stepper(
-                            "Repeats: \(repetitions)",
+                            ATHLTHLocalization.choose(english: "Repeats: \(repetitions)", norwegian: "Repetisjoner: \(repetitions)"),
                             value: $repetitions,
                             in: 1...50
                         )
@@ -1485,18 +1485,18 @@ struct RunningBlockEditorView: View {
                         }
                     } else if intensityKind == .heartRateZone {
                         Stepper(
-                            "Heart-rate zone: \(heartRateZone)",
+                            ATHLTHLocalization.choose(english: "Heart-rate zone: \(heartRateZone)", norwegian: "Pulssone: \(heartRateZone)"),
                             value: $heartRateZone,
                             in: 1...5
                         )
                     } else if intensityKind == .pace {
                         Stepper(
-                            "Pace minutes: \(paceMinutes)",
+                            ATHLTHLocalization.choose(english: "Pace minutes: \(paceMinutes)", norwegian: "Tempo, minutter: \(paceMinutes)"),
                             value: $paceMinutes,
                             in: 2...15
                         )
                         Stepper(
-                            "Pace seconds: \(paceSeconds)",
+                            ATHLTHLocalization.choose(english: "Pace seconds: \(paceSeconds)", norwegian: "Tempo, sekunder: \(paceSeconds)"),
                             value: $paceSeconds,
                             in: 0...55,
                             step: 5
@@ -1523,14 +1523,14 @@ struct RunningBlockEditorView: View {
 
                             if recoveryMeasure == .time {
                                 Stepper(
-                                    "Recovery: \(Int(recoverySeconds)) sec",
+                                    ATHLTHLocalization.choose(english: "Recovery: \(Int(recoverySeconds)) sec", norwegian: "Pause: \(Int(recoverySeconds)) sek"),
                                     value: $recoverySeconds,
                                     in: 15...900,
                                     step: 15
                                 )
                             } else {
                                 Stepper(
-                                    "Recovery: \(Int(recoveryMeters)) m",
+                                    ATHLTHLocalization.choose(english: "Recovery: \(Int(recoveryMeters)) m", norwegian: "Pause: \(Int(recoveryMeters)) m"),
                                     value: $recoveryMeters,
                                     in: 50...2_000,
                                     step: 50
@@ -1542,7 +1542,7 @@ struct RunningBlockEditorView: View {
 
                 Section("Notes") {
                     TextField(
-                        "Optional cues",
+                        ATHLTHLocalization.choose(english: "Optional cues", norwegian: "Beskjeder (valgfritt)"),
                         text: $notes,
                         axis: .vertical
                     )

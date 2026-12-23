@@ -1090,11 +1090,11 @@ final class ChallengeStore: ObservableObject {
                     nil,
                     nil,
                     nil,
-                    "No qualifying set",
+                    ATHLTHLocalization.choose(english: "No qualifying set", norwegian: "Ingen gyldige sett"),
                     false,
                     requiredWeight.map {
-                        "No completed set at \(Self.kg($0)) kg."
-                    } ?? "No completed set with reps was found."
+                        ATHLTHLocalization.choose(english: "No completed set at \(Self.kg($0)) kg.", norwegian: "Ingen fullførte sett på \(Self.kg($0)) kg.")
+                    } ?? ATHLTHLocalization.choose(english: "No completed set with reps was found.", norwegian: "Fant ingen fullførte sett med repetisjoner.")
                 )
             }
 
@@ -1129,7 +1129,7 @@ final class ChallengeStore: ObservableObject {
                 nil,
                 nil,
                 volume,
-                "\(Self.kg(volume)) kg exercise volume",
+                ATHLTHLocalization.choose(english: "\(Self.kg(volume)) kg exercise volume", norwegian: "\(Self.kg(volume)) kg volum i øvelsen"),
                 true,
                 nil
             )
@@ -1142,7 +1142,7 @@ final class ChallengeStore: ObservableObject {
                 nil,
                 nil,
                 workout.totalVolumeKilograms,
-                "\(Self.kg(workout.totalVolumeKilograms)) kg workout volume",
+                ATHLTHLocalization.choose(english: "\(Self.kg(workout.totalVolumeKilograms)) kg workout volume", norwegian: "\(Self.kg(workout.totalVolumeKilograms)) kg volum i økten"),
                 true,
                 nil
             )
@@ -1233,17 +1233,17 @@ enum ChallengeStoreError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .challengeNotFound:
-            return "Challenge not found."
+            return ATHLTHLocalization.choose(english: "Challenge not found.", norwegian: "Fant ikke utfordringen.")
         case .invalidAttempt:
-            return "This attempt does not match the challenge rules."
+            return ATHLTHLocalization.choose(english: "This attempt does not match the challenge rules.", norwegian: "Forsøket følger ikke reglene for utfordringen.")
         case .manualNotAllowed:
-            return "Manual attempts are not allowed in this challenge."
+            return ATHLTHLocalization.choose(english: "Manual attempts are not allowed in this challenge.", norwegian: "Manuelle forsøk er ikke tillatt i denne utfordringen.")
         case .outsideChallengeWindow:
-            return "This attempt is outside the challenge time window."
+            return ATHLTHLocalization.choose(english: "This attempt is outside the challenge time window.", norwegian: "Forsøket er utenfor tidsrommet for utfordringen.")
         case .missingRequiredValue:
-            return "Enter the required result before submitting."
+            return ATHLTHLocalization.choose(english: "Enter the required result before submitting.", norwegian: "Legg inn resultatet før du sender.")
         case .weightRequirementNotMet:
-            return "The entered weight does not match the required challenge weight."
+            return ATHLTHLocalization.choose(english: "The entered weight does not match the required challenge weight.", norwegian: "Vekten du la inn, er ikke den samme som utfordringen krever.")
         }
     }
 }

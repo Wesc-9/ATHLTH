@@ -83,8 +83,8 @@ struct SubscriptionOfferView: View {
                     }
                     .accessibilityLabel(
                         session.subscriptionAccess.trialIsActive
-                            ? "Close and continue free trial"
-                            : "Close"
+                            ? ATHLTHLocalization.choose(english: "Close and continue free trial", norwegian: "Lukk og fortsett prøveperioden")
+                            : ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")
                     )
                 }
             }

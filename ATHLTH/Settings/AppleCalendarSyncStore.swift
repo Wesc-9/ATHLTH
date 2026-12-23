@@ -69,7 +69,7 @@ final class AppleCalendarSyncStore: ObservableObject {
             case .maybe:
                 return "Maybe"
             case .unanswered:
-                return "No response"
+                return ATHLTHLocalization.choose(english: "No response", norwegian: "Ikke svart")
             case .waitlist:
                 return "Waitlist"
             }
@@ -131,13 +131,13 @@ final class AppleCalendarSyncStore: ObservableObject {
     var authorizationTitle: String {
         switch authorizationStatus {
         case .notDetermined:
-            return "Not connected"
+            return ATHLTHLocalization.choose(english: "Not connected", norwegian: "Ikke tilkoblet")
         case .restricted:
             return "Restricted"
         case .denied:
             return "Access denied"
         case .writeOnly:
-            return "Write only"
+            return ATHLTHLocalization.choose(english: "Write only", norwegian: "Bare skrivetilgang")
         case .authorized, .fullAccess:
             return "Connected"
         @unknown default:
@@ -408,7 +408,7 @@ final class AppleCalendarSyncStore: ObservableObject {
 
         guard hasFullAccess else {
             errorMessage =
-                "Calendar access is no longer available. Reconnect it in Settings."
+                ATHLTHLocalization.choose(english: "Calendar access is no longer available. Reconnect it in Settings.", norwegian: "Kalendertilgangen er borte. Koble til på nytt i innstillingene.")
             return
         }
 
@@ -1675,12 +1675,12 @@ private enum AppleCalendarSyncError:
     var errorDescription: String? {
         switch self {
         case .calendarAccessRequired:
-            return "ATHLTH needs full Calendar access to create and keep the ATHLTH training calendar synchronized."
+            return ATHLTHLocalization.choose(english: "ATHLTH needs full Calendar access to create and keep the ATHLTH training calendar synchronized.", norwegian: "ATHLTH trenger full kalendertilgang for å holde treningskalenderen oppdatert.")
 
         case .noWritableCalendarSource:
-            return "ATHLTH could not find a writable Calendar account on this iPhone."
+            return ATHLTHLocalization.choose(english: "ATHLTH could not find a writable Calendar account on this iPhone.", norwegian: "Fant ingen kalenderkonto ATHLTH kan skrive til på denne iPhonen.")
         case .verificationFailed(let missing):
-            return "Calendar sync could not verify \(missing) ATHLTH event(s). Please check the Calendar account and retry."
+            return ATHLTHLocalization.choose(english: "Calendar sync could not verify \(missing) ATHLTH event(s). Please check the Calendar account and retry.", norwegian: "Synkroniseringen kunne ikke bekrefte \(missing) hendelse(r). Kontroller kalenderkontoen og prøv igjen.")
         }
     }
 }

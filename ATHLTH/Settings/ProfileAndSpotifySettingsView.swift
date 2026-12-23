@@ -100,7 +100,7 @@ struct ATHLTHEditProfileView: View {
                     }
 
                     VStack(spacing: 12) {
-                        ATHLTHSectionHeader(title: "Training identity")
+                        ATHLTHSectionHeader(title: ATHLTHLocalization.choose(english: "Training identity", norwegian: "Treningsprofil"))
                             .padding(.horizontal, 2)
 
                         trainingIdentityCard
@@ -240,7 +240,7 @@ struct ATHLTHEditProfileView: View {
                 .buttonStyle(.plain)
                 .disabled(!canSave || saving)
                 .accessibilityLabel(
-                    saving ? "Saving profile" : "Save profile"
+                    saving ? ATHLTHLocalization.choose(english: "Saving profile", norwegian: "Lagrer profil") : ATHLTHLocalization.choose(english: "Save profile", norwegian: "Lagre profil")
                 )
             }
         }
@@ -1877,7 +1877,7 @@ private enum ProfileEditingError: LocalizedError {
     case invalidImage
 
     var errorDescription: String? {
-        "ATHLTH could not prepare that image. Try another photo."
+        ATHLTHLocalization.choose(english: "ATHLTH could not prepare that image. Try another photo.", norwegian: "Bildet kunne ikke klargjøres. Prøv et annet bilde.")
     }
 }
 

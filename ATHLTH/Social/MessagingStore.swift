@@ -92,7 +92,7 @@ final class MessagingStore: ObservableObject {
               let sourceID = invitation.sourceObjectID,
               invitation.sourceOwnerID == invitation.senderID,
               let original = invitation.decodeSnapshot(PlannedSession.self) else {
-            throw failure("Invitation unavailable.", "Invitasjonen er utilgjengelig.")
+            throw failure(ATHLTHLocalization.choose(english: "Invitation unavailable.", norwegian: "Invitasjonen er utilgjengelig."), "Invitasjonen er utilgjengelig.")
         }
         guard invitationResponsesInFlight.insert(sourceID).inserted else { throw CancellationError() }
         let account = accountGeneration
@@ -109,12 +109,12 @@ final class MessagingStore: ObservableObject {
             .contains(where: { $0.recipientID == owner && $0.conversationID == invitation.conversationID }),
             PlannedWorkoutWithdrawalPolicy.cancellation(in: rows, sourceID: sourceID,
                 organizerID: organizer, recipientID: owner) == nil else {
-            throw failure("Invitation withdrawn or unavailable.", "Invitasjonen er trukket tilbake eller utilgjengelig.")
+            throw failure(ATHLTHLocalization.choose(english: "Invitation withdrawn or unavailable.", norwegian: "Invitasjonen er trukket tilbake eller utilgjengelig."), "Invitasjonen er trukket tilbake eller utilgjengelig.")
         }
         let previous = PlannedWorkoutWithdrawalPolicy.latestDecision(in: rows, sourceID: sourceID,
             organizerID: organizer, recipientID: owner)
         if let previous, previous != wanted {
-            throw failure("This invitation has already been answered.", "Invitasjonen er allerede besvart.")
+            throw failure(ATHLTHLocalization.choose(english: "This invitation has already been answered.", norwegian: "Invitasjonen er allerede besvart."), "Invitasjonen er allerede besvart.")
         }
         var agreed = original
         if accept {
@@ -149,7 +149,7 @@ final class MessagingStore: ObservableObject {
             try checkAccount()
             guard PlannedWorkoutWithdrawalPolicy.latestDecision(in: rows, sourceID: sourceID,
                 organizerID: organizer, recipientID: owner) == wanted else {
-                throw failure(sent ? "Could not verify the response." : "Could not send the response.",
+                throw failure(sent ? ATHLTHLocalization.choose(english: "Could not verify the response.", norwegian: "Kunne ikke bekrefte svaret.") : ATHLTHLocalization.choose(english: "Could not send the response.", norwegian: "Kunne ikke sende svaret."),
                               sent ? "Kunne ikke bekrefte svaret." : "Kunne ikke sende svaret.")
             }
         }
@@ -1137,7 +1137,7 @@ final class MessagingStore: ObservableObject {
             in: messages, sourceID: sourceID, organizerID: organizerID
         )
         guard !invitations.isEmpty else {
-            throw failure("No sent invitation was found.", "Fant ingen sendt invitasjon.")
+            throw failure(ATHLTHLocalization.choose(english: "No sent invitation was found.", norwegian: "Fant ingen sendt invitasjon."), "Fant ingen sendt invitasjon.")
         }
         await social.refresh()
         let matchingLobbies = social.workoutSessions.filter {
@@ -1239,7 +1239,7 @@ enum MessagingStoreError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .requestDeclined:
-            return "This message request was declined."
+            return ATHLTHLocalization.choose(english: "This message request was declined.", norwegian: "Meldingsforespørselen ble avslått.")
         }
     }
 }

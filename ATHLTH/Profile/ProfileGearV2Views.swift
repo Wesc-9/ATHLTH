@@ -914,7 +914,7 @@ struct ProfileGearDetailView: View {
                             )
                         } else if detail?.isDefaultForRunning == true {
                             statusBadge(
-                                "DEFAULT",
+                                ATHLTHLocalization.choose(english: "DEFAULT", norwegian: "STANDARD"),
                                 tint: ATHLTHTheme.accentDeep
                             )
                         }
@@ -960,8 +960,8 @@ struct ProfileGearDetailView: View {
 
                     Text(
                         currentItem.category == .shoes
-                            ? "Automatically calculated from linked workouts."
-                            : "Workouts where this gear was selected."
+                            ? ATHLTHLocalization.choose(english: "Automatically calculated from linked workouts.", norwegian: "Regnes ut automatisk fra tilknyttede økter.")
+                            : ATHLTHLocalization.choose(english: "Workouts where this gear was selected.", norwegian: "Økter der utstyret var valgt.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -977,12 +977,12 @@ struct ProfileGearDetailView: View {
 
             HStack(spacing: 8) {
                 usageMetric(
-                    title: "Workouts",
+                    title: ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"),
                     value: "\(stats.workoutCount)"
                 )
 
                 usageMetric(
-                    title: "Time",
+                    title: ATHLTHLocalization.choose(english: "Time", norwegian: "Tid"),
                     value: compactDuration(
                         stats.totalDuration
                     )
@@ -990,7 +990,7 @@ struct ProfileGearDetailView: View {
 
                 if currentItem.category == .shoes {
                     usageMetric(
-                        title: "Distance",
+                        title: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
                         value: String(
                             format: "%.0f km",
                             stats.totalDistanceMeters / 1_000
@@ -1131,7 +1131,7 @@ struct ProfileGearDetailView: View {
                 )
 
                 usageMetric(
-                    title: "Avg workout",
+                    title: ATHLTHLocalization.choose(english: "Avg workout", norwegian: "Snitt per økt"),
                     value: String(
                         format: "%.1f km",
                         average / 1_000
@@ -1139,7 +1139,7 @@ struct ProfileGearDetailView: View {
                 )
 
                 usageMetric(
-                    title: "Last 30d",
+                    title: ATHLTHLocalization.choose(english: "Last 30d", norwegian: "Siste 30 d"),
                     value: String(
                         format: "%.0f km",
                         last30 / 1_000
@@ -1162,11 +1162,11 @@ struct ProfileGearDetailView: View {
 
             VStack(spacing: 10) {
                 if let brand = detail?.brand {
-                    detailRow("Brand", brand)
+                    detailRow(ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke"), brand)
                 }
 
                 if let model = detail?.model {
-                    detailRow("Model", model)
+                    detailRow(ATHLTHLocalization.choose(english: "Model", norwegian: "Modell"), model)
                 }
 
                 if let color = detail?.colorName {
@@ -1175,16 +1175,16 @@ struct ProfileGearDetailView: View {
 
                 if currentItem.category == .shoes {
                     if let size = detail?.sizeLabel {
-                        detailRow("Size", size)
+                        detailRow(ATHLTHLocalization.choose(english: "Size", norwegian: "Størrelse"), size)
                     }
 
                     if let use = detail?.shoeUseType {
-                        detailRow("Rotation", use.title)
+                        detailRow(ATHLTHLocalization.choose(english: "Rotation", norwegian: "Rotasjon"), use.title)
                     }
 
                     if let purchased = detail?.purchasedDate {
                         detailRow(
-                            "Purchased",
+                            ATHLTHLocalization.choose(english: "Purchased", norwegian: "Kjøpt"),
                             purchased.formatted(
                                 date: .abbreviated,
                                 time: .omitted
@@ -1196,7 +1196,7 @@ struct ProfileGearDetailView: View {
                         detail?.firstUsedDate ??
                         stats.firstUsedAt {
                         detailRow(
-                            "First used",
+                            ATHLTHLocalization.choose(english: "First used", norwegian: "Først brukt"),
                             first.formatted(
                                 date: .abbreviated,
                                 time: .omitted
@@ -1209,7 +1209,7 @@ struct ProfileGearDetailView: View {
 
                 detailRow(
                     "Status",
-                    detail?.status.title ?? "Active"
+                    detail?.status.title ?? ATHLTHLocalization.choose(english: "Active", norwegian: "Aktiv")
                 )
 
                 if let notes = detail?.notes,
@@ -1460,18 +1460,18 @@ struct ProfileGearDetailView: View {
         _ progress: Double
     ) -> String {
         if progress >= 1 {
-            return "You have reached your own replacement target."
+            return ATHLTHLocalization.choose(english: "You have reached your own replacement target.", norwegian: "Du har nådd din egen grense for bytte.")
         }
 
         if progress >= 0.90 {
-            return "Approaching your replacement target."
+            return ATHLTHLocalization.choose(english: "Approaching your replacement target.", norwegian: "Du nærmer deg grensen for bytte.")
         }
 
         if progress >= 0.80 {
-            return "Keep an eye on wear as you approach your target."
+            return ATHLTHLocalization.choose(english: "Keep an eye on wear as you approach your target.", norwegian: "Følg med på slitasjen når du nærmer deg grensen.")
         }
 
-        return "Your target is personal — replace shoes based on condition and comfort."
+        return ATHLTHLocalization.choose(english: "Your target is personal — replace shoes based on condition and comfort.", norwegian: "Grensen er din egen. Bytt sko ut fra slitasje og komfort.")
     }
 
     private func workoutIcon(

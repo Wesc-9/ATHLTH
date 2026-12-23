@@ -542,7 +542,7 @@ struct ATHLTHTrainLibraryPremiumView: View {
 
             if !exerciseLibrary.repDBExercises.isEmpty {
                 Link(destination: URL(string: "https://repdb.co")!) {
-                    Text("Exercise data by RepDB (repdb.co)")
+                    Text(ATHLTHLocalization.choose(english: "Exercise data by RepDB (repdb.co)", norwegian: "Øvelsesdata fra RepDB (repdb.co)"))
                         .font(.caption2)
                         .foregroundStyle(secondary)
                 }

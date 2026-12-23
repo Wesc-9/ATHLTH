@@ -301,9 +301,9 @@ enum SubscriptionStoreError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .failedVerification:
-            return "The App Store transaction could not be verified."
+            return ATHLTHLocalization.choose(english: "The App Store transaction could not be verified.", norwegian: "Kjøpet i App Store kunne ikke bekreftes.")
         case .unexpectedProduct:
-            return "The App Store returned an unexpected subscription product."
+            return ATHLTHLocalization.choose(english: "The App Store returned an unexpected subscription product.", norwegian: "App Store sendte et uventet abonnement.")
         }
     }
 }

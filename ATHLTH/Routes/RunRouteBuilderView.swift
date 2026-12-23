@@ -1032,7 +1032,7 @@ struct RunRouteBuilderView: View {
                     english: "Choose route", norwegian: "Velg trasé"))
                     .font(.headline)
                 Spacer()
-                Text("\(alternatives.count) option\(alternatives.count == 1 ? "" : "s")")
+                Text(ATHLTHLocalization.choose(english: "\(alternatives.count) option\(alternatives.count == 1 ? "" : "s")", norwegian: "\(alternatives.count) \(alternatives.count == 1 ? "alternativ" : "alternativer")"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1268,7 +1268,7 @@ struct RunRouteBuilderView: View {
                     .map { index, route in
                         RunRouteAlternative(
                             name: route.name.isEmpty
-                                ? "Route \(index + 1)"
+                                ? ATHLTHLocalization.choose(english: "Route \(index + 1)", norwegian: "Rute \(index + 1)")
                                 : route.name,
                             distanceMeters: route.distance,
                             expectedTravelTime:
@@ -1548,8 +1548,8 @@ struct RunRouteBuilderView: View {
 
         return RunRouteAlternative(
             name: viaPoints.count == 1
-                ? "Via route"
-                : "Via route · \(viaPoints.count) points",
+                ? ATHLTHLocalization.choose(english: "Via route", norwegian: "Rute via punkt")
+                : ATHLTHLocalization.choose(english: "Via route · \(viaPoints.count) points", norwegian: "Rute via \(viaPoints.count) punkter"),
             distanceMeters: distance,
             expectedTravelTime: travelTime,
             coordinates: coordinates,
@@ -1665,7 +1665,7 @@ struct RunRouteBuilderView: View {
     private var routeDeviceStatus: String {
         switch settings.trainingDeviceProvider {
         case .appleWatch:
-            return watchConnection.isReady ? "Route-ready" : "Setup required"
+            return watchConnection.isReady ? ATHLTHLocalization.choose(english: "Route-ready", norwegian: "Klar for ruter") : ATHLTHLocalization.choose(english: "Setup required", norwegian: "Må settes opp")
         case .garmin:
             return "Sync planned"
         case .none:
@@ -2168,7 +2168,7 @@ private enum RunRouteBuilderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noRoute:
-            return "Apple Maps could not find a walkable route between those points."
+            return ATHLTHLocalization.choose(english: "Apple Maps could not find a walkable route between those points.", norwegian: "Apple Kart fant ingen gangbar rute mellom punktene.")
         }
     }
 }

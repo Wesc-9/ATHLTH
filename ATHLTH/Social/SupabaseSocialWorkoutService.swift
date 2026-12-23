@@ -606,9 +606,9 @@ enum SocialWorkoutServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidInviteTransition:
-            return "That workout invite action is not available."
+            return ATHLTHLocalization.choose(english: "That workout invite action is not available.", norwegian: "Du kan ikke gjøre dette med invitasjonen.")
         case .workoutSessionUnavailable:
-            return "That Train Together session is no longer available."
+            return ATHLTHLocalization.choose(english: "That Train Together session is no longer available.", norwegian: "Fellestreningen er ikke lenger tilgjengelig.")
         }
     }
 }

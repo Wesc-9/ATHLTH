@@ -475,7 +475,7 @@ enum GhostRaceStartService {
                         code: 21,
                         userInfo: [
                             NSLocalizedDescriptionKey:
-                                "Finish the active iPhone workout before starting Ghost Race."
+                                ATHLTHLocalization.choose(english: "Finish the active iPhone workout before starting Ghost Race.", norwegian: "Avslutt den aktive økten på iPhone før du starter Ghost Race.")
                         ]
                     )
                 }

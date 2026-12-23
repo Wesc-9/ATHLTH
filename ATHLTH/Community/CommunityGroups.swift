@@ -1457,13 +1457,13 @@ enum CommunityGroupChallengeMetric: String, Codable, CaseIterable, Identifiable 
 
     var title: String {
         switch self {
-        case .distanceKM: return "Distance"
-        case .workouts: return "Workouts"
+        case .distanceKM: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
+        case .workouts: return ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter")
         case .activeMinutes: return "Active Minutes"
-        case .fastestTime: return "Fastest Time"
-        case .strengthVolume: return "Total Volume"
-        case .heaviestWeight: return "Heaviest Weight"
-        case .strengthReps: return "Total Reps"
+        case .fastestTime: return ATHLTHLocalization.choose(english: "Fastest Time", norwegian: "Raskeste tid")
+        case .strengthVolume: return ATHLTHLocalization.choose(english: "Total Volume", norwegian: "Totalt volum")
+        case .heaviestWeight: return ATHLTHLocalization.choose(english: "Heaviest Weight", norwegian: "Tyngste vekt")
+        case .strengthReps: return ATHLTHLocalization.choose(english: "Total Reps", norwegian: "Totale repetisjoner")
         }
     }
 
@@ -3568,7 +3568,7 @@ final class CommunityGroupStore: ObservableObject {
         )
 
         guard cleanName.count >= 2 else {
-            errorMessage = "Add a group name."
+            errorMessage = ATHLTHLocalization.choose(english: "Add a group name.", norwegian: "Gi gruppen et navn.")
             return false
         }
 
@@ -3626,7 +3626,7 @@ final class CommunityGroupStore: ObservableObject {
             if let imageJPEGData {
                 guard imageJPEGData.count <= 5_242_880 else {
                     errorMessage =
-                        "Club image must be smaller than 5 MB."
+                        ATHLTHLocalization.choose(english: "Club image must be smaller than 5 MB.", norwegian: "Klubbildet må være mindre enn 5 MB.")
                     await refresh(force: true)
                     return true
                 }
@@ -3660,7 +3660,7 @@ final class CommunityGroupStore: ObservableObject {
                     // usable even if Storage is temporarily unavailable;
                     // the owner can add/change the cover in Club Settings.
                     errorMessage =
-                        "Club created, but the image could not be uploaded. You can add it from Club Settings."
+                        ATHLTHLocalization.choose(english: "Club created, but the image could not be uploaded. You can add it from Club Settings.", norwegian: "Klubben er opprettet, men bildet kunne ikke lastes opp. Du kan legge det til i klubbinnstillingene.")
                 }
             }
 
@@ -3701,7 +3701,7 @@ final class CommunityGroupStore: ObservableObject {
                             .execute()
                     } catch {
                         errorMessage =
-                            "Club created, but the header image could not be uploaded. You can change it from Club Settings."
+                            ATHLTHLocalization.choose(english: "Club created, but the header image could not be uploaded. You can change it from Club Settings.", norwegian: "Klubben er opprettet, men toppbildet kunne ikke lastes opp. Du kan endre det i klubbinnstillingene.")
                     }
                 }
             } else if let headerArtworkReference,
@@ -3730,7 +3730,7 @@ final class CommunityGroupStore: ObservableObject {
                         .execute()
                 } catch {
                     errorMessage =
-                        "Club created, but the header image could not be saved. You can change it from Club Settings."
+                        ATHLTHLocalization.choose(english: "Club created, but the header image could not be saved. You can change it from Club Settings.", norwegian: "Klubben er opprettet, men toppbildet kunne ikke lagres. Du kan endre det i klubbinnstillingene.")
                 }
             }
 
@@ -3783,7 +3783,7 @@ final class CommunityGroupStore: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard cleanName.count >= 2 else {
-            errorMessage = "Add a group name."
+            errorMessage = ATHLTHLocalization.choose(english: "Add a group name.", norwegian: "Gi gruppen et navn.")
             return false
         }
 
@@ -3849,7 +3849,7 @@ final class CommunityGroupStore: ObservableObject {
         }
 
         guard jpegData.count <= 5_242_880 else {
-            errorMessage = "Club image must be smaller than 5 MB."
+            errorMessage = ATHLTHLocalization.choose(english: "Club image must be smaller than 5 MB.", norwegian: "Klubbildet må være mindre enn 5 MB.")
             return false
         }
 
@@ -3927,7 +3927,7 @@ final class CommunityGroupStore: ObservableObject {
         }
 
         guard jpegData.count <= 5_242_880 else {
-            errorMessage = "Club header image must be smaller than 5 MB."
+            errorMessage = ATHLTHLocalization.choose(english: "Club header image must be smaller than 5 MB.", norwegian: "Toppbildet må være mindre enn 5 MB.")
             return false
         }
 
@@ -4050,7 +4050,7 @@ final class CommunityGroupStore: ObservableObject {
                 }
            ) {
             errorMessage =
-                "Only weekly Club challenges can be featured."
+                ATHLTHLocalization.choose(english: "Only weekly Club challenges can be featured.", norwegian: "Bare ukentlige klubbutfordringer kan fremheves.")
             return false
         }
 
@@ -4078,7 +4078,7 @@ final class CommunityGroupStore: ObservableObject {
         _ group: CommunityGroupRecord
     ) async -> Bool {
         guard isOwner(of: group) else {
-            errorMessage = "Only the group owner can delete this group."
+            errorMessage = ATHLTHLocalization.choose(english: "Only the group owner can delete this group.", norwegian: "Bare eieren kan slette denne gruppen.")
             return false
         }
 
@@ -4987,7 +4987,7 @@ final class CommunityGroupStore: ObservableObject {
               canCreateGroupContent(group)
         else {
             errorMessage =
-                "You do not have permission to create group events."
+                ATHLTHLocalization.choose(english: "You do not have permission to create group events.", norwegian: "Du har ikke tilgang til å opprette arrangementer i gruppen.")
             return false
         }
 
@@ -4999,7 +4999,7 @@ final class CommunityGroupStore: ObservableObject {
         )
 
         guard !cleanTitle.isEmpty else {
-            errorMessage = "Add an event title."
+            errorMessage = ATHLTHLocalization.choose(english: "Add an event title.", norwegian: "Gi arrangementet en tittel.")
             return false
         }
 
@@ -5099,7 +5099,7 @@ final class CommunityGroupStore: ObservableObject {
               endsAt > startsAt
         else {
             errorMessage =
-                "Check the challenge details and your group permissions."
+                ATHLTHLocalization.choose(english: "Check the challenge details and your group permissions.", norwegian: "Kontroller detaljene for utfordringen og tilgangen din i gruppen.")
             return false
         }
 
@@ -5108,7 +5108,7 @@ final class CommunityGroupStore: ObservableObject {
         )
 
         guard !cleanTitle.isEmpty else {
-            errorMessage = "Give the challenge a title."
+            errorMessage = ATHLTHLocalization.choose(english: "Give the challenge a title.", norwegian: "Gi utfordringen en tittel.")
             return false
         }
 
@@ -6222,8 +6222,8 @@ struct CommunityGroupDetailView: View {
             } else {
                 Text(
                     currentGroup.joinMode == "approval"
-                        ? "Request membership to unlock group chat, events and challenges."
-                        : "Join to unlock group chat, events and challenges."
+                        ? ATHLTHLocalization.choose(english: "Request membership to unlock group chat, events and challenges.", norwegian: "Be om medlemskap for å få tilgang til chat, arrangementer og utfordringer.")
+                        : ATHLTHLocalization.choose(english: "Join to unlock group chat, events and challenges.", norwegian: "Bli med for å få tilgang til chat, arrangementer og utfordringer.")
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -6237,8 +6237,8 @@ struct CommunityGroupDetailView: View {
                 } label: {
                     Label(
                         currentGroup.joinMode == "approval"
-                            ? "Request to Join"
-                            : "Join Group",
+                            ? ATHLTHLocalization.choose(english: "Request to Join", norwegian: "Be om å bli med")
+                            : ATHLTHLocalization.choose(english: "Join Group", norwegian: "Bli med i gruppen"),
                         systemImage:
                             currentGroup.joinMode == "approval"
                                 ? "person.badge.clock"
@@ -8652,7 +8652,7 @@ struct CommunityGroupDetailView: View {
         guard let profile = groups.profileCard(
             for: userID
         ) else {
-            return "Club member"
+            return ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem")
         }
 
         return profile.usernameLabel.isEmpty
@@ -8702,7 +8702,7 @@ struct CommunityGroupDetailView: View {
         }
 
         return parts.isEmpty
-            ? "No activity yet"
+            ? ATHLTHLocalization.choose(english: "No activity yet", norwegian: "Ingen aktivitet ennå")
             : parts.joined(separator: " · ")
     }
 
@@ -8762,12 +8762,12 @@ struct CommunityGroupDetailView: View {
     ) -> String {
         let timing =
             challenge.startsAt <= Date()
-                ? "Active now · ends " +
+                ? ATHLTHLocalization.choose(english: "Active now · ends ", norwegian: "Aktiv nå · slutter ") +
                     challenge.endsAt.formatted(
                         date: .abbreviated,
                         time: .omitted
                     )
-                : "Starts " +
+                : ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ") +
                     challenge.startsAt.formatted(
                         date: .abbreviated,
                         time: .shortened
@@ -8791,7 +8791,7 @@ struct CommunityGroupDetailView: View {
         return timing +
             " · " +
             String(
-                format: "%.0f%% complete",
+                format: ATHLTHLocalization.choose(english: "%.0f%% complete", norwegian: "%.0f %% fullført"),
                 fraction * 100
             )
     }
@@ -9246,14 +9246,14 @@ struct CommunityGroupDetailView: View {
         ATHLTHUnifiedCard {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Club Events")
+                    Text(ATHLTHLocalization.choose(english: "Club Events", norwegian: "Klubbarrangementer"))
                         .font(.title3.weight(.bold))
                     Text(
                         groups.canCreateGroupContent(
                             currentGroup
                         )
-                            ? "Plan meetups and training sessions with the group."
-                            : "Only members allowed by the group settings can create events."
+                            ? ATHLTHLocalization.choose(english: "Plan meetups and training sessions with the group.", norwegian: "Planlegg treff og fellestreninger med gruppen.")
+                            : ATHLTHLocalization.choose(english: "Only members allowed by the group settings can create events.", norwegian: "Bare medlemmer med tilgang kan opprette arrangementer.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -9275,14 +9275,14 @@ struct CommunityGroupDetailView: View {
 
             if visibleGroupEvents.isEmpty {
                 ContentUnavailableView(
-                    "No group events",
+                    ATHLTHLocalization.choose(english: "No group events", norwegian: "Ingen arrangementer"),
                     systemImage: "calendar.badge.plus",
                     description: Text(
                         groups.canCreateGroupContent(
                             currentGroup
                         )
-                            ? "Create the first event for this group."
-                            : "No events have been scheduled yet."
+                            ? ATHLTHLocalization.choose(english: "Create the first event for this group.", norwegian: "Opprett det første arrangementet i gruppen.")
+                            : ATHLTHLocalization.choose(english: "No events have been scheduled yet.", norwegian: "Ingen arrangementer er planlagt ennå.")
                     )
                 )
                 .padding(.vertical, 20)
@@ -9462,7 +9462,7 @@ struct CommunityGroupDetailView: View {
                                             event.capacity.map {
                                                 "\(going)/\($0) going"
                                             } ??
-                                            "\(going) going",
+                                            ATHLTHLocalization.choose(english: "\(going) going", norwegian: "\(going) kommer"),
                                             systemImage:
                                                 "person.2.fill"
                                         )
@@ -10357,7 +10357,7 @@ struct CommunityGroupDetailView: View {
                 Spacer()
 
                 Text(
-                    "Goal " +
+                    ATHLTHLocalization.choose(english: "Goal ", norwegian: "Mål ") +
                     targetText(
                         challenge.targetValue,
                         metric: challenge.metric
@@ -10453,7 +10453,7 @@ struct CommunityGroupDetailView: View {
         case .distanceKM:
             return String(format: "%.1f km", value)
         case .workouts:
-            return "\(Int(value.rounded())) workouts"
+            return ATHLTHLocalization.choose(english: "\(Int(value.rounded())) workouts", norwegian: "\(Int(value.rounded())) økter")
         case .activeMinutes:
             return "\(Int(value.rounded())) min"
         case .fastestTime:
@@ -10480,11 +10480,11 @@ struct CommunityGroupDetailView: View {
         case .distanceKM:
             return String(format: "%.0f km", value)
         case .workouts:
-            return "\(Int(value.rounded())) workouts"
+            return ATHLTHLocalization.choose(english: "\(Int(value.rounded())) workouts", norwegian: "\(Int(value.rounded())) økter")
         case .activeMinutes:
             return "\(Int(value.rounded())) min"
         case .fastestTime:
-            return "Fastest time"
+            return ATHLTHLocalization.choose(english: "Fastest time", norwegian: "Raskeste tid")
         case .strengthVolume:
             return String(format: "%.0f kg", value)
         case .heaviestWeight:
@@ -10952,7 +10952,7 @@ private struct CommunityGroupUpcomingOverviewView:
                         ? ATHLTHLocalization
                             .format(
                                 english:
-                                    "Active · ends %@",
+                                    ATHLTHLocalization.choose(english: "Active · ends %@", norwegian: "Aktiv · slutter %@"),
                                 norwegian:
                                     "Aktiv · slutter %@",
                                 challenge.endsAt
@@ -10966,7 +10966,7 @@ private struct CommunityGroupUpcomingOverviewView:
                         : ATHLTHLocalization
                             .format(
                                 english:
-                                    "Starts %@",
+                                    ATHLTHLocalization.choose(english: "Starts %@", norwegian: "Starter %@"),
                                 norwegian:
                                     "Starter %@",
                                 challenge.startsAt
@@ -12747,9 +12747,9 @@ struct CommunityGroupSettingsView: View {
         case "open":
             return "Anyone can join immediately."
         case "approval":
-            return "New members request access. Owner or Admin can approve them."
+            return ATHLTHLocalization.choose(english: "New members request access. Owner or Admin can approve them.", norwegian: "Nye medlemmer ber om tilgang. Eier eller administrator godkjenner.")
         default:
-            return "Only people invited by Owner or Admin can join."
+            return ATHLTHLocalization.choose(english: "Only people invited by Owner or Admin can join.", norwegian: "Bare de som er invitert av eier eller administrator, kan bli med.")
         }
     }
 
@@ -13025,8 +13025,8 @@ struct CommunityGroupNotificationSettingsView: View {
 
                     Text(
                         enabled
-                            ? "Receive Club post, chat, event and challenge notifications."
-                            : "Group activity notifications are off."
+                            ? ATHLTHLocalization.choose(english: "Receive Club post, chat, event and challenge notifications.", norwegian: "Få varsler om innlegg, chat, arrangementer og utfordringer i klubben.")
+                            : ATHLTHLocalization.choose(english: "Group activity notifications are off.", norwegian: "Varsler om aktivitet i gruppen er av.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -13602,7 +13602,7 @@ struct CommunityGroupMembersView: View {
                         roleButton(
                             member,
                             role: "admin",
-                            title: "Admin",
+                            title: ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator"),
                             icon: "shield.fill"
                         )
                     }
@@ -13619,7 +13619,7 @@ struct CommunityGroupMembersView: View {
                     roleButton(
                         member,
                         role: "member",
-                        title: "Member",
+                        title: ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem"),
                         icon: "person.fill"
                     )
                     }
@@ -13741,10 +13741,10 @@ struct CommunityGroupMembersView: View {
         _ role: String
     ) -> String {
         switch role {
-        case "owner": return "Owner"
-        case "admin": return "Admin"
+        case "owner": return ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier")
+        case "admin": return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
         case "contributor": return "Contributor"
-        default: return "Member"
+        default: return ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
         }
     }
 
@@ -13941,7 +13941,7 @@ private struct CommunityContentCoverPicker: View {
                     )
             } else {
                 Text(
-                    "Choose an ATHLTH image or upload your own. Uploaded photos are resized before upload."
+                    ATHLTHLocalization.choose(english: "Choose an ATHLTH image or upload your own. Uploaded photos are resized before upload.", norwegian: "Velg et bilde fra ATHLTH eller last opp ditt eget. Bildet gjøres mindre før opplasting.")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -13966,7 +13966,7 @@ private struct CommunityContentCoverPicker: View {
                                 )
                     else {
                         imageError =
-                            "ATHLTH could not prepare that image."
+                            ATHLTHLocalization.choose(english: "ATHLTH could not prepare that image.", norwegian: "Bildet kunne ikke klargjøres.")
                         selectedPhoto = nil
                         return
                     }
@@ -13986,7 +13986,7 @@ private struct CommunityContentCoverPicker: View {
                             )
                     else {
                         imageError =
-                            "ATHLTH could not prepare that image."
+                            ATHLTHLocalization.choose(english: "ATHLTH could not prepare that image.", norwegian: "Bildet kunne ikke klargjøres.")
                         selectedPhoto = nil
                         return
                     }
@@ -14348,7 +14348,7 @@ struct CommunityGroupEventCreateView: View {
                                         ATHLTHLocalization
                                             .format(
                                                 english:
-                                                    "%@ members",
+                                                    ATHLTHLocalization.choose(english: "%@ members", norwegian: "%@ medlemmer"),
                                                 norwegian:
                                                     "Medlemmer i %@",
                                                 currentGroup
@@ -16611,7 +16611,7 @@ struct CommunityGroupChallengeCreateView: View {
 
                 Section("Challenge") {
                     TextField(
-                        "Title",
+                        ATHLTHLocalization.choose(english: "Title", norwegian: "Tittel"),
                         text: $title
                     )
 
@@ -17192,7 +17192,7 @@ struct CommunityGroupChallengeCreateView: View {
         if goalNeedsTarget &&
             (targetValue ?? 0) <= 0 {
             creationError =
-                "Choose a valid challenge target."
+                ATHLTHLocalization.choose(english: "Choose a valid challenge target.", norwegian: "Velg et gyldig mål for utfordringen.")
             return
         }
 
@@ -17237,7 +17237,7 @@ struct CommunityGroupChallengeCreateView: View {
             } else {
                 creationError =
                     groups.errorMessage
-                    ?? "ATHLTH could not create the challenge."
+                    ?? ATHLTHLocalization.choose(english: "ATHLTH could not create the challenge.", norwegian: "Utfordringen kunne ikke opprettes.")
             }
         }
     }
@@ -17301,21 +17301,21 @@ struct CommunityGroupChallengeCreateView: View {
     private var goalExplanation: String {
         switch goalPreset {
         case .fastestTime:
-            return "The fastest qualifying attempt wins. For a fixed distance ATHLTH can verify the fastest GPS segment."
+            return ATHLTHLocalization.choose(english: "The fastest qualifying attempt wins. For a fixed distance ATHLTH can verify the fastest GPS segment.", norwegian: "Det raskeste gyldige forsøket vinner. For en fast distanse kan ATHLTH kontrollere det raskeste GPS-strekket.")
         case .mostDistance:
-            return "All qualifying distance is added during the challenge window."
+            return ATHLTHLocalization.choose(english: "All qualifying distance is added during the challenge window.", norwegian: "All gyldig distanse i perioden legges sammen.")
         case .mostCompletions:
-            return "Each qualifying workout counts as one completion."
+            return ATHLTHLocalization.choose(english: "Each qualifying workout counts as one completion.", norwegian: "Hver gyldige økt teller én gang.")
         case .mostActiveMinutes:
-            return "Active workout minutes are added across qualifying attempts."
+            return ATHLTHLocalization.choose(english: "Active workout minutes are added across qualifying attempts.", norwegian: "Aktive treningsminutter fra gyldige forsøk legges sammen.")
         case .strengthVolume:
-            return "Completed reps × weight are added across qualifying strength workouts."
+            return ATHLTHLocalization.choose(english: "Completed reps × weight are added across qualifying strength workouts.", norwegian: "Fullførte repetisjoner × vekt legges sammen fra gyldige styrkeøkter.")
         case .heaviestWeight:
-            return "The heaviest completed weight in a qualifying strength workout counts."
+            return ATHLTHLocalization.choose(english: "The heaviest completed weight in a qualifying strength workout counts.", norwegian: "Den tyngste fullførte vekten i en gyldig styrkeøkt teller.")
         case .strengthReps:
-            return "Completed reps are added across qualifying strength workouts."
+            return ATHLTHLocalization.choose(english: "Completed reps are added across qualifying strength workouts.", norwegian: "Fullførte repetisjoner legges sammen fra gyldige styrkeøkter.")
         case .completeTarget:
-            return "Participants complete the configured activity target. Progress stops at completion."
+            return ATHLTHLocalization.choose(english: "Participants complete the configured activity target. Progress stops at completion.", norwegian: "Deltakerne skal nå det valgte målet. Fremgangen stopper når målet er nådd.")
         }
     }
 

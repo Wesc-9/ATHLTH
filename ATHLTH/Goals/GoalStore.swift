@@ -459,7 +459,7 @@ enum GoalStoreError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .storageUnavailable:
-            return "ATHLTH could not access local goal storage."
+            return ATHLTHLocalization.choose(english: "ATHLTH could not access local goal storage.", norwegian: "ATHLTH fikk ikke tilgang til de lagrede målene.")
         }
     }
 }

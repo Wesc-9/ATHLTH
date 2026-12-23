@@ -153,7 +153,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                         Text("Øvelser")
                     } footer: {
                         if browseStrengthCatalog {
-                            Link("Exercise data by RepDB (repdb.co)", destination: URL(string: "https://repdb.co")!)
+                            Link(ATHLTHLocalization.choose(english: "Exercise data by RepDB (repdb.co)", norwegian: "Øvelsesdata fra RepDB (repdb.co)"), destination: URL(string: "https://repdb.co")!)
                                 .font(.caption)
                         }
                     }

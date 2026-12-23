@@ -584,7 +584,7 @@ struct MirroredWorkoutLiveView: View {
                                     snapshot.kind != .cycling {
                                     metricCard(
                                         title:
-                                            "Distance",
+                                            ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
                                         value:
                                             String(
                                                 format:
@@ -615,8 +615,8 @@ struct MirroredWorkoutLiveView: View {
                                         Label(
                                             liveSession.ghostChallengeID ==
                                                 nil
-                                                ? "Live position"
-                                                : "Live Ghost Run",
+                                                ? ATHLTHLocalization.choose(english: "Live position", norwegian: "Posisjon direkte")
+                                                : ATHLTHLocalization.choose(english: "Live Ghost Run", norwegian: "Live Ghost-løp"),
                                             systemImage:
                                                 "location.circle.fill"
                                         )
@@ -1108,8 +1108,8 @@ struct MirroredWorkoutLiveView: View {
                                 Text(
                                     comparison
                                         .userIsAhead
-                                        ? "YOU ARE AHEAD"
-                                        : "GHOST IS AHEAD"
+                                        ? ATHLTHLocalization.choose(english: "YOU ARE AHEAD", norwegian: "DU LEDER")
+                                        : ATHLTHLocalization.choose(english: "GHOST IS AHEAD", norwegian: "GHOST LEDER")
                                 )
                                 .font(
                                     .caption
@@ -1188,7 +1188,7 @@ struct MirroredWorkoutLiveView: View {
                             Label(
                                 comparison
                                     .isRouteAware
-                                    ? "Route matched"
+                                    ? ATHLTHLocalization.choose(english: "Route matched", norwegian: "Ruten stemmer")
                                     : String(
                                         format:
                                             "%.2f km",
@@ -1377,8 +1377,8 @@ struct MirroredWorkoutLiveView: View {
             )
 
         return seconds < 5
-            ? "Now"
-            : "\(seconds)s ago"
+            ? ATHLTHLocalization.choose(english: "Now", norwegian: "Nå")
+            : ATHLTHLocalization.choose(english: "\(seconds)s ago", norwegian: "\(seconds) s siden")
     }
 
     private func supportsMirroredAdd(_ snapshot: WatchWorkoutLiveSnapshot) -> Bool {
@@ -1685,7 +1685,7 @@ struct MirroredWorkoutLiveView: View {
                                     ? (snapshot.routeCueNorwegian ??
                                         "Følg den markerte ruten.")
                                     : (snapshot.routeCueEnglish ??
-                                        "Follow the highlighted route.")
+                                        ATHLTHLocalization.choose(english: "Follow the highlighted route.", norwegian: "Følg den markerte ruten."))
                             )
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -2493,8 +2493,8 @@ struct MirroredWorkoutLiveView: View {
         case .running: return "Live"
         case .paused: return "Paused"
         case .ending: return "Saving"
-        case .completed: return "Completed"
-        case .failed: return "Error"
+        case .completed: return ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
+        case .failed: return ATHLTHLocalization.choose(english: "Error", norwegian: "Feil")
         }
     }
 

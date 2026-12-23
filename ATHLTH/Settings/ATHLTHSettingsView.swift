@@ -272,7 +272,7 @@ struct ATHLTHSettingsView: View {
             )
             directSettingsGroup("App", [.language, .measurements, .timeFormat, .widgets])
             settingsCategoryGroup("ATHLTH", categories: [.membership])
-            directSettingsGroup("Privacy", [.privacy, .coachPrivacy, .termsOfService, .privacyPolicy])
+            directSettingsGroup(ATHLTHLocalization.choose(english: "Privacy", norwegian: "Personvern"), [.privacy, .coachPrivacy, .termsOfService, .privacyPolicy])
             if canShowDeveloperSettings {
                 settingsCategoryGroup(ATHLTHLocalization.choose(english: "DEVELOPER", norwegian: "UTVIKLER"),
                                       categories: [.developer])
@@ -533,7 +533,7 @@ private struct ATHLTHSettingsCategoryDestination: View {
         case .training:
             ATHLTHSettingsCategoryPage(category: .training) {
                 ATHLTHSettingsShortcutGroup(title: "Guidance", shortcuts: [.audio, .navigation, .ghost, .guidancePriority])
-                ATHLTHSettingsShortcutGroup(title: "Notifications", shortcuts: [.notifications, .achievements])
+                ATHLTHSettingsShortcutGroup(title: ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varsler"), shortcuts: [.notifications, .achievements])
                 ATHLTHTrainingSettingsView(embedded: true)
             }
         case .health:
@@ -599,7 +599,7 @@ private struct ATHLTHSettingsShortcutGroup: View {
         switch shortcut {
         case .diagnostics:
             NavigationLink { ATHLTHSystemDiagnosticsView() } label: {
-                trainingPreferenceRow("stethoscope", "System Diagnostics", "Systemdiagnostikk",
+                trainingPreferenceRow("stethoscope", ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"), "Systemdiagnostikk",
                                       "Performance, storage, Health and Watch", "Ytelse, lagring, Apple Helse og Watch")
             }.buttonStyle(.plain)
         case .health: ATHLTHSettingsDestinationHost(destination: .connection(.health))
@@ -675,7 +675,7 @@ private struct ATHLTHSettingsShortcutGroup: View {
             }.buttonStyle(.plain)
         case .notifications:
             NavigationLink { ATHLTHNotificationSettingsView() } label: {
-                trainingPreferenceRow("bell", "Notifications", "Varsler",
+                trainingPreferenceRow("bell", ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varsler"), "Varsler",
                                       "Reminders, training and community", "Påminnelser, trening og fellesskap")
             }.buttonStyle(.plain)
         }
@@ -742,7 +742,7 @@ private func localizedSettingsSectionTitle(
     case "Developer":
         return "Utvikler"
     case "Admin":
-        return "Admin"
+        return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
     case "Developer Tools":
         return "Utviklerverktøy"
     case "Tools":
@@ -806,7 +806,7 @@ private struct ATHLTHSettingsMembershipPage: View {
     }
 
     private var membershipSettingsSection: some View {
-settingsSection("Membership") {
+settingsSection(ATHLTHLocalization.choose(english: "Membership", norwegian: "Medlemskap")) {
                         PremiumSettingsCard {
                             Button {
                                 showingMembership = true
@@ -1173,7 +1173,7 @@ if session.currentRole.canAccessControlCenter {
                                 } label: {
                                     PremiumSettingsRow(
                                         icon: "sparkles.rectangle.stack",
-                                        title: "AI Usage",
+                                        title: ATHLTHLocalization.choose(english: "AI Usage", norwegian: "AI-bruk"),
                                         subtitle: "Live Groq quota and prompt-saving status"
                                     ) {
                                         Image(systemName: "chevron.right")
@@ -1207,7 +1207,7 @@ if session.currentRole.canAccessControlCenter {
 
                     #if DEBUG
                     if session.currentRole.canAccessControlCenter {
-                        settingsSection("Admin") {
+                        settingsSection(ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")) {
                             PremiumSettingsCard {
                                 NavigationLink {
                                     AdminCenterView()
@@ -1239,7 +1239,7 @@ if session.currentRole.canAccessControlCenter {
                                 } label: {
                                     PremiumSettingsRow(
                                         icon: "testtube.2",
-                                        title: "Capability Lab",
+                                        title: ATHLTHLocalization.choose(english: "Capability Lab", norwegian: "Funksjonslab"),
                                         subtitle: "Run low-level Health and capability tests"
                                     ) {
                                         Image(systemName: "chevron.right")
@@ -1452,8 +1452,8 @@ settingsSection(ATHLTHLocalization.choose(
                                         healthRequestInProgress
                                             ? "Syncing"
                                             : health.hasRequestedAuthorization
-                                                ? "Sync now"
-                                                : "Connect",
+                                                ? ATHLTHLocalization.choose(english: "Sync now", norwegian: "Synkroniser nå")
+                                                : ATHLTHLocalization.choose(english: "Connect", norwegian: "Koble til"),
                                         showChevron: false,
                                         loading: healthRequestInProgress
                                     )
@@ -1696,8 +1696,8 @@ settingsSection(ATHLTHLocalization.choose(
         let available = ConnectionItem.allCases.filter { !connectionIsActive($0) && !(ATHLTHDeviceRole.isIPad && $0 == .watch) }
         Group {
             if !active.isEmpty { connectionGroup("Active connections", items: active) }
-            if !available.isEmpty { connectionGroup("Available connections", items: available) }
-            if ATHLTHDeviceRole.isIPad { connectionGroup("Managed by iPhone", items: [.watch]) }
+            if !available.isEmpty { connectionGroup(ATHLTHLocalization.choose(english: "Available connections", norwegian: "Tilgjengelige tilkoblinger"), items: available) }
+            if ATHLTHDeviceRole.isIPad { connectionGroup(ATHLTHLocalization.choose(english: "Managed by iPhone", norwegian: "Styres fra iPhone"), items: [.watch]) }
         }
         .onAppear { airPodsRoute = ATHLTHAirPodsRoute.current() }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
@@ -1742,11 +1742,11 @@ settingsSection(ATHLTHLocalization.choose(
                 ) {
                     connectionTrailing(
                         !settings.appleHealthIntegrationEnabled
-                            ? "Off"
+                            ? ATHLTHLocalization.choose(english: "Off", norwegian: "Av")
                             : !health.healthDataAvailable
-                                ? "Unavailable"
+                                ? ATHLTHLocalization.choose(english: "Unavailable", norwegian: "Utilgjengelig")
                                 : !health.hasRequestedAuthorization
-                                    ? "Connect"
+                                    ? ATHLTHLocalization.choose(english: "Connect", norwegian: "Koble til")
                                     : (healthSyncStateTitle == ATHLTHLocalization.choose(english: "Synced", norwegian: "Synkronisert") ? ATHLTHLocalization.choose(english: "Connected", norwegian: "Tilkoblet") : healthSyncStateTitle),
                         showChevron: true,
                         loading: healthRequestInProgress || health.isRefreshing
@@ -1770,10 +1770,10 @@ settingsSection(ATHLTHLocalization.choose(
                             calendarSync.isSyncing
                                 ? "Syncing"
                                 : calendarSync.isEnabled && calendarSync.hasFullAccess
-                                    ? "Connected"
+                                    ? ATHLTHLocalization.choose(english: "Connected", norwegian: "Tilkoblet")
                                     : calendarSync.hasFullAccess
-                                        ? "Ready"
-                                        : "Connect",
+                                        ? ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar")
+                                        : ATHLTHLocalization.choose(english: "Connect", norwegian: "Koble til"),
                             showChevron: true,
                             loading: calendarSync.isSyncing
                         )
@@ -2632,10 +2632,10 @@ private struct AppleCalendarSettingsView: View {
 
                     PremiumSettingsCard {
                         statusRow(
-                            title: "Calendar",
+                            title: ATHLTHLocalization.choose(english: "Calendar", norwegian: "Kalender"),
                             value: calendarSync.calendarExists
                                 ? calendarSync.calendarName
-                                : "Not created",
+                                : ATHLTHLocalization.choose(english: "Not created", norwegian: "Ikke opprettet"),
                             icon: "calendar.badge.checkmark"
                         )
 
@@ -2852,7 +2852,7 @@ private struct AppleCalendarSettingsView: View {
         } message: {
             Text(
                 calendarSync.errorMessage ??
-                "Calendar could not be updated."
+                ATHLTHLocalization.choose(english: "Calendar could not be updated.", norwegian: "Kalenderen kunne ikke oppdateres.")
             )
         }
     }

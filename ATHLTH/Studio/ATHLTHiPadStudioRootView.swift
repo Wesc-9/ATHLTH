@@ -1332,8 +1332,8 @@ struct ATHLTHiPadStudioRootView: View {
             }
             if libraryExpanded {
                 libraryLink(.exercises, "Exercises", "Øvelser", symbol: "dumbbell")
-                libraryLink(.routes, "Routes", "Ruter", symbol: "map")
-                libraryLink(.trainingPlans, "Training plans", "Treningsplaner", symbol: "calendar")
+                libraryLink(.routes, ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter"), "Ruter", symbol: "map")
+                libraryLink(.trainingPlans, ATHLTHLocalization.choose(english: "Training plans", norwegian: "Treningsplaner"), "Treningsplaner", symbol: "calendar")
                 libraryLink(.workouts, "Workouts", "Treningsøkter", symbol: "bookmark")
             }
         }

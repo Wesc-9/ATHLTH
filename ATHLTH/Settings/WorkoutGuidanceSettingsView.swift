@@ -622,7 +622,7 @@ struct ATHLTHGuidancePrioritySettingsView: View {
                 )
 
                 Text(
-                    "These master switches control Navigation, target and Ghost alerts. Routine Audio Coach has its own on/off setting."
+                    ATHLTHLocalization.choose(english: "These master switches control Navigation, target and Ghost alerts. Routine Audio Coach has its own on/off setting.", norwegian: "Hovedbryterne styrer varsler for navigasjon, mål og Ghost. Vanlig Lydcoach har sin egen av- og på-knapp.")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -632,22 +632,22 @@ struct ATHLTHGuidancePrioritySettingsView: View {
                 priorityRow(
                     "1",
                     ATHLTHLocalization.choose(english: "Navigation", norwegian: "Navigasjon"),
-                    "Off-route and return-to-route"
+                    ATHLTHLocalization.choose(english: "Off-route and return-to-route", norwegian: "Utenfor ruten og tilbake til ruten")
                 )
                 priorityRow(
                     "2",
-                    "Workout target",
-                    "Heart-rate or pace target alerts"
+                    ATHLTHLocalization.choose(english: "Workout target", norwegian: "Mål for økten"),
+                    ATHLTHLocalization.choose(english: "Heart-rate or pace target alerts", norwegian: "Varsler om mål for puls eller tempo")
                 )
                 priorityRow(
                     "3",
-                    "Workout step",
-                    "Interval and structured-step changes"
+                    ATHLTHLocalization.choose(english: "Workout step", norwegian: "Øktsteg"),
+                    ATHLTHLocalization.choose(english: "Interval and structured-step changes", norwegian: "Bytte av intervall og steg")
                 )
                 priorityRow(
                     "4",
                     "Important Ghost",
-                    "Lead flips and large changes"
+                    ATHLTHLocalization.choose(english: "Lead flips and large changes", norwegian: "Lederbytter og store endringer")
                 )
                 priorityRow(
                     "5",
@@ -657,7 +657,7 @@ struct ATHLTHGuidancePrioritySettingsView: View {
                 priorityRow(
                     "6",
                     "Audio Coach",
-                    "Routine workout metrics"
+                    ATHLTHLocalization.choose(english: "Routine workout metrics", norwegian: "Vanlige tall underveis")
                 )
             }
 

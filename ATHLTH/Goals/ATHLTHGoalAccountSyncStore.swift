@@ -423,9 +423,9 @@ private enum GoalAccountSyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidRemoteDocument:
-            return "Goal account data could not be verified."
+            return ATHLTHLocalization.choose(english: "Goal account data could not be verified.", norwegian: "Måldataene for kontoen kunne ikke bekreftes.")
         case .tooLarge:
-            return "The saved goal covers exceed the account sync size limit."
+            return ATHLTHLocalization.choose(english: "The saved goal covers exceed the account sync size limit.", norwegian: "Bildene til målene er for store til å synkroniseres.")
         }
     }
 }

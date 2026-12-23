@@ -84,6 +84,6 @@ struct WorkoutRouteSharePreview: View {
         }
         .frame(height: 180)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityLabel("Shared route preview")
+        .accessibilityLabel(ATHLTHLocalization.choose(english: "Shared route preview", norwegian: "Forhåndsvisning av delt rute"))
     }
 }

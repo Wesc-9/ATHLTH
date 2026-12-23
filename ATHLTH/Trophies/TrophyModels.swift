@@ -534,7 +534,7 @@ enum TrophyCatalog {
     static let workoutMomentum = TrophySeriesDefinition(
         id: "consistency.workout-momentum",
         title: ATHLTHLocalization.choose(english: "Built to Move", norwegian: "Trening i gang"),
-        subtitle: "Keep showing up. Every recorded workout strengthens the Core.",
+        subtitle: ATHLTHLocalization.choose(english: "Keep showing up. Every recorded workout strengthens the Core.", norwegian: "Fortsett å møte opp. Hver registrerte økt teller."),
         category: .consistency,
         verificationSource: .appleHealth,
         systemImage: "figure.run.circle.fill",
@@ -550,7 +550,7 @@ enum TrophyCatalog {
     static let walkingDistance = TrophySeriesDefinition(
         id: "walking.total-distance",
         title: ATHLTHLocalization.choose(english: "Pathfinder", norwegian: "På nye stier"),
-        subtitle: "Every recorded walking workout adds distance to this evolving trophy.",
+        subtitle: ATHLTHLocalization.choose(english: "Every recorded walking workout adds distance to this evolving trophy.", norwegian: "Hver registrerte gåtur gir mer distanse til trofeet."),
         category: .walking,
         verificationSource: .appleHealth,
         systemImage: "figure.walk",
@@ -565,7 +565,7 @@ enum TrophyCatalog {
     static let walkingSessions = TrophySeriesDefinition(
         id: "walking.sessions",
         title: ATHLTHLocalization.choose(english: "Keep Walking", norwegian: "Steg for steg"),
-        subtitle: "Build a walking habit one recorded session at a time.",
+        subtitle: ATHLTHLocalization.choose(english: "Build a walking habit one recorded session at a time.", norwegian: "Bygg en gåvane, én registrert tur om gangen."),
         category: .walking,
         verificationSource: .appleHealth,
         systemImage: "shoeprints.fill",
@@ -580,7 +580,7 @@ enum TrophyCatalog {
     static let runningDistance = TrophySeriesDefinition(
         id: "endurance.running-distance",
         title: ATHLTHLocalization.choose(english: "Distance Engine", norwegian: "Kilometersamleren"),
-        subtitle: "A single evolving trophy for the running distance you accumulate.",
+        subtitle: ATHLTHLocalization.choose(english: "A single evolving trophy for the running distance you accumulate.", norwegian: "Ett trofé som vokser med distansen du løper."),
         category: .endurance,
         verificationSource: .appleHealth,
         systemImage: "figure.run",
@@ -595,7 +595,7 @@ enum TrophyCatalog {
     static let streak = TrophySeriesDefinition(
         id: "consistency.training-streak",
         title: ATHLTHLocalization.choose(english: "Unbroken", norwegian: "Uavbrutt"),
-        subtitle: "Consecutive calendar days with at least one recorded workout.",
+        subtitle: ATHLTHLocalization.choose(english: "Consecutive calendar days with at least one recorded workout.", norwegian: "Dager på rad med minst én registrert økt."),
         category: .consistency,
         verificationSource: .appleHealth,
         systemImage: "flame.fill",
@@ -666,7 +666,7 @@ enum TrophyCatalog {
     static let workoutWeekDensity = TrophySeriesDefinition(
         id: "consistency.workouts-in-week",
         title: ATHLTHLocalization.choose(english: "Packed Week", norwegian: "Full treningsuke"),
-        subtitle: "Stack a high number of recorded workouts inside one calendar week.",
+        subtitle: ATHLTHLocalization.choose(english: "Stack a high number of recorded workouts inside one calendar week.", norwegian: "Mange registrerte økter i samme kalenderuke."),
         category: .consistency,
         verificationSource: .appleHealth,
         systemImage: "calendar.badge.checkmark",
@@ -680,7 +680,7 @@ enum TrophyCatalog {
     static let strengthSessions = TrophySeriesDefinition(
         id: "strength.sessions",
         title: ATHLTHLocalization.choose(english: "Built Under Load", norwegian: "Sterkere for hver økt"),
-        subtitle: "Strength sessions logged with ATHLTH advanced or simple tracking.",
+        subtitle: ATHLTHLocalization.choose(english: "Strength sessions logged with ATHLTH advanced or simple tracking.", norwegian: "Styrkeøkter registrert i ATHLTH."),
         category: .strength,
         verificationSource: .athlth,
         systemImage: "dumbbell.fill",
@@ -695,7 +695,7 @@ enum TrophyCatalog {
     static let strengthVolume = TrophySeriesDefinition(
         id: "strength.total-volume",
         title: ATHLTHLocalization.choose(english: "Iron Ledger", norwegian: "Løft for løft"),
-        subtitle: "Cumulative lifted volume from completed ATHLTH strength sets.",
+        subtitle: ATHLTHLocalization.choose(english: "Cumulative lifted volume from completed ATHLTH strength sets.", norwegian: "Samlet løftet volum fra fullførte sett i ATHLTH."),
         category: .strength,
         verificationSource: .athlth,
         systemImage: "scalemass.fill",
@@ -710,7 +710,7 @@ enum TrophyCatalog {
     static let recoveryNights = TrophySeriesDefinition(
         id: "recovery.restored-nights",
         title: ATHLTHLocalization.choose(english: "Restored", norwegian: "Godt restituert"),
-        subtitle: "Nights with at least seven hours of sleep recorded in Apple Health.",
+        subtitle: ATHLTHLocalization.choose(english: "Nights with at least seven hours of sleep recorded in Apple Health.", norwegian: "Netter med minst sju timer søvn i Apple Helse."),
         category: .recovery,
         verificationSource: .appleHealth,
         systemImage: "moon.stars.fill",
@@ -725,7 +725,7 @@ enum TrophyCatalog {
     static let completedGoals = TrophySeriesDefinition(
         id: "goals.completed",
         title: ATHLTHLocalization.choose(english: "Purpose", norwegian: "Målrettet"),
-        subtitle: "Complete goals you deliberately chose to pursue.",
+        subtitle: ATHLTHLocalization.choose(english: "Complete goals you deliberately chose to pursue.", norwegian: "Fullfør mål du selv har valgt."),
         category: .goals,
         verificationSource: .goal,
         systemImage: "target",
@@ -740,7 +740,7 @@ enum TrophyCatalog {
     static let challengeParticipation = TrophySeriesDefinition(
         id: "challenges.participation",
         title: ATHLTHLocalization.choose(english: "Head to Head", norwegian: "Duellen"),
-        subtitle: "Take part in ATHLTH Challenges with friends.",
+        subtitle: ATHLTHLocalization.choose(english: "Take part in ATHLTH Challenges with friends.", norwegian: "Bli med i utfordringer med venner."),
         category: .challenges,
         verificationSource: .challenge,
         systemImage: "person.2.fill",
@@ -755,7 +755,7 @@ enum TrophyCatalog {
     static let challengeWins = TrophySeriesDefinition(
         id: "challenges.wins",
         title: ATHLTHLocalization.choose(english: "On Top", norwegian: "På topp"),
-        subtitle: "Finish ATHLTH Challenges at the top of the leaderboard.",
+        subtitle: ATHLTHLocalization.choose(english: "Finish ATHLTH Challenges at the top of the leaderboard.", norwegian: "Avslutt utfordringer øverst på resultatlisten."),
         category: .challenges,
         verificationSource: .challenge,
         systemImage: "crown.fill",
@@ -771,7 +771,7 @@ enum TrophyCatalog {
     static let friendsChallenged = TrophySeriesDefinition(
         id: "challenges.friends-invited",
         title: ATHLTHLocalization.choose(english: "Call Them Out", norwegian: "Utfordreren"),
-        subtitle: "Invite different friends into your ATHLTH Challenges.",
+        subtitle: ATHLTHLocalization.choose(english: "Invite different friends into your ATHLTH Challenges.", norwegian: "Inviter ulike venner til utfordringene dine."),
         category: .challenges,
         verificationSource: .challenge,
         systemImage: "person.badge.plus",

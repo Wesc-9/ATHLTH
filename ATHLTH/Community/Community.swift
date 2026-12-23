@@ -1555,9 +1555,9 @@ enum CommunityEventError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:
-            return "Sign in to use Community events."
+            return ATHLTHLocalization.choose(english: "Sign in to use Community events.", norwegian: "Logg inn for å bruke arrangementer i Fellesskap.")
         case .invalidEvent:
-            return "Add an event name and choose a future start time."
+            return ATHLTHLocalization.choose(english: "Add an event name and choose a future start time.", norwegian: "Gi arrangementet et navn og velg et starttidspunkt frem i tid.")
         case .eventFull:
             return ATHLTHLocalization.choose(
                 english: "This event is full.",
@@ -2076,7 +2076,7 @@ struct CommunityEventsView: View {
                 community.events.isEmpty {
                 HStack {
                     Spacer()
-                    ProgressView("Loading events…")
+                    ProgressView(ATHLTHLocalization.choose(english: "Loading events…", norwegian: "Laster arrangementer…"))
                     Spacer()
                 }
                 .listRowBackground(Color.clear)
@@ -2398,7 +2398,7 @@ struct CommunityEventDetailView: View {
                 }
             } else {
                 ContentUnavailableView(
-                    "Event unavailable",
+                    ATHLTHLocalization.choose(english: "Event unavailable", norwegian: "Arrangementet er utilgjengelig"),
                     systemImage: "calendar.badge.exclamationmark"
                 )
                 .padding(.top, 70)
@@ -4355,7 +4355,7 @@ struct CommunityEventDetailView: View {
 
             if let details = item.event.meetingDetails, !details.isEmpty {
                 eventDetailRow(
-                    "Where to meet",
+                    ATHLTHLocalization.choose(english: "Where to meet", norwegian: "Hvor møtes vi"),
                     value: details,
                     icon: "text.bubble"
                 )
@@ -4393,7 +4393,7 @@ struct CommunityEventDetailView: View {
             }
 
             eventDetailRow(
-                "Visibility",
+                ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"),
                 value: item.event.visibility.capitalized,
                 icon: item.event.visibility == "public"
                     ? "globe"
@@ -4975,7 +4975,7 @@ struct CommunityEventDetailView: View {
                             ATHLTHLocalization
                                 .format(
                                     english:
-                                        "%d checked in",
+                                        ATHLTHLocalization.choose(english: "%d checked in", norwegian: "%d har sjekket inn"),
                                     norwegian:
                                         "%d sjekket inn",
                                     item.checkedInCount

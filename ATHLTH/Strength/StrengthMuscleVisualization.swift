@@ -37,8 +37,8 @@ enum StrengthMuscleRegion: String, CaseIterable, Identifiable, Sendable {
         case .forearms: return "Forearms"
         case .traps: return "Traps"
         case .lats: return "Lats"
-        case .upperBack: return "Upper back"
-        case .lowerBack: return "Lower back"
+        case .upperBack: return ATHLTHLocalization.choose(english: "Upper back", norwegian: "Øvre rygg")
+        case .lowerBack: return ATHLTHLocalization.choose(english: "Lower back", norwegian: "Korsrygg")
         case .abs: return "Abs"
         case .obliques: return "Obliques"
         case .serratus: return "Serratus"

@@ -232,7 +232,7 @@ final class TrainTogetherCircleStore: ObservableObject {
         // Explicit photo selection only. Downsize before uploading private
         // social media; never include health, GPS or EXIF metadata.
         guard let photo = UIImage(data: data) else {
-            errorMessage = "Could not open image."
+            errorMessage = ATHLTHLocalization.choose(english: "Could not open image.", norwegian: "Kunne ikke åpne bildet.")
             return false
         }
         let longest = max(photo.size.width, photo.size.height)

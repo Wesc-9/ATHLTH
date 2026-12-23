@@ -482,17 +482,17 @@ final class SupabaseAccountService: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !cleanName.isEmpty else {
-            throw SupabaseAccountError.invalidProfile("Display name cannot be empty.")
+            throw SupabaseAccountError.invalidProfile(ATHLTHLocalization.choose(english: "Display name cannot be empty.", norwegian: "Visningsnavnet kan ikke være tomt."))
         }
 
         guard UsernameGenerator.isValid(cleanUsername) else {
             throw SupabaseAccountError.invalidProfile(
-                "Username must be 3–20 characters and use only a–z, 0–9 and underscore."
+                ATHLTHLocalization.choose(english: "Username must be 3–20 characters and use only a–z, 0–9 and underscore.", norwegian: "Brukernavnet må ha 3–20 tegn og kan bare inneholde a–z, 0–9 og understrek.")
             )
         }
 
         guard cleanBio.count <= 160 else {
-            throw SupabaseAccountError.invalidProfile("Bio can be up to 160 characters.")
+            throw SupabaseAccountError.invalidProfile(ATHLTHLocalization.choose(english: "Bio can be up to 160 characters.", norwegian: "Bio kan ha opptil 160 tegn."))
         }
 
         let update = ProfileUpdate(
@@ -681,18 +681,18 @@ final class SupabaseAccountService: ObservableObject {
         if lowered.contains("audience") ||
             lowered.contains("client id") ||
             lowered.contains("client_id") {
-            return "Apple sign-in is not configured for this ATHLTH app identifier."
+            return ATHLTHLocalization.choose(english: "Apple sign-in is not configured for this ATHLTH app identifier.", norwegian: "Apple-innlogging er ikke satt opp for denne versjonen av ATHLTH.")
         }
 
         if lowered.contains("nonce") {
-            return "Apple sign-in verification failed. Please try again."
+            return ATHLTHLocalization.choose(english: "Apple sign-in verification failed. Please try again.", norwegian: "Apple-innloggingen kunne ikke bekreftes. Prøv igjen.")
         }
 
         if lowered.contains("provider") {
-            return "Apple sign-in is not fully configured on ATHLTH’s authentication service."
+            return ATHLTHLocalization.choose(english: "Apple sign-in is not fully configured on ATHLTH’s authentication service.", norwegian: "Apple-innlogging er ikke ferdig satt opp i innloggingstjenesten til ATHLTH.")
         }
 
-        return "Apple sign-in failed: \(technicalMessage)"
+        return ATHLTHLocalization.choose(english: "Apple sign-in failed: \(technicalMessage)", norwegian: "Apple-innloggingen mislyktes: \(technicalMessage)")
     }
 
 }
@@ -808,19 +808,19 @@ enum SupabaseAccountError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:
-            return "No authenticated ATHLTH user is available."
+            return ATHLTHLocalization.choose(english: "No authenticated ATHLTH user is available.", norwegian: "Du er ikke logget inn i ATHLTH.")
         case .missingAppleNonce:
-            return "Apple sign-in could not be securely validated. Please try again."
+            return ATHLTHLocalization.choose(english: "Apple sign-in could not be securely validated. Please try again.", norwegian: "Apple-innloggingen kunne ikke bekreftes på en trygg måte. Prøv igjen.")
         case .missingAppleIDToken:
-            return "Apple did not return a valid sign-in token."
+            return ATHLTHLocalization.choose(english: "Apple did not return a valid sign-in token.", norwegian: "Apple sendte ikke en gyldig innlogging tilbake.")
         case .invalidAppleCredential:
-            return "Apple returned an invalid sign-in credential."
+            return ATHLTHLocalization.choose(english: "Apple returned an invalid sign-in credential.", norwegian: "Apple sendte en ugyldig innlogging tilbake.")
         case .accountDeletionFailed:
-            return "ATHLTH could not confirm that your account was deleted. Please try again."
+            return ATHLTHLocalization.choose(english: "ATHLTH could not confirm that your account was deleted. Please try again.", norwegian: "ATHLTH kunne ikke bekrefte at kontoen din ble slettet. Prøv igjen.")
         case .invalidProfile(let message):
             return message
         case .emailUnavailable:
-            return "No email address is available for this account."
+            return ATHLTHLocalization.choose(english: "No email address is available for this account.", norwegian: "Det finnes ingen e-postadresse for denne kontoen.")
         case .appleSignInFailed(let message):
             return message
         }

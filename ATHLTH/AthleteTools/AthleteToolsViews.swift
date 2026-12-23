@@ -138,11 +138,11 @@ struct AthleteGearMaintenanceView: View {
     @ObservedObject private var tools = AthleteToolsStore.shared
     var body: some View {
         List {
-            if gear.items.isEmpty { Text("Add gear to your profile to set maintenance intervals.") }
+            if gear.items.isEmpty { Text(ATHLTHLocalization.choose(english: "Add gear to your profile to set maintenance intervals.", norwegian: "Legg til utstyr i profilen for å sette vedlikeholdsintervaller.")) }
             ForEach(gear.items) { item in
                 NavigationLink(item.name) { AthleteGearRuleView(item: item) }
             }
-        }.navigationTitle("Gear maintenance")
+        }.navigationTitle(ATHLTHLocalization.choose(english: "Gear maintenance", norwegian: "Vedlikehold av utstyr"))
     }
 }
 private struct AthleteGearRuleView: View {
@@ -155,11 +155,11 @@ private struct AthleteGearRuleView: View {
     private var km: Double { gear.usageStats(for: item).totalDistanceMeters / 1000 }
     var body: some View {
         Form {
-            Section("Maintenance interval") {
-                LabeledContent("Total registered use", value: String(format: "%.1f km", km))
-                TextField("Interval (km)", value: $interval, format: .number).keyboardType(.decimalPad)
-                Toggle("Notify when service is due", isOn: $notifications)
-                Button("Save interval") {
+            Section(ATHLTHLocalization.choose(english: "Maintenance interval", norwegian: "Vedlikeholdsintervall")) {
+                LabeledContent(ATHLTHLocalization.choose(english: "Total registered use", norwegian: "Total registrert bruk"), value: String(format: "%.1f km", km))
+                TextField(ATHLTHLocalization.choose(english: "Interval (km)", norwegian: "Intervall (km)"), value: $interval, format: .number).keyboardType(.decimalPad)
+                Toggle(ATHLTHLocalization.choose(english: "Notify when service is due", norwegian: "Varsle når det er tid for service"), isOn: $notifications)
+                Button(ATHLTHLocalization.choose(english: "Save interval", norwegian: "Lagre intervall")) {
                     Task {
                         let allowed = notifications ? await tools.requestNotifications() : true
                         guard allowed else { return }
@@ -169,18 +169,18 @@ private struct AthleteGearRuleView: View {
                     }
                 }.disabled(!interval.isFinite || interval <= 0 || interval > 100_000)
                 if let rule = tools.data.gearRules[item.id] {
-                    Text(rule.remaining(at: km) <= 0 ? "Service is due" : String(format: "%.1f km until service", rule.remaining(at: km)))
+                    Text(rule.remaining(at: km) <= 0 ? ATHLTHLocalization.choose(english: "Service is due", norwegian: "Det er tid for service") : String(format: "%.1f km until service", rule.remaining(at: km)))
                 }
             }
-            Section("Record service") {
-                TextField("Work performed", text: $note)
-                Button("Record service at current mileage") {
+            Section(ATHLTHLocalization.choose(english: "Record service", norwegian: "Registrer service")) {
+                TextField(ATHLTHLocalization.choose(english: "Work performed", norwegian: "Utført arbeid"), text: $note)
+                Button(ATHLTHLocalization.choose(english: "Record service at current mileage", norwegian: "Registrer service ved nåværende kilometer")) {
                     tools.data.services.append(AthleteGearService(gearID: item.id, date: Date(), odometerKM: km, note: String(note.prefix(1000))))
                     if var rule = tools.data.gearRules[item.id] { rule.baselineKM = km; rule.notified = false; tools.data.gearRules[item.id] = rule }
                     note = ""
                 }
             }
-            Section("Service history") {
+            Section(ATHLTHLocalization.choose(english: "Service history", norwegian: "Servicehistorikk")) {
                 ForEach(tools.data.services.filter { $0.gearID == item.id }.sorted { $0.date > $1.date }) { service in
                     Text("\(service.date.formatted(date: .abbreviated, time: .omitted)) · \(service.odometerKM, specifier: "%.1f") km\n\(service.note)")
                 }

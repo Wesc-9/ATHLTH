@@ -90,7 +90,7 @@ enum ATHLTHTrainRecoveryAdvisor {
             id: UUID(uuidString: "BA571A00-0000-4000-8000-000000000099")!,
             slug: "athlth-recovery-personal",
             titleNO: preferRest ? "Rolig avspenning" : "Tilpasset restitusjon",
-            titleEN: preferRest ? "Gentle relaxation" : "Personal recovery",
+            titleEN: preferRest ? ATHLTHLocalization.choose(english: "Gentle relaxation", norwegian: "Rolig avspenning") : ATHLTHLocalization.choose(english: "Personal recovery", norwegian: "Personlig restitusjon"),
             items: items
         )
         return WellnessSuggestion(recipe: recipe, muscleGroups: focus, preferRest: preferRest, limitedEvidence: recent.isEmpty)

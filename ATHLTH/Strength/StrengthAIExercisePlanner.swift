@@ -1640,9 +1640,9 @@ private enum StrengthAIExercisePlannerError:
     var errorDescription: String? {
         switch self {
         case .emptyResult:
-            return "ATHLTH AI returned no exercises."
+            return ATHLTHLocalization.choose(english: "ATHLTH AI returned no exercises.", norwegian: "ATHLTH AI foreslo ingen øvelser.")
         case .invalidResult:
-            return "ATHLTH AI returned an exercise outside the allowed library selection."
+            return ATHLTHLocalization.choose(english: "ATHLTH AI returned an exercise outside the allowed library selection.", norwegian: "ATHLTH AI foreslo en øvelse som ikke finnes i utvalget ditt.")
         }
     }
 }

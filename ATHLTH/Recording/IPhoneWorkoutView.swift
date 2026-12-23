@@ -1218,8 +1218,8 @@ struct IPhoneWorkoutView: View {
                                     80
                                 Label(
                                     deviation > threshold
-                                        ? "\(Int(deviation.rounded())) m off route"
-                                        : "On route",
+                                        ? ATHLTHLocalization.choose(english: "\(Int(deviation.rounded())) m off route", norwegian: "\(Int(deviation.rounded())) m utenfor ruten")
+                                        : ATHLTHLocalization.choose(english: "On route", norwegian: "På ruten"),
                                     systemImage:
                                         deviation > threshold
                                             ? "exclamationmark.triangle.fill"
@@ -1352,8 +1352,8 @@ struct IPhoneWorkoutView: View {
                             } label: {
                                 Label(
                                     liveSession.ghostChallengeID == nil
-                                        ? "View live workout"
-                                        : "View live Ghost Run",
+                                        ? ATHLTHLocalization.choose(english: "View live workout", norwegian: "Se økten direkte")
+                                        : ATHLTHLocalization.choose(english: "View live Ghost Run", norwegian: "Se Ghost-løpet direkte"),
                                     systemImage:
                                         "location.circle.fill"
                                 )
@@ -1361,8 +1361,8 @@ struct IPhoneWorkoutView: View {
 
                             Text(
                                 liveSession.ghostChallengeID == nil
-                                    ? "Your latest position is shared only with the audience selected in Social Privacy."
-                                    : "This Ghost Run live position is private to the race participants."
+                                    ? ATHLTHLocalization.choose(english: "Your latest position is shared only with the audience selected in Social Privacy.", norwegian: "Posisjonen din deles bare med dem du har valgt under personvern.")
+                                    : ATHLTHLocalization.choose(english: "This Ghost Run live position is private to the race participants.", norwegian: "Posisjonen i Ghost-løpet er bare synlig for deltakerne.")
                             )
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1434,12 +1434,12 @@ struct IPhoneWorkoutView: View {
                         Section("Route complete") {
                             HStack {
                                 completionMetric(
-                                    title: "MATCH",
+                                    title: ATHLTHLocalization.choose(english: "MATCH", norwegian: "TREFF"),
                                     value:
                                         "\(Int(completion.routeMatchPercent.rounded()))%"
                                 )
                                 completionMetric(
-                                    title: "AVG DEV.",
+                                    title: ATHLTHLocalization.choose(english: "AVG DEV.", norwegian: "SNITTAVVIK"),
                                     value:
                                         "\(Int(completion.averageDeviationMeters.rounded())) m"
                                 )
@@ -1469,7 +1469,7 @@ struct IPhoneWorkoutView: View {
                                     completion
                                         .leaderboardFieldSize {
                                 Label(
-                                    "Leaderboard #\(rank) of \(fieldSize)",
+                                    ATHLTHLocalization.choose(english: "Leaderboard #\(rank) of \(fieldSize)", norwegian: "Nr. \(rank) av \(fieldSize) på resultatlisten"),
                                     systemImage:
                                         "list.number"
                                 )
@@ -1483,8 +1483,8 @@ struct IPhoneWorkoutView: View {
                             } else {
                                 Label(
                                     completion.leaderboardEligible
-                                        ? "Eligible for route leaderboard"
-                                        : "Route match was below leaderboard requirements",
+                                        ? ATHLTHLocalization.choose(english: "Eligible for route leaderboard", norwegian: "Teller på resultatlisten for ruten")
+                                        : ATHLTHLocalization.choose(english: "Route match was below leaderboard requirements", norwegian: "Rutetreffet var for lavt for resultatlisten"),
                                     systemImage:
                                         completion.leaderboardEligible
                                             ? "checkmark.seal.fill"

@@ -13,13 +13,13 @@ enum MessageShareKind: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .workout: return "Workout"
-        case .trainingPlan: return "Training Plan"
-        case .exercise: return "Exercise"
-        case .runningWorkout: return "Running Workout"
-        case .route: return "Route"
-        case .challenge: return "Challenge"
-        case .marketplace: return "Marketplace"
+        case .workout: return ATHLTHLocalization.choose(english: "Workout", norwegian: "Økt")
+        case .trainingPlan: return ATHLTHLocalization.choose(english: "Training Plan", norwegian: "Treningsplan")
+        case .exercise: return ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse")
+        case .runningWorkout: return ATHLTHLocalization.choose(english: "Running Workout", norwegian: "Løpeøkt")
+        case .route: return ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
+        case .challenge: return ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordring")
+        case .marketplace: return ATHLTHLocalization.choose(english: "Marketplace", norwegian: "Markedsplass")
         }
     }
 
@@ -379,9 +379,9 @@ enum MessageShareError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .encodingFailed:
-            return "ATHLTH could not prepare this item for sharing."
+            return ATHLTHLocalization.choose(english: "ATHLTH could not prepare this item for sharing.", norwegian: "ATHLTH kunne ikke klargjøre dette for deling.")
         case .snapshotTooLarge:
-            return "This item is too large to send in a message. Try a shorter route or a smaller training plan."
+            return ATHLTHLocalization.choose(english: "This item is too large to send in a message. Try a shorter route or a smaller training plan.", norwegian: "Dette er for stort til å sendes i en melding. Prøv en kortere rute eller en mindre treningsplan.")
         }
     }
 }

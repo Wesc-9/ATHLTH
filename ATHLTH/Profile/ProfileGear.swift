@@ -862,13 +862,13 @@ final class ProfileGearStore: ObservableObject {
         )
     ) async -> Bool {
         guard let userID = currentUserID else {
-            errorMessage = "You need to be signed in to add gear."
+            errorMessage = ATHLTHLocalization.choose(english: "You need to be signed in to add gear.", norwegian: "Du må være logget inn for å legge til utstyr.")
             return false
         }
 
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else {
-            errorMessage = "Give this item a name."
+            errorMessage = ATHLTHLocalization.choose(english: "Give this item a name.", norwegian: "Gi utstyret et navn.")
             return false
         }
 
@@ -942,13 +942,13 @@ final class ProfileGearStore: ObservableObject {
         guard let userID = currentUserID,
               userID == item.userID
         else {
-            errorMessage = "You can only edit your own gear."
+            errorMessage = ATHLTHLocalization.choose(english: "You can only edit your own gear.", norwegian: "Du kan bare redigere ditt eget utstyr.")
             return false
         }
 
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else {
-            errorMessage = "Give this item a name."
+            errorMessage = ATHLTHLocalization.choose(english: "Give this item a name.", norwegian: "Gi utstyret et navn.")
             return false
         }
 
@@ -1555,7 +1555,7 @@ struct ProfileGearManagerView: View {
                         .font(.subheadline.weight(.semibold))
 
                     if details?.status == .retired {
-                        Text("RETIRED")
+                        Text(ATHLTHLocalization.choose(english: "RETIRED", norwegian: "UTGÅTT"))
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.secondary)
                     } else if details?.isDefaultForRunning == true {
@@ -1833,8 +1833,8 @@ struct ProfileGearEditorView: View {
     var body: some View {
         let photoButtonTitle =
             imageData == nil
-                ? "Choose photo"
-                : "Change photo"
+                ? ATHLTHLocalization.choose(english: "Choose photo", norwegian: "Velg bilde")
+                : ATHLTHLocalization.choose(english: "Change photo", norwegian: "Bytt bilde")
 
         return Form {
             Section {
@@ -1854,8 +1854,8 @@ struct ProfileGearEditorView: View {
 
                 Text(
                     editorMode == .basic
-                        ? "Choose the product quickly. ATHLTH fills what it can from the Gear Catalog."
-                        : "Add lifecycle, usage and profile details in addition to the catalog selection."
+                        ? ATHLTHLocalization.choose(english: "Choose the product quickly. ATHLTH fills what it can from the Gear Catalog.", norwegian: "Velg produktet raskt. ATHLTH fyller ut det den kan fra utstyrskatalogen.")
+                        : ATHLTHLocalization.choose(english: "Add lifecycle, usage and profile details in addition to the catalog selection.", norwegian: "Legg til detaljer om bruk, levetid og profil i tillegg til produktet.")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1867,8 +1867,8 @@ struct ProfileGearEditorView: View {
             Section("Item") {
                 TextField(
                     category == .shoes
-                        ? "Display name, e.g. Pegasus 42"
-                        : "Name",
+                        ? ATHLTHLocalization.choose(english: "Display name, e.g. Pegasus 42", norwegian: "Visningsnavn, for eksempel Pegasus 42")
+                        : ATHLTHLocalization.choose(english: "Name", norwegian: "Navn"),
                     text: $name
                 )
 
@@ -1889,7 +1889,7 @@ struct ProfileGearEditorView: View {
                     }
 
                     Text(
-                        "Only one \(category.shortTitle.lowercased()) is featured on your profile. Retired gear stays in history but is removed from new workout choices."
+                        ATHLTHLocalization.choose(english: "Only one \(category.shortTitle.lowercased()) is featured on your profile. Retired gear stays in history but is removed from new workout choices.", norwegian: "Du kan fremheve ett utstyr av hver type på profilen. Utgått utstyr blir i historikken, men vises ikke i nye økter.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1910,7 +1910,7 @@ struct ProfileGearEditorView: View {
 
                 Section("Notes") {
                     TextField(
-                        "Optional notes",
+                        ATHLTHLocalization.choose(english: "Optional notes", norwegian: "Notater (valgfritt)"),
                         text: $detailDraft.notes,
                         axis: .vertical
                     )
@@ -1936,7 +1936,7 @@ struct ProfileGearEditorView: View {
                 }
 
                 Text(
-                    "No photo is required. ATHLTH uses the built-in \(category.shortTitle.lowercased()) icon when you do not upload one."
+                    ATHLTHLocalization.choose(english: "No photo is required. ATHLTH uses the built-in \(category.shortTitle.lowercased()) icon when you do not upload one.", norwegian: "Du trenger ikke bilde. ATHLTH viser et ikon hvis du ikke laster opp et.")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1968,8 +1968,8 @@ struct ProfileGearEditorView: View {
         .tint(ATHLTHTheme.accentDeep)
         .navigationTitle(
             existing == nil
-                ? "Add \(category.shortTitle)"
-                : "Edit \(category.shortTitle)"
+                ? ATHLTHLocalization.choose(english: "Add \(category.shortTitle)", norwegian: "Legg til \(category.shortTitle)")
+                : ATHLTHLocalization.choose(english: "Edit \(category.shortTitle)", norwegian: "Rediger \(category.shortTitle)")
         )
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -2273,8 +2273,8 @@ struct ProfileGearEditorView: View {
 
                             Text(
                                 detailDraft.brand == "Apple"
-                                    ? "Apple is selected. Choose the exact model below."
-                                    : "Use Apple as the brand and choose your model."
+                                    ? ATHLTHLocalization.choose(english: "Apple is selected. Choose the exact model below.", norwegian: "Apple er valgt. Velg riktig modell under.")
+                                    : ATHLTHLocalization.choose(english: "Use Apple as the brand and choose your model.", norwegian: "Bruk Apple som merke og velg modell.")
                             )
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -2297,15 +2297,15 @@ struct ProfileGearEditorView: View {
 
             if category == .other {
                 TextField(
-                    "Type, e.g. chest strap or vest",
+                    ATHLTHLocalization.choose(english: "Type, e.g. chest strap or vest", norwegian: "Type, for eksempel pulsbelte eller vest"),
                     text: $detailDraft.gearTypeLabel
                 )
-                TextField("Brand", text: $detailDraft.brand)
-                TextField("Model", text: $detailDraft.model)
+                TextField(ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke"), text: $detailDraft.brand)
+                TextField(ATHLTHLocalization.choose(english: "Model", norwegian: "Modell"), text: $detailDraft.model)
             } else {
                 if manualBrand || catalogBrands.isEmpty {
                     TextField(
-                        "Brand",
+                        ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke"),
                         text: $detailDraft.brand
                     )
 
@@ -2317,7 +2317,7 @@ struct ProfileGearEditorView: View {
                         .font(.caption.weight(.semibold))
                     }
                 } else {
-                    LabeledContent("Brand") {
+                    LabeledContent(ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke")) {
                         Button {
                             openCatalogPicker(.brand)
                         } label: {
@@ -2352,7 +2352,7 @@ struct ProfileGearEditorView: View {
                     .isEmpty {
                     if manualModel || catalogModels.isEmpty {
                         TextField(
-                            "Model",
+                            ATHLTHLocalization.choose(english: "Model", norwegian: "Modell"),
                             text: $detailDraft.model
                         )
                         .onChange(of: detailDraft.model) { _, _ in
@@ -2367,7 +2367,7 @@ struct ProfileGearEditorView: View {
                             .font(.caption.weight(.semibold))
                         }
                     } else {
-                        LabeledContent("Model") {
+                        LabeledContent(ATHLTHLocalization.choose(english: "Model", norwegian: "Modell")) {
                             Button {
                                 openCatalogPicker(.model)
                             } label: {
@@ -2460,8 +2460,8 @@ struct ProfileGearEditorView: View {
                 } else {
                     TextField(
                         category == .watch
-                            ? "Variant / case size"
-                            : "Variant",
+                            ? ATHLTHLocalization.choose(english: "Variant / case size", norwegian: "Variant / størrelse")
+                            : ATHLTHLocalization.choose(english: "Variant", norwegian: "Variant"),
                         text: $detailDraft.variantLabel
                     )
                 }
@@ -2640,7 +2640,7 @@ struct ProfileGearEditorView: View {
 
     private var shoeDetailsSection: some View {
         Section("Shoe Details") {
-            TextField("Size", text: $detailDraft.sizeLabel)
+            TextField(ATHLTHLocalization.choose(english: "Size", norwegian: "Størrelse"), text: $detailDraft.sizeLabel)
 
             Picker(
                 "Rotation",
@@ -2659,7 +2659,7 @@ struct ProfileGearEditorView: View {
 
             if hasPurchasedDate {
                 DatePicker(
-                    "Purchased",
+                    ATHLTHLocalization.choose(english: "Purchased", norwegian: "Kjøpt"),
                     selection: Binding(
                         get: {
                             detailDraft.purchasedAt ?? Date()
@@ -2680,7 +2680,7 @@ struct ProfileGearEditorView: View {
 
             if hasFirstUsedDate {
                 DatePicker(
-                    "First used",
+                    ATHLTHLocalization.choose(english: "First used", norwegian: "Først brukt"),
                     selection: Binding(
                         get: {
                             detailDraft.firstUsedAt ?? Date()
@@ -2695,7 +2695,7 @@ struct ProfileGearEditorView: View {
             }
 
             TextField(
-                "Replacement target (km)",
+                ATHLTHLocalization.choose(english: "Replacement target (km)", norwegian: "Bytt etter (km)"),
                 text: $replacementTargetText
             )
             .keyboardType(.decimalPad)
@@ -2707,7 +2707,7 @@ struct ProfileGearEditorView: View {
             .disabled(detailDraft.status == .retired)
 
             Text(
-                "ATHLTH uses the actual completed workout distance. A 10 km planned run that finishes at 8.4 km adds 8.4 km to the selected shoes."
+                ATHLTHLocalization.choose(english: "ATHLTH uses the actual completed workout distance. A 10 km planned run that finishes at 8.4 km adds 8.4 km to the selected shoes.", norwegian: "ATHLTH bruker distansen du faktisk løp. En planlagt tur på 10 km som stopper på 8,4 km, legger 8,4 km til skoene.")
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -2724,7 +2724,7 @@ struct ProfileGearEditorView: View {
 
             if hasPurchasedDate {
                 DatePicker(
-                    "Purchased",
+                    ATHLTHLocalization.choose(english: "Purchased", norwegian: "Kjøpt"),
                     selection: Binding(
                         get: {
                             detailDraft.purchasedAt ?? Date()
@@ -2745,7 +2745,7 @@ struct ProfileGearEditorView: View {
 
             if hasFirstUsedDate {
                 DatePicker(
-                    "First used",
+                    ATHLTHLocalization.choose(english: "First used", norwegian: "Først brukt"),
                     selection: Binding(
                         get: {
                             detailDraft.firstUsedAt ?? Date()
@@ -2760,7 +2760,7 @@ struct ProfileGearEditorView: View {
             }
 
             Text(
-                "ATHLTH tracks workout count, total time and last use whenever this gear is linked to a workout."
+                ATHLTHLocalization.choose(english: "ATHLTH tracks workout count, total time and last use whenever this gear is linked to a workout.", norwegian: "ATHLTH teller økter, total tid og siste bruk når utstyret er knyttet til en økt.")
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -2775,7 +2775,7 @@ struct ProfileGearEditorView: View {
 
         return Section("Usage") {
             LabeledContent(
-                "Workouts",
+                ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"),
                 value: "\(stats.workoutCount)"
             )
 
@@ -2909,7 +2909,7 @@ struct ProfileGearEditorView: View {
                 for: purchased
            ) {
             localError =
-                "First used date cannot be before the purchase date."
+                ATHLTHLocalization.choose(english: "First used date cannot be before the purchase date.", norwegian: "Datoen for første bruk kan ikke være før kjøpsdatoen.")
             return
         }
 
@@ -2928,7 +2928,7 @@ struct ProfileGearEditorView: View {
                 detailDraft.replacementTargetKM = target
             } else {
                 localError =
-                    "Replacement target must be between 1 and 5000 km."
+                    ATHLTHLocalization.choose(english: "Replacement target must be between 1 and 5000 km.", norwegian: "Grensen for bytte må være mellom 1 og 5000 km.")
                 return
             }
         } else {

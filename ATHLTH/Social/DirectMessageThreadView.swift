@@ -2956,7 +2956,7 @@ struct DirectMessageThreadView: View {
                     sourceOwnerID: message.sourceOwnerID,
                     sourceSessionID: message.sourceObjectID
                 )
-                savedFeedback = "\(workout.title) was saved to your workout library."
+                savedFeedback = ATHLTHLocalization.choose(english: "\(workout.title) was saved to your workout library.", norwegian: "\(workout.title) er lagret i øktbiblioteket ditt.")
             }
 
         case .marketplace:
@@ -2975,7 +2975,7 @@ struct DirectMessageThreadView: View {
                     sourcePlanID: message.sourceObjectID,
                     sourceVersion: message.shareVersion
                 )
-                savedFeedback = "\(plan.title) was saved as your own private copy."
+                savedFeedback = ATHLTHLocalization.choose(english: "\(plan.title) was saved as your own private copy.", norwegian: "\(plan.title) er lagret som din egen private kopi.")
             }
 
         case .runningWorkout:
@@ -2985,7 +2985,7 @@ struct DirectMessageThreadView: View {
                     sourceOwnerID: message.sourceOwnerID,
                     sourceWorkoutID: message.sourceObjectID
                 )
-                savedFeedback = "\(workout.title) was saved to Running Workouts."
+                savedFeedback = ATHLTHLocalization.choose(english: "\(workout.title) was saved to Running Workouts.", norwegian: "\(workout.title) er lagret i Løpeøkter.")
             }
 
         case .route:
@@ -2995,7 +2995,7 @@ struct DirectMessageThreadView: View {
                     sourceOwnerID: message.sourceOwnerID,
                     sourceRouteID: message.sourceObjectID
                 )
-                savedFeedback = "\(route.title) was saved as a private route."
+                savedFeedback = ATHLTHLocalization.choose(english: "\(route.title) was saved as a private route.", norwegian: "\(route.title) er lagret som en privat rute.")
             }
 
         case .challenge:
@@ -4334,7 +4334,7 @@ private struct MessageBubble: View {
                                     Button {
                                         onSaveAttachment()
                                     } label: {
-                                        Label("View details", systemImage: "bolt.fill")
+                                        Label(ATHLTHLocalization.choose(english: "View details", norwegian: "Se detaljer"), systemImage: "bolt.fill")
                                             .font(.caption.weight(.semibold))
                                     }
                                     .buttonStyle(.bordered)

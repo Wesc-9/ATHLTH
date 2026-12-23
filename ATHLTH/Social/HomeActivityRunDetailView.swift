@@ -906,8 +906,8 @@ struct HomeActivityRunDetailView: View {
                                     .format(
                                         english:
                                             isThisRunPB
-                                                ? "This run: #%d of %d"
-                                                : "Your PB: #%d of %d",
+                                                ? ATHLTHLocalization.choose(english: "This run: #%d of %d", norwegian: "Denne turen: nr. %d av %d")
+                                                : ATHLTHLocalization.choose(english: "Your PB: #%d of %d", norwegian: "Din pers: nr. %d av %d"),
                                         norwegian:
                                             isThisRunPB
                                                 ? "Denne økten: #%d av %d"

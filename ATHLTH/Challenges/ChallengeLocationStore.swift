@@ -107,7 +107,7 @@ final class ChallengeLocationStore:
         case .denied,
              .restricted:
             lastError =
-                "Location access is off. You can still check in manually, but ATHLTH cannot verify that you are near the meetup point."
+                ATHLTHLocalization.choose(english: "Location access is off. You can still check in manually, but ATHLTH cannot verify that you are near the meetup point.", norwegian: "Posisjonstilgang er av. Du kan fortsatt sjekke inn manuelt, men ATHLTH kan ikke bekrefte at du er ved møtestedet.")
             return nil
 
         @unknown default:
@@ -159,7 +159,7 @@ final class ChallengeLocationStore:
             self.continuation = nil
             isLocating = false
             lastError =
-                "Location access is off. You can still check in manually, but ATHLTH cannot verify that you are near the meetup point."
+                ATHLTHLocalization.choose(english: "Location access is off. You can still check in manually, but ATHLTH cannot verify that you are near the meetup point.", norwegian: "Posisjonstilgang er av. Du kan fortsatt sjekke inn manuelt, men ATHLTH kan ikke bekrefte at du er ved møtestedet.")
             continuation.resume(
                 returning: nil
             )

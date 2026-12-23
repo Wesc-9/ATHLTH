@@ -342,8 +342,8 @@ struct AdvancedPlannerView: View {
         }
         .confirmationDialog(
             weekPendingRemoval.map {
-                "Remove W\($0.weekNumber)?"
-            } ?? "Remove week?",
+                ATHLTHLocalization.choose(english: "Remove W\($0.weekNumber)?", norwegian: "Fjerne uke \($0.weekNumber)?")
+            } ?? ATHLTHLocalization.choose(english: "Remove week?", norwegian: "Fjerne uken?"),
             isPresented: Binding(
                 get: { weekPendingRemoval != nil },
                 set: { presented in
@@ -356,7 +356,7 @@ struct AdvancedPlannerView: View {
         ) {
             if let week = weekPendingRemoval {
                 Button(
-                    "Remove W\(week.weekNumber)",
+                    ATHLTHLocalization.choose(english: "Remove W\(week.weekNumber)", norwegian: "Fjern uke \(week.weekNumber)"),
                     role: .destructive
                 ) {
                     if let plan = displayedPlan {
@@ -376,8 +376,8 @@ struct AdvancedPlannerView: View {
 
                 Text(
                     count == 1
-                        ? "This week contains 1 planned workout. Removing the week will also remove that workout."
-                        : "This week contains \(count) planned workouts. Removing the week will also remove those workouts."
+                        ? ATHLTHLocalization.choose(english: "This week contains 1 planned workout. Removing the week will also remove that workout.", norwegian: "Uken har én planlagt økt. Den fjernes sammen med uken.")
+                        : ATHLTHLocalization.choose(english: "This week contains \(count) planned workouts. Removing the week will also remove those workouts.", norwegian: "Uken har \(count) planlagte økter. De fjernes sammen med uken.")
                 )
             }
         }
@@ -882,25 +882,25 @@ struct AdvancedPlannerView: View {
                     spacing: 10
                 ) {
                     plannerMetric(
-                        title: "Sessions",
+                        title: ATHLTHLocalization.choose(english: "Sessions", norwegian: "Økter"),
                         value: "\(allSessions(in: plan).count)",
                         icon: "figure.run"
                     )
 
                     plannerMetric(
-                        title: "Training days",
+                        title: ATHLTHLocalization.choose(english: "Training days", norwegian: "Treningsdager"),
                         value: "\(trainingDayCount(in: plan))",
                         icon: "calendar"
                     )
 
                     plannerMetric(
-                        title: "Planned time",
+                        title: ATHLTHLocalization.choose(english: "Planned time", norwegian: "Planlagt tid"),
                         value: plannedDurationText(plan),
                         icon: "timer"
                     )
 
                     plannerMetric(
-                        title: "Run / walk",
+                        title: ATHLTHLocalization.choose(english: "Run / walk", norwegian: "Løp / gange"),
                         value: plannedDistanceText(plan),
                         icon: "point.topleft.down.to.point.bottomright.curvepath"
                     )
@@ -1381,7 +1381,7 @@ struct AdvancedPlannerView: View {
                                         )
                                     } label: {
                                         Label(
-                                            "Remove W\(week.weekNumber)",
+                                            ATHLTHLocalization.choose(english: "Remove W\(week.weekNumber)", norwegian: "Fjern uke \(week.weekNumber)"),
                                             systemImage: "trash"
                                         )
                                     }
@@ -1425,8 +1425,8 @@ struct AdvancedPlannerView: View {
 
                                     Text(
                                         count == 1
-                                            ? "1 session"
-                                            : "\(count) sessions"
+                                            ? ATHLTHLocalization.choose(english: "1 session", norwegian: "1 økt")
+                                            : ATHLTHLocalization.choose(english: "\(count) sessions", norwegian: "\(count) økter")
                                     )
                                     .font(
                                         .system(
@@ -1991,8 +1991,8 @@ struct AdvancedPlannerView: View {
                     } label: {
                         Label(
                             completed
-                                ? "Mark as Not Completed"
-                                : "Mark as Completed",
+                                ? ATHLTHLocalization.choose(english: "Mark as Not Completed", norwegian: "Marker som ikke fullført")
+                                : ATHLTHLocalization.choose(english: "Mark as Completed", norwegian: "Marker som fullført"),
                             systemImage: completed
                                 ? "arrow.uturn.backward.circle"
                                 : "checkmark.circle"
@@ -2531,17 +2531,17 @@ struct AllTrainingPlansView: View {
                         .padding(.top, 36)
                     } else {
                         planSection(
-                            "Active",
+                            ATHLTHLocalization.choose(english: "Active", norwegian: "Aktiv"),
                             plans: activePlans,
                             status: .active
                         )
                         planSection(
-                            "Upcoming",
+                            ATHLTHLocalization.choose(english: "Upcoming", norwegian: "Kommende"),
                             plans: upcomingPlans,
                             status: .upcoming
                         )
                         planSection(
-                            "Completed",
+                            ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"),
                             plans: completedPlans,
                             status: .completed
                         )
@@ -2599,8 +2599,8 @@ struct AllTrainingPlansView: View {
             }
             .confirmationDialog(
                 planPendingDeletion.map {
-                    "Delete \($0.title)?"
-                } ?? "Delete training plan?",
+                    ATHLTHLocalization.choose(english: "Delete \($0.title)?", norwegian: "Slette \($0.title)?")
+                } ?? ATHLTHLocalization.choose(english: "Delete training plan?", norwegian: "Slette treningsplanen?"),
                 isPresented: Binding(
                     get: { planPendingDeletion != nil },
                     set: { presented in
@@ -2753,8 +2753,8 @@ struct AllTrainingPlansView: View {
             } label: {
                 Label(
                     status == .active
-                        ? "Open Current Plan"
-                        : "Open Plan",
+                        ? ATHLTHLocalization.choose(english: "Open Current Plan", norwegian: "Åpne gjeldende plan")
+                        : ATHLTHLocalization.choose(english: "Open Plan", norwegian: "Åpne plan"),
                     systemImage: "arrow.right"
                 )
                 .font(.caption.weight(.semibold))
@@ -2769,7 +2769,7 @@ struct AllTrainingPlansView: View {
         _ plan: TrainingPlan
     ) -> String {
         guard let startDate = plan.startDate else {
-            return "No dates"
+            return ATHLTHLocalization.choose(english: "No dates", norwegian: "Ingen datoer")
         }
 
         let start = startDate.formatted(
@@ -2792,9 +2792,9 @@ struct AllTrainingPlansView: View {
         _ status: TrainingPlanTimingStatus
     ) -> String {
         switch status {
-        case .active: return "ACTIVE"
+        case .active: return ATHLTHLocalization.choose(english: "ACTIVE", norwegian: "AKTIV")
         case .upcoming: return "UPCOMING"
-        case .completed: return "COMPLETED"
+        case .completed: return ATHLTHLocalization.choose(english: "COMPLETED", norwegian: "FULLFØRT")
         case .unscheduled: return "UNSCHEDULED"
         }
     }
@@ -2854,8 +2854,8 @@ struct TrainingPlanManagerView: View {
 
                     Text(
                         session.activePlan == nil
-                            ? "Build what comes next."
-                            : "Keep building."
+                            ? ATHLTHLocalization.choose(english: "Build what comes next.", norwegian: "Bygg det neste steget.")
+                            : ATHLTHLocalization.choose(english: "Keep building.", norwegian: "Fortsett å bygge.")
                     )
                     .font(
                         .system(
@@ -2867,8 +2867,8 @@ struct TrainingPlanManagerView: View {
 
                     Text(
                         session.activePlan == nil
-                            ? "Create it yourself or let ATHLTH Coach shape a draft around your goals and everyday life."
-                            : "Your active plan stays in focus. Create another plan or ask ATHLTH Coach to help when life changes."
+                            ? ATHLTHLocalization.choose(english: "Create it yourself or let ATHLTH Coach shape a draft around your goals and everyday life.", norwegian: "Lag den selv, eller la ATHLTH Coach lage et utkast ut fra målene og hverdagen din.")
+                            : ATHLTHLocalization.choose(english: "Your active plan stays in focus. Create another plan or ask ATHLTH Coach to help when life changes.", norwegian: "Den aktive planen er i fokus. Lag en ny plan, eller be ATHLTH Coach om hjelp når noe endrer seg.")
                     )
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTheme.mutedText)
@@ -3257,13 +3257,13 @@ private struct ProgramStartView: View {
 
                 Section("Add to Calendar") {
                     DatePicker(
-                        "Start date",
+                        ATHLTHLocalization.choose(english: "Start date", norwegian: "Startdato"),
                         selection: $startDate,
                         displayedComponents: .date
                     )
 
                     LabeledContent(
-                        "Ends",
+                        ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutter"),
                         value: endDate.formatted(
                             date: .abbreviated,
                             time: .omitted
@@ -3456,7 +3456,7 @@ struct PlanMetadataEditorView: View {
                     }
 
                     TextField(
-                        "Tags, comma separated",
+                        ATHLTHLocalization.choose(english: "Tags, comma separated", norwegian: "Emneord, skilt med komma"),
                         text: $tags
                     )
                     .textInputAutocapitalization(.never)
@@ -3577,7 +3577,7 @@ struct PlanMetadataEditorView: View {
                                 .lineLimit(1)
                             } label: {
                                 Label(
-                                    "Default playlist",
+                                    ATHLTHLocalization.choose(english: "Default playlist", norwegian: "Standard spilleliste"),
                                     systemImage: "music.note.list"
                                 )
                             }
@@ -3586,13 +3586,13 @@ struct PlanMetadataEditorView: View {
 
                         if selectedSpotifyPlaylist != nil {
                             Toggle(
-                                "Use as program default",
+                                ATHLTHLocalization.choose(english: "Use as program default", norwegian: "Bruk som standard for programmet"),
                                 isOn: $spotifyAutoplay
                             )
                         }
 
                         Text(
-                            "This is the default for workouts that do not have their own Spotify choice. A workout-specific playlist or Off setting always takes priority."
+                            ATHLTHLocalization.choose(english: "This is the default for workouts that do not have their own Spotify choice. A workout-specific playlist or Off setting always takes priority.", norwegian: "Brukes for økter som ikke har eget Spotify-valg. En egen spilleliste for økten, eller Av, går alltid foran.")
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -3719,7 +3719,7 @@ struct PlanMetadataEditorView: View {
         }
         .sheet(isPresented: $showingSpotifyPlaylistPicker) {
             SpotifyPlaylistPickerView(
-                title: "Program Playlist",
+                title: ATHLTHLocalization.choose(english: "Program Playlist", norwegian: "Spilleliste for programmet"),
                 selection: $selectedSpotifyPlaylist
             )
         }
@@ -3919,7 +3919,7 @@ private enum HeartRateTargetMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .zone: return "Zone"
+        case .zone: return ATHLTHLocalization.choose(english: "Zone", norwegian: "Sone")
         case .custom: return "Custom BPM"
         }
     }
@@ -6800,7 +6800,7 @@ struct SessionEditorView: View {
                     $showingSpotifyPlaylistPicker
             ) {
                 SpotifyPlaylistPickerView(
-                    title: "Workout Playlist",
+                    title: ATHLTHLocalization.choose(english: "Workout Playlist", norwegian: "Spilleliste for økten"),
                     selection:
                         spotifyWorkoutPlaylistSelection
                 )
@@ -7026,7 +7026,7 @@ struct SessionEditorView: View {
         some View {
         Section("Spotify") {
             Toggle(
-                "Start Spotify with workout",
+                ATHLTHLocalization.choose(english: "Start Spotify with workout", norwegian: "Start Spotify med økten"),
                 isOn: spotifyWorkoutEnabled
             )
             .disabled(
@@ -7055,7 +7055,7 @@ struct SessionEditorView: View {
                             alignment: .leading,
                             spacing: 2
                         ) {
-                            Text("Playlist")
+                            Text(ATHLTHLocalization.choose(english: "Playlist", norwegian: "Spilleliste"))
                                 .foregroundStyle(
                                     ATHLTHTheme
                                         .primaryText
@@ -7095,7 +7095,7 @@ struct SessionEditorView: View {
                 }
             } else {
                 Text(
-                    "Spotify is not configured in this build."
+                    ATHLTHLocalization.choose(english: "Spotify is not configured in this build.", norwegian: "Spotify er ikke satt opp i denne versjonen.")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -7103,8 +7103,8 @@ struct SessionEditorView: View {
 
             Text(
                 effectiveSpotifyPlaylist == nil
-                    ? "No music will be started automatically for this workout."
-                    : "The selected playlist starts when this workout begins on iPhone. Spotify never blocks the workout from starting."
+                    ? ATHLTHLocalization.choose(english: "No music will be started automatically for this workout.", norwegian: "Ingen musikk starter automatisk for denne økten.")
+                    : ATHLTHLocalization.choose(english: "The selected playlist starts when this workout begins on iPhone. Spotify never blocks the workout from starting.", norwegian: "Spillelisten starter når økten begynner på iPhone. Spotify hindrer aldri økten i å starte.")
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -8677,7 +8677,7 @@ struct SessionEditorView: View {
     private var spotifyWorkoutPlaylistLabel:
         String {
         if spotifyAutoplayOnStart == false {
-            return "Off"
+            return ATHLTHLocalization.choose(english: "Off", norwegian: "Av")
         }
 
         if let selectedSpotifyPlaylist {
@@ -8686,10 +8686,10 @@ struct SessionEditorView: View {
 
         if spotifyAutoplayOnStart == nil,
            let inheritedSpotifyPlaylist {
-            return "Program default · \(inheritedSpotifyPlaylist.name)"
+            return ATHLTHLocalization.choose(english: "Program default · \(inheritedSpotifyPlaylist.name)", norwegian: "Standard for programmet · \(inheritedSpotifyPlaylist.name)")
         }
 
-        return "No linked playlist"
+        return ATHLTHLocalization.choose(english: "No linked playlist", norwegian: "Ingen koblet spilleliste")
     }
 
     private func applySavedWorkout(
@@ -9410,7 +9410,7 @@ private struct PlannedAudioCoachEditorView: View {
                         ATHLTHPlusFeatureGate(
                             feature: .audioCoach,
                             title: "Audio Coach · ATHLTH+",
-                            message: "Spoken workout guidance is available with ATHLTH+."
+                            message: ATHLTHLocalization.choose(english: "Spoken workout guidance is available with ATHLTH+.", norwegian: "Talt veiledning i økten følger med ATHLTH+.")
                         ) {
                             VStack(spacing: 14) {
                                 Picker(ATHLTHLocalization.choose(english: "Mode", norwegian: "Modus"), selection: $simpleCoachMode) {
@@ -10427,7 +10427,7 @@ struct PlannedExerciseEditorView: View {
                                 Spacer()
 
                                 TextField(
-                                    "Amount",
+                                    ATHLTHLocalization.choose(english: "Amount", norwegian: "Mengde"),
                                     value: $progressionAmount,
                                     format:
                                         .number

@@ -368,7 +368,7 @@ struct CommunityEventSocialSection:
                             ? ATHLTHLocalization
                                 .format(
                                     english:
-                                        "%d messages",
+                                        ATHLTHLocalization.choose(english: "%d messages", norwegian: "%d meldinger"),
                                     norwegian:
                                         "%d meldinger",
                                     chat

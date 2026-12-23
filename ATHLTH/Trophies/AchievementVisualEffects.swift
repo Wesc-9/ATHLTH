@@ -397,7 +397,7 @@ struct AchievementProgressRing:
             "Progress"
         )
         .accessibilityValue(
-            "\(Int((normalized * 100).rounded())) percent"
+            "\(Int((normalized * 100).rounded())) \(ATHLTHLocalization.choose(english: "percent", norwegian: "prosent"))"
         )
     }
 }

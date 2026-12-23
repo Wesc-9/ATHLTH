@@ -163,13 +163,13 @@ enum GhostFriendRaceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:
-            return "Sign in before sending a Ghost Race."
+            return ATHLTHLocalization.choose(english: "Sign in before sending a Ghost Race.", norwegian: "Logg inn før du sender et Ghost Race.")
         case .routeTooShortForPrivacy:
-            return "This route is too short to hide 250 m at both the start and finish. Turn off Hide route start/end for this race or choose a longer run."
+            return ATHLTHLocalization.choose(english: "This route is too short to hide 250 m at both the start and finish. Turn off Hide route start/end for this race or choose a longer run.", norwegian: "Ruten er for kort til å skjule 250 m ved både start og mål. Slå av skjuling av start og mål for dette løpet, eller velg en lengre tur.")
         case .missingRoute:
-            return "This run does not contain enough GPS data to share as a Ghost Race."
+            return ATHLTHLocalization.choose(english: "This run does not contain enough GPS data to share as a Ghost Race.", norwegian: "Turen har for få GPS-data til å deles som Ghost Race.")
         case .notAccepted:
-            return "Accept this Ghost Race before starting it."
+            return ATHLTHLocalization.choose(english: "Accept this Ghost Race before starting it.", norwegian: "Godta Ghost Race før du starter.")
         }
     }
 }

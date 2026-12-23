@@ -995,7 +995,7 @@ struct MessageInboxView: View {
                 .foregroundStyle(ATHLTHTheme.mutedText)
 
             TextField(
-                "Search messages, people or keywords…",
+                ATHLTHLocalization.choose(english: "Search messages, people or keywords…", norwegian: "Søk i meldinger, personer eller ord…"),
                 text: $searchText
             )
             .textInputAutocapitalization(.never)

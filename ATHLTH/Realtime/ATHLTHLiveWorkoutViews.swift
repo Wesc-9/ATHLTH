@@ -123,7 +123,7 @@ struct ATHLTHLiveWorkoutMapView: View {
             .overlay {
                 if realtime.liveLocations.isEmpty {
                     ContentUnavailableView(
-                        "Waiting for live position",
+                        ATHLTHLocalization.choose(english: "Waiting for live position", norwegian: "Venter på posisjon"),
                         systemImage: "location.circle",
                         description: Text(
                             "The map updates only while a participant is actively sharing a supported outdoor workout."
@@ -140,8 +140,8 @@ struct ATHLTHLiveWorkoutMapView: View {
             HStack {
                 Label(
                     session.ghostChallengeID == nil
-                        ? "LIVE WORKOUT"
-                        : "LIVE GHOST RUN",
+                        ? ATHLTHLocalization.choose(english: "LIVE WORKOUT", norwegian: "ØKT DIREKTE")
+                        : ATHLTHLocalization.choose(english: "LIVE GHOST RUN", norwegian: "LIVE GHOST-LØP"),
                     systemImage:
                         session.ghostChallengeID == nil
                             ? "dot.radiowaves.left.and.right"
@@ -667,7 +667,7 @@ struct ATHLTHLiveWorkoutMapView: View {
             )
 
         return age < 5
-            ? "Now"
-            : "\(age)s ago"
+            ? ATHLTHLocalization.choose(english: "Now", norwegian: "Nå")
+            : ATHLTHLocalization.choose(english: "\(age)s ago", norwegian: "\(age) s siden")
     }
 }

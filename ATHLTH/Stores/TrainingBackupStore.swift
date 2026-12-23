@@ -107,11 +107,11 @@ enum BackupError: LocalizedError {
         case .changedDuringRestore: return ATHLTHLocalization.choose(
             english: "Local data changed. Check your latest workouts and try restoring again.",
             norwegian: "Lokale data ble endret. Sjekk de siste øktene og prøv å gjenopprette på nytt.")
-        case .invalidBackup: return "This backup is incompatible or belongs to another account. Nothing was restored."
-        case .tooLarge: return "This backup is too large. Your local data is safe; contact support."
-        case .accountChanged: return "Your account changed. Please try again."
-        case .activeWorkout: return "Finish your active iPhone or Apple Watch workout before restoring a backup."
-        case .consentRequired: return "Enable cloud backup before uploading training data."
+        case .invalidBackup: return ATHLTHLocalization.choose(english: "This backup is incompatible or belongs to another account. Nothing was restored.", norwegian: "Sikkerhetskopien passer ikke eller tilhører en annen konto. Ingenting ble gjenopprettet.")
+        case .tooLarge: return ATHLTHLocalization.choose(english: "This backup is too large. Your local data is safe; contact support.", norwegian: "Sikkerhetskopien er for stor. Dataene på telefonen er trygge. Kontakt support.")
+        case .accountChanged: return ATHLTHLocalization.choose(english: "Your account changed. Please try again.", norwegian: "Kontoen ble endret. Prøv igjen.")
+        case .activeWorkout: return ATHLTHLocalization.choose(english: "Finish your active iPhone or Apple Watch workout before restoring a backup.", norwegian: "Avslutt den aktive økten på iPhone eller Apple Watch før du gjenoppretter.")
+        case .consentRequired: return ATHLTHLocalization.choose(english: "Enable cloud backup before uploading training data.", norwegian: "Slå på sikkerhetskopiering før du laster opp treningsdata.")
         }
     }
 }
@@ -126,7 +126,7 @@ struct TrainingBackupRow: Codable, Identifiable {
 
 @MainActor
 final class TrainingBackupStore: ObservableObject {
-    @Published private(set) var status = "Cloud backup is off until you choose to enable it."
+    @Published private(set) var status = ATHLTHLocalization.choose(english: "Cloud backup is off until you choose to enable it.", norwegian: "Sikkerhetskopiering er av til du slår den på.")
     @Published private(set) var enabled = false
     @Published private(set) var isBusy = false
     @Published private(set) var available: [TrainingBackupRow] = []
@@ -177,10 +177,10 @@ final class TrainingBackupStore: ObservableObject {
         }
         status =
             id == nil
-                ? "Sign in to manage cloud backups."
+                ? ATHLTHLocalization.choose(english: "Sign in to manage cloud backups.", norwegian: "Logg inn for å styre sikkerhetskopier.")
                 : enabled
-                    ? "Automatic backup is ready."
-                    : "Automatic training backup is off."
+                    ? ATHLTHLocalization.choose(english: "Automatic backup is ready.", norwegian: "Automatisk sikkerhetskopiering er klar.")
+                    : ATHLTHLocalization.choose(english: "Automatic training backup is off.", norwegian: "Automatisk sikkerhetskopiering er av.")
     }
 
     private struct ConsentChange: Encodable {
@@ -223,7 +223,7 @@ final class TrainingBackupStore: ObservableObject {
             try await client.rpc("set_training_backup_consent", params: ConsentChange(p_enabled: value, p_delete: false)).execute()
             try checkAccount(userID)
             rememberConsent(value, userID: userID)
-            status = value ? "Cloud backup enabled. Waiting for the next backup." : "Backup stopped for this account. Existing copies remain until you delete them."
+            status = value ? ATHLTHLocalization.choose(english: "Cloud backup enabled. Waiting for the next backup.", norwegian: "Sikkerhetskopiering er på. Venter på neste kopi.") : ATHLTHLocalization.choose(english: "Backup stopped for this account. Existing copies remain until you delete them.", norwegian: "Sikkerhetskopiering er stoppet for kontoen. Tidligere kopier beholdes til du sletter dem.")
             if value {
                 // The first copy must not depend on keeping the app open for five minutes.
                 isBusy = false
@@ -231,7 +231,7 @@ final class TrainingBackupStore: ObservableObject {
             }
         } catch {
             if accountID == userID {
-                status = value ? "Could not enable backup: \(error.localizedDescription)" : "Stopped on this phone. Could not stop other devices; reconnect and turn backup off again: \(error.localizedDescription)"
+                status = value ? ATHLTHLocalization.choose(english: "Could not enable backup: \(error.localizedDescription)", norwegian: "Kunne ikke slå på sikkerhetskopiering: \(error.localizedDescription)") : ATHLTHLocalization.choose(english: "Stopped on this phone. Could not stop other devices; reconnect and turn backup off again: \(error.localizedDescription)", norwegian: "Stoppet på denne telefonen. Kunne ikke stoppe andre enheter. Koble til nettet og slå av på nytt: \(error.localizedDescription)")
             }
         }
     }
@@ -247,8 +247,8 @@ final class TrainingBackupStore: ObservableObject {
             try await client.rpc("set_training_backup_consent", params: ConsentChange(p_enabled: false, p_delete: true)).execute()
             try checkAccount(userID)
             available = []
-            status = "Cloud backup records deleted. Local data is unchanged. Provider disaster-recovery copies follow its retention policy."
-        } catch { if accountID == userID { status = "Backup is off, but deletion failed: \(error.localizedDescription). Try again." } }
+            status = ATHLTHLocalization.choose(english: "Cloud backup records deleted. Local data is unchanged. Provider disaster-recovery copies follow its retention policy.", norwegian: "Sikkerhetskopiene er slettet. Dataene på telefonen er uendret. Leverandørens egne kopier slettes etter deres regler.")
+        } catch { if accountID == userID { status = ATHLTHLocalization.choose(english: "Backup is off, but deletion failed: \(error.localizedDescription). Try again.", norwegian: "Sikkerhetskopiering er av, men slettingen mislyktes: \(error.localizedDescription). Prøv igjen.") } }
     }
 
     func beginChangeTracking(userID: UUID) {
@@ -374,7 +374,7 @@ final class TrainingBackupStore: ObservableObject {
         } catch {
             if accountID == userID {
                 status =
-                    "Backup pending: \(error.localizedDescription) Your data remains on this phone."
+                    ATHLTHLocalization.choose(english: "Backup pending: \(error.localizedDescription) Your data remains on this phone.", norwegian: "Sikkerhetskopien venter: \(error.localizedDescription) Dataene ligger fortsatt på telefonen.")
             }
         }
     }
@@ -408,7 +408,7 @@ final class TrainingBackupStore: ObservableObject {
             let rows: [TrainingBackupRow] = try await client.from("account_training_backups").select().eq("user_id", value: userID).order("updated_at", ascending: false).limit(20).execute().value
             try checkAccount(userID)
             available = rows
-            if rows.isEmpty { status = "No cloud backups yet. Use Back up now to create one." }
+            if rows.isEmpty { status = ATHLTHLocalization.choose(english: "No cloud backups yet. Use Back up now to create one.", norwegian: "Ingen sikkerhetskopier ennå. Trykk Sikkerhetskopier nå for å lage en.") }
         } catch { if accountID == userID { status = error.localizedDescription } }
     }
 
@@ -457,7 +457,7 @@ final class TrainingBackupStore: ObservableObject {
             try TrainingBackupRestoreJournal.finishPending()
             lastPayload = nil
             markDirty(userID: userID)
-            status = "Training data restored. Your previous data is also backed up."
+            status = ATHLTHLocalization.choose(english: "Training data restored. Your previous data is also backed up.", norwegian: "Treningsdataene er gjenopprettet. De forrige dataene er også kopiert.")
             return true
         } catch {
             if accountID == userID { status = error.localizedDescription }

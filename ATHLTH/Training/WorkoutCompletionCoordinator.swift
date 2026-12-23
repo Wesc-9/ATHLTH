@@ -346,10 +346,10 @@ final class WorkoutCompletionCoordinator: ObservableObject {
             } else if let milestone =
                         newlyCompletedMilestones.first {
                 detail =
-                    "Milestone reached · \(milestone.title) · \(percentage(goal.progress)) complete"
+                    ATHLTHLocalization.choose(english: "Milestone reached · \(milestone.title) · \(percentage(goal.progress)) complete", norwegian: "Delmål nådd · \(milestone.title) · \(percentage(goal.progress)) fullført")
             } else {
                 detail =
-                    "\(percentage(before.progress)) → \(percentage(goal.progress)) complete"
+                    ATHLTHLocalization.choose(english: "\(percentage(before.progress)) → \(percentage(goal.progress)) complete", norwegian: "\(percentage(before.progress)) → \(percentage(goal.progress)) fullført")
             }
 
             results.append(
@@ -620,7 +620,7 @@ final class WorkoutCompletionCoordinator: ObservableObject {
         completed: Bool
     ) -> String {
         if completed {
-            return "Challenge completed · \(weeklyValue(after, kind: kind)) / \(weeklyValue(target, kind: kind))"
+            return ATHLTHLocalization.choose(english: "Challenge completed · \(weeklyValue(after, kind: kind)) / \(weeklyValue(target, kind: kind))", norwegian: "Utfordring fullført · \(weeklyValue(after, kind: kind)) / \(weeklyValue(target, kind: kind))")
         }
 
         let delta = max(after - before, 0)
@@ -641,13 +641,13 @@ final class WorkoutCompletionCoordinator: ObservableObject {
             )
         case .sessions:
             return
-                "\(Int(value.rounded(.down))) workout\(Int(value.rounded(.down)) == 1 ? "" : "s")"
+                ATHLTHLocalization.choose(english: "\(Int(value.rounded(.down))) workout\(Int(value.rounded(.down)) == 1 ? "" : "s")", norwegian: "\(Int(value.rounded(.down))) \(Int(value.rounded(.down)) == 1 ? "økt" : "økter")")
         case .minutes:
             return
                 "\(Int(value.rounded())) min"
         case .streak:
             return
-                "\(Int(value.rounded(.down))) day\(Int(value.rounded(.down)) == 1 ? "" : "s")"
+                ATHLTHLocalization.choose(english: "\(Int(value.rounded(.down))) day\(Int(value.rounded(.down)) == 1 ? "" : "s")", norwegian: "\(Int(value.rounded(.down))) \(Int(value.rounded(.down)) == 1 ? "dag" : "dager")")
         }
     }
 

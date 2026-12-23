@@ -13,7 +13,7 @@ enum OfficialRunningChallengeKind: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .distance: return "Distance"
+        case .distance: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
         case .sessions: return "Run / walk sessions"
         case .minutes: return "Run / walk time"
         case .streak: return ATHLTHLocalization.choose(english: "Consecutive run / walk days", norwegian: "Løpe- eller gådager på rad")
@@ -2495,7 +2495,7 @@ struct OfficialWeeklyChallengeDetailView: View {
                 }
             } else {
                 ContentUnavailableView(
-                    "Challenge unavailable",
+                    ATHLTHLocalization.choose(english: "Challenge unavailable", norwegian: "Utfordringen er utilgjengelig"),
                     systemImage: "trophy",
                     description: Text(
                         "This challenge is no longer available."
@@ -2744,11 +2744,11 @@ struct OfficialWeeklyChallengeDetailView: View {
                 ATHLTHPlanSurface {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Friends in this challenge")
+                            Text(ATHLTHLocalization.choose(english: "Friends in this challenge", norwegian: "Venner i utfordringen"))
                                 .font(.title3.bold())
 
                             Text(
-                                "See how your mutual follows are progressing."
+                                ATHLTHLocalization.choose(english: "See how your mutual follows are progressing.", norwegian: "Se hvordan vennene dine ligger an.")
                             )
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -2887,7 +2887,7 @@ struct OfficialWeeklyChallengeDetailView: View {
             resolvedCurrentValue(for: challenge)
 
         if abs(delta) < 0.0001 {
-            return "Level with you"
+            return ATHLTHLocalization.choose(english: "Level with you", norwegian: "Likt med deg")
         }
 
         let amount =
@@ -2896,8 +2896,8 @@ struct OfficialWeeklyChallengeDetailView: View {
             )
 
         return delta > 0
-            ? "\(amount) ahead of you"
-            : "\(amount) behind you"
+            ? ATHLTHLocalization.choose(english: "\(amount) ahead of you", norwegian: "\(amount) foran deg")
+            : ATHLTHLocalization.choose(english: "\(amount) behind you", norwegian: "\(amount) bak deg")
     }
 
     private func leaderboardSection(
@@ -2933,7 +2933,7 @@ struct OfficialWeeklyChallengeDetailView: View {
 
             if leaders.isEmpty {
                 ContentUnavailableView(
-                    "No leaderboard yet",
+                    ATHLTHLocalization.choose(english: "No leaderboard yet", norwegian: "Ingen resultatliste ennå"),
                     systemImage: "trophy",
                     description: Text(
                         "Progress appears here as participants complete qualifying workouts."
@@ -3049,7 +3049,7 @@ struct OfficialWeeklyChallengeDetailView: View {
 
             if countedWorkouts.isEmpty {
                 ContentUnavailableView(
-                    "No qualifying workouts yet",
+                    ATHLTHLocalization.choose(english: "No qualifying workouts yet", norwegian: "Ingen gyldige økter ennå"),
                     systemImage: "figure.walk.motion",
                     description: Text(
                         "Complete a qualifying workout and it will appear here after Health syncs."
@@ -3089,7 +3089,7 @@ struct OfficialWeeklyChallengeDetailView: View {
 
                 detailRuleRow(
                     icon: challenge.kind.icon,
-                    title: "Target",
+                    title: ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"),
                     detail: challenge.kind.targetText(
                         challenge.targetValue
                     )
@@ -3105,7 +3105,7 @@ struct OfficialWeeklyChallengeDetailView: View {
                     icon: "arrow.triangle.2.circlepath",
                     title: "Automatic tracking",
                     detail:
-                        "ATHLTH checks synced workouts and updates your progress automatically while you participate."
+                        ATHLTHLocalization.choose(english: "ATHLTH checks synced workouts and updates your progress automatically while you participate.", norwegian: "ATHLTH sjekker synkroniserte økter og oppdaterer fremgangen automatisk så lenge du er med.")
                 )
             }
         }
@@ -3196,7 +3196,7 @@ struct OfficialWeeklyChallengeDetailView: View {
     ) -> String {
         if let currentRank = store.rank(for: challenge.id),
            currentRank == rank {
-            return "You"
+            return ATHLTHLocalization.choose(english: "You", norwegian: "Du")
         }
 
         return "Participant \(rank)"
@@ -3212,11 +3212,11 @@ struct OfficialWeeklyChallengeDetailView: View {
         case .distance:
             return String(format: "%.1f km", value)
         case .sessions:
-            return "\(Int(value.rounded(.down))) workouts"
+            return ATHLTHLocalization.choose(english: "\(Int(value.rounded(.down))) workouts", norwegian: "\(Int(value.rounded(.down))) økter")
         case .minutes:
             return "\(Int(value.rounded(.down))) min"
         case .streak:
-            return "\(Int(value.rounded(.down))) days"
+            return ATHLTHLocalization.choose(english: "\(Int(value.rounded(.down))) days", norwegian: "\(Int(value.rounded(.down))) dager")
         }
     }
 
@@ -3225,11 +3225,11 @@ struct OfficialWeeklyChallengeDetailView: View {
     ) -> String {
         switch challenge.kind {
         case .distance:
-            return "Registered running and walking distance inside the challenge window counts toward the target."
+            return ATHLTHLocalization.choose(english: "Registered running and walking distance inside the challenge window counts toward the target.", norwegian: "Registrert distanse fra løping og gange i perioden teller mot målet.")
         case .sessions:
-            return "Qualifying registered workouts inside the challenge window count toward the session target."
+            return ATHLTHLocalization.choose(english: "Qualifying registered workouts inside the challenge window count toward the session target.", norwegian: "Gyldige registrerte økter i perioden teller mot målet.")
         case .minutes:
-            return "Qualifying workout minutes inside the challenge window count toward the target."
+            return ATHLTHLocalization.choose(english: "Qualifying workout minutes inside the challenge window count toward the target.", norwegian: "Gyldige treningsminutter i perioden teller mot målet.")
         case .streak:
             return ATHLTHLocalization.choose(
                 english: "Record a run or walk on consecutive days within the challenge week.",

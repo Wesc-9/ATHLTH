@@ -1360,7 +1360,7 @@ struct GhostFriendRaceHubView: View {
             guard phoneWorkout.active == nil
             else {
                 localError =
-                    "Finish the active iPhone workout before starting a friend Ghost Race."
+                    ATHLTHLocalization.choose(english: "Finish the active iPhone workout before starting a friend Ghost Race.", norwegian: "Avslutt den aktive økten på iPhone før du starter Ghost Race med en venn.")
                 return
             }
 
@@ -1368,7 +1368,7 @@ struct GhostFriendRaceHubView: View {
             guard watchConnection.isReady
             else {
                 localError =
-                    "Connect Apple Watch or choose iPhone before starting a friend Ghost Race."
+                    ATHLTHLocalization.choose(english: "Connect Apple Watch or choose iPhone before starting a friend Ghost Race.", norwegian: "Koble til Apple Watch eller velg iPhone før du starter Ghost Race med en venn.")
                 return
             }
         }
@@ -1544,7 +1544,7 @@ struct GhostFriendRaceHubView: View {
                     format: "%.1f km",
                     $0
                 )
-            } ?? "Run"
+            } ?? ATHLTHLocalization.choose(english: "Run", norwegian: "Løp")
 
         return
             "\(workout.startDate.formatted(date: .abbreviated, time: .omitted)) · \(distance) · \(durationText(workout.duration))"

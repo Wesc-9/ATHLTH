@@ -81,7 +81,7 @@ private enum SubscriptionBackendError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .verificationRejected:
-            return "The App Store transaction could not be verified by ATHLTH."
+            return ATHLTHLocalization.choose(english: "The App Store transaction could not be verified by ATHLTH.", norwegian: "ATHLTH kunne ikke bekrefte kjøpet i App Store.")
         }
     }
 }

@@ -18,8 +18,8 @@ enum UsernameValidationState: Equatable {
         switch self {
         case .idle: return nil
         case .checking: return "Checking availability…"
-        case .available: return "Username is available"
-        case .taken: return "Username is already taken"
+        case .available: return ATHLTHLocalization.choose(english: "Username is available", norwegian: "Brukernavnet er ledig")
+        case .taken: return ATHLTHLocalization.choose(english: "Username is already taken", norwegian: "Brukernavnet er opptatt")
         case .invalid: return "Use 3–20 characters: a–z, 0–9 or _"
         }
     }
@@ -134,7 +134,7 @@ enum UsernameClaimError: LocalizedError {
     case unavailable
 
     var errorDescription: String? {
-        "That username is no longer available."
+        ATHLTHLocalization.choose(english: "That username is no longer available.", norwegian: "Brukernavnet er ikke lenger ledig.")
     }
 }
 

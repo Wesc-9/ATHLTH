@@ -57,10 +57,10 @@ struct HomeGettingStartedPopupView: View {
                     .padding(.bottom, 4)
 
                     gettingStartedDestination(
-                        eyebrow: "PROFILE",
-                        title: "Edit your profile",
+                        eyebrow: ATHLTHLocalization.choose(english: "PROFILE", norwegian: "PROFIL"),
+                        title: ATHLTHLocalization.choose(english: "Edit your profile", norwegian: "Rediger profilen din"),
                         detail:
-                            "Add your training identity, photo and bio.",
+                            ATHLTHLocalization.choose(english: "Add your training identity, photo and bio.", norwegian: "Legg til treningsprofil, bilde og bio."),
                         icon:
                             "person.crop.circle.badge.pencil",
                         tint:
@@ -73,11 +73,11 @@ struct HomeGettingStartedPopupView: View {
 
                     gettingStartedDestination(
                         eyebrow:
-                            "TRAINING PLAN",
+                            ATHLTHLocalization.choose(english: "TRAINING PLAN", norwegian: "TRENINGSPLAN"),
                         title:
-                            "Build your training plan",
+                            ATHLTHLocalization.choose(english: "Build your training plan", norwegian: "Bygg treningsplanen din"),
                         detail:
-                            "Organize your week and plan workouts ahead.",
+                            ATHLTHLocalization.choose(english: "Organize your week and plan workouts ahead.", norwegian: "Sett opp uken og planlegg øktene fremover."),
                         icon:
                             "calendar.badge.clock",
                         tint:
@@ -89,11 +89,11 @@ struct HomeGettingStartedPopupView: View {
                     }
 
                     gettingStartedDestination(
-                        eyebrow: "GOALS",
+                        eyebrow: ATHLTHLocalization.choose(english: "GOALS", norwegian: "MÅL"),
                         title:
-                            "Set your first goal",
+                            ATHLTHLocalization.choose(english: "Set your first goal", norwegian: "Sett ditt første mål"),
                         detail:
-                            "Set a target and let ATHLTH track your progress.",
+                            ATHLTHLocalization.choose(english: "Set a target and let ATHLTH track your progress.", norwegian: "Sett et mål og la ATHLTH følge fremgangen."),
                         icon: "target",
                         tint: .green,
                         complete: hasGoal

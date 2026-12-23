@@ -814,7 +814,7 @@ final class ATHLTHRealtimeSocialStore: ObservableObject {
             activity: activity,
             title:
                 cleanTitle.isEmpty
-                    ? "Live workout"
+                    ? ATHLTHLocalization.choose(english: "Live workout", norwegian: "Økt direkte")
                     : cleanTitle,
             visibility: visibility.rawValue,
             status: "active",

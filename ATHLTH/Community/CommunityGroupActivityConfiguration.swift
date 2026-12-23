@@ -78,42 +78,42 @@ struct CommunityGroupActivityConfiguration:
             switch mode {
             case .free:
                 return distanceKilometers.map {
-                    String(format: "Free run · %.1f km", $0)
-                } ?? "Free run"
+                    String(format: ATHLTHLocalization.choose(english: "Free run · %.1f km", norwegian: "Fri løpetur · %.1f km"), $0)
+                } ?? ATHLTHLocalization.choose(english: "Free run", norwegian: "Fri løpetur")
             case .route:
                 return route.map {
                     String(
                         format:
-                            "Route · %@ · %.1f km",
+                            ATHLTHLocalization.choose(english: "Route · %@ · %.1f km", norwegian: "Rute · %@ · %.1f km"),
                         $0.title,
                         $0.distanceKilometers
                     )
-                } ?? "Route"
+                } ?? ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
             case .workout:
                 return runningWorkout.map {
-                    "Workout · \($0.title)"
-                } ?? "Running workout"
+                    ATHLTHLocalization.choose(english: "Workout · \($0.title)", norwegian: "Økt · \($0.title)")
+                } ?? ATHLTHLocalization.choose(english: "Running workout", norwegian: "Løpeøkt")
             case .strength:
-                return "Run"
+                return ATHLTHLocalization.choose(english: "Run", norwegian: "Løp")
             }
 
         case "walking":
             switch mode {
             case .free:
                 return distanceKilometers.map {
-                    String(format: "Free walk · %.1f km", $0)
-                } ?? "Free walk"
+                    String(format: ATHLTHLocalization.choose(english: "Free walk · %.1f km", norwegian: "Fri gåtur · %.1f km"), $0)
+                } ?? ATHLTHLocalization.choose(english: "Free walk", norwegian: "Fri gåtur")
             case .route:
                 return route.map {
                     String(
                         format:
-                            "Route · %@ · %.1f km",
+                            ATHLTHLocalization.choose(english: "Route · %@ · %.1f km", norwegian: "Rute · %@ · %.1f km"),
                         $0.title,
                         $0.distanceKilometers
                     )
-                } ?? "Route"
+                } ?? ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
             default:
-                return "Walk"
+                return ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur")
             }
 
         case "cycling":
@@ -126,13 +126,13 @@ struct CommunityGroupActivityConfiguration:
                 return route.map {
                     String(
                         format:
-                            "Route · %@ · %.1f km",
+                            ATHLTHLocalization.choose(english: "Route · %@ · %.1f km", norwegian: "Rute · %@ · %.1f km"),
                         $0.title,
                         $0.distanceKilometers
                     )
-                } ?? "Route"
+                } ?? ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")
             default:
-                return "Cycling"
+                return ATHLTHLocalization.choose(english: "Cycling", norwegian: "Sykling")
             }
 
         case "strength":
@@ -223,24 +223,24 @@ struct CommunityGroupActivityDraft {
                 guard selectedRoute != nil ||
                         selectedRouteSnapshot != nil
                 else {
-                    return "Choose a route."
+                    return ATHLTHLocalization.choose(english: "Choose a route.", norwegian: "Velg en rute.")
                 }
 
             case .workout:
                 guard activityType == "running",
                       selectedRunningWorkout != nil
                 else {
-                    return "Choose a running workout."
+                    return ATHLTHLocalization.choose(english: "Choose a running workout.", norwegian: "Velg en løpeøkt.")
                 }
 
             case .strength:
-                return "Choose Free, Route or Workout."
+                return ATHLTHLocalization.choose(english: "Choose Free, Route or Workout.", norwegian: "Velg Fri, Rute eller Økt.")
             }
 
         case "strength":
             if let duration = strengthDurationMinutes,
                duration <= 0 {
-                return "Strength duration must be greater than zero."
+                return ATHLTHLocalization.choose(english: "Strength duration must be greater than zero.", norwegian: "Varigheten på styrkeøkten må være over null.")
             }
 
         default:
@@ -442,7 +442,7 @@ struct CommunityGroupActivityEditor: View {
         .sheet(isPresented: $showingRoutes) {
             NavigationStack {
                 SavedRoutesView(
-                    selectionTitle: "Choose Route"
+                    selectionTitle: ATHLTHLocalization.choose(english: "Choose Route", norwegian: "Velg rute")
                 ) { route in
                     draft.selectedRoute = route
                     draft.selectedRouteSnapshot = nil
@@ -455,7 +455,7 @@ struct CommunityGroupActivityEditor: View {
             NavigationStack {
                 RunningWorkoutLibraryView(
                     selectionTitle:
-                        "Choose Running Workout",
+                        ATHLTHLocalization.choose(english: "Choose Running Workout", norwegian: "Velg løpeøkt"),
                     onSelect: { workout in
                         draft.selectedRunningWorkout =
                             workout
@@ -469,7 +469,7 @@ struct CommunityGroupActivityEditor: View {
         .sheet(isPresented: $showingExercises) {
             NavigationStack {
                 ExerciseLibraryView(
-                    selectionTitle: "Add Exercise"
+                    selectionTitle: ATHLTHLocalization.choose(english: "Add Exercise", norwegian: "Legg til øvelse")
                 ) { entry in
                     if !draft.selectedExercises.contains(
                         where: { $0.id == entry.id }
@@ -538,7 +538,7 @@ struct CommunityGroupActivityEditor: View {
                     title:
                         draft.selectedRoute?.title ??
                         draft.selectedRouteSnapshot?.title ??
-                        "Choose Route",
+                        ATHLTHLocalization.choose(english: "Choose Route", norwegian: "Velg rute"),
                     subtitle:
                         (
                             draft.selectedRoute?
@@ -565,12 +565,12 @@ struct CommunityGroupActivityEditor: View {
                     title:
                         draft.selectedRunningWorkout?
                             .title ??
-                        "Choose Running Workout",
+                        ATHLTHLocalization.choose(english: "Choose Running Workout", norwegian: "Velg løpeøkt"),
                     subtitle:
                         draft.selectedRunningWorkout.map {
                             $0.isBuiltIn
-                                ? "ATHLTH Library"
-                                : "My Workout"
+                                ? ATHLTHLocalization.choose(english: "ATHLTH Library", norwegian: "ATHLTH-biblioteket")
+                                : ATHLTHLocalization.choose(english: "My Workout", norwegian: "Min økt")
                         }
                 )
             }
@@ -591,7 +591,7 @@ struct CommunityGroupActivityEditor: View {
     private var strengthConfiguration: some View {
         HStack {
             TextField(
-                "Duration (optional)",
+                ATHLTHLocalization.choose(english: "Duration (optional)", norwegian: "Varighet (valgfritt)"),
                 text: $draft.strengthDurationText
             )
             .keyboardType(.numberPad)
@@ -704,11 +704,11 @@ struct CommunityGroupActivityEditor: View {
     private var freeTitle: String {
         switch draft.activityType {
         case "walking":
-            return "Free Walk"
+            return ATHLTHLocalization.choose(english: "Free Walk", norwegian: "Fri gåtur")
         case "cycling":
             return "Free Ride"
         default:
-            return "Free Run"
+            return ATHLTHLocalization.choose(english: "Free Run", norwegian: "Fri løpetur")
         }
     }
 

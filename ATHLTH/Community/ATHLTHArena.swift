@@ -17,7 +17,7 @@ enum ATHLTHArenaScope: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .duel: return ATHLTHLocalization.choose(english: "1 vs 1", norwegian: "1 mot 1")
         case .friends: return ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
-        case .club: return "Club"
+        case .club: return ATHLTHLocalization.choose(english: "Club", norwegian: "Klubb")
         }
     }
 

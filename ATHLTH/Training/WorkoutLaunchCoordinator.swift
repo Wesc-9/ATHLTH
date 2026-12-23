@@ -616,7 +616,7 @@ struct PlannedWorkoutWatchBuilder {
         case .none:
             return nil
         case .easy:
-            return "Easy effort"
+            return ATHLTHLocalization.choose(english: "Easy effort", norwegian: "Rolig innsats")
         case .pace:
             if let minimum =
                     intensity
@@ -636,12 +636,12 @@ struct PlannedWorkoutWatchBuilder {
                 return "\(paceText(pace)) /km"
             }
 
-            return "Pace target"
+            return ATHLTHLocalization.choose(english: "Pace target", norwegian: "Tempomål")
         case .heartRateZone:
             if let zone = intensity.heartRateZone {
-                return "Heart-rate zone \(zone)"
+                return ATHLTHLocalization.choose(english: "Heart-rate zone \(zone)", norwegian: "Pulssone \(zone)")
             }
-            return "Heart-rate target"
+            return ATHLTHLocalization.choose(english: "Heart-rate target", norwegian: "Pulsmål")
         case .rpe:
             if let rpe = intensity.rpe {
                 return String(
@@ -649,7 +649,7 @@ struct PlannedWorkoutWatchBuilder {
                     rpe
                 )
             }
-            return "RPE target"
+            return ATHLTHLocalization.choose(english: "RPE target", norwegian: "RPE-mål")
         }
     }
 
@@ -991,7 +991,7 @@ enum WorkoutLaunchCoordinator {
                     code: 3,
                     userInfo: [
                         NSLocalizedDescriptionKey:
-                            "Choose a route before starting a Ghost run."
+                            ATHLTHLocalization.choose(english: "Choose a route before starting a Ghost run.", norwegian: "Velg en rute før du starter et Ghost-løp.")
                     ]
                 )
             }
@@ -1097,7 +1097,7 @@ enum WorkoutLaunchCoordinator {
                     throw NSError(
                         domain: "ATHLTH.DeviceRelay", code: 409,
                         userInfo: [NSLocalizedDescriptionKey:
-                            "Remote iPhone run has not started recording yet."]
+                            ATHLTHLocalization.choose(english: "Remote iPhone run has not started recording yet.", norwegian: "Løpeturen har ikke startet på iPhone ennå.")]
                     )
                 }
             }
@@ -1213,7 +1213,7 @@ enum WorkoutLaunchCoordinator {
                 code: 2,
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                        "Apple Watch is not ready to receive this run."
+                        ATHLTHLocalization.choose(english: "Apple Watch is not ready to receive this run.", norwegian: "Apple Watch er ikke klar til å ta imot løpeturen.")
                 ]
             )
         }
@@ -1593,7 +1593,7 @@ enum WorkoutLaunchCoordinator {
                     throw NSError(
                         domain: "ATHLTH.DeviceRelay", code: 409,
                         userInfo: [NSLocalizedDescriptionKey:
-                            "Remote iPhone walk has not started recording yet."]
+                            ATHLTHLocalization.choose(english: "Remote iPhone walk has not started recording yet.", norwegian: "Gåturen har ikke startet på iPhone ennå.")]
                     )
                 }
             }
@@ -1629,7 +1629,7 @@ enum WorkoutLaunchCoordinator {
                 code: 2,
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                        "Apple Watch is not ready to start this walk."
+                        ATHLTHLocalization.choose(english: "Apple Watch is not ready to start this walk.", norwegian: "Apple Watch er ikke klar til å starte gåturen.")
                 ]
             )
         }
@@ -1799,7 +1799,7 @@ enum WorkoutLaunchCoordinator {
                 throw NSError(
                     domain: "ATHLTH.HybridLaunch", code: 2,
                     userInfo: [NSLocalizedDescriptionKey:
-                        "This mixed session requires timed treadmill and strength, or Watch-owned outdoor running with a measured distance/time goal."]
+                        ATHLTHLocalization.choose(english: "This mixed session requires timed treadmill and strength, or Watch-owned outdoor running with a measured distance/time goal.", norwegian: "Den blandede økten krever tredemølle på tid og styrke, eller løping ute med klokke og et mål for distanse eller tid.")]
                 )
             }
             hybridParts = approved

@@ -1876,7 +1876,7 @@ final class SupabaseSocialService: Sendable {
               jpegData.count <= 10_485_760
         else {
             throw SocialServiceError.invalidWorkoutMedia(
-                "Workout photos must be smaller than 10 MB."
+                ATHLTHLocalization.choose(english: "Workout photos must be smaller than 10 MB.", norwegian: "Bilder fra økten må være mindre enn 10 MB.")
             )
         }
 
@@ -1970,11 +1970,11 @@ enum SocialServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:
-            return "Sign in to use ATHLTH social features."
+            return ATHLTHLocalization.choose(english: "Sign in to use ATHLTH social features.", norwegian: "Logg inn for å bruke de sosiale funksjonene i ATHLTH.")
         case .profileUnavailable:
-            return "Profile unavailable."
+            return ATHLTHLocalization.choose(english: "Profile unavailable.", norwegian: "Profilen er utilgjengelig.")
         case .invalidFriendRequestState:
-            return "That friend request action is not available."
+            return ATHLTHLocalization.choose(english: "That friend request action is not available.", norwegian: "Du kan ikke gjøre dette med venneforespørselen.")
         case .invalidWorkoutMedia(let message):
             return message
         }

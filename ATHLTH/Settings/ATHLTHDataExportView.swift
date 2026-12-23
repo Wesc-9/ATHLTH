@@ -130,7 +130,7 @@ struct ATHLTHDataExportView: View {
             try data.write(to: url, options: .atomic)
             exportURL = url
         } catch {
-            exportError = "ATHLTH could not prepare the export: \(error.localizedDescription)"
+            exportError = ATHLTHLocalization.choose(english: "ATHLTH could not prepare the export: \(error.localizedDescription)", norwegian: "Eksporten kunne ikke klargjøres: \(error.localizedDescription)")
         }
     }
 }

@@ -17,15 +17,15 @@ enum AppleWatchConnectionState: Equatable {
     var subtitle: String {
         switch self {
         case .checking:
-            return "Checking Apple Watch"
+            return ATHLTHLocalization.choose(english: "Checking Apple Watch", norwegian: "Sjekker Apple Watch")
         case .unsupported:
-            return "Apple Watch connection is unavailable on this device"
+            return ATHLTHLocalization.choose(english: "Apple Watch connection is unavailable on this device", norwegian: "Apple Watch kan ikke kobles til denne enheten")
         case .notPaired:
-            return "No paired Apple Watch found"
+            return ATHLTHLocalization.choose(english: "No paired Apple Watch found", norwegian: "Fant ingen tilkoblet Apple Watch")
         case .appNotInstalled:
-            return "ATHLTH Watch app is not installed yet"
+            return ATHLTHLocalization.choose(english: "ATHLTH Watch app is not installed yet", norwegian: "ATHLTH er ikke installert på klokken ennå")
         case .ready:
-            return "ATHLTH Watch app installed"
+            return ATHLTHLocalization.choose(english: "ATHLTH Watch app installed", norwegian: "ATHLTH er installert på klokken")
         }
     }
 }
@@ -346,7 +346,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     @Published private(set) var paired: Bool?
     @Published private(set) var watchAppInstalled: Bool?
     @Published private(set) var reachable = false
-    @Published private(set) var activationStateText = "Not activated"
+    @Published private(set) var activationStateText = ATHLTHLocalization.choose(english: "Not activated", norwegian: "Ikke aktivert")
     @Published private(set) var lastVerifiedAt: Date?
     @Published private(set) var deviceDiagnostics: ATHLTHWatchDeviceDiagnostics?
     @Published private(set) var diagnosticMessage: String?
@@ -654,21 +654,21 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
     var statusText: String {
         switch state {
         case .checking:
-            return "Checking Apple Watch"
+            return ATHLTHLocalization.choose(english: "Checking Apple Watch", norwegian: "Sjekker Apple Watch")
         case .unsupported:
-            return "Apple Watch unavailable"
+            return ATHLTHLocalization.choose(english: "Apple Watch unavailable", norwegian: "Apple Watch er utilgjengelig")
         case .notPaired:
-            return "No paired Apple Watch"
+            return ATHLTHLocalization.choose(english: "No paired Apple Watch", norwegian: "Ingen tilkoblet Apple Watch")
         case .appNotInstalled:
-            return "ATHLTH Watch app not installed"
+            return ATHLTHLocalization.choose(english: "ATHLTH Watch app not installed", norwegian: "ATHLTH er ikke installert på klokken")
         case .ready:
             if isVerifiedForLiveLaunch {
-                return "ATHLTH Watch connection verified"
+                return ATHLTHLocalization.choose(english: "ATHLTH Watch connection verified", norwegian: "Tilkoblingen til klokken er bekreftet")
             }
             if reachable {
-                return "ATHLTH Watch app installed · active now"
+                return ATHLTHLocalization.choose(english: "ATHLTH Watch app installed · active now", norwegian: "ATHLTH er installert på klokken · aktiv nå")
             }
-            return "ATHLTH Watch app installed"
+            return ATHLTHLocalization.choose(english: "ATHLTH Watch app installed", norwegian: "ATHLTH er installert på klokken")
         }
     }
 
@@ -1709,7 +1709,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
                 paired: nil,
                 installed: nil,
                 reachable: false,
-                activation: "Not activated"
+                activation: ATHLTHLocalization.choose(english: "Not activated", norwegian: "Ikke aktivert")
             )
             return
         }

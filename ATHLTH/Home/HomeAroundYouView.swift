@@ -45,7 +45,7 @@ final class HomeLocationStore: NSObject, ObservableObject, CLLocationManagerDele
         case .denied, .restricted:
             isUpdating = false
             errorMessage =
-                "Location access is needed to center Around You on your current position."
+                ATHLTHLocalization.choose(english: "Location access is needed to center Around You on your current position.", norwegian: "Posisjonstilgang er nødvendig for å vise det som er rundt deg.")
 
         @unknown default:
             break
@@ -87,7 +87,7 @@ final class HomeLocationStore: NSObject, ObservableObject, CLLocationManagerDele
             } else if status == .denied || status == .restricted {
                 self.isUpdating = false
                 self.errorMessage =
-                    "Location access is off. Enable it in iOS Settings to show nearby routes and events."
+                    ATHLTHLocalization.choose(english: "Location access is off. Enable it in iOS Settings to show nearby routes and events.", norwegian: "Posisjonstilgang er av. Slå den på i iOS-innstillingene for å se ruter og arrangementer i nærheten.")
             }
         }
     }
@@ -2535,8 +2535,8 @@ struct AroundYouExploreView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(
                             saved
-                                ? "Remove saved route"
-                                : "Save route"
+                                ? ATHLTHLocalization.choose(english: "Remove saved route", norwegian: "Fjern lagret rute")
+                                : ATHLTHLocalization.choose(english: "Save route", norwegian: "Lagre rute")
                         )
                     }
 
@@ -2837,7 +2837,7 @@ struct AroundYouExploreView: View {
                     savedRoute.id
                 )
                 routeActionMessage =
-                    "Route removed from My Routes."
+                    ATHLTHLocalization.choose(english: "Route removed from My Routes.", norwegian: "Ruten er fjernet fra Mine ruter.")
             }
         } else {
             session.saveSharedRoute(
@@ -2848,7 +2848,7 @@ struct AroundYouExploreView: View {
                     route.id
             )
             routeActionMessage =
-                "Route saved to My Routes."
+                ATHLTHLocalization.choose(english: "Route saved to My Routes.", norwegian: "Ruten er lagret i Mine ruter.")
         }
     }
 
@@ -3093,20 +3093,20 @@ struct AroundYouExploreView: View {
                 )
 
             return username.isEmpty
-                ? "Created by you"
-                : "Created by @\(username)"
+                ? ATHLTHLocalization.choose(english: "Created by you", norwegian: "Laget av deg")
+                : ATHLTHLocalization.choose(english: "Created by @\(username)", norwegian: "Laget av @\(username)")
         }
 
         if let username = profile?.username,
            !username.isEmpty {
-            return "Created by @\(username)"
+            return ATHLTHLocalization.choose(english: "Created by @\(username)", norwegian: "Laget av @\(username)")
         }
 
         if let profile {
-            return "Created by \(profile.resolvedName)"
+            return ATHLTHLocalization.choose(english: "Created by \(profile.resolvedName)", norwegian: "Laget av \(profile.resolvedName)")
         }
 
-        return "Created by ATHLTH athlete"
+        return ATHLTHLocalization.choose(english: "Created by ATHLTH athlete", norwegian: "Laget av en ATHLTH-utøver")
     }
 
     private func creatorAvatarURL(
@@ -3289,7 +3289,7 @@ struct AroundYouExploreView: View {
     ) async {
         guard watchConnection.isReady else {
             routeActionError =
-                "Apple Watch is not ready."
+                ATHLTHLocalization.choose(english: "Apple Watch is not ready.", norwegian: "Apple Watch er ikke klar.")
             return
         }
 
@@ -3314,7 +3314,7 @@ struct AroundYouExploreView: View {
             )
 
             routeActionMessage =
-                "\(route.title) started on Apple Watch."
+                ATHLTHLocalization.choose(english: "\(route.title) started on Apple Watch.", norwegian: "\(route.title) startet på Apple Watch.")
         } catch {
             routeActionError =
                 error.localizedDescription

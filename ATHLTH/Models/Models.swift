@@ -962,7 +962,7 @@ struct RecoveryReadinessSummary: Equatable {
     static let buildingBaseline = RecoveryReadinessSummary(
         score: nil,
         state: .buildingBaseline,
-        detail: "ATHLTH is learning your recent sleep, HRV and resting heart-rate baseline.",
+        detail: ATHLTHLocalization.choose(english: "ATHLTH is learning your recent sleep, HRV and resting heart-rate baseline.", norwegian: "ATHLTH lærer hva som er normal søvn, HRV og hvilepuls for deg."),
         baselineDays: 0,
         averageSleepDuration: nil,
         baselineHRVMilliseconds: nil,

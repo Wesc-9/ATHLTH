@@ -486,7 +486,7 @@ struct PerWorkoutAudioCoachView: View {
                 ATHLTHPlusFeatureGate(
                     feature: .audioCoach,
                     title: "Audio Coach · ATHLTH+",
-                    message: "Spoken workout guidance is available with ATHLTH+ on iPhone and Apple Watch."
+                    message: ATHLTHLocalization.choose(english: "Spoken workout guidance is available with ATHLTH+ on iPhone and Apple Watch.", norwegian: "Talt veiledning i økten følger med ATHLTH+ på iPhone og Apple Watch.")
                 ) {
                     AudioCoachSetupCard(
                         draft: $draft,

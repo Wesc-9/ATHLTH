@@ -43,7 +43,7 @@ extension RecoveryAIContext {
     static var withoutHealthData: RecoveryAIContext {
         RecoveryAIContext(
             recoveryScore: nil,
-            recoveryState: "Not shared",
+            recoveryState: ATHLTHLocalization.choose(english: "Not shared", norwegian: "Ikke delt"),
             recoveryDetail: "Health data was not shared for this question.",
             sleepSeconds: nil,
             baselineSleepSeconds: nil,

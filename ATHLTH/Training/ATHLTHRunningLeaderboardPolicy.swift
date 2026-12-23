@@ -28,7 +28,7 @@ enum ATHLTHRunningLeaderboardPolicy {
         guard matchesCanonicalStructure(canonical, executed) else {
             return Verdict(
                 eligible: false,
-                reason: "The workout differs from the published challenge.",
+                reason: ATHLTHLocalization.choose(english: "The workout differs from the published challenge.", norwegian: "Økten er ikke lik den publiserte utfordringen."),
                 mainDistanceMeters: 0, mainActiveSeconds: 0
             )
         }
@@ -67,12 +67,12 @@ enum ATHLTHRunningLeaderboardPolicy {
         }
 
         guard !modifiedDuringWorkout else {
-            return rejected("The planned workout was modified during recording.")
+            return rejected(ATHLTHLocalization.choose(english: "The planned workout was modified during recording.", norwegian: "Den planlagte økten ble endret underveis."))
         }
         guard !planned.steps.isEmpty,
               recorded.count == planned.steps.count,
               Set(recorded.map(\.index)) == Set(planned.steps.indices)
-        else { return rejected("A phase is missing or the workout was not completed.") }
+        else { return rejected(ATHLTHLocalization.choose(english: "A phase is missing or the workout was not completed.", norwegian: "En del mangler, eller økten ble ikke fullført.")) }
 
         let ordered = recorded.sorted { $0.index < $1.index }
         var meters = 0.0
@@ -86,7 +86,7 @@ enum ATHLTHRunningLeaderboardPolicy {
                   actual.activeSeconds.isFinite, actual.activeSeconds >= 0,
                   actual.distanceMeters.isFinite, actual.distanceMeters >= 0,
                   !actual.isUserReported else {
-                return rejected("Recorded phases or evidence do not match the template.")
+                return rejected(ATHLTHLocalization.choose(english: "Recorded phases or evidence do not match the template.", norwegian: "Det som er registrert, stemmer ikke med malen."))
             }
             let phase = step.phase?.lowercased() ?? ""
             // Warm-up and cool-down may exceed the planned time. They
@@ -99,16 +99,16 @@ enum ATHLTHRunningLeaderboardPolicy {
                 guard let prescribed = step.durationSeconds,
                       prescribed > 0,
                       abs(actual.activeSeconds - prescribed) <= 2 else {
-                    return rejected("A work or recovery duration was changed.")
+                    return rejected(ATHLTHLocalization.choose(english: "A work or recovery duration was changed.", norwegian: "Varigheten på et drag eller en pause ble endret."))
                 }
             case .distance:
                 guard let prescribed = step.distanceMeters,
                       prescribed > 0,
                       actual.distanceMeters >= prescribed - 10 else {
-                    return rejected("A work or recovery distance was changed.")
+                    return rejected(ATHLTHLocalization.choose(english: "A work or recovery distance was changed.", norwegian: "Distansen på et drag eller en pause ble endret."))
                 }
             case .open:
-                return rejected("Open-ended main phases cannot be ranked fairly.")
+                return rejected(ATHLTHLocalization.choose(english: "Open-ended main phases cannot be ranked fairly.", norwegian: "En åpen hoveddel kan ikke rangeres rettferdig."))
             }
 
             if phase == "recovery" || phase == "rest" {
@@ -121,7 +121,7 @@ enum ATHLTHRunningLeaderboardPolicy {
 
         guard mainCount > 0, meters > 0, seconds > 0,
               meters.isFinite, seconds.isFinite else {
-            return rejected("No measurable main running section.")
+            return rejected(ATHLTHLocalization.choose(english: "No measurable main running section.", norwegian: "Ingen målbar hoveddel med løping."))
         }
         return Verdict(eligible: true, reason: nil,
                        mainDistanceMeters: meters,

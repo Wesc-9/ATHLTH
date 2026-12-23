@@ -119,7 +119,7 @@ final class AthleteOfflinePackStore: ObservableObject {
                 if let data = try? Data(contentsOf: file), let pack = try? JSONDecoder().decode(AthleteOfflinePack.self, from: data) { packs.append(pack) }
             }
             packs.sort { $0.downloadedAt > $1.downloadedAt }
-        } catch { self.error = "Saved offline packs could not be opened." }
+        } catch { self.error = ATHLTHLocalization.choose(english: "Saved offline packs could not be opened.", norwegian: "Lagrede frakoblede pakker kunne ikke åpnes.") }
     }
     func image(packID: UUID, assetID: UUID) -> UIImage? {
         guard let accountID, let folder = try? root(accountID) else { return nil }
@@ -163,7 +163,7 @@ final class AthleteOfflinePackStore: ObservableObject {
             packs.removeAll { $0.id == pack.id }
             Self.invalidateRouteSnapshotIndex()
         } catch {
-            self.error = "The offline pack could not be deleted."
+            self.error = ATHLTHLocalization.choose(english: "The offline pack could not be deleted.", norwegian: "Den frakoblede pakken kunne ikke slettes.")
         }
     }
     func download(plan: TrainingPlan, routes: [TrainingRoute], userID: UUID, includeMedia: Bool = true) async {
@@ -354,7 +354,7 @@ final class AthleteOfflinePackStore: ObservableObject {
             // An obsolete enrichment task must not surface as a save error.
         } catch {
             if !Task.isCancelled, accountID == userID {
-                self.error = "The download could not be completed. Your existing pack has been preserved."
+                self.error = ATHLTHLocalization.choose(english: "The download could not be completed. Your existing pack has been preserved.", norwegian: "Nedlastingen kunne ikke fullføres. Pakken du allerede har, er beholdt.")
             }
         }
         if let staging { try? FileManager.default.removeItem(at: staging) }

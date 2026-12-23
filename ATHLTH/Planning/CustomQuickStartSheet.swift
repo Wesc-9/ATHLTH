@@ -18,14 +18,14 @@ enum CustomQuickWorkoutActivity: String, CaseIterable, Identifiable, Hashable, C
         switch self {
         case .hiit: return "HIIT"
         case .circuit: return "Circuit"
-        case .functional: return "Functional"
-        case .cycling: return "Cycling"
-        case .rowing: return "Rowing"
-        case .stairClimber: return "Stairs"
-        case .mobility: return "Mobility"
+        case .functional: return ATHLTHLocalization.choose(english: "Functional", norwegian: "Funksjonell")
+        case .cycling: return ATHLTHLocalization.choose(english: "Cycling", norwegian: "Sykling")
+        case .rowing: return ATHLTHLocalization.choose(english: "Rowing", norwegian: "Roing")
+        case .stairClimber: return ATHLTHLocalization.choose(english: "Stairs", norwegian: "Trapper")
+        case .mobility: return ATHLTHLocalization.choose(english: "Mobility", norwegian: "Mobilitet")
         case .yoga: return "Yoga"
         case .sports: return "Sports"
-        case .other: return "Other"
+        case .other: return ATHLTHLocalization.choose(english: "Other", norwegian: "Annet")
         }
     }
 
@@ -119,23 +119,23 @@ enum CustomQuickWorkoutMethod: String, CaseIterable, Identifiable, Hashable, Cod
 
     var title: String {
         switch self {
-        case .open: return "Open"
-        case .intervals: return "Intervals"
+        case .open: return ATHLTHLocalization.choose(english: "Open", norwegian: "Åpen")
+        case .intervals: return ATHLTHLocalization.choose(english: "Intervals", norwegian: "Intervaller")
         case .emom: return "EMOM"
         case .amrap: return "AMRAP"
         case .tabata: return "Tabata"
-        case .forTime: return "For Time"
+        case .forTime: return ATHLTHLocalization.choose(english: "For Time", norwegian: "På tid")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .open: return "Stop when done"
-        case .intervals: return "Work + rest"
+        case .open: return ATHLTHLocalization.choose(english: "Stop when done", norwegian: "Stopp når du er ferdig")
+        case .intervals: return ATHLTHLocalization.choose(english: "Work + rest", norwegian: "Arbeid + hvile")
         case .emom: return "Every minute"
-        case .amrap: return "Max rounds"
+        case .amrap: return ATHLTHLocalization.choose(english: "Max rounds", norwegian: "Flest runder")
         case .tabata: return "20 / 10"
-        case .forTime: return "Beat the clock"
+        case .forTime: return ATHLTHLocalization.choose(english: "Beat the clock", norwegian: "Slå klokken")
         }
     }
 
@@ -227,17 +227,17 @@ struct CustomQuickWorkoutConfiguration: Hashable {
     var detail: String {
         switch method {
         case .open:
-            return "Open workout"
+            return ATHLTHLocalization.choose(english: "Open workout", norwegian: "Åpen økt")
         case .intervals:
-            return "\(rounds) rounds · \(workSeconds)s work / \(restSeconds)s rest"
+            return ATHLTHLocalization.choose(english: "\(rounds) rounds · \(workSeconds)s work / \(restSeconds)s rest", norwegian: "\(rounds) runder · \(workSeconds) s arbeid / \(restSeconds) s hvile")
         case .emom:
             return "\(durationMinutes) min · every minute"
         case .amrap:
-            return "\(durationMinutes) min · as many rounds as possible"
+            return ATHLTHLocalization.choose(english: "\(durationMinutes) min · as many rounds as possible", norwegian: "\(durationMinutes) min · så mange runder som mulig")
         case .tabata:
-            return "\(rounds) rounds · 20s work / 10s rest"
+            return ATHLTHLocalization.choose(english: "\(rounds) rounds · 20s work / 10s rest", norwegian: "\(rounds) runder · 20 s arbeid / 10 s hvile")
         case .forTime:
-            return "For time · \(durationMinutes) min cap"
+            return ATHLTHLocalization.choose(english: "For time · \(durationMinutes) min cap", norwegian: "På tid · maks \(durationMinutes) min")
         }
     }
 }
