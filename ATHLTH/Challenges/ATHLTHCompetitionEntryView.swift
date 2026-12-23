@@ -77,7 +77,7 @@ struct ATHLTHCompetitionEntryView: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 15) {
-                            ATHLTHTrainPageTitle(title: "Konkurranse")
+                            ATHLTHTrainPageTitle(title: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"))
                             if !isDirectEntry && !showingFormats {
                                 hubContent
                             } else {
@@ -100,7 +100,7 @@ struct ATHLTHCompetitionEntryView: View {
             .refreshable { await reloadHub() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isChoosingFormats ? "Tilbake" : "Lukk") {
+                    Button(isChoosingFormats ? ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake") : ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
                         if isChoosingFormats { showingFormats = false; Task { await reloadHub() } }
                         else { dismiss() }
                     }
@@ -166,7 +166,7 @@ struct ATHLTHCompetitionEntryView: View {
         let accessibilityText = dynamicTypeSize.isAccessibilitySize
 
         return VStack(alignment: .leading, spacing: 16) {
-            ATHLTHTrainPageTitle(title: "Konkurranse")
+            ATHLTHTrainPageTitle(title: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"))
             studioDashboard(wide: layout.usesColumns(width: width, accessibilityText: accessibilityText))
             if layout.usesColumns(width: width, accessibilityText: accessibilityText) {
                 HStack(alignment: .top, spacing: layout.spacing) {
@@ -254,9 +254,9 @@ struct ATHLTHCompetitionEntryView: View {
 
     private var studioDashboardMetrics: some View {
         HStack(alignment: .top, spacing: 12) {
-            dashboardMetric("Pågår", tournaments.filter { $0.status == "active" }.count)
-            dashboardMetric("Invitasjoner", tabCount(.invitations))
-            dashboardMetric("Fullført", tournaments.filter { $0.status == "completed" }.count)
+            dashboardMetric(ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"), tournaments.filter { $0.status == "active" }.count)
+            dashboardMetric(ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner"), tabCount(.invitations))
+            dashboardMetric(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"), tournaments.filter { $0.status == "completed" }.count)
         }
     }
 
@@ -304,10 +304,10 @@ struct ATHLTHCompetitionEntryView: View {
         Button { showingPersonalGhost = true } label: {
             competitionArtworkCard(
                 artwork: "GoalRunning",
-                participants: "1 deltaker · Alene",
+                participants: ATHLTHLocalization.choose(english: "1 participant · Solo", norwegian: "1 deltaker · Alene"),
                 symbol: "figure.run",
                 title: "Ghost Race",
-                subtitle: "Løp alene mot en tidligere økt eller en digital fartsholder."
+                subtitle: ATHLTHLocalization.choose(english: "Run solo against a previous workout or a digital pacer.", norwegian: "Løp alene mot en tidligere økt eller en digital fartsholder.")
             )
         }
         .buttonStyle(.plain)
@@ -317,8 +317,8 @@ struct ATHLTHCompetitionEntryView: View {
     }
 
     private func participantLabel(_ format: ATHLTHCompetitionFormat) -> String {
-        format == .duel ? "2 deltakere" :
-            "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) deltakere"
+        format == .duel ? ATHLTHLocalization.choose(english: "2 participants", norwegian: "2 deltakere") :
+            ATHLTHLocalization.choose(english: "At least \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) participants", norwegian: "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) deltakere")
     }
 
     static func artworkName(for format: ATHLTHCompetitionFormat, studio: Bool = false) -> String {
@@ -557,7 +557,7 @@ struct ATHLTHCompetitionEntryView: View {
                         }
                         Text(item.selectedBranchesLabel).font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                         if let end = item.raceRules.endDate, item.status == "active" {
-                            Label("Frist " + end.formatted(date: .abbreviated, time: .shortened), systemImage: "clock").font(.caption)
+                            Label(ATHLTHLocalization.choose(english: "Deadline ", norwegian: "Frist ") + end.formatted(date: .abbreviated, time: .shortened), systemImage: "clock").font(.caption)
                         }
                     }.foregroundStyle(ATHLTHTrainDesign.ink).padding(15).athlthTrainEditorialCard()
                 }.buttonStyle(.plain)
@@ -594,8 +594,8 @@ struct ATHLTHCompetitionEntryView: View {
                     .accessibilityHidden(true)
             }
             HStack(spacing: 16) {
-                dashboardMetric("Pågår", tournaments.filter { $0.status == "active" }.count)
-                dashboardMetric("Fullført", tournaments.filter { $0.status == "completed" }.count)
+                dashboardMetric(ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"), tournaments.filter { $0.status == "active" }.count)
+                dashboardMetric(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"), tournaments.filter { $0.status == "completed" }.count)
             }
             if !isStudioHub {
                 Button { showingFormats = true } label: {
@@ -643,11 +643,11 @@ struct ATHLTHCompetitionEntryView: View {
                         .background(ATHLTHTrainDesign.paleGold, in: Circle())
                         .accessibilityHidden(true)
                 }
-                Text(hubTab == .invitations ? "Ingen nye invitasjoner" : hubTab == .history ? "Ingen avsluttede konkurranser" : "Klar for en utfordring?")
+                Text(hubTab == .invitations ? ATHLTHLocalization.choose(english: "No new invitations", norwegian: "Ingen nye invitasjoner") : hubTab == .history ? ATHLTHLocalization.choose(english: "No finished competitions", norwegian: "Ingen avsluttede konkurranser") : ATHLTHLocalization.choose(english: "Ready for a challenge?", norwegian: "Klar for en utfordring?"))
                     .font(ATHLTHTrainDesign.cardTitle)
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .multilineTextAlignment(.center)
-                Text(hubTab == .invitations ? "Invitasjoner fra andre vises her." : hubTab == .history ? "Fullførte og avlyste konkurranser samles her." : "Opprett en konkurranse og utfordre en venn eller en gruppe.")
+                Text(hubTab == .invitations ? ATHLTHLocalization.choose(english: "Invitations from others appear here.", norwegian: "Invitasjoner fra andre vises her.") : hubTab == .history ? ATHLTHLocalization.choose(english: "Completed and called-off competitions are collected here.", norwegian: "Fullførte og avlyste konkurranser samles her.") : ATHLTHLocalization.choose(english: "Create a competition and challenge a friend or a group.", norwegian: "Opprett en konkurranse og utfordre en venn eller en gruppe."))
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                     .multilineTextAlignment(.center)
@@ -720,7 +720,7 @@ struct ATHLTHCompetitionEntryView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(item.status == "cancelled" ? Color.red : ATHLTHTrainDesign.bronze)
                 if item.completedAt == nil {
-                    Text(item.startedAt == nil ? "Opprettet" : "Startet")
+                    Text(item.startedAt == nil ? ATHLTHLocalization.choose(english: "Created", norwegian: "Opprettet") : ATHLTHLocalization.choose(english: "Started", norwegian: "Startet"))
                         .font(.caption2).foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
             }
@@ -733,12 +733,12 @@ struct ATHLTHCompetitionEntryView: View {
     }
 
     private func status(_ item: ATHLTHTournamentRemote) -> String {
-        if invitedIDs.contains(item.id) && item.status == "inviting" { return "Svar på invitasjon" }
+        if invitedIDs.contains(item.id) && item.status == "inviting" { return ATHLTHLocalization.choose(english: "Reply to invitation", norwegian: "Svar på invitasjon") }
         switch item.status {
-        case "active": return "Pågår"
-        case "completed": return "Fullført"
-        case "cancelled": return "Avlyst"
-        default: return "Venter på deltakere"
+        case "active": return ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår")
+        case "completed": return ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
+        case "cancelled": return ATHLTHLocalization.choose(english: "Called off", norwegian: "Avlyst")
+        default: return ATHLTHLocalization.choose(english: "Waiting for participants", norwegian: "Venter på deltakere")
         }
     }
     @MainActor private func reloadHub() async {

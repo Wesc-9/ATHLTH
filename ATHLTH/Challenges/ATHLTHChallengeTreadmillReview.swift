@@ -135,7 +135,7 @@ struct ATHLTHChallengeTreadmillReviewView: View {
                         if let input = enteredMeters, !ATHLTHChallengeTreadmillReviewPolicy
                             .withinMargin(measured: attempt.distanceMeters ?? 0, submitted: input) {
                             Label(
-                                "Avviket er over 15 %. Kontroller distansen.",
+                                ATHLTHLocalization.choose(english: "The deviation is over 15%. Check the distance.", norwegian: "Avviket er over 15 %. Kontroller distansen."),
                                 systemImage: "exclamationmark.triangle"
                             )
                             .font(.caption)
@@ -158,7 +158,7 @@ struct ATHLTHChallengeTreadmillReviewView: View {
                     } label: {
                         HStack(spacing: 8) {
                             if submitting { ProgressView().tint(.white) }
-                            Text(submitting ? "Lagrer…" : "Bekreft korrigeringen")
+                            Text(submitting ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…") : ATHLTHLocalization.choose(english: "Confirm correction", norwegian: "Bekreft korrigeringen"))
                         }
                         .font(.headline)
                         .foregroundStyle(.white)
@@ -173,7 +173,7 @@ struct ATHLTHChallengeTreadmillReviewView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-            .navigationTitle("Gjennomgå resultat")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Review result", norwegian: "Gjennomgå resultat"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
