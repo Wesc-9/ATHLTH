@@ -1645,7 +1645,7 @@ struct ProfileGearThumb: View {
 
             if let value = item.imageURL,
                let url = URL(string: value) {
-                ATHLTHStorageImage(url: url) { phase in
+                ATHLTHStorageImage(url: url, maxPixelSize: 192) { phase in
                     switch phase {
                     case .success(let image):
                         image

@@ -1536,6 +1536,7 @@ struct FriendProfileView: View {
             lightweightScrolling: true,
             warmHomePalette: true,
             sheetOverlapOverride: 8,
+            fullWidthSheet: true,
             fadeBridgeIntensity: 0.58
         ) {
             if let profile {
@@ -1629,7 +1630,7 @@ struct FriendProfileView: View {
                     .padding(.top, 24)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             // Match the owner's hero-to-content spacing.
             .padding(.top, 24)
             .padding(.bottom, 120)

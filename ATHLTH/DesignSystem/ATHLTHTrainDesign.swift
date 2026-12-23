@@ -134,6 +134,11 @@ struct ATHLTHTrainPaper: ViewModifier {
                         colors: [(advancedColors ? ATHLTHAdvancedWorkoutPalette.paper : ATHLTHTrainDesign.paper), .white,
                                  (advancedColors ? ATHLTHAdvancedWorkoutPalette.paleGold : ATHLTHTrainDesign.paleGold).opacity(emphasized ? 0.35 : 0.12)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    // Shadow the plain shape. On the whole card it had to be
+                    // recalculated from all text and images while scrolling.
+                    .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze).opacity(emphasized ? 0.10 : 0.045),
+                            radius: emphasized ? 22 : 12, x: 0, y: emphasized ? 10 : 5)
+                    .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.025), radius: 1, x: 0, y: 1)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: ATHLTHTrainDesign.radius, style: .continuous)
@@ -143,9 +148,6 @@ struct ATHLTHTrainPaper: ViewModifier {
                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze).opacity(emphasized ? 0.10 : 0.045),
-                    radius: emphasized ? 22 : 12, x: 0, y: emphasized ? 10 : 5)
-            .shadow(color: (advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : ATHLTHTrainDesign.ink).opacity(0.025), radius: 1, x: 0, y: 1)
     }
 }
 

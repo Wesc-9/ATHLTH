@@ -2882,45 +2882,51 @@ struct ATHLTHHomeRunningFeedPhoto: View {
     }
 }
 
-/// The 1.9.7 horizontal feed layout, now driven exclusively by published
-/// activity records and the current shared feed artwork/engagement views.
+/// The five latest published workouts with the same pictures as Home.
+/// Everything else is one tap away, so the profile stays short and light.
 struct ATHLTHProfilePublishedWorkoutFeed: View {
+    static let visibleCount = 5
+
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @Environment(\.scenePhase) private var scenePhase
-
-    private var items: [SocialFeedItem] {
-        guard session.signedIn else { return [] }
-        return ATHLTHProfilePublishedFeedPolicy.items(social.ownPublishedWorkouts, owner: session.profile.userID)
-    }
+    /// Indoor or outdoor for the athlete's own runs, resolved exactly as on Home.
+    let environments: [UUID: Bool]
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let owner = session.signedIn ? session.profile.userID : nil
+        // The store keeps this list filtered, sorted and unique.
+        let items = social.ownPublishedWorkouts
+            .filter { ATHLTHProfilePublishedFeedPolicy.includes($0.activity, owner: owner) }
+            .prefix(Self.visibleCount)
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(tr("Published workouts", "Publiserte økter"))
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer()
                 if !items.isEmpty {
                     NavigationLink {
-                        ATHLTHProfilePublishedWorkoutHistory()
+                        ATHLTHProfilePublishedWorkoutHistory(environments: environments)
                     } label: {
-                        Label(tr("See all", "Se alle"), systemImage: "chevron.right")
-                            .labelStyle(.titleAndIcon)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHTheme.accentDeep)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(ATHLTHTheme.accentSoft, in: Capsule())
+                        HStack(spacing: 4) {
+                            Text(tr("See all", "Se alle"))
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.accentDeep)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }
             if items.isEmpty {
                 if social.ownPublishedWorkoutsLoading {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 64)
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 54)
                 } else if social.ownPublishedWorkoutsError {
                     Button {
                         Task { await social.refreshOwnPublishedWorkouts() }
@@ -2935,42 +2941,105 @@ struct ATHLTHProfilePublishedWorkoutFeed: View {
                 }
             } else {
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 10) {
-                        ForEach(Array(items.prefix(12))) { item in
-                            ATHLTHProfilePublishedWorkoutCard(item: item)
-                                .frame(width: 224)
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(items) { item in
+                            ATHLTHProfileWorkoutTile(
+                                item: item,
+                                isIndoor: ATHLTHHomeRunningFeedPolicy.environment(
+                                    for: item, owner: owner, ownEnvironments: environments)
+                            )
+                            .equatable()
                         }
                     }
-                    .scrollTargetLayout()
                 }
                 .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.viewAligned)
             }
         }
         .task(id: "\(session.profile.userID)-\(session.signedIn)-\(scenePhase == .active)") {
             guard session.signedIn, scenePhase == .active, !session.previewModeEnabled else { return }
-            await social.refreshOwnPublishedWorkouts()
+            await social.refreshOwnPublishedWorkoutsIfNeeded()
         }
         .accessibilityIdentifier("athlth-profile-published-workouts")
+    }
+}
+
+/// Picture, name and date only. Likes and comments are on the workout page.
+private struct ATHLTHProfileWorkoutTile: View, Equatable {
+    let item: SocialFeedItem
+    let isIndoor: Bool?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isIndoor == rhs.isIndoor && lhs.item.activity == rhs.item.activity
+    }
+
+    var body: some View {
+        NavigationLink {
+            HomeFollowingWorkoutDetailView(item: item)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HomeFollowingWorkoutArtwork(
+                    item: item, activity: HomeFollowingWorkoutPresentation.activity(for: item),
+                    height: 104, embeddedInFeedCard: true, summaryOnly: true, resolvedIndoor: isIndoor
+                )
+                .equatable()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    Text(HomeRecentCardFormat.date(item.activity.createdAt))
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                }
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+            }
+            .frame(width: 176, alignment: .leading)
+            .background(ATHLTHTrainDesign.paper)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.35), lineWidth: 0.8)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct ATHLTHProfilePublishedWorkoutHistory: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
+    /// Indoor or outdoor for the athlete's own runs, resolved exactly as on Home.
+    let environments: [UUID: Bool]
 
     var body: some View {
+        let owner = session.signedIn ? session.profile.userID : nil
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                ForEach(ATHLTHProfilePublishedFeedPolicy.items(social.ownPublishedWorkouts, owner: session.signedIn ? session.profile.userID : nil)) { item in
-                    ATHLTHProfilePublishedWorkoutCard(item: item)
+                ForEach(social.ownPublishedWorkouts.filter {
+                    ATHLTHProfilePublishedFeedPolicy.includes($0.activity, owner: owner)
+                }) { item in
+                    ATHLTHProfilePublishedWorkoutCard(
+                        item: item,
+                        isIndoor: ATHLTHHomeRunningFeedPolicy.environment(
+                            for: item, owner: owner, ownEnvironments: environments)
+                    )
                 }
                 if social.ownPublishedWorkoutsHasMore {
                     Button {
                         Task { await social.refreshOwnPublishedWorkouts(loadMore: true) }
                     } label: {
-                        Text(ATHLTHLocalization.choose(english: "Load more", norwegian: "Vis flere"))
-                            .font(.subheadline.weight(.semibold)).padding(14)
+                        Group {
+                            if social.ownPublishedWorkoutsLoading {
+                                ProgressView()
+                            } else {
+                                Text(ATHLTHLocalization.choose(english: "Show 20 more", norwegian: "Vis 20 til"))
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
                     }.disabled(social.ownPublishedWorkoutsLoading)
                 }
             }.padding(14)
@@ -2980,6 +3049,7 @@ private struct ATHLTHProfilePublishedWorkoutHistory: View {
                 }
             }
         }
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
         .refreshable { await social.refreshOwnPublishedWorkouts() }
         .navigationTitle(ATHLTHLocalization.choose(english: "Published workouts", norwegian: "Publiserte økter"))
         .navigationBarTitleDisplayMode(.inline)
@@ -2988,6 +3058,7 @@ private struct ATHLTHProfilePublishedWorkoutHistory: View {
 
 private struct ATHLTHProfilePublishedWorkoutCard: View {
     let item: SocialFeedItem
+    let isIndoor: Bool?
     private var activity: WorkoutActivity { HomeFollowingWorkoutPresentation.activity(for: item) }
     private var activityTitle: String {
         if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
@@ -3002,7 +3073,7 @@ private struct ATHLTHProfilePublishedWorkoutCard: View {
             NavigationLink {
                 HomeFollowingWorkoutDetailView(item: item)
             } label: {
-                HomeFollowingWorkoutArtwork(item: item, activity: activity, height: ATHLTHRecentActivityLayoutPolicy.feedArtworkHeight, embeddedInFeedCard: true)
+                HomeFollowingWorkoutArtwork(item: item, activity: activity, height: ATHLTHRecentActivityLayoutPolicy.feedArtworkHeight, embeddedInFeedCard: true, summaryOnly: true, resolvedIndoor: isIndoor)
                     .equatable()
             }.buttonStyle(.plain)
 

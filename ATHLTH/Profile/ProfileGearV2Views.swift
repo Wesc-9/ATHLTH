@@ -388,7 +388,7 @@ struct ProfileGearTile: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.black.opacity(0.025))
                 if let imageURL = item.imageURL, let url = URL(string: imageURL) {
-                    ATHLTHStorageImage(url: url) { phase in
+                    ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFit().padding(5)

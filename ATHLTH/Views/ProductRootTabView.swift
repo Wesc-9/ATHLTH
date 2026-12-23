@@ -8464,6 +8464,73 @@ struct ATHLTHSwipeBackEnabler: UIViewControllerRepresentable {
     }
 }
 
+/// Live status changes often. Observe it only here, so the whole profile is
+/// not rebuilt each time a friend goes online or a workout is updated.
+/// The ring follows the owner's own status-sharing choices.
+private struct ATHLTHOwnPresenceRing: View {
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
+    let userID: UUID
+
+    private var colors: [Color]? {
+        if social.privacy?.shareTrainingPresence == true, realtime.isTrainingNow(userID) {
+            return [Color(red: 0.96, green: 0.72, blue: 0.35), Color(red: 0.87, green: 0.46, blue: 0.16)]
+        }
+        if social.privacy?.showOnlineStatus == true, realtime.isOnline(userID) {
+            return [Color(red: 0.24, green: 0.68, blue: 0.37), Color(red: 0.24, green: 0.68, blue: 0.37)]
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let colors {
+            Circle()
+                .strokeBorder(
+                    LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 3
+                )
+                .padding(-4)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Small thumbnails decoded at the size they are shown, never the full photo.
+private struct ATHLTHProfilePhotoStrip: View {
+    @EnvironmentObject private var social: SocialStore
+    let owner: UUID
+
+    var body: some View {
+        let media = social.workoutMedia.filter { $0.userID == owner }
+            .sorted { $0.createdAt > $1.createdAt }.prefix(6)
+        if media.isEmpty {
+            Text(ATHLTHLocalization.choose(english: "No published photos yet", norwegian: "Ingen publiserte bilder ennå"))
+                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(media) { item in
+                        ATHLTHStorageImage(url: URL(string: item.imageURL), maxPixelSize: 288) { phase in
+                            if case .success(let image) = phase {
+                                image.resizable().scaledToFill()
+                            } else {
+                                ATHLTHPlanDesign.selectedSurface
+                                    .overlay { Image(systemName: "photo").foregroundStyle(ATHLTHPlanDesign.secondaryInk) }
+                            }
+                        }
+                        .frame(width: 88, height: 88)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ATHLTHLocalization.choose(
+                english: "\(media.count) published photos", norwegian: "\(media.count) publiserte bilder"))
+        }
+    }
+}
+
 struct ATHLTHProfileView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
@@ -8476,7 +8543,6 @@ struct ATHLTHProfileView: View {
     @EnvironmentObject private var phone: IPhoneWorkoutStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var communityGroups: CommunityGroupStore
-    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
     @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var pets: ATHLTHPetStore
     @EnvironmentObject private var goalStore: GoalStore
@@ -8506,6 +8572,7 @@ struct ATHLTHProfileView: View {
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
     @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
+    @State private var ownRunEnvironments: [UUID: Bool] = [:]
 
     @State private var performanceStats:
         ProfilePerformanceStats?
@@ -8563,8 +8630,6 @@ struct ATHLTHProfileView: View {
     private var featuredRecordSelectionRaw: String {
         profileRecords.selectionRaw
     }
-    @AppStorage(ProfileMomentFavorites.storageKey)
-    private var favoriteMomentSelectionRaw = ""
 
     var body: some View {
         profileHeaderPresentation
@@ -8595,6 +8660,7 @@ struct ATHLTHProfileView: View {
             lightweightScrolling: true,
             warmHomePalette: true,
             sheetOverlapOverride: 8,
+            fullWidthSheet: true,
             fadeBridgeIntensity: 0.58,
             performanceArea: .profile
         ) {
@@ -8614,7 +8680,7 @@ struct ATHLTHProfileView: View {
                     VStack(spacing: 0) { profileSectionContent(section) }
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             // Keep the first card comfortably below the short hero fade.
             .padding(.top, 24)
             .padding(.bottom, 120)
@@ -8733,7 +8799,9 @@ struct ATHLTHProfileView: View {
         // Pull-to-refresh bypasses the short cloud preview cache so
         // updates completed on iPad appear on iPhone immediately.
         lastMostTrainedSyncAt = nil
+        async let published: Void = social.refreshOwnPublishedWorkouts()
         await refreshProfile(forceRefresh: true)
+        await published
         scheduleMostTrainedRefresh()
         scheduleFeaturedRecordRefresh()
         await pets.refresh()
@@ -8763,6 +8831,7 @@ struct ATHLTHProfileView: View {
         profileLayout = .init()
         layoutOwner = nil
         weeklyActivity = []
+        ownRunEnvironments = [:]
         personalRecords = []
         performanceStats = nil
         selectedProfilePhoto = nil
@@ -9137,7 +9206,7 @@ struct ATHLTHProfileView: View {
             }
         case .gear: gearSection
         case .pets: ATHLTHPetProfileSection()
-        case .workouts: ATHLTHProfilePublishedWorkoutFeed()
+        case .workouts: ATHLTHProfilePublishedWorkoutFeed(environments: ownRunEnvironments)
         case .moments: workoutMomentsSection
         }
     }
@@ -9260,30 +9329,7 @@ struct ATHLTHProfileView: View {
                             } label: {
                                 profileAvatar
                                     .overlay {
-                                        if isOwnProfileTrainingNow {
-                                            Circle()
-                                                .strokeBorder(
-                                                    LinearGradient(
-                                                        colors: [
-                                                            Color(red: 0.96, green: 0.72, blue: 0.35),
-                                                            Color(red: 0.87, green: 0.46, blue: 0.16)
-                                                        ],
-                                                        startPoint: .topLeading,
-                                                        endPoint: .bottomTrailing
-                                                    ),
-                                                    lineWidth: 3
-                                                )
-                                                .padding(-4)
-                                                .allowsHitTesting(false)
-                                        } else if isOwnProfileOnline {
-                                            Circle()
-                                                .strokeBorder(
-                                                    Color(red: 0.24, green: 0.68, blue: 0.37),
-                                                    lineWidth: 3
-                                                )
-                                                .padding(-4)
-                                                .allowsHitTesting(false)
-                                        }
+                                        ATHLTHOwnPresenceRing(userID: session.profile.userID)
                                     }
                             }
                             .buttonStyle(.plain)
@@ -9389,18 +9435,6 @@ struct ATHLTHProfileView: View {
         }
         .frame(height: ATHLTHProfileHeroIdentityView.ownHeroHeight)
         .clipped()
-    }
-
-    // The avatar mirrors friends' realtime indicators but observes the
-    // owner's independent status-sharing choices. No opt-in, no badge.
-    private var isOwnProfileOnline: Bool {
-        social.privacy?.showOnlineStatus == true &&
-            realtime.isOnline(session.profile.userID)
-    }
-
-    private var isOwnProfileTrainingNow: Bool {
-        social.privacy?.shareTrainingPresence == true &&
-            realtime.isTrainingNow(session.profile.userID)
     }
 
     private var heroStatRow: some View {
@@ -9646,7 +9680,10 @@ struct ATHLTHProfileView: View {
             endurance: phone.recordingAccountID == session.profile.userID
                 ? phone.history.compactMap { WorkoutSummary(localPhoneWorkout: $0) } : []
         )
-        weeklyActivity = ATHLTHProfileActivityDay.week(dates: combined.map(\.startDate))
+        let activityDays = ATHLTHProfileActivityDay.week(dates: combined.map(\.startDate))
+        if weeklyActivity != activityDays { weeklyActivity = activityDays }
+        let runEnvironments = ATHLTHHomeRunningFeedPolicy.environments(combined)
+        if ownRunEnvironments != runEnvironments { ownRunEnvironments = runEnvironments }
         let profile = ATHLTHDigitalTrainingProfile.build(
             workouts: combined,
             strength: strengthWorkout.workoutHistory,
@@ -9749,30 +9786,14 @@ struct ATHLTHProfileView: View {
     }
 
     private var workoutMomentsSection: some View {
-        let media = Array(social.workoutMedia.filter { $0.userID == session.profile.userID }
-            .sorted { $0.createdAt > $1.createdAt }.prefix(8))
-        let workoutIDs = Set(media.map(\.workoutID))
-        let matchingWorkouts = Dictionary(
-            health.workouts.filter { workoutIDs.contains($0.id) }.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return profileSection(
+        profileSection(
             title: ATHLTHProfileSharedSection.photos.title,
             icon: "photo.on.rectangle.angled",
-            actionTitle: ATHLTHLocalization.choose(english: "Manage", norwegian: "Administrer"),
-            destination: AnyView(ProfileHighlightsManagerView())
+            actionTitle: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"),
+            destination: AnyView(ProfileHighlightsManagerView()),
+            compact: true
         ) {
-            if media.isEmpty {
-                Text(ATHLTHLocalization.choose(english: "No published photos yet", norwegian: "Ingen publiserte bilder ennå"))
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(media) { item in mediaTile(item, workout: matchingWorkouts[item.workoutID]) }
-                    }
-                }
-            }
+            ATHLTHProfilePhotoStrip(owner: session.profile.userID)
         }
     }
 
@@ -9802,7 +9823,7 @@ struct ATHLTHProfileView: View {
 
                 Text(title)
                     .font(
-                        .title3.weight(.bold)
+                        compact ? .headline : .title3.weight(.bold)
                     )
                     .foregroundStyle(
                         ATHLTHTheme.primaryText
@@ -9836,28 +9857,12 @@ struct ATHLTHProfileView: View {
         }
         // Only the gear preview opts into smaller section insets.
         .padding(compact ? 10 : 14)
-        .background(
-            Color.white.opacity(0.91),
-            in: RoundedRectangle(
-                cornerRadius: 26,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 26,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.88),
-                lineWidth: 0.9
-            )
+        .background {
+            // The shadow follows the plain shape, not the images inside it.
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.035), radius: 14, y: 6)
         }
-        .shadow(
-            color: Color.black.opacity(0.035),
-            radius: 14,
-            y: 6
-        )
     }
 
 
@@ -9868,88 +9873,6 @@ struct ATHLTHProfileView: View {
                 from:
                     featuredRecordSelectionRaw
             )
-    }
-
-    private func mediaTile(
-        _ media: WorkoutMediaRecord,
-        workout: WorkoutSummary?
-    ) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            ATHLTHStorageImage(
-                url: URL(
-                    string: media.imageURL
-                )
-            ) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFill()
-                default:
-                    LinearGradient(
-                        colors: [
-                            ATHLTHTheme
-                                .surfaceSage,
-                            ATHLTHTheme
-                                .canvasBottom
-                        ],
-                        startPoint:
-                            .topLeading,
-                        endPoint:
-                            .bottomTrailing
-                    )
-                    .overlay {
-                        Image(
-                            systemName: "photo"
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .mutedText
-                        )
-                    }
-                }
-            }
-            .frame(
-                width: 132,
-                height: 118
-            )
-            .clipped()
-
-            LinearGradient(
-                colors: [
-                    Color.clear,
-                    Color.black.opacity(0.54)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            if let workout {
-                Text(
-                    momentTitle(
-                        for: workout
-                    )
-                )
-                .font(
-                    .caption2.weight(
-                        .bold
-                    )
-                )
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .padding(9)
-            }
-        }
-        .frame(
-            width: 132,
-            height: 118
-        )
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: 18,
-                style: .continuous
-            )
-        )
     }
 
     private var featuredGear:
@@ -9988,23 +9911,6 @@ struct ATHLTHProfileView: View {
             .trainingFocus
     }
 
-
-    private func momentTitle(
-        for workout: WorkoutSummary
-    ) -> String {
-        if let meters =
-            workout.distanceMeters,
-           meters > 0 {
-            return String(
-                format:
-                    "%.1f km · %@",
-                meters / 1_000,
-                workout.activity.rawValue
-            )
-        }
-
-        return workout.activity.rawValue
-    }
 
     @ViewBuilder
     private var profileHeaderImage:
@@ -10053,7 +9959,8 @@ struct ATHLTHProfileView: View {
         if let avatarURL =
             session.profile.avatarURL {
             ATHLTHStorageImage(
-                url: avatarURL
+                url: avatarURL,
+                maxPixelSize: 288
             ) { phase in
                 switch phase {
                 case .success(

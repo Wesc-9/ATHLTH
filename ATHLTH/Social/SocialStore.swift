@@ -73,6 +73,8 @@ final class SocialStore: ObservableObject {
     private var ownPublishedWorkoutsOwner: UUID?
     private var ownPublishedWorkoutsOffset = 0
     private var ownPublishedWorkoutsGeneration = UUID()
+    private var ownPublishedWorkoutsRefreshedAt: Date?
+    static let ownPublishedPageSize = 20
     @Published private(set) var blockedUsers: [SocialBlockedUser] = []
     @Published private(set) var marketplaceBlockedCreatorIDs: Set<UUID> = []
     private var marketplaceBlockAccountID: UUID?
@@ -874,6 +876,15 @@ final class SocialStore: ObservableObject {
         } catch { /* Retain the last authorized snapshot on transient failure. */ }
     }
 
+    /// The profile section is rebuilt whenever it scrolls back into view.
+    /// Do not reload and republish the list each time.
+    func refreshOwnPublishedWorkoutsIfNeeded() async {
+        if ownPublishedWorkoutsOwner == currentUserID, !ownPublishedWorkoutsError,
+           let ownPublishedWorkoutsRefreshedAt,
+           Date().timeIntervalSince(ownPublishedWorkoutsRefreshedAt) < 180 { return }
+        await refreshOwnPublishedWorkouts()
+    }
+
     func refreshOwnPublishedWorkouts(loadMore: Bool = false) async {
         guard let owner = currentUserID else { return }
         if ownPublishedWorkoutsOwner != owner {
@@ -890,8 +901,10 @@ final class SocialStore: ObservableObject {
         ownPublishedWorkoutsLoading = true
         ownPublishedWorkoutsError = false
         let offset = loadMore ? ownPublishedWorkoutsOffset : 0
-        // Keep previously loaded history on refresh; query in bounded pages.
-        let limit = 60
+        // One small page at a time. A refresh covers what is already shown,
+        // so an open history does not jump back to its first page.
+        let limit = loadMore ? Self.ownPublishedPageSize
+            : min(60, max(Self.ownPublishedPageSize, ownPublishedWorkoutsOffset))
         defer {
             if ownPublishedWorkoutsGeneration == generation { ownPublishedWorkoutsLoading = false }
         }
@@ -903,6 +916,7 @@ final class SocialStore: ObservableObject {
             ownPublishedWorkouts = ATHLTHProfilePublishedFeedPolicy.items(previous + rows, owner: owner)
             ownPublishedWorkoutsOffset = offset + rows.count
             ownPublishedWorkoutsHasMore = rows.count == limit
+            ownPublishedWorkoutsRefreshedAt = Date()
         } catch {
             guard !Task.isCancelled, currentUserID == owner, ownPublishedWorkoutsGeneration == generation else { return }
             ownPublishedWorkoutsError = true
@@ -4339,6 +4353,7 @@ final class SocialStore: ObservableObject {
         pendingReactionIDs = []
         ownPublishedWorkouts = []
         ownPublishedWorkoutsOwner = nil
+        ownPublishedWorkoutsRefreshedAt = nil
         ownPublishedWorkoutsOffset = 0
         ownPublishedWorkoutsGeneration = UUID()
         ownPublishedWorkoutsLoading = false

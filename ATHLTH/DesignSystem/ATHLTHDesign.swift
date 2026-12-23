@@ -581,6 +581,9 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
     /// Home opts into Train's warm white/cream editorial surface.
     let warmHomePalette: Bool
     let sheetOverlapOverride: CGFloat?
+    /// The sheet reaches both screen edges, so no strip of the hero shows
+    /// beside it once its rounded top has scrolled away.
+    let fullWidthSheet: Bool
     let transitionFadeHeightOverride: CGFloat?
     /// Per-screen fade adjustment; default preserves every existing tab.
     let fadeBridgeIntensity: Double
@@ -634,6 +637,7 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
         lightweightScrolling: Bool = false,
         warmHomePalette: Bool = false,
         sheetOverlapOverride: CGFloat? = nil,
+        fullWidthSheet: Bool = false,
         transitionFadeHeightOverride: CGFloat? = nil,
         fadeBridgeIntensity: Double = 1,
         performanceArea: ATHLTHPerformanceArea? = nil,
@@ -649,6 +653,7 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
         self.warmHomePalette = warmHomePalette
         self.sheetOverlapOverride =
             sheetOverlapOverride
+        self.fullWidthSheet = fullWidthSheet
         self.transitionFadeHeightOverride =
             transitionFadeHeightOverride
         self.fadeBridgeIntensity = min(max(fadeBridgeIntensity, 0), 1)
@@ -830,7 +835,7 @@ struct ATHLTHPinnedHeroLayout<Hero: View, Content: View>: View {
                     )
                     .padding(
                         .horizontal,
-                        scrollFadeTransition
+                        scrollFadeTransition || fullWidthSheet
                             ? 0
                             : (
                                 immersiveTransition
