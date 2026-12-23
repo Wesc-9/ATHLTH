@@ -480,7 +480,7 @@ struct ATHLTHTournamentCreator: View {
         }
         if automaticDuelName && isDuel {
             let roster = athletes
-            return ATHLTHCompetitionCreationPolicy.duelName(owner: roster.first?.username ?? "Du", opponent: roster.dropFirst().first?.username, branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
+            return ATHLTHCompetitionCreationPolicy.duelName(owner: roster.first?.username ?? ATHLTHLocalization.choose(english: "You", norwegian: "Du"), opponent: roster.dropFirst().first?.username, branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
         }
         return String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
     }
@@ -489,7 +489,7 @@ struct ATHLTHTournamentCreator: View {
         guard isDuel else { return entryFormat?.title ?? "" }
         let roster = athletes
         return ATHLTHCompetitionCreationPolicy.duelName(
-            owner: roster.first?.username ?? "Du",
+            owner: roster.first?.username ?? ATHLTHLocalization.choose(english: "You", norwegian: "Du"),
             opponent: roster.dropFirst().first?.username,
             branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
     }

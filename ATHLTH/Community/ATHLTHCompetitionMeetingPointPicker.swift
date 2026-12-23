@@ -289,7 +289,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                 addressFocused = false
                 pin = coordinate
                 selectedSharedPoint = nil
-                address = "Valgt punkt på kart"
+                address = ATHLTHMapPointPlaceholder.text
                 reverseLookupID = UUID()
                 refreshNearby(around: coordinate)
                 focus(coordinate)
@@ -416,7 +416,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             return
         }
         if !lapPointOnly {
-            address = settings.meetingAddress ?? settings.meetingPlace
+            address = ATHLTHMapPointPlaceholder.localized(settings.meetingAddress ?? settings.meetingPlace)
             instructions = settings.meetingDescription ?? ""
         }
         let latitude = lapPointOnly ? settings.race.lapCourseLatitude : settings.meetingLat
@@ -453,7 +453,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
               CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: latitude, longitude: longitude)) else { return nil }
         let clean = String(instructions.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
         var point = selected.flatMap { $0.latitude == latitude && $0.longitude == longitude ? $0 : nil }
-            ?? PlannedWorkoutMeetingPoint(name: address.isEmpty ? "Valgt punkt på kart" : address,
+            ?? PlannedWorkoutMeetingPoint(name: address.isEmpty ? ATHLTHMapPointPlaceholder.text : address,
                 address: address, latitude: latitude, longitude: longitude)
         point.instructions = clean.isEmpty ? nil : clean
         return point
@@ -499,7 +499,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     private func addressLabel(_ item: MKMapItem) -> String {
         let street = item.placemark.title ?? ""
         let name = item.name ?? ""
-        if street.isEmpty { return name.isEmpty ? "Valgt punkt på kart" : name }
+        if street.isEmpty { return name.isEmpty ? ATHLTHMapPointPlaceholder.text : name }
         if name.isEmpty || street.localizedCaseInsensitiveContains(name) { return street }
         return name + ", " + street
     }

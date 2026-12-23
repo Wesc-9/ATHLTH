@@ -61,11 +61,14 @@ enum ATHLTHSprintGoal: String, CaseIterable, Identifiable {
 /// Pure entry policy. A tournament or duel cannot be published with
 /// nonexistent rivals, duplicated participants or invalid measures.
 enum ATHLTHCompetitionCreationPolicy {
-    static func duelName(owner: String, opponent: String?, branches: [String]) -> String {
+    static func duelName(owner: String, opponent: String?, branches: [String],
+                         norwegian: Bool = ATHLTHLocalization.isNorwegian) -> String {
         let opponentName = opponent?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rival = opponentName.flatMap { $0.isEmpty ? nil : $0 } ?? "motstander"
-        let prefix = "Duell "
-        let suffix = branches.isEmpty ? " i valgt gren" : " i " + branches.joined(separator: " og ")
+        let rival = opponentName.flatMap { $0.isEmpty ? nil : $0 } ?? (norwegian ? "motstander" : "opponent")
+        let prefix = norwegian ? "Duell " : "Duel "
+        let suffix = branches.isEmpty
+            ? (norwegian ? " i valgt gren" : " in the chosen discipline")
+            : (norwegian ? " i " : " in ") + branches.joined(separator: norwegian ? " og " : " and ")
         let namesBudget = max(2, 80 - prefix.count - suffix.count - 4)
         let firstBudget = min(owner.count, namesBudget / 2)
         let secondBudget = max(1, namesBudget - firstBudget)

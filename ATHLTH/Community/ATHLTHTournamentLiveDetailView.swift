@@ -575,7 +575,7 @@ struct ATHLTHTournamentLiveDetailView: View {
             ATHLTHLobbyScheduleCard(
                 date: current.startedAt ?? (current.startMode == "scheduled" ? current.plannedStartsAt : nil),
                 unscheduledText: current.startMode == "manual" ? ATHLTHLocalization.choose(english: "When the organizer starts", norwegian: "Når arrangøren starter") : ATHLTHLocalization.choose(english: "When everyone is ready", norwegian: "Når alle er klare"),
-                place: current.meetingPlace.flatMap { $0.isEmpty ? nil : $0 } ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
+                place: current.meetingPlace.flatMap { $0.isEmpty ? nil : ATHLTHMapPointPlaceholder.localized($0) } ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
                 workoutTitle: current.title,
                 environment: current.requiredEnvironment == "any" ? ATHLTHLocalization.choose(english: "Any environment", norwegian: "Valgfritt") : ATHLTHCompetitionEnvironment(rawValue: current.requiredEnvironment)?.title,
                 informationTitle: ATHLTHLocalization.choose(english: "Competition information", norwegian: "Konkurranseinformasjon")
@@ -1167,7 +1167,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 standingsSection
             }
             } // Separate events never display a fictitious league fixture.
-            ATHLTHLobbyMeetingMapCard(name: current.meetingPlace ?? "", latitude: current.meetingLat, longitude: current.meetingLon)
+            ATHLTHLobbyMeetingMapCard(name: ATHLTHMapPointPlaceholder.localized(current.meetingPlace ?? ""), latitude: current.meetingLat, longitude: current.meetingLon)
         }
     }
 
@@ -1395,7 +1395,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 Label(ATHLTHCompetitionEnvironment(rawValue: current.requiredEnvironment)?.title ?? ATHLTHLocalization.choose(english: "Unknown training environment", norwegian: "Ukjent treningsmiljø"), systemImage: "checkmark.shield")
                     .font(.subheadline.weight(.medium))
             }
-            if let place = current.meetingPlace, !place.isEmpty {
+            if let place = current.meetingPlace.map(ATHLTHMapPointPlaceholder.localized), !place.isEmpty {
                 Label(place, systemImage: "mappin.and.ellipse")
                     .font(.subheadline)
             }
@@ -1406,7 +1406,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                             latitude: lat, longitude: lon
                         )
                     ))
-                    pin.name = current.meetingPlace ?? ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtepunkt")
+                    pin.name = current.meetingPlace.map(ATHLTHMapPointPlaceholder.localized) ?? ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtepunkt")
                     pin.openInMaps()
                 } label: {
                     Label("Åpne møtepunkt i Kart",

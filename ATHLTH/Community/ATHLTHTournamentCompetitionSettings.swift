@@ -288,7 +288,7 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
     var meetingDisplayAddress: String {
         let address = (meetingAddress ?? meetingPlace).trimmingCharacters(in: .whitespacesAndNewlines)
         // The stored placeholder is Norwegian; show it in the app language.
-        return address.isEmpty || address == "Valgt punkt på kart" ? ATHLTHLocalization.choose(english: "Selected point on map", norwegian: "Valgt punkt på kart") : address
+        return address.isEmpty ? ATHLTHMapPointPlaceholder.text : ATHLTHMapPointPlaceholder.localized(address)
     }
 
     var meetingDisplayDescription: String? {
@@ -417,5 +417,19 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
             ATHLTHCompetitionJoinApproval.self, forKey: .joinApproval) ?? .admin
         agreement = try c.decodeIfPresent(
             ATHLTHCompetitionAgreement.self, forKey: .agreement) ?? .init()
+    }
+}
+
+/// A map point without an address is saved with a placeholder name. Another
+/// athlete may read it in the other language, so translate it when shown.
+enum ATHLTHMapPointPlaceholder {
+    private static let norwegian = "Valgt punkt på kart"
+    private static let english = "Selected point on map"
+
+    static var text: String { ATHLTHLocalization.choose(english: english, norwegian: norwegian) }
+
+    static func localized(_ place: String) -> String {
+        place.replacingOccurrences(of: norwegian, with: text)
+            .replacingOccurrences(of: english, with: text)
     }
 }

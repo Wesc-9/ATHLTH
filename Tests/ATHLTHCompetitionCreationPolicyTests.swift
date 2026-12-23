@@ -3,6 +3,24 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHCompetitionCreationPolicyTests: XCTestCase {
+    private var savedLanguage: String?
+
+    /// These tests assert Norwegian wording, so pin the app language.
+    override func setUp() {
+        super.setUp()
+        savedLanguage = UserDefaults.standard.string(forKey: "settings.language")
+        UserDefaults.standard.set("nb", forKey: "settings.language")
+    }
+
+    override func tearDown() {
+        if let savedLanguage {
+            UserDefaults.standard.set(savedLanguage, forKey: "settings.language")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "settings.language")
+        }
+        super.tearDown()
+    }
+
     private let owner = UUID()
     private let rival = UUID()
 
@@ -334,8 +352,11 @@ final class ATHLTHCompetitionCreationPolicyTests: XCTestCase {
 
     func testAutomaticDuelTitleIncludesBothUsersAndChosenBranches() {
         XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
-            opponent: "bruker2", branches: ["Løping", "Styrke"]),
+            opponent: "bruker2", branches: ["Løping", "Styrke"], norwegian: true),
             "Duell bruker1 vs bruker2 i Løping og Styrke")
+        XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
+            opponent: "bruker2", branches: ["Running", "Strength"], norwegian: false),
+            "Duel bruker1 vs bruker2 in Running and Strength")
         XCTAssertLessThanOrEqual(ATHLTHCompetitionCreationPolicy.duelName(
             owner: String(repeating: "a", count: 100),
             opponent: String(repeating: "b", count: 100), branches: ["Løping", "Styrke"]).count, 80)

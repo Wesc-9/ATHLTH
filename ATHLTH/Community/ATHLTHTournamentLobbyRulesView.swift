@@ -150,7 +150,7 @@ struct ATHLTHTournamentLobbyRulesView: View {
                         Label(ATHLTHLocalization.choose(english: "Allowed training environment: ", norwegian: "Tillatt treningsmiljø: ") + (ATHLTHCompetitionEnvironment(rawValue: tournament.requiredEnvironment)?.title ?? ATHLTHLocalization.choose(english: "Unknown", norwegian: "Ukjent")),
                               systemImage: "checkmark.shield")
                     }
-                    if let place = tournament.meetingPlace, !place.isEmpty {
+                    if let place = tournament.meetingPlace.map(ATHLTHMapPointPlaceholder.localized), !place.isEmpty {
                         Label(ATHLTHLocalization.choose(english: "Meeting point: ", norwegian: "Møtepunkt: ") + place,
                               systemImage: "mappin.and.ellipse")
                     }
