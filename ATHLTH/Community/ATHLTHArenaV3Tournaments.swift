@@ -1335,7 +1335,7 @@ struct ATHLTHTournamentCreator: View {
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }.buttonStyle(.plain)
-            .disabled(entryFormat != .duel && chosenIDs.count >= 20)
+            .disabled(entryFormat != .duel && chosenIDs.count >= ATHLTHCompetitionCreationPolicy.maxOpponents(entryFormat))
             if entryFormat != .duel && chosenIDs.count >= 20 {
                 Text("Du har valgt maks 20 motstandere. Fjern én for å bytte.")
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
@@ -1373,7 +1373,7 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
             Text(entryFormat == .duel ? ATHLTHLocalization.choose(english: "Exactly two participants, including you.", norwegian: "Nøyaktig to deltakere, inkludert deg.") :
-                ATHLTHLocalization.choose(english: "At least \(ATHLTHCompetitionCreationPolicy.minOpponents(entryFormat) + 1) participants, including you.", norwegian: "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(entryFormat) + 1) deltakere, inkludert deg."))
+                ATHLTHCompetitionCreationPolicy.participantText(entryFormat) + ATHLTHLocalization.choose(english: ", including you.", norwegian: ", inkludert deg."))
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             if entryHasRouteHint {
                 Text("Velg ønsket distanse eller øvelse i reglene. Ruteverifisering støttes ikke i alle konkurranseformer ennå.")

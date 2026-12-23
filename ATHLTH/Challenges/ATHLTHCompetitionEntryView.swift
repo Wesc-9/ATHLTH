@@ -324,8 +324,7 @@ struct ATHLTHCompetitionEntryView: View {
     }
 
     private func participantLabel(_ format: ATHLTHCompetitionFormat) -> String {
-        format == .duel ? ATHLTHLocalization.choose(english: "2 participants", norwegian: "2 deltakere") :
-            ATHLTHLocalization.choose(english: "At least \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) participants", norwegian: "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(format) + 1) deltakere")
+        ATHLTHCompetitionCreationPolicy.participantText(format)
     }
 
     static func artworkName(for format: ATHLTHCompetitionFormat, studio: Bool = false) -> String {

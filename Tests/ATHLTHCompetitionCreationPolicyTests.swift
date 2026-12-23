@@ -211,6 +211,8 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
 
     func testSingleEventHasExactlyOneSharedEventWithThreeOrMoreAthletes() {
         XCTAssertEqual(ATHLTHCompetitionCreationPolicy.minOpponents(.single), 2)
+        XCTAssertTrue(ATHLTHCompetitionCreationPolicy.participantText(.single).hasPrefix("3–21 "))
+        XCTAssertTrue(ATHLTHCompetitionCreationPolicy.participantText(.duel).hasPrefix("2 "))
         XCTAssertFalse(valid(
             activity: .running, format: .single,
             opponents: [rival], metric: .fastestDistance

@@ -95,6 +95,18 @@ enum ATHLTHCompetitionCreationPolicy {
         }
     }
 
+    static func maxOpponents(_ format: ATHLTHCompetitionFormat) -> Int {
+        format == .duel ? 1 : 20
+    }
+
+    /// The allowed number of people including the organizer, such as "3–21".
+    static func participantText(_ format: ATHLTHCompetitionFormat) -> String {
+        let lowest = minOpponents(format) + 1
+        let highest = maxOpponents(format) + 1
+        let range = lowest == highest ? "\(lowest)" : "\(lowest)–\(highest)"
+        return ATHLTHLocalization.choose(english: "\(range) participants", norwegian: "\(range) deltakere")
+    }
+
     // The format chooser never depends on a completed roster. These checks
     // are applied before review and again before publishing from Rules.
     static func canCompleteSetup(name: String, ownerID: UUID, opponents: Set<UUID>,
@@ -102,7 +114,7 @@ enum ATHLTHCompetitionCreationPolicy {
         let length = name.trimmingCharacters(in: .whitespacesAndNewlines).count
         return (3...80).contains(length) && !opponents.contains(ownerID) &&
             opponents.count >= minOpponents(format) &&
-            opponents.count <= (format == .duel ? 1 : 20)
+            opponents.count <= maxOpponents(format)
     }
 
     static func setupIssue(name: String, ownerID: UUID, opponents: Set<UUID>,
@@ -113,6 +125,11 @@ enum ATHLTHCompetitionCreationPolicy {
         }
         let missing = minOpponents(format) - opponents.count
         if missing > 0 { return missing == 1 ? ATHLTHLocalization.choose(english: "Add one more participant.", norwegian: "Legg til én deltaker til.") : ATHLTHLocalization.choose(english: "Add \(missing) more participants.", norwegian: "Legg til \(missing) deltakere til.") }
+        if opponents.count > maxOpponents(format) {
+            return ATHLTHLocalization.choose(
+                english: "No more than \(maxOpponents(format) + 1) participants, including you.",
+                norwegian: "Maks \(maxOpponents(format) + 1) deltakere, inkludert deg.")
+        }
         return canCompleteSetup(name: name, ownerID: ownerID, opponents: opponents, format: format)
             ? nil : ATHLTHLocalization.choose(english: "Check the participant list.", norwegian: "Sjekk deltakerlisten.")
     }
@@ -531,8 +548,7 @@ struct ATHLTHCompetitionCreationView: View {
                     } label: {
                         ATHLTHCompetitionEntryView.compactArtworkCard(
                             artwork: ATHLTHCompetitionEntryView.artworkName(for: item),
-                            participants: item == .duel ? ATHLTHLocalization.choose(english: "2 participants", norwegian: "2 deltakere") :
-                                ATHLTHLocalization.choose(english: "At least \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) participants", norwegian: "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(item) + 1) deltakere"),
+                            participants: ATHLTHCompetitionCreationPolicy.participantText(item),
                             symbol: item.symbol,
                             title: item.title,
                             subtitle: item.subtitle,
