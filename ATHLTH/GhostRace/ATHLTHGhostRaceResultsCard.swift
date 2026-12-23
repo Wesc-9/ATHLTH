@@ -99,12 +99,17 @@ private struct ATHLTHGhostRaceEntryRow: View {
         .foregroundStyle(ATHLTHTheme.primaryText)
     }
 
+    private var detail: String {
+        let date = entry.date.formatted(date: .abbreviated, time: .omitted)
+        guard let report = entry.report else { return date }
+        return "\(ATHLTHGhostRaceInsights.distance(report.targetMeters ?? report.meters)) · \(date)"
+    }
+
     private var label: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.result.title).font(.subheadline.weight(.semibold))
-                Text((entry.report.map { ATHLTHGhostRaceInsights.distance($0.targetMeters ?? $0.meters) + " · " } ?? "") +
-                     entry.date.formatted(date: .abbreviated, time: .omitted))
+                Text(detail)
                     .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
             }
             Spacer(minLength: 0)

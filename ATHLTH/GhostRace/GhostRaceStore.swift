@@ -1033,9 +1033,13 @@ final class GhostRaceStore: ObservableObject {
         let ghostSeconds = finished ? reference.durationSeconds : ghostElapsed(meters)
         let gap = ghostSeconds - runnerSeconds
         let ghostMeters = min(total, ghostPoint(at: runnerSeconds, in: reference).cumulativeMeters)
+        let outcome: ATHLTHSoloGhostComparison.Outcome
+        if !finished { outcome = .incomplete
+        } else if abs(gap) < 0.5 { outcome = .tied
+        } else { outcome = gap > 0 ? .ahead : .behind }
         var report = ATHLTHGhostRaceReport.build(
             samples: raceTrack, elapsed: runnerSeconds, meters: meters, targetMeters: total,
-            outcome: !finished ? .incomplete : abs(gap) < 0.5 ? .tied : gap > 0 ? .ahead : .behind,
+            outcome: outcome,
             leadMeters: meters - ghostMeters, ghostSeconds: ghostSeconds,
             leadChanges: leadChangeCount, usesMinuteSamples: false, ghostElapsed: ghostElapsed)
         report?.setup = .init(paceSeconds: reference.durationSeconds * 1_000 / max(total, 1), targetMeters: total,

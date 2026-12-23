@@ -22,11 +22,9 @@ struct ATHLTHGhostRaceReportView: View {
             if report.splits.count > 1 { splitsCard }
             if !report.points.isEmpty { momentsCard }
             analysisCard
-            if allowsRematch, let setup = report.setup { 
-                // The complete ghost time also when the athlete stopped early.
-                ATHLTHGhostRematchButton(
-                    setup: setup, targetMeters: report.targetMeters,
-                    ghostSeconds: setup.targetMeters.map { $0 * setup.paceSeconds / 1_000 } ?? report.ghostSeconds)
+            if allowsRematch, let setup = report.setup {
+                ATHLTHGhostRematchButton(setup: setup, targetMeters: report.targetMeters,
+                                         ghostSeconds: fullGhostSeconds(setup))
             }
             ATHLTHGhostShareButton(result: .init(outcome: report.outcome, gapSeconds: Int(abs(report.gapSeconds).rounded())),
                                    report: report)
@@ -39,12 +37,23 @@ struct ATHLTHGhostRaceReportView: View {
         ATHLTHGhostRaceHero(title: ATHLTHGhostRaceInsights.headline(report),
                             subtitle: ATHLTHGhostRaceInsights.summary(report), height: 300) {
             if report.outcome != .incomplete, report.outcome != .tied {
-                Text(time(abs(report.gapSeconds)) + (report.gapSeconds > 0 ? tr(" ahead", " foran") : tr(" behind", " bak")))
+                Text(heroGap)
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    private var heroGap: String {
+        let gap = time(abs(report.gapSeconds))
+        return report.gapSeconds > 0 ? tr("\(gap) ahead", "\(gap) foran") : tr("\(gap) behind", "\(gap) bak")
+    }
+
+    /// The complete ghost time, also when the athlete stopped early.
+    private func fullGhostSeconds(_ setup: ATHLTHGhostRaceReport.Setup) -> Double {
+        guard let meters = setup.targetMeters else { return report.ghostSeconds }
+        return meters * setup.paceSeconds / 1_000
     }
 
     // MARK: You against the ghost
@@ -118,17 +127,8 @@ struct ATHLTHGhostRaceReportView: View {
                 title(tr("The gap through the race", "Avstanden gjennom løpet"),
                       tr("Above the line you lead. Below it, the ghost leads.", "Over streken leder du. Under leder ghosten."))
                 Chart {
-                    ForEach(Array(report.points.enumerated()), id: \.offset) { _, point in
-                        AreaMark(x: .value("km", point.meters / 1_000),
-                                 yStart: .value("sec", 0.0), yEnd: .value("sec", point.gapSeconds))
-                            .foregroundStyle(ATHLTHTrainDesign.bronze.opacity(0.14))
-                        LineMark(x: .value("km", point.meters / 1_000), y: .value("sec", point.gapSeconds))
-                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                    }
-                    RuleMark(y: .value("sec", 0.0))
-                        .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.6))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    ForEach(chartPoints) { point in gapMarks(point) }
+                    zeroLine
                 }
                 .chartXAxisLabel("km")
                 .chartYAxisLabel(tr("seconds", "sekunder"))
@@ -137,6 +137,33 @@ struct ATHLTHGhostRaceReportView: View {
                 .accessibilityValue(ATHLTHGhostRaceInsights.summary(report))
             }
         }
+    }
+
+    private struct ChartPoint: Identifiable {
+        let id: Int
+        let kilometers: Double
+        let seconds: Double
+    }
+
+    private var chartPoints: [ChartPoint] {
+        report.points.enumerated().map { index, point in
+            ChartPoint(id: index, kilometers: point.meters / 1_000, seconds: point.gapSeconds)
+        }
+    }
+
+    @ChartContentBuilder
+    private func gapMarks(_ point: ChartPoint) -> some ChartContent {
+        AreaMark(x: .value("km", point.kilometers), yStart: .value("sec", 0.0), yEnd: .value("sec", point.seconds))
+            .foregroundStyle(ATHLTHTrainDesign.bronze.opacity(0.14))
+        LineMark(x: .value("km", point.kilometers), y: .value("sec", point.seconds))
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+    }
+
+    private var zeroLine: some ChartContent {
+        RuleMark(y: .value("sec", 0.0))
+            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.6))
+            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
     }
 
     // MARK: Splits

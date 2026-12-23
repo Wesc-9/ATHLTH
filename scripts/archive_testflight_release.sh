@@ -19,6 +19,7 @@ ARCHIVE_ARGS=(
   -derivedDataPath "$RUNNER_TEMP/ATHLTHReleaseDerivedData"
   -archivePath "$RUNNER_TEMP/ATHLTH.xcarchive"
   -showBuildTimingSummary
+  -IDEBuildingContinueBuildingAfterErrors=YES
   CODE_SIGNING_ALLOWED=NO
   CODE_SIGNING_REQUIRED=NO
   COMPILER_INDEX_STORE_ENABLE=NO
@@ -41,6 +42,11 @@ done
 status=0
 wait "$pid" || status=$?
 trap - INT TERM EXIT
+if [ "$status" -ne 0 ]; then
+  # The tail alone can miss the actual compiler message.
+  echo "Compiler errors:"
+  grep -A 8 -E "(^|[ :-])error: " "$LOG" | cut -c 1-600 | head -n 200 || true
+fi
 tail -n 160 "$LOG" | cut -c 1-2000
 echo "Release archive elapsed seconds: $(($(date +%s)-START))"
 if [ "$status" -ne 0 ]; then exit "$status"; fi

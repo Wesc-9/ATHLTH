@@ -541,3 +541,4 @@ ATHLTH 3.3.6 build 173 — full same-commit release validation and internal Test
 ATHLTH 3.3.6 build 173 — one-time internal-only TestFlight requested by owner 2026-12-22 after runner allocation failures; minimal privacy/storage checks, no full acceptance suite; archive, signing, App Groups and Apple validation retained.
 ATHLTH 3.3.7 build 174 — one-time internal-only TestFlight requested by owner 2026-12-23 for his own testing; no full acceptance suite; privacy checks, archive, signing and Apple validation retained.
 ATHLTH 3.3.7 build 174 — same authorized internal-only upload, retried because run 51329581777 never got a Mac runner; nothing was uploaded.
+ATHLTH 3.3.7 build 174 — same authorized internal-only upload, retried after the compiler error in run 51332913234; nothing was uploaded.

@@ -22,11 +22,25 @@ struct ATHLTHGhostProgressCard: View {
         .sorted { $0.date < $1.date }
     }
 
+    /// Distances with at least two races, most used first.
     static func distances(in races: [Race]) -> [Double] {
-        Dictionary(grouping: races) { $0.report.targetMeters ?? 0 }
-            .filter { $0.value.count >= 2 }
-            .sorted { $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count }
-            .map(\.key)
+        var counts: [Double: Int] = [:]
+        for race in races {
+            let meters: Double = race.report.targetMeters ?? 0
+            counts[meters, default: 0] += 1
+        }
+        let repeated: [Double] = counts.keys.filter { (counts[$0] ?? 0) >= 2 }
+        return repeated.sorted { (left: Double, right: Double) -> Bool in
+            let leftCount = counts[left] ?? 0
+            let rightCount = counts[right] ?? 0
+            if leftCount != rightCount { return leftCount > rightCount }
+            return left < right
+        }
+    }
+
+    private func selectedDistance(in distances: [Double]) -> Double? {
+        if let selected, distances.contains(selected) { return selected }
+        return distances.first
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -35,7 +49,7 @@ struct ATHLTHGhostProgressCard: View {
 
     var body: some View {
         let distances = Self.distances(in: races)
-        if let distance = selected.flatMap({ distances.contains($0) ? $0 : nil }) ?? distances.first {
+        if let distance = selectedDistance(in: distances) {
             let shown = races.filter { $0.report.targetMeters == distance }
             ATHLTHUnifiedCard {
                 VStack(alignment: .leading, spacing: 13) {
@@ -59,22 +73,40 @@ struct ATHLTHGhostProgressCard: View {
 
     private func chart(_ shown: [Race]) -> some View {
         Chart(shown) { race in
-            LineMark(x: .value("Date", race.date), y: .value("Time", race.report.runnerSeconds / 60),
-                     series: .value("Runner", "you"))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            PointMark(x: .value("Date", race.date), y: .value("Time", race.report.runnerSeconds / 60))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-            LineMark(x: .value("Date", race.date), y: .value("Time", race.report.ghostSeconds / 60),
-                     series: .value("Runner", "ghost"))
-                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.7))
-                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+            marks(race)
         }
         .chartYScale(domain: .automatic(includesZero: false, reversed: true))
         .chartYAxisLabel(tr("minutes, faster is higher", "minutter, raskere er høyere"))
         .frame(height: 160)
         .accessibilityLabel(tr("Your time in each race", "Tiden din i hvert løp"))
         .accessibilityValue(change(shown) ?? "")
+    }
+
+    // Plain values and small builders keep the compiler's type checking short.
+    @ChartContentBuilder
+    private func marks(_ race: Race) -> some ChartContent {
+        let runnerMinutes: Double = race.report.runnerSeconds / 60
+        let ghostMinutes: Double = race.report.ghostSeconds / 60
+        runnerLine(date: race.date, minutes: runnerMinutes)
+        runnerPoint(date: race.date, minutes: runnerMinutes)
+        ghostLine(date: race.date, minutes: ghostMinutes)
+    }
+
+    private func runnerLine(date: Date, minutes: Double) -> some ChartContent {
+        LineMark(x: .value("Date", date), y: .value("Time", minutes), series: .value("Runner", "you"))
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+    }
+
+    private func runnerPoint(date: Date, minutes: Double) -> some ChartContent {
+        PointMark(x: .value("Date", date), y: .value("Time", minutes))
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+    }
+
+    private func ghostLine(date: Date, minutes: Double) -> some ChartContent {
+        LineMark(x: .value("Date", date), y: .value("Time", minutes), series: .value("Runner", "ghost"))
+            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.7))
+            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
     }
 
     private func summary(_ shown: [Race]) -> some View {
@@ -87,12 +119,16 @@ struct ATHLTHGhostProgressCard: View {
             if let text = change(shown) {
                 Text(text).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             }
-            if let best = shown.map(\.report.runnerSeconds).min() {
+            if let best = shown.map({ $0.report.runnerSeconds }).min() {
                 line(tr("Best time", "Beste tid"), ATHLTHGhostDuelState.clock(best))
             }
             line(tr("Races", "Løp"), "\(shown.count)")
-            line(tr("Beat the ghost", "Slo ghosten"), "\(shown.filter { $0.report.outcome == .ahead }.count)")
+            line(tr("Beat the ghost", "Slo ghosten"), "\(wins(shown))")
         }
+    }
+
+    private func wins(_ shown: [Race]) -> Int {
+        shown.filter { $0.report.outcome == .ahead }.count
     }
 
     private func change(_ shown: [Race]) -> String? {
@@ -116,6 +152,7 @@ struct ATHLTHGhostProgressCard: View {
     }
 
     private func name(_ meters: Double) -> String {
-        ATHLTHSoloGhostPacePolicy.presets.first { $0.meters == meters }?.title ?? ATHLTHGhostRaceInsights.distance(meters)
+        if let preset = ATHLTHSoloGhostPacePolicy.presets.first(where: { $0.meters == meters }) { return preset.title }
+        return ATHLTHGhostRaceInsights.distance(meters)
     }
 }

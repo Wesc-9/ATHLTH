@@ -4354,6 +4354,12 @@ struct ATHLTHSoloGhostPaceSetupView: View {
     @State private var warmup = ATHLTHRouteWarmupConfiguration.disabled
     @StateObject private var countdown = ATHLTHGhostCountdownController()
 
+    private var warmupText: String {
+        guard warmup.enabled else { return ATHLTHLocalization.choose(english: "None", norwegian: "Ingen") }
+        guard warmup.durationMinutes > 0 else { return ATHLTHLocalization.choose(english: "Open", norwegian: "Fri") }
+        return "\(warmup.durationMinutes) min"
+    }
+
     private var meters: Double? {
         guard fixedDistance else { return nil }
         if selectedMeters > 0 { return selectedMeters }
@@ -4671,9 +4677,7 @@ struct ATHLTHSoloGhostPaceSetupView: View {
                             if let meters { LabeledContent("Distanse", value: String(format: "%.3g km", meters / 1_000)) }
                             else { LabeledContent("Varighet", value: durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open workout", norwegian: "Fri økt") : "\(durationMinutes) min") }
                             LabeledContent(ATHLTHLocalization.choose(english: "Pacing", norwegian: "Fartsplan"), value: pacingSummary)
-                            LabeledContent(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), value: !warmup.enabled
-                                ? ATHLTHLocalization.choose(english: "None", norwegian: "Ingen")
-                                : warmup.durationMinutes == 0 ? ATHLTHLocalization.choose(english: "Open", norwegian: "Fri") : "\(warmup.durationMinutes) min")
+                            LabeledContent(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), value: warmupText)
                             LabeledContent(ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach"), value: settings.ghostRaceAudioEnabled
                                 ? ATHLTHLocalization.choose(english: "On", norwegian: "På") : ATHLTHLocalization.choose(english: "Off", norwegian: "Av"))
                             LabeledContent(ATHLTHLocalization.choose(english: "Device", norwegian: "Enhet"), value: device == .iPhone ? "iPhone" : "Apple Watch")

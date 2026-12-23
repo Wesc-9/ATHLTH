@@ -47,22 +47,29 @@ enum ATHLTHGhostRaceInsights {
 
     /// Readable in a chat. Only race numbers: no route, place or pulse.
     static func messageDetails(_ report: ATHLTHGhostRaceReport) -> String {
-        func pace(_ value: Double) -> String { ATHLTHGhostDuelState.pace(value) + " /km" }
-        var lines = [
-            distance(report.meters),
-            tr("Me", "Meg") + ": " + ATHLTHGhostDuelState.clock(report.runnerSeconds.rounded()) + " · " + pace(report.runnerPace),
-            "Ghost: " + ATHLTHGhostDuelState.clock(report.ghostSeconds.rounded()) + " · " + pace(report.ghostPace)
-        ]
+        func result(_ name: String, seconds: Double, pace: Double) -> String {
+            let time = ATHLTHGhostDuelState.clock(seconds.rounded())
+            return "\(name): \(time) · \(ATHLTHGhostDuelState.pace(pace)) /km"
+        }
+        var lines: [String] = [distance(report.meters)]
+        lines.append(result(tr("Me", "Meg"), seconds: report.runnerSeconds, pace: report.runnerPace))
+        lines.append(result("Ghost", seconds: report.ghostSeconds, pace: report.ghostPace))
         // A marathon would fill the whole chat, so long races stay short.
         if (2...15).contains(report.splits.count) {
             lines.append("")
-            lines += report.splits.map { split in
-                let gain = Int(split.gainSeconds.rounded())
-                return splitName(split, in: report) + ": " + ATHLTHGhostDuelState.pace(split.runnerPace) +
-                    " (" + (gain > 0 ? "+" : gain < 0 ? "−" : "") + "\(abs(gain)) " + tr("sec", "sek") + ")"
-            }
+            for split in report.splits { lines.append(messageLine(split, in: report)) }
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func messageLine(_ split: ATHLTHGhostRaceReport.Split, in report: ATHLTHGhostRaceReport) -> String {
+        let gain = Int(split.gainSeconds.rounded())
+        var sign = ""
+        if gain > 0 { sign = "+" } else if gain < 0 { sign = "−" }
+        let name = splitName(split, in: report)
+        let pace = ATHLTHGhostDuelState.pace(split.runnerPace)
+        let unit = tr("sec", "sek")
+        return "\(name): \(pace) (\(sign)\(abs(gain)) \(unit))"
     }
 
     static func sentences(_ report: ATHLTHGhostRaceReport) -> [String] {

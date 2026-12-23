@@ -60,7 +60,12 @@ struct ATHLTHAwardSharePayload: Identifiable {
         return !value.isEmpty && value != "—" && value != "-"
     }
 
-    var message: String { (isGhostRace ? "🏁" : "🏅") + " ATHLTH · " + kindLabel + "\n" + title + " · " + value + (details.map { "\n\n" + $0 } ?? "") }
+    var message: String {
+        let symbol = isGhostRace ? "🏁" : "🏅"
+        let text = "\(symbol) ATHLTH · \(kindLabel)\n\(title) · \(value)"
+        guard let details else { return text }
+        return "\(text)\n\n\(details)"
+    }
 }
 
 private struct ATHLTHAwardShareArtwork: View {
