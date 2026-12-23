@@ -167,12 +167,12 @@ final class RunningWorkoutLibraryStore: ObservableObject {
     /// Older copies are recognized by their original title.
     func savedCopy(for source: RunningWorkoutTemplate) -> RunningWorkoutTemplate? {
         guard source.isBuiltIn else { return nil }
-        let original = ATHLTHWorkoutSearch.normalized(source.title)
+        let originals = Self.builtInNames[source.id] ?? [ATHLTHWorkoutSearch.normalized(source.title)]
         return customTemplates.sorted { $0.updatedAt > $1.updatedAt }.first { candidate in
             if candidate.sharedSourceWorkoutID == source.id { return true }
             guard candidate.sharedSourceWorkoutID == nil else { return false }
             let name = ATHLTHWorkoutSearch.normalized(candidate.title)
-            return name == original || name == original + " copy"
+            return originals.contains { name == $0 || name == $0 + " copy" }
         }
     }
 
@@ -189,10 +189,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         let isNewCopy = !customTemplates.contains(where: { $0.id == copy.id })
         // Even manually constructed variants cannot impersonate the immutable
         // title of a built-in workout.
-        if isNewCopy && Self.builtInTemplates.contains(where: {
-            ATHLTHRunningWorkoutCopyPolicy.normalizedName($0.title) ==
-                ATHLTHRunningWorkoutCopyPolicy.normalizedName(copy.title)
-        }) {
+        if isNewCopy && Self.isBuiltInName(copy.title) {
             return false
         }
         if let sourceID = copy.sharedSourceWorkoutID,
@@ -401,7 +398,29 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         )
     }
 
-    static let builtInTemplates: [RunningWorkoutTemplate] = [
+    static let builtInTemplates: [RunningWorkoutTemplate] = makeBuiltInTemplates()
+
+    static func library(norwegian: Bool) -> [RunningWorkoutTemplate] {
+        ATHLTHLocalization.inLanguage(norwegian: norwegian) { makeBuiltInTemplates() }
+    }
+
+    /// Normalized names in both languages. A copy saved in Norwegian must be
+    /// recognized after the app has changed to English.
+    static let builtInNames: [UUID: Set<String>] = {
+        var names: [UUID: Set<String>] = [:]
+        for template in library(norwegian: true) + library(norwegian: false) {
+            names[template.id, default: []].insert(ATHLTHWorkoutSearch.normalized(template.title))
+        }
+        return names
+    }()
+
+    static func isBuiltInName(_ title: String) -> Bool {
+        let name = ATHLTHWorkoutSearch.normalized(title)
+        return builtInNames.values.contains { $0.contains(name) }
+    }
+
+    private static func makeBuiltInTemplates() -> [RunningWorkoutTemplate] {
+        [
         // Ready-to-run intervals. The last effort transitions directly to
         // cooldown: the recovery is only inserted between repetitions.
         template(
@@ -987,6 +1006,7 @@ final class RunningWorkoutLibraryStore: ObservableObject {
                 distanceBlock(.work, ATHLTHLocalization.choose(english: "Fast finish", norwegian: "Rask avslutning"), meters: 4_000, intensity: rpe(7))
             ]
         )
-    ]
+        ]
+    }
 
 }

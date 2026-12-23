@@ -130,18 +130,15 @@ final class AppSessionStore: ObservableObject {
         guard !name.isEmpty else { return false }
         return WorkoutTemplateCatalogStore.shared.entries.contains {
             ATHLTHWorkoutSearch.normalized($0.title) == name
-        } || RunningWorkoutLibraryStore.builtInTemplates.contains {
-            ATHLTHWorkoutSearch.normalized($0.title) == name
-        }
+        } || RunningWorkoutLibraryStore.isBuiltInName(title)
     }
 
     var personalWorkoutTemplates: [PlannedSession] {
         guard !savedWorkoutTemplates.isEmpty else { return [] }
         let names = Set(
-            (WorkoutTemplateCatalogStore.shared.entries.map(\.title) +
-             RunningWorkoutLibraryStore.builtInTemplates.map(\.title))
-                .map { ATHLTHWorkoutSearch.normalized($0) }
-        )
+            WorkoutTemplateCatalogStore.shared.entries
+                .map { ATHLTHWorkoutSearch.normalized($0.title) }
+        ).union(RunningWorkoutLibraryStore.builtInNames.values.joined())
         return savedWorkoutTemplates.filter {
             !names.contains(ATHLTHWorkoutSearch.normalized($0.title))
         }

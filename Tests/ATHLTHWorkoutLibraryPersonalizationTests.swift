@@ -83,7 +83,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
     func testRunningStockTargetsAreClearedWithoutMutatingSource() throws {
         var original = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                ATHLTHWorkoutSearch.normalized($0.title) == "4x4 intervaller"
+                ["4x4 intervaller", "4x4 intervals"].contains(ATHLTHWorkoutSearch.normalized($0.title))
             })
         original.blocks[0].work.intensity = RunningIntensityTarget(
             kind: .pace,
@@ -108,7 +108,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
     func testBuiltInRunningCopyRetainsExplicitZoneButClearsPersonalPace() throws {
         var original = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                ATHLTHWorkoutSearch.normalized($0.title) == "4x4 intervaller"
+                ["4x4 intervaller", "4x4 intervals"].contains(ATHLTHWorkoutSearch.normalized($0.title))
             }
         )
         original.blocks[0].work.intensity = RunningIntensityTarget(
@@ -128,7 +128,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
     func testFourByFourPrivatePaceIsFourteenKilometersPerHourWithoutChangingRecovery() throws {
         let source = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                ATHLTHWorkoutSearch.normalized($0.title) == "4x4 intervaller"
+                ["4x4 intervaller", "4x4 intervals"].contains(ATHLTHWorkoutSearch.normalized($0.title))
             }
         )
         let original = ATHLTHRunningLibraryDefaults.unpersonalized(source)
@@ -156,7 +156,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let source = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                ATHLTHWorkoutSearch.normalized($0.title) == "4x4 intervaller"
+                ["4x4 intervaller", "4x4 intervals"].contains(ATHLTHWorkoutSearch.normalized($0.title))
             }
         )
         let user = UUID()
@@ -188,7 +188,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
     func testPrivateRunningLaunchSettingsNeverEnterEncodedSharedWorkout() throws {
         let source = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                ATHLTHWorkoutSearch.normalized($0.title) == "4x4 intervaller"
+                ["4x4 intervaller", "4x4 intervals"].contains(ATHLTHWorkoutSearch.normalized($0.title))
             }
         )
         var payload = ATHLTHRunningLibraryDefaults.unpersonalized(source)
@@ -217,7 +217,7 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
     func testSavedPersonalRunningCopyUsesOriginalLibraryIdentity() throws {
         let source = try XCTUnwrap(
             RunningWorkoutLibraryStore.builtInTemplates.first {
-                ATHLTHWorkoutSearch.normalized($0.title) == "4x4 intervaller"
+                ["4x4 intervaller", "4x4 intervals"].contains(ATHLTHWorkoutSearch.normalized($0.title))
             })
         let store = RunningWorkoutLibraryStore()
         let draft = store.duplicate(source)
@@ -229,5 +229,34 @@ final class ATHLTHWorkoutLibraryPersonalizationTests: XCTestCase {
         XCTAssertFalse(store.allTemplates.contains(where: { $0.id == draft.id }))
         XCTAssertEqual(store.allTemplates.first(where: { $0.id == source.id })?.id,
                        source.id)
+    }
+
+    func testPrivatePaceSurvivesAChangeOfAppLanguage() throws {
+        let suite = "athlth.private-language-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func fourByFour(norwegian: Bool) throws -> RunningWorkoutTemplate {
+            try XCTUnwrap(RunningWorkoutLibraryStore.library(norwegian: norwegian).first {
+                ATHLTHWorkoutSearch.normalized($0.title).hasPrefix("4x4")
+            })
+        }
+        let norwegian = try fourByFour(norwegian: true)
+        let english = try fourByFour(norwegian: false)
+        XCTAssertEqual(norwegian.id, english.id)
+        XCTAssertNotEqual(norwegian.title, english.title)
+        let user = UUID()
+        XCTAssertTrue(ATHLTHRunningPrivateWorkoutStore.save(
+            userID: user, source: norwegian,
+            customized: ATHLTHRunningPrivateSpeedPolicy.applying(kilometersPerHour: 14, to: norwegian),
+            defaults: defaults))
+        let restored = try XCTUnwrap(ATHLTHRunningPrivateWorkoutStore.load(
+            userID: user, source: english, defaults: defaults))
+        XCTAssertEqual(restored.title, english.title)
+        XCTAssertEqual(restored.blocks.map(\.title), english.blocks.map(\.title))
+        let work = try XCTUnwrap(restored.blocks.first { $0.kind == .work })
+        XCTAssertEqual(work.work.intensity.paceMinSecondsPerKilometer ?? 0, 3600 / 14, accuracy: 0.001)
+        XCTAssertTrue(RunningWorkoutLibraryStore.isBuiltInName(norwegian.title))
+        XCTAssertTrue(RunningWorkoutLibraryStore.isBuiltInName(english.title))
+        XCTAssertFalse(RunningWorkoutLibraryStore.isBuiltInName("My own workout"))
     }
 }

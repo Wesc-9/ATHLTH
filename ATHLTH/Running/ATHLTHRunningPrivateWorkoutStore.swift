@@ -30,6 +30,34 @@ enum ATHLTHRunningPrivateWorkoutStore {
             .joined(separator: "\n")
     }
 
+    /// The recipe without its names. The same workout has other names in the
+    /// other app language, and that must never discard a saved pace.
+    private static func structure(_ signature: String) -> [String] {
+        var lines = signature.components(separatedBy: "\n")
+        guard lines.count > 3 else { return lines }
+        lines.remove(at: 1)
+        return lines.map { line in
+            var fields = line.components(separatedBy: "|")
+            if fields.count > 2 { fields.remove(at: 1) }
+            return fields.joined(separator: "|")
+        }
+    }
+
+    /// Shows names the athlete never changed in the current app language.
+    private static func renamed(_ record: Record, to source: RunningWorkoutTemplate) -> RunningWorkoutTemplate {
+        var result = record.customized
+        result.title = source.title
+        result.summary = source.summary
+        let savedNames = record.sourceSignature.components(separatedBy: "\n").dropFirst(3).map { line in
+            line.components(separatedBy: "|").dropFirst().first ?? ""
+        }
+        guard result.blocks.count == source.blocks.count, savedNames.count == source.blocks.count else { return result }
+        for index in result.blocks.indices where result.blocks[index].title == savedNames[index] {
+            result.blocks[index].title = source.blocks[index].title
+        }
+        return result
+    }
+
     static func load(
         userID: UUID, source: RunningWorkoutTemplate,
         defaults: UserDefaults = .standard
@@ -37,10 +65,10 @@ enum ATHLTHRunningPrivateWorkoutStore {
         guard source.isBuiltIn,
               let data = defaults.data(forKey: key(userID: userID, sourceID: source.id)),
               let record = try? JSONDecoder().decode(Record.self, from: data),
-              record.sourceSignature == signature(source),
+              structure(record.sourceSignature) == structure(signature(source)),
               record.customized.sharedSourceWorkoutID == source.id
         else { return nil }
-        return record.customized
+        return renamed(record, to: source)
     }
 
     @discardableResult

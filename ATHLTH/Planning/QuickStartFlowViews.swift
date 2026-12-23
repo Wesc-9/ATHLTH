@@ -762,10 +762,9 @@ extension RunQuickStartConfiguration {
         let isPrivateLibraryPreset: Bool = {
             guard let workout, !workout.isBuiltIn,
                   let sourceID = workout.sharedSourceWorkoutID,
-                  let source = RunningWorkoutLibraryStore.builtInTemplates
-                    .first(where: { $0.id == sourceID }) else { return false }
-            return ATHLTHWorkoutSearch.normalized(workout.title) ==
-                ATHLTHWorkoutSearch.normalized(source.title)
+                  let names = RunningWorkoutLibraryStore.builtInNames[sourceID] else { return false }
+            // The preset may have been saved in the other app language.
+            return names.contains(ATHLTHWorkoutSearch.normalized(workout.title))
         }()
         let sharableRunningWorkout: RunningWorkoutTemplate? = {
             guard let workout else { return nil }

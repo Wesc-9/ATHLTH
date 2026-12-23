@@ -227,7 +227,7 @@ final class ProfileRecordRegressionTests:
                 value: 287.3,
                 date: date
             ).formattedValue,
-            "287 hm"
+            ATHLTHLocalization.choose(english: "287 m", norwegian: "287 hm")
         )
     }
 

@@ -37,7 +37,17 @@ enum ATHLTHLocalization {
         )
     }
 
+    /// Set only while a list is built in a chosen language.
+    @TaskLocal private static var forcedNorwegian: Bool?
+
+    /// Builds texts in one language, whatever the app shows. Used to recognize
+    /// names that were saved while the app used the other language.
+    static func inLanguage<Value>(norwegian: Bool, _ build: () -> Value) -> Value {
+        $forcedNorwegian.withValue(norwegian) { build() }
+    }
+
     static var isNorwegian: Bool {
+        if let forcedNorwegian { return forcedNorwegian }
         let identifier =
             selectedLocale
                 .language
