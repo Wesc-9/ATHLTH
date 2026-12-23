@@ -123,6 +123,9 @@ struct GhostRaceHubView: View {
     var personalCompetitionOnly = false
     var replayOnly = false
     var onStarted: (() -> Void)? = nil
+    /// Opens with this earlier run ready to confirm, for a rematch.
+    var preselectedWorkoutID: UUID? = nil
+    @State private var usedPreselection = false
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
@@ -298,6 +301,13 @@ struct GhostRaceHubView: View {
         }
         .task {
             loadReplayFavorites()
+            if let preselectedWorkoutID, !usedPreselection,
+               let run = health.workouts.first(where: { $0.id == preselectedWorkoutID }) {
+                usedPreselection = true
+                // Let the page open before asking to start.
+                try? await Task.sleep(for: .milliseconds(500))
+                pendingReplayRun = run
+            }
             async let runs: Void =
                 loadRuns()
             if personalCompetitionOnly { await runs }
@@ -4027,7 +4037,7 @@ struct ATHLTHSoloGhostSetupView: View {
     @EnvironmentObject private var session: AppSessionStore
     @State private var templates: [ATHLTHSoloGhostTemplate] = []
     @State private var routeTemplates: [ATHLTHRouteGhostTemplate] = []
-    @State private var results: [ATHLTHCompletedRunningPerformance] = []
+    @State private var results: [ATHLTHGhostRaceEntry] = []
     @State private var progressRaces: [ATHLTHGhostProgressCard.Race] = []
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
@@ -4092,7 +4102,7 @@ struct ATHLTHSoloGhostSetupView: View {
                 if !results.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionTitle(tr("Your results", "Dine resultater"))
-                        ATHLTHGhostRaceResultsCard(results: results)
+                        ATHLTHGhostRaceResultsCard(entries: results)
                     }
                 }
                 if !ATHLTHGhostProgressCard.distances(in: progressRaces).isEmpty {
@@ -4179,11 +4189,7 @@ struct ATHLTHSoloGhostSetupView: View {
     private func reloadTemplates() {
         templates = session.signedIn ? ATHLTHSoloGhostTemplateStore.load(userID: session.profile.userID) : []
         routeTemplates = session.signedIn ? ATHLTHRouteGhostTemplateStore.load(userID: session.profile.userID) : []
-        results = session.signedIn
-            ? ATHLTHRunningPerformanceHistory.load(userID: session.profile.userID)
-                .filter { $0.soloGhostResult != nil }
-                .sorted { $0.completedAt > $1.completedAt }
-            : []
+        results = session.signedIn ? ATHLTHGhostRaceEntry.load(userID: session.profile.userID) : []
         progressRaces = ATHLTHGhostProgressCard.races(from: results)
     }
 

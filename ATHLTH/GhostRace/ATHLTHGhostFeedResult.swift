@@ -99,9 +99,20 @@ enum ATHLTHGhostRaceReportStore {
                      defaults: UserDefaults = .standard) {
         var entries = AccountLocalStorage.read([Entry].self, name: name, userID: userID, defaults: defaults) ?? []
         guard entries.first(where: { $0.workoutID == workoutID })?.report != report else { return }
+        // Keep the original date if a report is saved again.
+        let savedAt = entries.first(where: { $0.workoutID == workoutID })?.savedAt ?? Date()
         entries.removeAll { $0.workoutID == workoutID }
-        entries.insert(Entry(workoutID: workoutID, savedAt: Date(), report: report), at: 0)
+        entries.insert(Entry(workoutID: workoutID, savedAt: savedAt, report: report), at: 0)
         AccountLocalStorage.write(Array(entries.prefix(100)), name: name, userID: userID, defaults: defaults)
+    }
+
+    static func entries(userID: UUID, defaults: UserDefaults = .standard) -> [ATHLTHGhostRaceEntry] {
+        (AccountLocalStorage.read([Entry].self, name: name, userID: userID, defaults: defaults) ?? []).map {
+            ATHLTHGhostRaceEntry(
+                id: $0.workoutID, date: $0.savedAt,
+                result: ATHLTHGhostFeedResult(outcome: $0.report.outcome, gapSeconds: Int(abs($0.report.gapSeconds).rounded())),
+                report: $0.report)
+        }
     }
 
     static func report(workoutID: UUID, userID: UUID, defaults: UserDefaults = .standard) -> ATHLTHGhostRaceReport? {

@@ -1,12 +1,8 @@
 import SwiftUI
 
-/// The athlete's record against digital pacers, from saved workouts.
+/// The athlete's record in every kind of Ghost Race.
 struct ATHLTHGhostRaceResultsCard: View {
-    let results: [ATHLTHCompletedRunningPerformance]
-
-    private var outcomes: [ATHLTHSoloGhostComparison.Outcome] {
-        results.compactMap { $0.soloGhostResult?.outcome }
-    }
+    let entries: [ATHLTHGhostRaceEntry]
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -16,23 +12,34 @@ struct ATHLTHGhostRaceResultsCard: View {
         ATHLTHUnifiedCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    total(outcomes.filter { $0 == .ahead }.count, tr("Wins", "Seire"))
-                    total(outcomes.filter { $0 == .behind }.count, tr("Losses", "Tap"))
-                    total(outcomes.filter { $0 == .tied }.count, tr("Ties", "Uavgjort"))
+                    total(.ahead, tr("Wins", "Seire"))
+                    total(.behind, tr("Losses", "Tap"))
+                    total(.tied, tr("Ties", "Uavgjort"))
                 }
-                ForEach(results.prefix(3)) { item in
-                    if let result = item.soloGhostResult {
-                        Divider()
-                        row(item, result)
+                ForEach(entries.prefix(3)) { entry in
+                    Divider()
+                    ATHLTHGhostRaceEntryRow(entry: entry)
+                }
+                if entries.count > 3 {
+                    Divider()
+                    NavigationLink {
+                        ATHLTHGhostRaceAllResultsView(entries: entries)
+                    } label: {
+                        Text(tr("See all \(entries.count) races", "Se alle \(entries.count) løp"))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
+            .foregroundStyle(ATHLTHTheme.primaryText)
         }
     }
 
-    private func total(_ value: Int, _ title: String) -> some View {
+    private func total(_ outcome: ATHLTHSoloGhostComparison.Outcome, _ title: String) -> some View {
         VStack(spacing: 2) {
-            Text(value.formatted())
+            Text(entries.filter { $0.result.outcome == outcome }.count.formatted())
                 .font(.system(.title2, design: .serif).weight(.semibold))
                 .monospacedDigit()
             Text(title).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
@@ -40,13 +47,39 @@ struct ATHLTHGhostRaceResultsCard: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func row(_ item: ATHLTHCompletedRunningPerformance, _ result: ATHLTHSoloGhostComparison.Result) -> some View {
+private struct ATHLTHGhostRaceAllResultsView: View {
+    let entries: [ATHLTHGhostRaceEntry]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(entries) { entry in
+                    ATHLTHUnifiedCard(compact: true) { ATHLTHGhostRaceEntryRow(entry: entry) }
+                }
+            }
+            .padding(18).frame(maxWidth: 760).frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .navigationTitle(ATHLTHLocalization.choose(english: "Your results", norwegian: "Dine resultater"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ATHLTHGhostRaceEntryRow: View {
+    let entry: ATHLTHGhostRaceEntry
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    var body: some View {
         HStack(spacing: 10) {
             NavigationLink {
                 ScrollView {
                     Group {
-                        if let report = result.report {
+                        if let report = entry.report {
                             ATHLTHGhostRaceReportView(report: report, allowsRematch: true)
                         } else {
                             ContentUnavailableView(tr("No detailed report", "Ingen detaljert rapport"), systemImage: "chart.xyaxis.line",
@@ -58,26 +91,25 @@ struct ATHLTHGhostRaceResultsCard: View {
                 .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
             } label: {
-                rowLabel(item, result)
+                label
             }
             .buttonStyle(.plain)
-            ATHLTHGhostShareButton(result: ATHLTHGhostFeedResult(result), report: result.report, compact: true)
+            ATHLTHGhostShareButton(result: entry.result, report: entry.report, compact: true)
         }
         .foregroundStyle(ATHLTHTheme.primaryText)
     }
 
-    private func rowLabel(_ item: ATHLTHCompletedRunningPerformance, _ result: ATHLTHSoloGhostComparison.Result) -> some View {
+    private var label: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title(result.outcome)).font(.subheadline.weight(.semibold))
-                Text(item.completedAt.formatted(date: .abbreviated, time: .omitted))
+                Text(entry.result.title).font(.subheadline.weight(.semibold))
+                Text((entry.report.map { ATHLTHGhostRaceInsights.distance($0.targetMeters ?? $0.meters) + " · " } ?? "") +
+                     entry.date.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
             }
             Spacer(minLength: 0)
-            if result.outcome != .incomplete {
-                Text("\(Int(abs(result.timeGapSeconds).rounded())) " + (result.timeGapSeconds >= 0
-                    ? tr("sec ahead", "sek foran") : tr("sec behind", "sek bak")))
-                    .font(.subheadline.weight(.medium).monospacedDigit())
+            if let gap = entry.result.gapText {
+                Text(gap).font(.subheadline.weight(.medium).monospacedDigit())
             }
             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.mutedText)
@@ -85,14 +117,5 @@ struct ATHLTHGhostRaceResultsCard: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-
-    private func title(_ outcome: ATHLTHSoloGhostComparison.Outcome) -> String {
-        switch outcome {
-        case .ahead: return tr("You beat the ghost", "Du slo ghosten")
-        case .behind: return tr("The ghost won", "Ghosten vant")
-        case .tied: return tr("Tie", "Uavgjort")
-        case .incomplete: return tr("Not completed", "Ikke fullført")
-        }
     }
 }

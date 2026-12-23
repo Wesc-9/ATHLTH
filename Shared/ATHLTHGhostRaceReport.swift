@@ -31,6 +31,10 @@ struct ATHLTHGhostRaceReport: Codable, Hashable {
         let targetMeters: Double?
         let targetSeconds: Double?
         let plan: ATHLTHGhostPacePlan?
+        /// Route or workout the ghost came from. Nil for a digital pacer.
+        var sourceID: UUID? = nil
+        /// Set when the source is a route with a target time.
+        var strategyRaw: String? = nil
     }
 
     let outcome: ATHLTHSoloGhostComparison.Outcome

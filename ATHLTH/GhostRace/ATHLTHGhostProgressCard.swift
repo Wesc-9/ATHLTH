@@ -13,11 +13,11 @@ struct ATHLTHGhostProgressCard: View {
     @State private var selected: Double?
 
     /// Only finished races over a chosen distance can be compared fairly.
-    static func races(from results: [ATHLTHCompletedRunningPerformance]) -> [Race] {
-        results.compactMap { item in
-            guard let report = item.soloGhostResult?.report, report.outcome != .incomplete,
+    static func races(from entries: [ATHLTHGhostRaceEntry]) -> [Race] {
+        entries.compactMap { item in
+            guard let report = item.report, report.outcome != .incomplete,
                   report.targetMeters != nil else { return nil }
-            return Race(id: item.id, date: item.completedAt, report: report)
+            return Race(id: item.id, date: item.date, report: report)
         }
         .sorted { $0.date < $1.date }
     }

@@ -169,6 +169,8 @@ struct GhostRaceReference: Identifiable, Hashable {
     let durationSeconds: TimeInterval
     let distanceMeters: Double
     let points: [GhostRacePoint]
+    /// Only a route with a target time has a strategy.
+    var strategy: GhostTargetPacingStrategy? = nil
 
     var routeDistanceMeters: Double {
         // Route progress must be measured against its actual geometry.
@@ -528,7 +530,8 @@ final class GhostRaceStore: ObservableObject {
                 targetDurationSeconds,
             distanceMeters:
                 totalDistance,
-            points: points
+            points: points,
+            strategy: strategy
         )
 
         comparison = nil
@@ -1030,11 +1033,15 @@ final class GhostRaceStore: ObservableObject {
         let ghostSeconds = finished ? reference.durationSeconds : ghostElapsed(meters)
         let gap = ghostSeconds - runnerSeconds
         let ghostMeters = min(total, ghostPoint(at: runnerSeconds, in: reference).cumulativeMeters)
-        return ATHLTHGhostRaceReport.build(
+        var report = ATHLTHGhostRaceReport.build(
             samples: raceTrack, elapsed: runnerSeconds, meters: meters, targetMeters: total,
             outcome: !finished ? .incomplete : abs(gap) < 0.5 ? .tied : gap > 0 ? .ahead : .behind,
             leadMeters: meters - ghostMeters, ghostSeconds: ghostSeconds,
             leadChanges: leadChangeCount, usesMinuteSamples: false, ghostElapsed: ghostElapsed)
+        report?.setup = .init(paceSeconds: reference.durationSeconds * 1_000 / max(total, 1), targetMeters: total,
+                              targetSeconds: nil, plan: nil, sourceID: reference.sourceWorkoutID,
+                              strategyRaw: reference.strategy?.rawValue)
+        return report
     }
 
     private func resetRaceDynamics() {

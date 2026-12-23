@@ -351,4 +351,20 @@ final class ATHLTHGhostRaceReportTests: XCTestCase {
             targetMeters: 5_000, targetSeconds: nil, plan: plan)?.report)
         XCTAssertEqual(report.setup, .init(paceSeconds: 330, targetMeters: 5_000, targetSeconds: nil, plan: plan))
     }
+
+    func testRouteReportsAreListedOnceWithTheirFirstDate() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "athlth.test.ghost.\(UUID())"))
+        let user = UUID(), workout = UUID()
+        let report = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 1_640, meters: 5_000, pace: 330,
+            targetMeters: 5_000, targetSeconds: nil)?.report)
+        ATHLTHGhostRaceReportStore.save(report, workoutID: workout, userID: user, defaults: defaults)
+        let first = try XCTUnwrap(ATHLTHGhostRaceReportStore.entries(userID: user, defaults: defaults).first)
+        var changed = report
+        changed.setup = nil
+        ATHLTHGhostRaceReportStore.save(changed, workoutID: workout, userID: user, defaults: defaults)
+        let entries = ATHLTHGhostRaceReportStore.entries(userID: user, defaults: defaults)
+        XCTAssertEqual(entries.map(\.id), [workout])
+        XCTAssertEqual(entries.first?.date, first.date)
+        XCTAssertEqual(entries.first?.result, .init(outcome: .ahead, gapSeconds: 10))
+    }
 }

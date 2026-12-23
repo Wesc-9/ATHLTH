@@ -22,7 +22,12 @@ struct ATHLTHGhostRaceReportView: View {
             if report.splits.count > 1 { splitsCard }
             if !report.points.isEmpty { momentsCard }
             analysisCard
-            if allowsRematch, let setup = report.setup { ATHLTHGhostRematchButton(setup: setup) }
+            if allowsRematch, let setup = report.setup { 
+                // The complete ghost time also when the athlete stopped early.
+                ATHLTHGhostRematchButton(
+                    setup: setup, targetMeters: report.targetMeters,
+                    ghostSeconds: setup.targetMeters.map { $0 * setup.paceSeconds / 1_000 } ?? report.ghostSeconds)
+            }
             ATHLTHGhostShareButton(result: .init(outcome: report.outcome, gapSeconds: Int(abs(report.gapSeconds).rounded())),
                                    report: report)
         }
