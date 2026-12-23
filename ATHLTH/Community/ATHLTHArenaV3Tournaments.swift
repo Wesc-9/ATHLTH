@@ -2938,7 +2938,7 @@ struct ATHLTHTournamentCreator: View {
                     reviewRow(ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"), ATHLTHLocalization.choose(english: "\(competitionSettings.race.targetDurationSeconds) sec", norwegian: "\(competitionSettings.race.targetDurationSeconds) sek"))
                 }
                 if competitionSettings.race.discipline == .laps {
-                    reviewRow(ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder"), "\(competitionSettings.race.lapCount)")
+                    reviewRow(ATHLTHLocalization.choose(english: "Laps", norwegian: "Runder"), "\(competitionSettings.race.lapCount)")
                     reviewRow(ATHLTHLocalization.choose(english: "Course", norwegian: "Løype"), competitionSettings.race.lapCourseName)
                 }
             }
@@ -2976,7 +2976,7 @@ struct ATHLTHTournamentCreator: View {
                         entry: exerciseLibrary.entry(withID: id),
                         symbol: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
                     if let goal = competitionSettings.race.goal(for: id), competitionSettings.race.effectiveScoringMode.needsGoal {
-                        reviewRow(ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål"), goal.formatted())
+                        reviewRow(ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"), goal.formatted())
                     }
                     reviewRow(ATHLTHLocalization.choose(english: "Points weight", norwegian: "Poengvekt"), "\(competitionSettings.race.weight(for: id))×")
                     if let activity = exerciseActivities[id] {

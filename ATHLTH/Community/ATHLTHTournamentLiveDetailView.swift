@@ -2705,7 +2705,7 @@ private struct ATHLTHCompetitionPaceCard: View {
                 HStack {
                     Text("Deltaker")
                     Spacer()
-                    Text("Mål")
+                    Text(ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"))
                     Text("Registrert").frame(minWidth: 70, alignment: .trailing)
                 }.font(.caption2).foregroundStyle(.secondary)
                 ForEach(Array(finished.prefix(8))) { result in

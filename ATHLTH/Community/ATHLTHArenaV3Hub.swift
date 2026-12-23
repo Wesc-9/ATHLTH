@@ -42,12 +42,12 @@ enum ATHLTHTournamentActivity: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .running: return ATHLTHLocalization.choose(english: "Run", norwegian: "Løping")
+        case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
         case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
         case .cycling: return ATHLTHLocalization.choose(english: "Cycling", norwegian: "Sykling")
         case .walking: return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gange")
         case .swimming: return ATHLTHLocalization.choose(english: "Swimming", norwegian: "Svømming")
-        case .hiking: return ATHLTHLocalization.choose(english: "Hike", norwegian: "Tur")
+        case .hiking: return ATHLTHLocalization.choose(english: "Hiking", norwegian: "Tur")
         }
     }
     var symbol: String {

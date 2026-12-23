@@ -11,7 +11,7 @@ enum ATHLTHCompetitionDiscipline: String, Codable, CaseIterable, Identifiable {
         case .workout: return ATHLTHLocalization.choose(english: "Workout", norwegian: "Treningsøkt")
         case .distance: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
         case .duration: return ATHLTHLocalization.choose(english: "Time", norwegian: "Tid")
-        case .laps: return ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder")
+        case .laps: return ATHLTHLocalization.choose(english: "Laps", norwegian: "Runder")
         }
     }
 }
