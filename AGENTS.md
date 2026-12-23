@@ -3,6 +3,7 @@
 - 3.3.6 build 173 was uploaded to Apple (internal-only, TestFlight run 51174306827) with a user-authorized one-time exception without the full acceptance suite. It is frozen at `9f429c56e31fca4e0e79e4f31cebf2aa1b216fe8` in `release/v3.3.6`, `locked/v3.3.6` and `backup/v3.3.6-locked`. Never move or modify these refs.
 - No inherited TestFlight exceptions. Do not upload 3.3.7 without new explicit user authorization and the ordinary release gates.
 - 2026-12-23: The owner asked for 3.3.7 build 174 on TestFlight for his own testing (internal-only export), and then chose the full release gate instead of a test exception. Upload only after all required exact-commit workflows are green. Earlier attempts uploaded nothing (runs 51329581777, 51332913234, 51337047277). No external testers and no App Store release. All later uploads need new authorization.
+- 2026-12-23: The owner then asked for one exception: upload without the last iPad test (11-inch Release smoke). Exact parent 8958370f5597899546d45ff6df67def267d3ee61, where build and unit tests, backend, hybrid and all iPhone sizes must be green, first attempt only, and no app code may differ. The three other iPad jobs passed.
 
 ---
 
