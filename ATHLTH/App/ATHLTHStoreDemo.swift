@@ -4,7 +4,7 @@ import UIKit
 
 /// Example content for the App Store pictures. It exists only in the simulator
 /// and only with both launch arguments, so nothing here can reach a phone, a
-/// TestFlight build or a real account. Every person and workout is invented.
+/// TestFlight build or a real account. The workouts and the friends are invented.
 @MainActor
 enum ATHLTHStoreDemo {
     nonisolated static let isActive: Bool = {
@@ -39,8 +39,8 @@ enum ATHLTHStoreDemo {
     }
 
     private static let people: [Person] = [
-        Person(number: 1, name: "Emma Berg", username: "emmaberg", artwork: "RecoveryHero", crop: (0.715, 0.20, 0.11)),
-        Person(number: 11, name: "Jonas Vik", username: "jonasvik", artwork: "ATHLTHTrackRace", crop: (0.255, 0.04, 0.17)),
+        Person(number: 1, name: "Stian Johansen", username: "stianjohansen", artwork: "GoalRunning", crop: (0.745, 0.055, 0.10)),
+        Person(number: 11, name: "Jonas Vik", username: "jonasvik", artwork: "ATHLTHTrackRace", crop: (0.235, 0.04, 0.17)),
         Person(number: 12, name: "Ida Nygård", username: "idanygard", artwork: "ATHLTHStrengthTeam", crop: (0.18, 0.03, 0.26)),
         Person(number: 13, name: "Sara Dahl", username: "saradahl", artwork: "OnboardingHero", crop: (0.44, 0.19, 0.30)),
         Person(number: 14, name: "Henrik Moen", username: "henrikmoen", artwork: "ATHLTHStrengthTeam", crop: (0.70, 0.02, 0.25)),
@@ -77,7 +77,7 @@ enum ATHLTHStoreDemo {
     }
 
     static var ownProfile: UserProfile {
-        UserProfile(id: ownerID, userID: ownerID, username: "emmaberg", displayName: "Emma Berg",
+        UserProfile(id: ownerID, userID: ownerID, username: "stianjohansen", displayName: "Stian Johansen",
                     bio: tr("Running and strength", "Løping og styrke"), avatarURL: nil,
                     presence: TrainingPresence(state: .available, workoutTitle: nil, startedAt: nil, visibility: .friends))
     }
