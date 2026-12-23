@@ -247,4 +247,52 @@ final class ATHLTHWorkoutSelectionOverviewTests: XCTestCase {
         XCTAssertEqual(metrics.primaryMuscles, ["Back"])
         XCTAssertEqual(metrics.equipment, ["Machine"])
     }
+
+    private func run(_ title: String = "Running", seconds: TimeInterval) -> WorkoutTemplateBlock {
+        WorkoutTemplateBlock(
+            sequence: 1, kind: .run, title: title, exerciseSlug: nil, distanceMeters: nil,
+            repetitions: nil, durationSeconds: seconds, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main
+        )
+    }
+
+    func testReviewShowsOneLinePerExerciseWithSetsWeightAndPause() throws {
+        typealias Model = ATHLTHWorkoutReviewModel
+        var heavy = strength()
+        heavy.targetWeightKilograms = 40
+        let sections = Model.sections(for: [heavy, pause("Pause", seconds: 120), strength("Curl", slug: "curl", rest: nil)])
+        XCTAssertEqual(sections.count, 1)
+        let items = try XCTUnwrap(sections.first).items
+        XCTAssertEqual(items.map(\.kind), [.exercise, .pause, .exercise])
+        XCTAssertEqual(Model.detail(for: items[0]), "3 × 8 reps · 40 kg · pause 1:30")
+        XCTAssertEqual(Model.detail(for: items[1]), "2 min")
+        XCTAssertEqual(Model.detail(for: items[2]), "3 × 8 reps")
+        XCTAssertEqual(Model.setCount(for: [heavy]), 3)
+    }
+
+    func testReviewShowsAnIntervalAsOneLineWithOrWithoutAFormat() throws {
+        typealias Model = ATHLTHWorkoutReviewModel
+        let group = UUID()
+        let authored = [run(seconds: 240), pause("Pause", seconds: 180)].map { block -> WorkoutTemplateBlock in
+            var copy = block
+            copy.groupID = group
+            copy.groupKind = .intervals
+            copy.groupRounds = 4
+            return copy
+        }
+        let separate = [run(seconds: 240), pause("Pause", seconds: 180), run(seconds: 240),
+                        pause("Pause", seconds: 180), run(seconds: 240)]
+        let first = try XCTUnwrap(Model.items(for: authored).first)
+        XCTAssertEqual(Model.items(for: authored).count, 1)
+        XCTAssertEqual(first.kind, .repeats)
+        XCTAssertEqual(Model.title(for: first.first), "Running")
+        XCTAssertEqual(Model.detail(for: first), "4 × 4 min · pause 3 min")
+        XCTAssertEqual(Model.items(for: separate).map { Model.detail(for: $0) }, ["3 × 4 min · pause 3 min"])
+    }
+
+    func testReviewTitleDropsOnlyTheRoundedLength() {
+        XCTAssertEqual(ATHLTHWorkoutReviewModel.reviewTitle("Styrkeøkt • 55 min"), "Styrkeøkt")
+        XCTAssertEqual(ATHLTHWorkoutReviewModel.reviewTitle("Benk og rygg"), "Benk og rygg")
+        XCTAssertEqual(ATHLTHWorkoutReviewModel.reviewTitle("55 min"), "55 min")
+    }
 }

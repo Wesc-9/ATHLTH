@@ -114,195 +114,14 @@ struct ATHLTHWorkoutContentsPreview: View {
             .compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func completeOutline(_ blocks: [WorkoutTemplateBlock]) -> some View {
-        let rows = ATHLTHWorkoutSelectionOverview.rows(for: blocks)
-        let stats = ATHLTHWorkoutSelectionOverview.metrics(for: blocks)
-        return VStack(alignment: .leading, spacing: 12) {
-            sectionHeading(remaining: nil)
-            if rows.isEmpty {
-                emptyState
-            } else {
-                HStack {
-                    if stats.exerciseCount > 0 {
-                        Text(ATHLTHLocalization.choose(
-                            english: "\(stats.exerciseCount) exercises · \(stats.setCount) sets · \(stats.pauseCount) pauses",
-                            norwegian: "\(stats.exerciseCount) øvelser · \(stats.setCount) sett · \(stats.pauseCount) pauser"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    } else {
-                        Text(ATHLTHLocalization.choose(
-                            english: "\(max(0, stats.executedStepCount - stats.pauseCount)) work steps · \(stats.pauseCount) pauses",
-                            norwegian: "\(max(0, stats.executedStepCount - stats.pauseCount)) øktdeler · \(stats.pauseCount) pauser"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    }
-                    Spacer(minLength: 0)
-                }
-
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        expandedRow(row)
-                        if row.id != rows.last?.id {
-                            Divider()
-                                .overlay(ATHLTHPlanDesign.outline.opacity(0.35))
-                                .padding(.vertical, row.isPause ? 5 : 8)
-                        }
-                    }
-                }
-
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: "Only saved rests are shown. A between-set rest is not added after the final set.",
-                        norwegian: "Bare lagrede pauser vises. Det legges ikke til settpause etter siste sett."
-                    ),
-                    systemImage: "info.circle"
-                )
-                .font(.caption2)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-            }
-        }
-    }
-
+    /// The full inspection uses the same summary as the review page.
     @ViewBuilder
-    private func expandedRow(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
-        if row.isPause {
-            pauseRow(row)
-        } else if row.isExercise && row.sets > 1 {
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(row.steps.indices, id: \.self) { index in
-                        let step = row.steps[index]
-                        HStack(alignment: .firstTextBaseline, spacing: 9) {
-                            Image(systemName: step.kind == .rest
-                                  ? "pause.fill" : "circle.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                .frame(width: 14)
-                            Text(step.kind == .rest
-                                ? ATHLTHLocalization.choose(
-                                    english: "Pause", norwegian: "Pause"
-                                  )
-                                : ATHLTHLocalization.choose(
-                                    english: "Set", norwegian: "Sett"
-                                  ) + " \(row.steps[0...index].filter { $0.kind == .exercise }.count)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Spacer(minLength: 5)
-                            Text(rowStepDetail(step))
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHTheme.mutedText)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                }
-                .padding(.leading, 58)
-                .padding(.top, 11)
-            } label: {
-                rowHeader(row)
-            }
-            .tint(ATHLTHTrainDesign.bronze)
-            .accessibilityIdentifier("athlth-workout-preview-exercise-group")
+    private func completeOutline(_ blocks: [WorkoutTemplateBlock]) -> some View {
+        let sections = ATHLTHWorkoutReviewModel.sections(for: blocks)
+        if sections.isEmpty {
+            emptyState
         } else {
-            rowHeader(row)
-        }
-    }
-
-    /// Rest and active recovery carry less visual weight than exercises.
-    /// This only affects presentation, not time targets or execution.
-    private func pauseRow(
-        _ row: ATHLTHWorkoutSelectionOverview.Row
-    ) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: row.first.isActiveRecovery
-                  ? "figure.walk" : "pause.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 23, height: 23)
-                .background(
-                    ATHLTHPlanDesign.selectedSurface.opacity(0.65),
-                    in: Circle()
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Text(row.subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 3)
-        .padding(.leading, 7)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("athlth-workout-preview-compact-pause")
-    }
-
-    private func rowStepDetail(_ step: WorkoutTemplateBlock) -> String {
-        if step.kind == .rest {
-            return ATHLTHWorkoutSelectionOverview.Row(
-                id: 0, steps: [step]
-            ).subtitle
-        }
-        return step.targetText ?? "–"
-    }
-
-    private func rowHeader(_ row: ATHLTHWorkoutSelectionOverview.Row) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            ATHLTHWorkoutPreviewArtwork(block: row.first, size: ATHLTHWorkoutCompactRowMetrics.artworkSize)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(row.title)
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                Text(row.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                if row.betweenSetPauses > 0 {
-                    Text(ATHLTHLocalization.choose(
-                        english: "\(row.betweenSetPauses) between-set pauses",
-                        norwegian: "\(row.betweenSetPauses) pauser mellom sett"
-                    ) + (row.betweenSetRestSeconds.map {
-                        " · " + ATHLTHWorkoutDurationEstimator.conciseDuration($0)
-                    } ?? ""))
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if row.isExercise {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "\(row.sets) sets",
-                        norwegian: "\(row.sets) sett"
-                    ))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    if let duration = row.estimatedSeconds {
-                        Text("~" + ATHLTHWorkoutDurationEstimator
-                            .conciseDuration(duration))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    }
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            } else if !row.isPause, let duration = row.estimatedSeconds {
-                Text("~" + ATHLTHWorkoutDurationEstimator.conciseDuration(duration))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-            }
+            ATHLTHWorkoutReviewOutline(sections: sections)
         }
     }
 
@@ -339,7 +158,7 @@ struct ATHLTHWorkoutContentsPreview: View {
 
 /// Artwork is only resolved in the full workout inspection, not in compact
 /// scrolling Library/Plan cards. Route images share the existing cache.
-private struct ATHLTHWorkoutPreviewArtwork: View {
+struct ATHLTHWorkoutPreviewArtwork: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     let block: WorkoutTemplateBlock

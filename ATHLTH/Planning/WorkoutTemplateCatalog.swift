@@ -12924,7 +12924,7 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-focused-workout-save-notice")
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            let canReview = !compactPlanWorkoutSettings && focusedPlannerDay == nil && !blocks.isEmpty
+            let canReview = !compactPlanWorkoutSettings && !blocks.isEmpty
             let canSaveCopy = !compactPlanWorkoutSettings && editorDestination.canSaveLibraryCopy && !blocks.isEmpty
             if canReview || canSaveCopy {
                 ViewThatFits(in: .horizontal) {
