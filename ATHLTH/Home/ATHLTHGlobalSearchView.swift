@@ -213,6 +213,7 @@ struct ATHLTHGlobalSearchView: View {
     @State private var isSearchingRemote = false
     @State private var quickSelection: QuickHit?
     @State private var recentSearches: [String] = []
+    @State private var suggestionsHeight: CGFloat = 0
     @FocusState private var searchFocused: Bool
 
     private let embeddedInSideMenu: Bool
@@ -454,60 +455,74 @@ struct ATHLTHGlobalSearchView: View {
     }
 
     private var quickSearch: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // The search field stays fixed; only the suggestion list scrolls.
-            premiumSearchField
-            if !cleanQuery.isEmpty {
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if normalizedQuery.count < 2 {
-                            Text(tr("At least two characters", "Minst to tegn"))
-                                .font(.caption)
-                                .padding(.vertical, 6)
-                        } else {
-                            let hits = quickHits
-                            ForEach(hits) { hit in
-                                Button {
-                                    searchFocused = false
-                                    quickSelection = hit
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        // Wide symbols (such as person.3) must fit inside
-                                        // the same icon column, not overflow its leading edge.
-                                        Image(systemName: hit.icon)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 26, height: 20)
-                                            .foregroundStyle(searchWarmAccent)
-                                            .frame(width: 32, height: 28)
-                                            .accessibilityHidden(true)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(hit.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                                            Text(hit.subtitle).font(.caption2).foregroundStyle(ATHLTHTheme.mutedText).lineLimit(1)
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
-                                    }
-                                    .padding(.horizontal, 4)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }.buttonStyle(.plain).foregroundStyle(searchGraphite)
-                            }
-                            if isSearchingRemote { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
-                            else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption) }
-                            Button(action: expandSearch) {
-                                Label(tr("Full search", "Utvidet søk"), systemImage: "arrow.up.right")
-                                    .font(.caption.weight(.semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            }.buttonStyle(.plain).foregroundStyle(ATHLTHTheme.accentDeep)
-                        }
-                    }
+        premiumSearchField
+            // A floating list: typing never changes the layout of the drawer.
+            .overlay(alignment: .bottom) {
+                if !cleanQuery.isEmpty {
+                    quickSuggestions
+                        .alignmentGuide(.bottom) { $0[.top] - 6 }
                 }
-                .frame(maxHeight: 180)
-                .scrollIndicators(.hidden)
             }
+            .foregroundStyle(ATHLTHTheme.mutedText)
+    }
+
+    private var quickSuggestions: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 2) {
+                if normalizedQuery.count < 2 {
+                    Text(tr("At least two characters", "Minst to tegn"))
+                        .font(.caption)
+                        .padding(.vertical, 6)
+                } else {
+                    let hits = quickHits
+                    ForEach(hits) { hit in
+                        Button {
+                            searchFocused = false
+                            quickSelection = hit
+                        } label: {
+                            HStack(spacing: 8) {
+                                // Wide symbols (such as person.3) must fit inside
+                                // the same icon column, not overflow its leading edge.
+                                Image(systemName: hit.icon)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 26, height: 20)
+                                    .foregroundStyle(searchWarmAccent)
+                                    .frame(width: 32, height: 28)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(hit.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                                    Text(hit.subtitle).font(.caption2).foregroundStyle(ATHLTHTheme.mutedText).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.caption2).accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 4)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }.buttonStyle(.plain).foregroundStyle(searchGraphite)
+                    }
+                    if isSearchingRemote { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
+                    else if hits.isEmpty { Text(tr("No people or clubs found", "Ingen brukere eller klubber funnet")).font(.caption) }
+                    Button(action: expandSearch) {
+                        Label(tr("Full search", "Utvidet søk"), systemImage: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }.buttonStyle(.plain).foregroundStyle(ATHLTHTheme.accentDeep)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { suggestionsHeight = $0 }
         }
-        .foregroundStyle(ATHLTHTheme.mutedText)
+        .frame(height: min(max(suggestionsHeight, 44), 190))
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(ATHLTHSidebarPalette.gold.opacity(0.18), lineWidth: 1) }
+        .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
     }
 
     @ViewBuilder

@@ -14,6 +14,12 @@ enum ATHLTHSideMenuLayoutPolicy {
         return min(viewportWidth * ratio, maximum)
     }
 
+    /// Home-indicator clearance. An open keyboard can report a much larger
+    /// bottom inset, which must never lift the footer.
+    static func footerInset(for bottomSafeArea: CGFloat) -> CGFloat {
+        min(max(bottomSafeArea, 20), 34) + 4
+    }
+
     static func shouldDismiss(translation: CGSize) -> Bool {
         translation.width <= -60 &&
             abs(translation.height) <= abs(translation.width) * 0.65
@@ -157,6 +163,8 @@ struct ATHLTHSideMenuView: View {
                 )
                 .padding(.horizontal, 11)
                 .padding(.bottom, 8)
+                // Suggestions float above the rows instead of pushing them.
+                .zIndex(1)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
@@ -178,7 +186,7 @@ struct ATHLTHSideMenuView: View {
                 footer
                     .padding(.horizontal, 13)
                     .padding(.top, 11)
-                    .padding(.bottom, max(geometry.safeAreaInsets.bottom, 20) + 4)
+                    .padding(.bottom, ATHLTHSideMenuLayoutPolicy.footerInset(for: geometry.safeAreaInsets.bottom))
             }
             .frame(
                 width: ATHLTHSideMenuLayoutPolicy.width(
@@ -208,7 +216,9 @@ struct ATHLTHSideMenuView: View {
             )
             .accessibilityIdentifier("athlth-side-menu-drawer")
         }
-        .ignoresSafeArea(.container, edges: .vertical)
+        // Includes the keyboard: the drawer keeps its full height while typing,
+        // so the logo, search field and rows never move.
+        .ignoresSafeArea(.all, edges: .vertical)
     }
 
     private var header: some View {

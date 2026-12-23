@@ -211,6 +211,12 @@ final class ATHLTHAppearanceDefaultTests: XCTestCase {
         XCTAssertEqual(ATHLTHAppearance.resolved(signedIn: true, role: nil, storedTheme: "original"), .champagne)
     }
 
+    func testKeyboardNeverLiftsDrawerFooter() {
+        XCTAssertEqual(ATHLTHSideMenuLayoutPolicy.footerInset(for: 34), 38)
+        XCTAssertEqual(ATHLTHSideMenuLayoutPolicy.footerInset(for: 336), 38)
+        XCTAssertEqual(ATHLTHSideMenuLayoutPolicy.footerInset(for: 0), 24)
+    }
+
     func testOnlyAuthenticatedAdminAndOwnerCanOverrideTheme() {
         XCTAssertFalse(ATHLTHAppearance.canSelectTheme(signedIn: false, role: .admin))
         XCTAssertFalse(ATHLTHAppearance.canSelectTheme(signedIn: true, role: .user))
