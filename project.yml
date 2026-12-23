@@ -119,6 +119,7 @@ targets:
           - spotify
           - instagram
           - instagram-stories
+          - facebook-stories
           - snapchat
         ATHLTHInstagramAppID: "$(ATHLTH_META_APP_ID)"
         ATHLTHSnapClientID: "$(ATHLTH_SNAP_CLIENT_ID)"

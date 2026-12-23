@@ -34,7 +34,7 @@ final class ATHLTHWorkoutShareComposerTests: XCTestCase {
             selected: payload.defaultFields, format: .sticker, ink: .light))
         let cg = try XCTUnwrap(UIImage(data: data)?.cgImage)
         XCTAssertEqual(cg.width, 1320)
-        XCTAssertEqual(cg.height, 768)
+        XCTAssertEqual(cg.height, 856)
         XCTAssertTrue([CGImageAlphaInfo.first, .last, .premultipliedFirst, .premultipliedLast].contains(cg.alphaInfo))
         let corner = try XCTUnwrap(cg.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)))
         var pixel = [UInt8](repeating: 255, count: 4)
@@ -95,17 +95,37 @@ extension ATHLTHWorkoutShareComposerTests {
 }
 
 extension ATHLTHWorkoutShareComposerTests {
-    @MainActor func testShareStylesAndBackgroundPreserveExportAspectRatio() throws {
+    @MainActor func testEveryBackgroundPreservesExportAspectRatio() throws {
         let payload = ATHLTHWorkoutSharePayload(publishedWorkoutID: UUID(), title: "Run",
             artwork: "GoalRunning", metrics: [.duration: "25:00", .distance: "5.00 km"])
-        for look in ATHLTHWorkoutShareLook.allCases {
+        for background in ATHLTHWorkoutShareBackground.allCases {
             let bytes = try XCTUnwrap(ATHLTHWorkoutShareRenderer.png(payload: payload,
-                selected: payload.defaultFields, format: .story, ink: .light,
-                look: look, background: .ivory, fitPhoto: true))
+                selected: payload.defaultFields, format: .story, ink: .light, background: background))
             let image = try XCTUnwrap(UIImage(data: bytes)?.cgImage)
             XCTAssertEqual(image.width, 1080)
             XCTAssertEqual(image.height, 1920)
         }
+    }
+
+    func testOnlyReadableInkOnPlainBackgrounds() {
+        XCTAssertFalse(ATHLTHWorkoutShareInk.light.isReadable(on: .ivory))
+        XCTAssertFalse(ATHLTHWorkoutShareInk.midnight.isReadable(on: .midnight))
+        for ink in ATHLTHWorkoutShareInk.allCases {
+            XCTAssertTrue(ink.isReadable(on: .transparent))
+            XCTAssertTrue(ink.isReadable(on: .photo))
+        }
+    }
+
+    func testLargestNumberComesFirst() {
+        typealias Payload = ATHLTHWorkoutSharePayload
+        XCTAssertEqual(Payload.ordered([.duration, .distance, .pace]), [.distance, .duration, .pace])
+        XCTAssertEqual(Payload.ordered([.duration, .sets, .volume, .partners]), [.volume, .duration, .sets])
+        XCTAssertTrue(Payload.ordered([]).isEmpty)
+    }
+
+    @MainActor func testBrandMaskKeepsLogoAndRemovesItsBackground() throws {
+        let mask = try XCTUnwrap(ATHLTHShareBrandMask.image)
+        XCTAssertEqual(mask.renderingMode, .alwaysTemplate)
     }
 
     func testDragUsesExportPlacementLimits() {
@@ -144,6 +164,19 @@ extension ATHLTHWorkoutShareComposerTests {
                                         format: .sticker, png: data)
         XCTAssertEqual(sticker.pasteboardItem["com.instagram.sharedSticker.stickerImage"] as? Data, data)
         XCTAssertNil(sticker.pasteboardItem["com.instagram.sharedSticker.backgroundImage"])
+    }
+
+    func testFacebookStoryOpensItsOwnEditorWithTheAppID() {
+        let data = Data([0x01])
+        XCTAssertNil(ATHLTHStoryPlatform.facebook.validatedID("$(ATHLTH_META_APP_ID)"))
+        let story = ATHLTHStoryTransfer(platform: .facebook, clientID: "123456789", format: .story, png: data)
+        XCTAssertEqual(story.destinationURL()?.absoluteString, "facebook-stories://share")
+        XCTAssertEqual(story.pasteboardItem["com.facebook.sharedSticker.backgroundImage"] as? Data, data)
+        XCTAssertEqual(story.pasteboardItem["com.facebook.sharedSticker.appID"] as? String, "123456789")
+        XCTAssertNil(story.pasteboardItem["com.facebook.sharedSticker.stickerImage"])
+        let sticker = ATHLTHStoryTransfer(platform: .facebook, clientID: "123456789", format: .sticker, png: data)
+        XCTAssertEqual(sticker.pasteboardItem["com.facebook.sharedSticker.stickerImage"] as? Data, data)
+        XCTAssertNil(sticker.pasteboardItem["com.facebook.sharedSticker.backgroundImage"])
     }
 
     func testSnapStoryOpensPreviewAndStickerOpensCameraWithPasteboardScope() {
