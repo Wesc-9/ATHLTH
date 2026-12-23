@@ -38,14 +38,12 @@ struct HomeTreadmillRecentArtwork: View {
 /// The shared loader retains the bundled asset fallback and bounded decode.
 struct HomeTreadmillRecentPhoto: View {
     let height: CGFloat
-    var fitEntireImage = false
     @Environment(\.displayScale) private var displayScale
     private static let photoURL = Bundle.main.url(
         forResource: "TreadmillRecentCardHeroFull", withExtension: "jpg"
     )
 
-    // Round up to share thumbnails across similarly sized cards, including
-    // the uncropped photo in the home feed.
+    // Round up to share thumbnails across similarly sized cards.
     private func pixelLimit(_ size: CGSize) -> Int {
         let pixels = max(size.width, size.height * 1.5) * displayScale
         return pixels <= 512 ? 512 : (pixels <= 1024 ? 1024 : 1536)
@@ -55,12 +53,12 @@ struct HomeTreadmillRecentPhoto: View {
         GeometryReader { geometry in
             ATHLTHStorageImage(url: Self.photoURL, maxPixelSize: pixelLimit(geometry.size)) { phase in
                 switch phase {
-                case .success(let image): image.resizable().aspectRatio(contentMode: fitEntireImage ? .fit : .fill)
+                case .success(let image): image.resizable().aspectRatio(contentMode: .fill)
                 default:
                     // Show the original bundled photograph immediately,
                     // including while any full-resolution decode is pending.
                     Image(HomeTreadmillRecentArtwork.backgroundAssetName)
-                        .resizable().aspectRatio(contentMode: fitEntireImage ? .fit : .fill)
+                        .resizable().aspectRatio(contentMode: .fill)
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)

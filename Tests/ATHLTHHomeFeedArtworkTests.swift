@@ -54,12 +54,16 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
         XCTAssertFalse(HomeTreadmillRecentArtwork.usesTreadmillPhoto(for: .strength, isIndoor: true))
     }
 
-    func testHomeRunningPhotoUsesUncroppedOriginalAspectRatio() {
-        XCTAssertTrue(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .running, isSport: false, summaryOnly: true))
-        XCTAssertFalse(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .running, isSport: true, summaryOnly: true))
-        XCTAssertFalse(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .running, isSport: false, summaryOnly: false))
-        XCTAssertFalse(ATHLTHHomeRunningFeedPolicy.usesFullPhoto(activity: .strength, isSport: false, summaryOnly: true))
-        XCTAssertEqual(ATHLTHHomeRunningFeedPolicy.photoAspectRatio, 1.5, accuracy: 0.001)
+    func testEveryFeedCardSharesOneArtworkHeight() {
+        XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
+                       ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight)
+    }
+
+    func testBadgeNamesStrengthHybridAndUnknownWorkouts() {
+        let strength = ATHLTHFeedWorkoutNaming.label(for: .strength)
+        XCTAssertEqual(ATHLTHFeedWorkoutNaming.label(for: .other, metadata: ["exercise_count": "4"]), strength)
+        XCTAssertNotEqual(ATHLTHFeedWorkoutNaming.label(for: .other, metadata: nil), strength)
+        XCTAssertNotEqual(ATHLTHFeedWorkoutNaming.label(for: .strength, hasRunning: true), strength)
     }
 
     func testLegacyIndoorMetadataOnlyUsesExactOwnWorkout() {

@@ -5,14 +5,14 @@ import XCTest
 
 final class ATHLTHRecentActivityLayoutTests: XCTestCase {
     func testFullHistoryHasOneMediaHeight() {
-        XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight, 190)
+        XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight, 156)
     }
 
-    func testHomeFeedPhotosHaveMoreRoomButRemainShorterThanHistory() {
+    func testHomeFeedAndHistoryShareOneMediaHeight() {
         XCTAssertGreaterThan(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
                              ATHLTHRecentActivityLayoutPolicy.artworkHeight(horizontal: false))
-        XCTAssertLessThan(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
-                          ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight)
+        XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
+                       ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight)
     }
 
     func testIPhoneCardsUseFullWidthMediaAboveText() {

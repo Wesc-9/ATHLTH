@@ -1737,7 +1737,7 @@ struct HomePersonalRecentActivitySection: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     if isWorkout {
-                        Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
+                        Text(ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .lineLimit(2)
@@ -2720,16 +2720,64 @@ enum ATHLTHHomeFeedFallbackPolicy {
     }
 }
 
+/// Norwegian/English names for the artwork badge and generic post titles.
+enum ATHLTHFeedWorkoutNaming {
+    static func label(for activity: WorkoutActivity, metadata: [String: String]?) -> String {
+        label(for: activity,
+              exerciseCount: metadata?["exercise_count"].flatMap(Int.init),
+              hasMuscles: !(metadata?["muscle_groups"] ?? "").isEmpty)
+    }
+
+    static func label(for activity: WorkoutActivity, exerciseCount: Int? = nil,
+                      hasMuscles: Bool = false, hasRunning: Bool = false) -> String {
+        func tr(_ en: String, _ no: String) -> String {
+            ATHLTHLocalization.choose(english: en, norwegian: no)
+        }
+        // Unknown types are only called strength when the post says so.
+        let isStrength = activity == .strength || activity == .coreTraining ||
+            (activity == .other && ((exerciseCount ?? 0) > 0 || hasMuscles))
+        if isStrength && hasRunning { return tr("Strength and running", "Styrke og løping") }
+        if isStrength { return tr("Strength training", "Styrketrening") }
+        switch activity {
+        case .running: return tr("Running", "Løping")
+        case .walking: return tr("Walking", "Gåtur")
+        case .hiking: return tr("Hiking", "Fottur")
+        case .cycling: return tr("Cycling", "Sykling")
+        case .swimming: return tr("Swimming", "Svømming")
+        case .rowing: return tr("Rowing", "Roing")
+        case .elliptical: return tr("Elliptical", "Ellipsemaskin")
+        case .stairClimbing: return tr("Stair climbing", "Trappetrening")
+        case .hiit: return "HIIT"
+        case .yoga: return "Yoga"
+        default: return tr("Workout", "Treningsøkt")
+        }
+    }
+
+    /// A strength session with explicit running intervals and other exercises.
+    static func isStrengthAndRunning(_ log: StrengthWorkoutLog) -> Bool {
+        func done(_ exercise: StrengthExerciseLog) -> Bool { exercise.sets.contains(where: \.isCompleted) }
+        return log.exercises.contains { $0.isEmbeddedRunningInterval == true && done($0) } &&
+            log.exercises.contains {
+                $0.isEmbeddedRunningInterval != true && done($0) &&
+                !StrengthCardioExercisePolicy.isCardio($0.exercise.name)
+            }
+    }
+
+    /// Replaces automatic mixed-language titles; custom names are kept.
+    static func title(_ title: String, metadata: [String: String]?) -> String {
+        let automatic = ["økt completed", "workout completed", "workout"]
+        if !ATHLTHSportCategory.isSport(metadata: metadata),
+           automatic.contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+            return ATHLTHLocalization.choose(english: "Workout completed", norwegian: "Treningsøkt fullført")
+        }
+        return ATHLTHSportCategory.feedTitle(title, metadata: metadata)
+    }
+}
+
 /// Home uses the treadmill photograph as its running editorial artwork,
 /// even where older posts have no GPS preview or environment metadata.
 /// The photograph never changes the recorded activity classification.
 enum ATHLTHHomeRunningFeedPolicy {
-    static let photoAspectRatio: CGFloat = 3.0 / 2.0
-
-    static func usesFullPhoto(activity: WorkoutActivity, isSport: Bool, summaryOnly: Bool) -> Bool {
-        summaryOnly && activity == .running && !isSport
-    }
-
     static func environments(_ workouts: [WorkoutSummary]) -> [UUID: Bool] {
         var values: [UUID: Bool] = [:]
         for workout in workouts where workout.activity == .running {
@@ -2918,7 +2966,7 @@ private struct ATHLTHProfilePublishedWorkoutCard: View {
             NavigationLink {
                 HomeFollowingWorkoutDetailView(item: item)
             } label: {
-                HomeFollowingWorkoutArtwork(item: item, activity: activity, height: 122, embeddedInFeedCard: true)
+                HomeFollowingWorkoutArtwork(item: item, activity: activity, height: ATHLTHRecentActivityLayoutPolicy.feedArtworkHeight, embeddedInFeedCard: true)
                     .equatable()
             }.buttonStyle(.plain)
 
@@ -2928,7 +2976,7 @@ private struct ATHLTHProfilePublishedWorkoutCard: View {
                 HStack(spacing: 8) {
                     SocialAvatar(profile: item.actor, size: 30)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
+                        Text(ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .lineLimit(1)
@@ -2989,7 +3037,8 @@ private struct HomeFollowingWorkoutArtwork:
         if ATHLTHSportCategory.isSport(metadata: item.activity.metadata) {
             return ATHLTHSportCategory.title(from: item.activity.metadata)
         }
-        return usesTreadmillPhoto ? HomeTreadmillRecentArtwork.artworkTitle : HomeRecentCardFormat.activity(activity)
+        return usesTreadmillPhoto ? HomeTreadmillRecentArtwork.artworkTitle
+            : ATHLTHFeedWorkoutNaming.label(for: activity, metadata: item.activity.metadata)
     }
 
     private var strengthMuscleProfile:
@@ -3037,15 +3086,7 @@ private struct HomeFollowingWorkoutArtwork:
 
     var body: some View {
         Group {
-            if ATHLTHHomeRunningFeedPolicy.usesFullPhoto(
-                activity: activity,
-                isSport: ATHLTHSportCategory.isSport(metadata: item.activity.metadata),
-                summaryOnly: summaryOnly
-            ) {
-                fullRunningPhoto
-            } else {
-                standardArtwork.frame(height: height)
-            }
+            standardArtwork.frame(height: height)
         }
         .clipped()
         .task(id: summaryOnly ? nil : item.activity.metadata?["route_preview"]) {
@@ -3063,23 +3104,6 @@ private struct HomeFollowingWorkoutArtwork:
             guard !Task.isCancelled else { return }
             sharedRouteImage = rendered
         }
-    }
-
-    private var fullRunningPhoto: some View {
-        GeometryReader { geometry in
-            ATHLTHFeedArtworkOverlay(
-                title: artworkTitle, icon: activity.icon, height: geometry.size.height,
-                metrics: .init(
-                    duration: HomeRecentCardFormat.number(item, key: "duration_seconds"),
-                    distanceMeters: HomeRecentCardFormat.number(item, key: "distance_meters")
-                )
-            ) {
-                HomeTreadmillRecentPhoto(height: geometry.size.height, fitEntireImage: true)
-            }
-        }
-        // Match the original 1536 × 1024 photograph rather than cropping it
-        // into the shorter feed strip. No zoom or stretching at any width.
-        .aspectRatio(ATHLTHHomeRunningFeedPolicy.photoAspectRatio, contentMode: .fit)
     }
 
     @ViewBuilder private var standardArtwork: some View {
@@ -4222,7 +4246,7 @@ private struct HomeFollowingSocialFeedCard: View {
             .buttonStyle(.plain)
 
             VStack(alignment: .leading, spacing: 11) {
-                Text(ATHLTHSportCategory.feedTitle(item.activity.title, metadata: item.activity.metadata))
+                Text(ATHLTHFeedWorkoutNaming.title(item.activity.title, metadata: item.activity.metadata))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(ATHLTHTheme.primaryText)
 
@@ -4736,7 +4760,10 @@ private struct HomePersonalWorkoutVisual:
             if (recentActivityStrip || embeddedInFeedCard) &&
                 !(workout.activity == .running && workout.isIndoor == true) {
                 ATHLTHFeedArtworkOverlay(
-                    title: workout.isSports ? workout.sportsActivityTitle : HomeRecentCardFormat.activity(workout.activity),
+                    title: workout.isSports ? workout.sportsActivityTitle : ATHLTHFeedWorkoutNaming.label(
+                        for: workout.activity,
+                        exerciseCount: workout.strengthExerciseCount ?? strengthWorkout?.exercises.count,
+                        hasRunning: strengthWorkout.map(ATHLTHFeedWorkoutNaming.isStrengthAndRunning) ?? false),
                     icon: workout.presentationIcon, height: height,
                     metrics: .init(
                         duration: workout.duration, distanceMeters: workout.distanceMeters,
