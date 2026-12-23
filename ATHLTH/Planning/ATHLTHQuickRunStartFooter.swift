@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One Quick Run start bar. A tap launches now; holding either button
-/// opens the existing immediate, countdown and delayed-start choices.
+/// One Quick Run start bar. Device and start options are choices only.
+/// Nothing starts, and no countdown begins, before Start workout is tapped.
 struct ATHLTHQuickRunStartFooter: View {
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     let watchAvailable: Bool
@@ -17,32 +17,22 @@ struct ATHLTHQuickRunStartFooter: View {
     let onWatchManual: () -> Void
     let onDelay: (WorkoutCaptureDevice, Int) -> Void
     let onCancelDelay: () -> Void
-    var simpleMode = false
 
-    private var watchSelection = ATHLTHWatchLaunchSelection()
-    @State private var showingWatchChoice = false
-    @State private var customDevice: WorkoutCaptureDevice = .iPhone
+    /// How the workout starts once Start workout is tapped.
+    private enum StartOption: Hashable {
+        /// The countdown from Settings, or at once.
+        case preferred, now, watchCountdown, onWatch
+        case delay(Int)
+    }
+
+    @State private var startOption: StartOption = .preferred
     @State private var customMinutes = 2
     @State private var showingCustomDelay = false
     @State private var simpleDevice: WorkoutCaptureDevice = .iPhone
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if simpleMode {
-                simpleStartControls
-            } else {
-            Text(ATHLTHLocalization.choose(
-                english: "START WORKOUT WITH", norwegian: "START ØKT MED"
-            ))
-            .font(.system(size: 10, weight: .bold))
-            .tracking(1.8)
-            .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHTrainDesign.secondary))
-
-            HStack(spacing: 10) {
-                deviceButton(.iPhone, label: "iPhone", icon: "iphone")
-                deviceButton(.appleWatch, label: ATHLTHLocalization.choose(english: "Watch", norwegian: "Klokke"), icon: "applewatch")
-            }
-            }
+            startControls
 
             if let scheduledDate {
                 HStack(spacing: 8) {
@@ -57,16 +47,6 @@ struct ATHLTHQuickRunStartFooter: View {
                 }
                 .font(.caption)
                 .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
-            } else if !simpleMode {
-                Text(defaultCountdownSeconds > 0
-                    ? ATHLTHLocalization.choose(
-                        english: "Starts after \(defaultCountdownSeconds) seconds · hold for other start options.",
-                        norwegian: "Starter etter \(defaultCountdownSeconds) sekunder · hold inne for andre startvalg.")
-                    : ATHLTHLocalization.choose(
-                        english: "Tap to start now · hold a button for more start options.",
-                        norwegian: "Trykk for å starte nå · hold inne for startvalg."))
-                .font(.caption2)
-                .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.secondary : ATHLTHTrainDesign.secondary))
             }
         }
         .padding(14)
@@ -75,20 +55,6 @@ struct ATHLTHQuickRunStartFooter: View {
         }
         .overlay(alignment: .top) {
             (advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHTrainDesign.rule).opacity(0.7).frame(height: 0.7)
-        }
-        .confirmationDialog(ATHLTHLocalization.choose(english: "Choose watch", norwegian: "Velg klokke"),
-                            isPresented: $showingWatchChoice, titleVisibility: .visible) {
-            ATHLTHWatchLaunchChoices(
-                appleAvailable: watchAvailable && canStart && !starting,
-                garminAvailable: false,
-                garminConnected: watchSelection.garminDataConnected,
-                onAppleWatch: onWatchPreferred, onGarmin: nil
-            )
-        } message: {
-            Text(ATHLTHLocalization.choose(
-                english: "Only watches ready for live recording can start a workout.",
-                norwegian: "Kun klokker som er klare for live-registrering kan starte en økt."
-            ))
         }
         .sheet(isPresented: $showingCustomDelay) {
             NavigationStack {
@@ -118,10 +84,10 @@ struct ATHLTHQuickRunStartFooter: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(ATHLTHLocalization.choose(
-                            english: "Set start", norwegian: "Velg start"
+                            english: "Use", norwegian: "Bruk"
                         )) {
                             showingCustomDelay = false
-                            onDelay(customDevice, customMinutes * 60)
+                            startOption = .delay(customMinutes * 60)
                         }
                     }
                 }
@@ -136,7 +102,52 @@ struct ATHLTHQuickRunStartFooter: View {
         simpleDevice == .iPhone || watchAvailable
     }
 
-    private var simpleStartControls: some View {
+    private var usesWatch: Bool { resolvedSimpleDevice == .appleWatch }
+
+    /// Choices that only exist on the Watch never follow over to iPhone.
+    private var activeOption: StartOption {
+        if !usesWatch && (startOption == .watchCountdown || startOption == .onWatch) { return .preferred }
+        return startOption == .preferred && defaultCountdownSeconds <= 0 ? .now : startOption
+    }
+
+    private func duration(_ seconds: Int) -> String { seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min" }
+
+    private func title(_ option: StartOption) -> String {
+        switch option {
+        case .preferred:
+            return ATHLTHLocalization.choose(english: "Countdown ", norwegian: "Nedtelling ") + duration(defaultCountdownSeconds)
+        case .now: return ATHLTHLocalization.choose(english: "Start at once", norwegian: "Start med en gang")
+        case .watchCountdown:
+            return ATHLTHLocalization.choose(english: "30-second countdown", norwegian: "30 sekunder nedtelling")
+        case .onWatch: return ATHLTHLocalization.choose(english: "Start on Watch", norwegian: "Start på klokken")
+        case .delay(let seconds):
+            return ATHLTHLocalization.choose(english: "Start in ", norwegian: "Start om ") + duration(seconds)
+        }
+    }
+
+    private func optionButton(_ option: StartOption, icon: String) -> some View {
+        Button { startOption = option } label: {
+            Label(title(option), systemImage: activeOption == option ? "checkmark" : icon)
+        }
+    }
+
+    private var customDelay: Int? {
+        if case .delay(let seconds) = activeOption, ![30, 60, 300, 600].contains(seconds) { return seconds }
+        return nil
+    }
+
+    /// The only place that starts a workout from this bar.
+    private func start() {
+        switch activeOption {
+        case .preferred: usesWatch ? onWatchPreferred() : onIPhonePreferred()
+        case .now: usesWatch ? onWatchNow() : onIPhoneNow()
+        case .watchCountdown: onWatchCountDown()
+        case .onWatch: onWatchManual()
+        case .delay(let seconds): onDelay(resolvedSimpleDevice, seconds)
+        }
+    }
+
+    private var startControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Menu {
@@ -159,49 +170,33 @@ struct ATHLTHQuickRunStartFooter: View {
                     english: "Choose recording device", norwegian: "Velg enhet for registrering"))
                 Spacer(minLength: 4)
                 Menu {
-                    Button {
-                        if resolvedSimpleDevice == .appleWatch { onWatchNow() }
-                        else { onIPhoneNow() }
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Start now", norwegian: "Start nå"),
-                              systemImage: "play.fill")
-                    }
-                    if resolvedSimpleDevice == .appleWatch {
-                        Button(action: onWatchCountDown) {
-                            Label(ATHLTHLocalization.choose(
-                                english: "30-second countdown", norwegian: "30 sekunder nedtelling"),
-                                  systemImage: "timer")
-                        }
-                        Button(action: onWatchManual) {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Start on Watch", norwegian: "Start på klokken"),
-                                  systemImage: "applewatch")
-                        }
+                    if defaultCountdownSeconds > 0 { optionButton(.preferred, icon: "timer") }
+                    optionButton(.now, icon: "play")
+                    if usesWatch {
+                        optionButton(.watchCountdown, icon: "timer")
+                        optionButton(.onWatch, icon: "applewatch")
                     }
                     ForEach([30, 60, 300, 600], id: \.self) { seconds in
-                        Button {
-                            onDelay(resolvedSimpleDevice, seconds)
-                        } label: {
-                            Text(ATHLTHLocalization.choose(
-                                english: "Start in ", norwegian: "Start om ") +
-                                (seconds == 30 ? "30 s" : "\(seconds / 60) min"))
-                        }
+                        optionButton(.delay(seconds), icon: "clock")
                     }
+                    if let customDelay { optionButton(.delay(customDelay), icon: "clock") }
                     Button {
-                        customDevice = resolvedSimpleDevice
-                        customMinutes = 2
+                        customMinutes = customDelay.map { max($0 / 60, 1) } ?? 2
                         showingCustomDelay = true
                     } label: {
                         Label(ATHLTHLocalization.choose(
-                            english: "Choose delay", norwegian: "Velg utsatt start"), systemImage: "clock")
+                            english: "Choose delay", norwegian: "Velg utsatt start"), systemImage: "slider.horizontal.3")
                     }
                 } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Start options", norwegian: "Startvalg"), systemImage: "ellipsis.circle")
-                        .font(.subheadline)
+                    Label(title(activeOption), systemImage: "clock")
+                        .font(.subheadline.weight(.medium))
                         .frame(minHeight: 44)
                 }
-                .disabled(!canStart || starting || !simpleDeviceAvailable)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Start options", norwegian: "Startvalg"))
+                .accessibilityValue(title(activeOption))
+                .accessibilityHint(ATHLTHLocalization.choose(
+                    english: "Does not start the workout", norwegian: "Starter ikke økten"))
+                .disabled(starting || scheduledDate != nil)
             }
             .foregroundStyle((advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze))
 
@@ -222,10 +217,7 @@ struct ATHLTHQuickRunStartFooter: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button {
-                if resolvedSimpleDevice == .appleWatch { onWatchPreferred() }
-                else { onIPhonePreferred() }
-            } label: {
+            Button(action: start) {
                 Label(ATHLTHLocalization.choose(
                     english: "Start workout", norwegian: "Start trening"), systemImage: "play.fill")
                     .font(.headline)
@@ -237,7 +229,7 @@ struct ATHLTHQuickRunStartFooter: View {
             .disabled(!canStart || starting || scheduledDate != nil || !simpleDeviceAvailable)
             .opacity(canStart && !starting && scheduledDate == nil && simpleDeviceAvailable ? 1 : 0.45)
             .accessibilityIdentifier("athlth-simple-run-start")
-            if defaultCountdownSeconds > 0 && scheduledDate == nil {
+            if activeOption == .preferred && scheduledDate == nil {
                 Text(ATHLTHLocalization.choose(
                     english: "Starts after \(defaultCountdownSeconds) seconds",
                     norwegian: "Starter etter \(defaultCountdownSeconds) sekunder"))
@@ -246,90 +238,7 @@ struct ATHLTHQuickRunStartFooter: View {
             }
         }
     }
-
-    private func deviceButton(
-        _ device: WorkoutCaptureDevice,
-        label: String, icon: String
-    ) -> some View {
-        let enabled = canStart && !starting &&
-            (device == .iPhone || watchAvailable || watchSelection.garminDataConnected)
-        return Button {
-            if device == .iPhone { onIPhonePreferred() }
-            else if watchSelection.resolve(apple: watchAvailable, garmin: false) == .appleWatch { onWatchPreferred() }
-            else { showingWatchChoice = true }
-        } label: {
-            Label(label, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(advancedColors ? ATHLTHAdvancedWorkoutPalette.ink : Color.white)
-                .frame(maxWidth: .infinity, minHeight: 49)
-                .background(
-                    (advancedColors ? ATHLTHAdvancedWorkoutPalette.gold : ATHLTHTrainDesign.bronze).gradient,
-                    in: RoundedRectangle(cornerRadius: 15)
-                )
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
-        .contextMenu {
-            if device == .iPhone {
-                Button(action: onIPhoneNow) {
-                    Label(ATHLTHLocalization.choose(english: "Start now", norwegian: "Start nå"),
-                          systemImage: "play.fill")
-                }
-            } else {
-                ATHLTHWatchLaunchChoices(
-                    appleAvailable: watchAvailable && canStart && !starting,
-                    garminAvailable: false, garminConnected: watchSelection.garminDataConnected,
-                    onAppleWatch: onWatchNow, onGarmin: nil
-                )
-            }
-            if device == .appleWatch && watchAvailable {
-                Button(action: onWatchCountDown) {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Countdown · 30 seconds",
-                        norwegian: "Nedtelling · 30 sekunder"
-                    ), systemImage: "timer")
-                }
-                Button(action: onWatchManual) {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Start on Watch", norwegian: "Start på klokken"
-                    ), systemImage: "applewatch")
-                }
-            }
-            if device == .iPhone || watchAvailable {
-            Menu {
-                ForEach([30, 60, 300, 600], id: \.self) { seconds in
-                    Button(seconds == 30
-                        ? ATHLTHLocalization.choose(
-                            english: "30 seconds", norwegian: "30 sekunder"
-                          ) : "\(seconds / 60) min"
-                    ) {
-                        onDelay(device, seconds)
-                    }
-                }
-                Button {
-                    customDevice = device
-                    customMinutes = 2
-                    showingCustomDelay = true
-                } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Choose duration…", norwegian: "Velg tid …"
-                    ), systemImage: "clock")
-                }
-            } label: {
-                Label(ATHLTHLocalization.choose(
-                    english: "Start later", norwegian: "Start om X tid"
-                ), systemImage: "clock")
-            }
-            }
-        }
-        .accessibilityHint(ATHLTHLocalization.choose(
-            english: "Tap to start now, or hold to schedule.",
-            norwegian: "Trykk for å starte nå, eller hold for å velge tidspunkt."
-        ))
-    }
 }
-
 
 /// Simple start for activities without delayed-start options. Choosing a
 /// device is UI state only; existing launch callbacks remain authoritative.

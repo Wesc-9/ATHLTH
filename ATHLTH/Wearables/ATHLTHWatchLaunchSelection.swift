@@ -97,30 +97,3 @@ struct ATHLTHPreferredWatchPicker: View {
         }
     }
 }
-
-/// Reused by context menus and fallback dialogs. Never routes Garmin to Apple Watch.
-struct ATHLTHWatchLaunchChoices: View {
-    let appleAvailable: Bool
-    let garminAvailable: Bool
-    let garminConnected: Bool
-    let onAppleWatch: () -> Void
-    let onGarmin: (() -> Void)?
-
-    var body: some View {
-        Button(action: onAppleWatch) {
-            Label("Apple Watch", systemImage: "applewatch")
-        }
-        .disabled(!appleAvailable)
-        if garminConnected || garminAvailable {
-            Button {
-                guard garminAvailable else { return }
-                onGarmin?()
-            } label: {
-                Label(garminAvailable ? "Garmin" : ATHLTHLocalization.choose(
-                    english: "Garmin · sync only", norwegian: "Garmin · kun datasynk"
-                ), systemImage: "watch.analog")
-            }
-            .disabled(!garminAvailable || onGarmin == nil)
-        }
-    }
-}

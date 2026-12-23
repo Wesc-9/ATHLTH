@@ -2351,7 +2351,7 @@ struct RunQuickStartSheet: View {
                 AnyView(runStartBar(canStartOverride: canStart, prepare: {
                     guard let workout = snapshot() else { return false }
                     return prepareDirectRun(workout, advanced: advanced)
-                }, simpleOverride: !advanced))
+                }))
             },
             quickStartCompleted: $directRunLaunchCompleted,
             quickStartBusy: launchInProgress || pendingStartDate != nil,
@@ -3373,8 +3373,7 @@ struct RunQuickStartSheet: View {
 
     private func runStartBar(
         canStartOverride: Bool? = nil,
-        prepare: (() -> Bool)? = nil,
-        simpleOverride: Bool? = nil
+        prepare: (() -> Bool)? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             if let launchFailure {
@@ -3464,8 +3463,7 @@ struct RunQuickStartSheet: View {
                     guard (prepare?() ?? true) else { return }
                     scheduleQuickRun(device: device, after: seconds)
                 },
-                onCancelDelay: cancelPendingQuickRun,
-                simpleMode: simpleOverride ?? !isAdvancedSetup
+                onCancelDelay: cancelPendingQuickRun
             )
             }
         }

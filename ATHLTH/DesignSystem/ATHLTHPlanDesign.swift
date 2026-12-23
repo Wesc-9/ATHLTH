@@ -345,34 +345,24 @@ struct ATHLTHPlanDesignLabView: View {
 }
 
 
-/// Shared plan-styled launch control for all Quick Train setup sheets.
-/// The recorder is chosen by the actual launch action, not by an earlier
-/// selection that could silently start a different device.
+/// Shared start control for all Quick Train setup sheets. Choosing iPhone or
+/// Apple Watch only selects the recorder; Start workout is what starts.
 struct ATHLTHQuickStartDeviceLaunchBar: View {
     let watchAvailable: Bool
     let onIPhone: () -> Void
     let onAppleWatch: () -> Void
-    /// Highlight Watch as the preferred option when it is genuinely paired.
-    /// The iPhone action remains fully available and explicit.
+    /// Preselect Watch when it is genuinely paired.
     var preferAppleWatch: Bool = false
     var supportingText: String? = nil
     var canStart: Bool = true
-    // A future live-capable Garmin adapter must supply both readiness and a launch action.
-    var garminLiveAvailable: Bool = false
-    var onGarmin: (() -> Void)? = nil
-    @State private var showingWatchChoice = false
-    private var watchSelection = ATHLTHWatchLaunchSelection()
+    /// Nil until the athlete chooses, so a Watch that connects late can still
+    /// become the suggestion without replacing a choice.
+    @State private var chosen: WorkoutCaptureDevice?
 
-    private var garminCanStart: Bool { garminLiveAvailable && onGarmin != nil }
-    private var anyWatchAvailable: Bool { watchAvailable || garminCanStart }
-    private var watchButtonEnabled: Bool { canStart && (anyWatchAvailable || watchSelection.garminDataConnected) }
-    private func startPreferredWatch() {
-        switch watchSelection.resolve(apple: watchAvailable, garmin: garminCanStart) {
-        case .appleWatch: onAppleWatch()
-        case .garmin: onGarmin?()
-        case .automatic, nil: showingWatchChoice = true
-        }
+    private var device: WorkoutCaptureDevice {
+        chosen ?? (preferAppleWatch && watchAvailable ? .appleWatch : .iPhone)
     }
+    private var ready: Bool { canStart && (device == .iPhone || watchAvailable) }
 
     private func label(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -380,76 +370,36 @@ struct ATHLTHQuickStartDeviceLaunchBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(label("START WORKOUT WITH", "START ØKT MED"))
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(1.25)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-
-            HStack(spacing: 10) {
-                launchButton(
-                    title: "iPhone",
-                    icon: "iphone",
-                    primary: !(preferAppleWatch && anyWatchAvailable),
-                    enabled: canStart,
-                    action: onIPhone
-                )
-                launchButton(
-                    title: "Watch",
-                    icon: "applewatch",
-                    primary: preferAppleWatch && anyWatchAvailable,
-                    enabled: watchButtonEnabled,
-                    action: startPreferredWatch
-                )
-                .contextMenu {
-                    ATHLTHWatchLaunchChoices(
-                        appleAvailable: watchAvailable && canStart,
-                        garminAvailable: garminCanStart && canStart,
-                        garminConnected: watchSelection.garminDataConnected,
-                        onAppleWatch: onAppleWatch, onGarmin: onGarmin
-                    )
-                }
-                .confirmationDialog(label("Choose watch", "Velg klokke"),
-                                    isPresented: $showingWatchChoice, titleVisibility: .visible) {
-                    ATHLTHWatchLaunchChoices(
-                        appleAvailable: watchAvailable && canStart,
-                        garminAvailable: garminCanStart && canStart,
-                        garminConnected: watchSelection.garminDataConnected,
-                        onAppleWatch: onAppleWatch, onGarmin: onGarmin
-                    )
-                } message: {
-                    Text(label("Only watches ready for live recording can start a workout.",
-                               "Kun klokker som er klare for live-registrering kan starte en økt."))
-                }
+            HStack(spacing: 8) {
+                choice(.iPhone, title: "iPhone", icon: "iphone", enabled: true)
+                choice(.appleWatch, title: "Apple Watch", icon: "applewatch", enabled: watchAvailable)
             }
+
+            Button {
+                if device == .appleWatch { onAppleWatch() } else { onIPhone() }
+            } label: {
+                Label(label("Start workout", "Start trening"), systemImage: "play.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHTrainDesign.ink, in: RoundedRectangle(cornerRadius: 15))
+            }
+            .buttonStyle(.plain)
+            .disabled(!ready)
+            .opacity(ready ? 1 : 0.45)
+            .accessibilityIdentifier("athlth-quick-start-launch")
 
             if !canStart {
-                Label(
-                    label(
-                        "Choose a route or workout above before starting.",
-                        "Velg rute eller treningsøkt ovenfor før du starter."
-                    ),
-                    systemImage: "info.circle"
-                )
-                .font(.caption2)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                note(label("Choose a route or workout above before starting.",
+                           "Velg rute eller treningsøkt ovenfor før du starter."))
             }
-
-            if !anyWatchAvailable {
-                Label(
-                    label(
-                        "No watch is ready for live recording. Check Settings > Health & connections > Watch, or start with iPhone.",
-                        "Ingen klokke er klar for live-registrering. Kontroller Innstillinger > Helse og tilkoblinger > Watch, eller start med iPhone."
-                    ),
-                    systemImage: "info.circle"
-                )
-                .font(.caption2)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
+            if !watchAvailable {
+                note(label("Apple Watch is not ready for live recording. Start with iPhone or reconnect your watch.",
+                           "Apple Watch er ikke klar for registrering. Start med iPhone eller koble til klokken igjen."))
             }
-
             if let supportingText {
                 Text(supportingText)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -463,78 +413,32 @@ struct ATHLTHQuickStartDeviceLaunchBar: View {
         }
     }
 
-    private func launchButton(
-        title: String,
-        icon: String,
-        primary: Bool,
-        enabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .medium))
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                Spacer(minLength: 0)
-                if !enabled {
-                    Image(systemName: "lock.fill")
-                        .font(.caption2)
-                } else {
-                    Image(systemName: "arrow.right")
-                        .font(.caption.weight(.medium))
+    private func note(_ text: String) -> some View {
+        Label(text, systemImage: "info.circle")
+            .font(.caption)
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func choice(_ option: WorkoutCaptureDevice, title: String, icon: String, enabled: Bool) -> some View {
+        let selected = device == option
+        return Button { chosen = option } label: {
+            Label(title, systemImage: selected ? "checkmark" : icon)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? ATHLTHTheme.surfaceStone : Color.clear, in: RoundedRectangle(cornerRadius: 13))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(selected ? ATHLTHTrainDesign.ink.opacity(0.55) : ATHLTHPlanDesign.outline, lineWidth: 1)
                 }
-            }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(
-                !enabled
-                    ? ATHLTHPlanDesign.secondaryInk.opacity(0.65)
-                    : primary ? Color.white : ATHLTHPlanDesign.ink
-            )
-            .background(
-                !enabled
-                    ? ATHLTHPlanDesign.outline.opacity(0.45)
-                    : primary ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.surface,
-                in: RoundedRectangle(
-                    cornerRadius: ATHLTHPlanDesign.fieldRadius,
-                    style: .continuous
-                )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: ATHLTHPlanDesign.fieldRadius,
-                    style: .continuous
-                )
-                .stroke(
-                    primary ? Color.clear : ATHLTHPlanDesign.outline,
-                    lineWidth: 1
-                )
-            }
-            .contentShape(Rectangle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel(
-            label("Start with", "Start med") + " " + title
-        )
-        .accessibilityHint(
-            enabled
-                ? label(
-                    "Starts the current workout with this recording device.",
-                    "Starter denne økten med valgt registreringsenhet."
-                )
-                : !canStart
-                    ? label(
-                        "Choose a workout or route before starting.",
-                        "Velg en økt eller rute før du starter."
-                    )
-                    : label(
-                        "Apple Watch is not ready. Check it in Settings.",
-                        "Apple Watch er ikke klar. Kontroller klokken i Innstillinger."
-                    )
-        )
+        .opacity(enabled ? 1 : 0.45)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(label("Chooses where the workout is recorded. Does not start it.",
+                                 "Velger hvor økten registreres. Starter den ikke."))
     }
 }
