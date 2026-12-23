@@ -723,7 +723,7 @@ private struct ATHLTHArenaEvidencePicker: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                 if let proof = candidate.routeProof {
-                                    Text(String(format: "GPS-rutematch %.0f %%", proof.matchPercent))
+                                    Text(String(format: ATHLTHLocalization.choose(english: "GPS route match %.0f%%", norwegian: "GPS-rutematch %.0f %%"), proof.matchPercent))
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(ATHLTHTheme.accentDeep)
                                 }

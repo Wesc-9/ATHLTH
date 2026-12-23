@@ -1638,7 +1638,7 @@ struct ATHLTHArenaSeasonDetailView: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(tournament.title)
                                             .font(.subheadline.weight(.semibold))
-                                        Text(tournament.format.title + " · Utkast")
+                                        Text(tournament.format.title + ATHLTHLocalization.choose(english: " · Draft", norwegian: " · Utkast"))
                                             .font(.caption)
                                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
                                     }
@@ -2030,8 +2030,8 @@ struct ATHLTHArenaSeasonDetailView: View {
                                 Text(tournament.title)
                                     .font(.subheadline.weight(.semibold))
                                 Text(tournament.format.title + " · " +
-                                     (tournament.status == "completed" ? "Fullført" :
-                                      tournament.status == "active" ? "Pågår" : "Invitasjoner"))
+                                     (tournament.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") :
+                                      tournament.status == "active" ? ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår") : ATHLTHLocalization.choose(english: "Invitations", norwegian: "Invitasjoner")))
                                     .font(.caption)
                                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                             }
