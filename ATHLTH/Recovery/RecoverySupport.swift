@@ -1733,7 +1733,7 @@ struct RecoverySorenessLogView: View {
                             }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(title), \(score) av 5")
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "\(title), \(score) of 5", norwegian: "\(title), \(score) av 5"))
                     .accessibilityAddTraits(value == score ? [.isSelected] : [])
                 }
             }

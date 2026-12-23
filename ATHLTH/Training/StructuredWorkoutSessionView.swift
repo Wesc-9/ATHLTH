@@ -426,7 +426,7 @@ struct StructuredWorkoutSessionView: View {
                                 toggleStructuredPause()
                             } label: {
                                 Label(
-                                    pausedAt == nil ? "Pause" : "Fortsett",
+                                    pausedAt == nil ? "Pause" : ATHLTHLocalization.choose(english: "Resume", norwegian: "Fortsett"),
                                     systemImage: pausedAt == nil ? "pause.fill" : "play.fill"
                                 ).font(.caption.weight(.semibold))
                             }
@@ -1106,7 +1106,7 @@ struct StructuredWorkoutSessionView: View {
                         Image(systemName: spotify.isPlaying ? "pause.fill" : "play.fill")
                             .frame(width: 48, height: 48)
                     }
-                    .accessibilityLabel(spotify.isPlaying ? "Pause Spotify" : "Spill Spotify")
+                    .accessibilityLabel(spotify.isPlaying ? "Pause Spotify" : ATHLTHLocalization.choose(english: "Play Spotify", norwegian: "Spill Spotify"))
                     Button { spotify.skipToNext() } label: {
                         Image(systemName: "forward.end.fill").frame(width: 48, height: 48)
                     }

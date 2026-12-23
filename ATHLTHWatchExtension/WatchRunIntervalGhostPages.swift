@@ -72,8 +72,8 @@ struct WatchRunIntervalFocusPage: View {
                         HStack(spacing: 5) {
                             Image(systemName: "figure.run")
                             Text(lead >= 0
-                                ? "\(Int(lead.rounded())) m foran Ghost"
-                                : "\(Int(abs(lead).rounded())) m bak Ghost")
+                                ? ATHLTHLocalization.choose(english: "\(Int(lead.rounded())) m ahead of Ghost", norwegian: "\(Int(lead.rounded())) m foran Ghost")
+                                : ATHLTHLocalization.choose(english: "\(Int(abs(lead).rounded())) m behind Ghost", norwegian: "\(Int(abs(lead).rounded())) m bak Ghost"))
                                 .monospacedDigit()
                         }
                         .font(.system(size: 11, weight: .semibold))
@@ -82,7 +82,9 @@ struct WatchRunIntervalFocusPage: View {
                         if workout.structuredRunningWorkout?.soloGhostRace == true,
                            let pace = step.ghostPaceSecondsPerKilometer,
                            let gap = ATHLTHSoloGhostComparison.timeGap(leadMeters: lead, pace: pace) {
-                            Text("\(Int(abs(gap).rounded())) sek \(gap >= 0 ? "foran" : "bak")")
+                            Text("\(Int(abs(gap).rounded())) " + (gap >= 0
+                                ? ATHLTHLocalization.choose(english: "sec ahead", norwegian: "sek foran")
+                                : ATHLTHLocalization.choose(english: "sec behind", norwegian: "sek bak")))
                                 .font(.system(size: 10, weight: .medium))
                                 .monospacedDigit()
                         }

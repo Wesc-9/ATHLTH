@@ -163,7 +163,7 @@ struct ATHLTHCompetitionCaptureContext: Codable, Equatable {
     var lapState: ATHLTHCompetitionGPSLapState = .init()
 
     var lapSummary: String {
-        "\(lapState.laps)/\(raceRules.lapCount) runder"
+        ATHLTHLocalization.choose(english: "\(lapState.laps)/\(raceRules.lapCount) laps", norwegian: "\(lapState.laps)/\(raceRules.lapCount) runder")
     }
 
     var isRaceArmed: Bool { Date() >= startSignalAt }
@@ -321,7 +321,7 @@ enum ATHLTHCompetitionAutoReporting {
     static func syncStatus(tournamentID: UUID, userID: UUID) -> String? {
         guard enabled(tournamentID: tournamentID, userID: userID) else { return nil }
         let count = pending(userID: userID).filter { $0.consent.tournamentID == tournamentID }.count
-        if count > 0 { return "\(count) resultat(er) venter på synkronisering." }
+        if count > 0 { return ATHLTHLocalization.choose(english: "\(count) result(s) waiting to sync.", norwegian: "\(count) resultat(er) venter på synkronisering.") }
         return lastErrors[userID]
     }
     static func retryPending(userID: UUID) async {
@@ -337,7 +337,7 @@ enum ATHLTHCompetitionAutoReporting {
             }
             if item.deadline <= Date() {
                 savePending(pending(userID: userID).filter { $0.id != item.id }, userID: userID)
-                lastErrors[userID] = "Et resultat kunne ikke synkroniseres før øvelsesfristen."
+                lastErrors[userID] = ATHLTHLocalization.choose(english: "A result couldn't be synced before the exercise deadline.", norwegian: "Et resultat kunne ikke synkroniseres før øvelsesfristen.")
                 continue
             }
             do {
@@ -346,7 +346,7 @@ enum ATHLTHCompetitionAutoReporting {
                     started: item.started, ended: item.ended)
                 savePending(pending(userID: userID).filter { $0.id != item.id }, userID: userID)
             } catch {
-                lastErrors[userID] = "Resultatet venter på ny innsending."
+                lastErrors[userID] = ATHLTHLocalization.choose(english: "The result is waiting to be sent again.", norwegian: "Resultatet venter på ny innsending.")
                 break
             }
         }
@@ -453,7 +453,7 @@ enum ATHLTHCompetitionAutoReporting {
         } catch {
             // The workout remains saved locally. Without a server target, do
             // not guess which competition exercise should receive the result.
-            lastErrors[userID] = "Kunne ikke hente åpne konkurranseøvelser. Bruk treningshistorikken for å registrere resultatet."
+            lastErrors[userID] = ATHLTHLocalization.choose(english: "Couldn't load open competition exercises. Use your training history to record the result.", norwegian: "Kunne ikke hente åpne konkurranseøvelser. Bruk treningshistorikken for å registrere resultatet.")
         }
     }
 }

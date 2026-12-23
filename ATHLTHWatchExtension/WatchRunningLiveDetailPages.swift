@@ -76,7 +76,7 @@ struct WatchRunHeartRateDetailPage: View {
                 }
             }
             if workout.effectiveAppleLiveHeartRateZones != nil {
-                Text("Apple Helse").font(.system(size: 10)).foregroundStyle(WatchTheme.textSecondary)
+                Text(ATHLTHLocalization.choose(english: "Apple Health", norwegian: "Apple Helse")).font(.system(size: 10)).foregroundStyle(WatchTheme.textSecondary)
             } else if let max = workout.liveZoneMaximumHeartRateBPM {
                 Text(ATHLTHLocalization.choose(
                     english: "Based on HRmax", norwegian: "Fra makspuls"

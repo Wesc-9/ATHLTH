@@ -1820,11 +1820,11 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
                 store?.diagnosticInProgress = false
                 store?.diagnosticMessage = ok
                     ? (action == .workoutPackage
-                       ? "Klokken bekreftet mottak og dekoding av testpakken."
+                       ? ATHLTHLocalization.choose(english: "The watch confirmed that it received and decoded the test package.", norwegian: "Klokken bekreftet mottak og dekoding av testpakken.")
                        : action == .coachPipeline
-                           ? "Audio Coach godtok testen. Bekreft at du hører valgt stemme på klokken."
-                           : "Klokken bekreftet testkommandoen. Bekreft selv at lyd eller vibrasjon ble registrert.")
-                    : "Testen ble ikke bekreftet. Kontroller at klokken er oppdatert og ikke i en økt."
+                           ? ATHLTHLocalization.choose(english: "Audio Coach accepted the test. Confirm that you hear the selected voice on the watch.", norwegian: "Audio Coach godtok testen. Bekreft at du hører valgt stemme på klokken.")
+                           : ATHLTHLocalization.choose(english: "The watch confirmed the test command. Check for yourself that you noticed the sound or vibration.", norwegian: "Klokken bekreftet testkommandoen. Bekreft selv at lyd eller vibrasjon ble registrert."))
+                    : ATHLTHLocalization.choose(english: "The test was not confirmed. Check that the watch is up to date and not in a workout.", norwegian: "Testen ble ikke bekreftet. Kontroller at klokken er oppdatert og ikke i en økt.")
             }
         }
     }

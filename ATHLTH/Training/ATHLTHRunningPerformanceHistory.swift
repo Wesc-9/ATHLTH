@@ -116,7 +116,7 @@ struct ATHLTHCompletedRunningPerformance: Identifiable, Codable, Hashable {
               fullyStructured || hasMeasuredMinutes || solo != nil else { return nil }
         id = watch.id
         workoutID = watch.structuredWorkoutSourceID
-        let fallbackTitle = watch.kind == .walking ? "Gåtur" : "Løpeøkt"
+        let fallbackTitle = watch.kind == .walking ? ATHLTHLocalization.choose(english: "Walk", norwegian: "Gåtur") : ATHLTHLocalization.choose(english: "Run", norwegian: "Løpeøkt")
         title = ATHLTHRunningResultPresentation.titleForRun(
             watch.structuredWorkoutTitle ?? (solo != nil ? "Ghost Race" : fallbackTitle),
             fallback: fallbackTitle

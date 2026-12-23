@@ -90,7 +90,7 @@ enum ATHLTHPlanWorkoutCardPresentation {
                 : "\(Int(distance.rounded())) m")
         }
         if let sets = block.setCount, sets > 1, block.kind == .exercise {
-            facts.append("\(sets) sett")
+            facts.append(ATHLTHLocalization.choose(english: "\(sets) sets", norwegian: "\(sets) sett"))
         }
         if let reps = block.repetitions, reps > 0 { facts.append("\(reps) reps") }
         if let kilograms = block.targetWeightKilograms,

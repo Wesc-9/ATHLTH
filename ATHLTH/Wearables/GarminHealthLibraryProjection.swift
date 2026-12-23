@@ -52,7 +52,7 @@ extension GarminPersonalLocalStore {
         let choice = sourceMetric.map { preference(for: $0, account: account) } ?? preference(for: account)
         if choice != .garmin,
            let apple, apple.isFinite, apple >= 0, (zeroAllowed || apple > 0) { return nil }
-        return GarminLibraryReading(value: value, source: metric == .hrv ? "Garmin natt-HRV" : "Garmin")
+        return GarminLibraryReading(value: value, source: metric == .hrv ? ATHLTHLocalization.choose(english: "Garmin overnight HRV", norwegian: "Garmin natt-HRV") : "Garmin")
     }
 
     func libraryHistory(_ metric: ATHLTHInsightHealthMetric, account: UUID,

@@ -51,7 +51,7 @@ struct ATHLTHTrophyCoreView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 trophy.isUnlocked
-                    ? "\(trophy.title), \(trophy.stageLabel), \(trophy.isPrestigeTrophy ? "gullpokal" : ATHLTHMedalMetal(rarity: revealRarity ?? trophy.displayRarity).title)"
+                    ? "\(trophy.title), \(trophy.stageLabel), \(trophy.isPrestigeTrophy ? ATHLTHLocalization.choose(english: "gold trophy", norwegian: "gullpokal") : ATHLTHMedalMetal(rarity: revealRarity ?? trophy.displayRarity).title)"
                     : "\(trophy.title), \(ATHLTHLocalization.choose(english: "Locked", norwegian: "Låst"))"
             )
 

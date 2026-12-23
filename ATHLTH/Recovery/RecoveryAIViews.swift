@@ -2630,12 +2630,12 @@ struct RecoveryCoachView: View {
                 guard accepted.contains(event.id), ["upcoming", "live"].contains(event.status),
                       (event.endsAt ?? event.startsAt) >= now else { return nil }
                 let duration = event.endsAt.map { max(1, Int($0.timeIntervalSince(event.startsAt) / 60)) }
-                return .init(id: event.id, title: "Klubbøkt", activity: event.activityType,
+                return .init(id: event.id, title: ATHLTHLocalization.choose(english: "Club workout", norwegian: "Klubbøkt"), activity: event.activityType,
                              start: event.startsAt, durationMinutes: duration)
             }
             if coachTournamentCalendar.accountID == owner {
                 commitments += coachTournamentCalendar.items.filter { $0.deadlineAt >= now }.map {
-                    .init(id: $0.id, title: "Konkurranse", activity: "competition",
+                    .init(id: $0.id, title: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"), activity: "competition",
                           start: max($0.opensAt, now), durationMinutes: nil)
                 }
             }

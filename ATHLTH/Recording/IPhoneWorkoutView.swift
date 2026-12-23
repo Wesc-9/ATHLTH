@@ -1546,15 +1546,19 @@ struct IPhoneWorkoutView: View {
                                         Text("Ghost Race · resultat").font(.subheadline.weight(.semibold))
                                         Text(soloGhostOutcome(comparison.outcome))
                                             .font(.headline)
-                                        Text("\(Int(abs(comparison.timeGapSeconds).rounded())) sek \(comparison.timeGapSeconds >= 0 ? "foran" : "bak")")
+                                        Text("\(Int(abs(comparison.timeGapSeconds).rounded())) " + (comparison.timeGapSeconds >= 0
+                                            ? ATHLTHLocalization.choose(english: "sec ahead", norwegian: "sek foran")
+                                            : ATHLTHLocalization.choose(english: "sec behind", norwegian: "sek bak")))
                                             .font(.caption.monospacedDigit())
                                         if step.distanceMeters == nil || comparison.outcome == .incomplete {
-                                            Text("\(Int(abs(comparison.leadMeters).rounded())) m \(comparison.leadMeters >= 0 ? "foran" : "bak")")
+                                            Text("\(Int(abs(comparison.leadMeters).rounded())) m " + (comparison.leadMeters >= 0
+                                                ? ATHLTHLocalization.choose(english: "ahead", norwegian: "foran")
+                                                : ATHLTHLocalization.choose(english: "behind", norwegian: "bak")))
                                                 .font(.caption.monospacedDigit())
                                         }
                                         Text("Ghost \(GhostTargetPaceFormatter.text(secondsPerKilometer: pace))/km")
                                             .font(.caption).foregroundStyle(.secondary)
-                                        Text("Løpsdel: " + ATHLTHRunStepCountdown.display(race.activeSeconds))
+                                        Text(ATHLTHLocalization.choose(english: "Run segment: ", norwegian: "Løpsdel: ") + ATHLTHRunStepCountdown.display(race.activeSeconds))
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
@@ -1709,7 +1713,7 @@ struct IPhoneWorkoutView: View {
 
                                 if workout.healthID == nil || workout.healthRoutePending == true {
                                     Button(
-                                        workout.healthID == nil ? "Kopier til Apple Helse" : "Prøv GPS-overføring på nytt"
+                                        workout.healthID == nil ? ATHLTHLocalization.choose(english: "Copy to Apple Health", norwegian: "Kopier til Apple Helse") : ATHLTHLocalization.choose(english: "Try GPS transfer again", norwegian: "Prøv GPS-overføring på nytt")
                                     ) {
                                         Task {
                                             await health
@@ -4708,9 +4712,9 @@ final class ATHLTHLiveRouteDisplayProjection {
 
 private func soloGhostOutcome(_ outcome: ATHLTHSoloGhostComparison.Outcome) -> String {
     switch outcome {
-    case .ahead: return "Du slo ghosten"
-    case .behind: return "Ghosten vant"
-    case .tied: return "Uavgjort"
-    case .incomplete: return "Målet ble ikke fullført"
+    case .ahead: return ATHLTHLocalization.choose(english: "You beat the ghost", norwegian: "Du slo ghosten")
+    case .behind: return ATHLTHLocalization.choose(english: "The ghost won", norwegian: "Ghosten vant")
+    case .tied: return ATHLTHLocalization.choose(english: "Tie", norwegian: "Uavgjort")
+    case .incomplete: return ATHLTHLocalization.choose(english: "The target was not completed", norwegian: "Målet ble ikke fullført")
     }
 }
