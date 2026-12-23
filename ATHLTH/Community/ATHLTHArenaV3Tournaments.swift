@@ -5,9 +5,9 @@ private enum ATHLTHTournamentInviteSource: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .friends: return "Venner"
-        case .club: return "Klubb"
-        case .others: return "Andre"
+        case .friends: return ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
+        case .club: return ATHLTHLocalization.choose(english: "Club", norwegian: "Klubb")
+        case .others: return ATHLTHLocalization.choose(english: "Others", norwegian: "Andre")
         }
     }
     var icon: String {
@@ -192,12 +192,12 @@ struct ATHLTHTournamentCreator: View {
 
     private var reviewHint: String {
         if let entrySetupIssue { return entrySetupIssue }
-        if effectiveTitle.count < 3 { return "Legg til et navn på konkurransen." }
-        if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Velg minst én tilgjengelig treningsform." }
-        if isDuel && participantCount != 2 { return "Velg én motstander." }
-        if participantCount < (isSingleEvent ? 3 : format == .cup ? 4 : 2) && !isDuel { return "Legg til flere deltakere." }
-        if usesExplicitExercises && totalExerciseCount == 0 { return "Legg til minst én konkurranseøvelse." }
-        return "Fullfør konkurranseoppsettet."
+        if effectiveTitle.count < 3 { return ATHLTHLocalization.choose(english: "Add a name for the competition.", norwegian: "Legg til et navn på konkurransen.") }
+        if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return ATHLTHLocalization.choose(english: "Choose at least one available activity.", norwegian: "Velg minst én tilgjengelig treningsform.") }
+        if isDuel && participantCount != 2 { return ATHLTHLocalization.choose(english: "Choose one opponent.", norwegian: "Velg én motstander.") }
+        if participantCount < (isSingleEvent ? 3 : format == .cup ? 4 : 2) && !isDuel { return ATHLTHLocalization.choose(english: "Add more participants.", norwegian: "Legg til flere deltakere.") }
+        if usesExplicitExercises && totalExerciseCount == 0 { return ATHLTHLocalization.choose(english: "Add at least one competition exercise.", norwegian: "Legg til minst én konkurranseøvelse.") }
+        return ATHLTHLocalization.choose(english: "Finish setting up the competition.", norwegian: "Fullfør konkurranseoppsettet.")
     }
 
     private func showReview() {
@@ -463,12 +463,12 @@ struct ATHLTHTournamentCreator: View {
         let ownHandle = session.profile.username.trimmingCharacters(in: .whitespacesAndNewlines)
         let current = ATHLTHTournamentParticipant(
             id: session.profile.userID,
-            username: ownHandle.isEmpty ? "Du" : ownHandle
+            username: ownHandle.isEmpty ? ATHLTHLocalization.choose(english: "You", norwegian: "Du") : ownHandle
         )
         return [current] + chosenIDs.sorted { $0.uuidString < $1.uuidString }
             .map { id in
                 ATHLTHTournamentParticipant(
-                    id: id, username: chosenNames[id] ?? "Utøver"
+                    id: id, username: chosenNames[id] ?? ATHLTHLocalization.choose(english: "Athlete", norwegian: "Utøver")
                 )
             }
     }
@@ -512,42 +512,42 @@ struct ATHLTHTournamentCreator: View {
 
     private var publicationIssue: String? {
         if let entrySetupIssue { return entrySetupIssue }
-        if effectiveTitle.count < 3 { return "Legg til et navn på konkurransen." }
-        if busy { return "Deltakerlisten oppdateres." }
-        if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return "Velg tilgjengelige konkurransegrener." }
-        if (isDuel ? participantCount != 2 : participantCount < (isSingleEvent ? 3 : format == .cup ? 4 : 2)) { return "Kontroller antall deltakere." }
-        if isDuel && competitionSettings.race.discipline != .workout { return "Velg treningsøkt som konkurranseform." }
+        if effectiveTitle.count < 3 { return ATHLTHLocalization.choose(english: "Add a name for the competition.", norwegian: "Legg til et navn på konkurransen.") }
+        if busy { return ATHLTHLocalization.choose(english: "The participant list is updating.", norwegian: "Deltakerlisten oppdateres.") }
+        if !ATHLTHTournamentActivity.canCreate(with: allowedActivities) { return ATHLTHLocalization.choose(english: "Choose available competition disciplines.", norwegian: "Velg tilgjengelige konkurransegrener.") }
+        if (isDuel ? participantCount != 2 : participantCount < (isSingleEvent ? 3 : format == .cup ? 4 : 2)) { return ATHLTHLocalization.choose(english: "Check the number of participants.", norwegian: "Kontroller antall deltakere.") }
+        if isDuel && competitionSettings.race.discipline != .workout { return ATHLTHLocalization.choose(english: "Choose workout as the competition format.", norwegian: "Velg treningsøkt som konkurranseform.") }
         if isSingleEvent && competitionSettings.race.discipline != .workout &&
-            (allowedActivities.count != 1 || resolvedExerciseCount != 1 || exerciseMode == .open) { return "Denne konkurranseformen krever én gren og én øvelse." }
+            (allowedActivities.count != 1 || resolvedExerciseCount != 1 || exerciseMode == .open) { return ATHLTHLocalization.choose(english: "This competition format requires one discipline and one exercise.", norwegian: "Denne konkurranseformen krever én gren og én øvelse.") }
         if let issue = competitionSettings.validationIssue { return issue }
         if !plannedMeasures.isEmpty && !manualPublicationReady {
             if plannedMeasures.contains(where: { $0.activity == .running || $0.activity == .walking }) {
-                return "Egendefinerte kondisjonsmål kan lagres som utkast. Velg et godkjent distanse- eller tidsmål for å sende invitasjonen."
+                return ATHLTHLocalization.choose(english: "Custom cardio targets can be saved as a draft. Choose an approved distance or time target to send the invitation.", norwegian: "Egendefinerte kondisjonsmål kan lagres som utkast. Velg et godkjent distanse- eller tidsmål for å sende invitasjonen.")
             }
-            if proofMode != .opponent { return "Velg manuell resultatgodkjenning." }
-            if exerciseMode != .owner { return "Velg en fast øvelsesliste." }
-            if competitionSettings.race.recordingDevice != .any { return "Tilpassede styrkemål krever valgfri registreringsenhet." }
-            if competitionSettings.race.effectiveScoringMode.needsGoal { return "Velg en poengmodell uten separat måltall for tilpassede styrkemål." }
-            return "Kontroller målereglene og at hver bibliotekøvelse bare er valgt én gang."
+            if proofMode != .opponent { return ATHLTHLocalization.choose(english: "Choose manual result approval.", norwegian: "Velg manuell resultatgodkjenning.") }
+            if exerciseMode != .owner { return ATHLTHLocalization.choose(english: "Choose a fixed exercise list.", norwegian: "Velg en fast øvelsesliste.") }
+            if competitionSettings.race.recordingDevice != .any { return ATHLTHLocalization.choose(english: "Custom strength targets require any recording device to be allowed.", norwegian: "Tilpassede styrkemål krever valgfri registreringsenhet.") }
+            if competitionSettings.race.effectiveScoringMode.needsGoal { return ATHLTHLocalization.choose(english: "Choose a scoring model without a separate target value for custom strength targets.", norwegian: "Velg en poengmodell uten separat måltall for tilpassede styrkemål.") }
+            return ATHLTHLocalization.choose(english: "Check the target rules, and that each library exercise is only selected once.", norwegian: "Kontroller målereglene og at hver bibliotekøvelse bare er valgt én gang.")
         }
-        if !competitionSettings.race.isOperational && !manualPublicationReady { return "Valgt konkurranseform eller registreringskrav støttes ikke ennå." }
-        if usesExplicitExercises && totalExerciseCount == 0 { return "Legg til minst én konkurranseøvelse." }
-        if !competitionSettings.environmentsCanPublish(activities: allowedActivities) { return "Velg et felles treningsmiljø. Individuelle miljøkrav kan foreløpig ikke publiseres." }
-        if !competitionSettings.environmentsValid(activities: allowedActivities, exerciseActivities: exerciseActivities) { return "Kontroller treningsmiljøet for hver øvelse." }
+        if !competitionSettings.race.isOperational && !manualPublicationReady { return ATHLTHLocalization.choose(english: "The selected competition format or recording requirement is not supported yet.", norwegian: "Valgt konkurranseform eller registreringskrav støttes ikke ennå.") }
+        if usesExplicitExercises && totalExerciseCount == 0 { return ATHLTHLocalization.choose(english: "Add at least one competition exercise.", norwegian: "Legg til minst én konkurranseøvelse.") }
+        if !competitionSettings.environmentsCanPublish(activities: allowedActivities) { return ATHLTHLocalization.choose(english: "Choose a shared training environment. Individual environment requirements cannot be published yet.", norwegian: "Velg et felles treningsmiljø. Individuelle miljøkrav kan foreløpig ikke publiseres.") }
+        if !competitionSettings.environmentsValid(activities: allowedActivities, exerciseActivities: exerciseActivities) { return ATHLTHLocalization.choose(english: "Check the training environment for each exercise.", norwegian: "Kontroller treningsmiljøet for hver øvelse.") }
         if !scoringValid {
             if let missing = (competitionSettings.selectedExerciseIDs ?? []).first(where: { exerciseDetails[$0] == nil }) {
-                return "Mangler øvelsesdetaljer for " + (rematchNames[missing] ?? "en valgt øvelse") + ". Prøv å hente øvelsen på nytt."
+                return ATHLTHLocalization.choose(english: "Missing exercise details for ", norwegian: "Mangler øvelsesdetaljer for ") + (rematchNames[missing] ?? ATHLTHLocalization.choose(english: "a selected exercise", norwegian: "en valgt øvelse")) + ATHLTHLocalization.choose(english: ". Try loading the exercise again.", norwegian: ". Prøv å hente øvelsen på nytt.")
             }
-            return "Kontroller resultatmål og resultatgodkjenning."
+            return ATHLTHLocalization.choose(english: "Check the result measure and result approval.", norwegian: "Kontroller resultatmål og resultatgodkjenning.")
         }
-        if isRematch && (exerciseMode != .owner || resolvedExerciseCount == 0) { return "Velg øvelser til rematchen." }
-        if isSingleEvent && competitionSettings.race.discipline == .workout && proofMode == .verified { return "Velg manuell resultatgodkjenning." }
+        if isRematch && (exerciseMode != .owner || resolvedExerciseCount == 0) { return ATHLTHLocalization.choose(english: "Choose exercises for the rematch.", norwegian: "Velg øvelser til rematchen.") }
+        if isSingleEvent && competitionSettings.race.discipline == .workout && proofMode == .verified { return ATHLTHLocalization.choose(english: "Choose manual result approval.", norwegian: "Velg manuell resultatgodkjenning.") }
         if !competitionSettings.coachExerciseIDs.isEmpty &&
-            (exerciseMode != .owner || competitionSettings.coachExerciseIDs.count != resolvedExerciseCount) { return "Kontroller Coach-øvelsene." }
-        if fixedActivity.map({ allowedActivities != Set([$0]) }) == true { return "Konkurransens gren må samsvare med valgt aktivitet." }
-        if !isSingleEvent && !ATHLTHTournamentCadence.options.contains(cadenceDays) { return "Velg et gyldig rundeintervall." }
-        if inviteSource == .club && selectedClubID == nil { return "Velg klubb." }
-        if exerciseMode == .vote && !(proposalsCloseAt > Date().addingTimeInterval(120) && votesCloseAt > proposalsCloseAt && votesCloseAt < Date().addingTimeInterval(30 * 86_400)) { return "Kontroller fristene for forslag og avstemning." }
+            (exerciseMode != .owner || competitionSettings.coachExerciseIDs.count != resolvedExerciseCount) { return ATHLTHLocalization.choose(english: "Check the Coach exercises.", norwegian: "Kontroller Coach-øvelsene.") }
+        if fixedActivity.map({ allowedActivities != Set([$0]) }) == true { return ATHLTHLocalization.choose(english: "The competition discipline must match the selected activity.", norwegian: "Konkurransens gren må samsvare med valgt aktivitet.") }
+        if !isSingleEvent && !ATHLTHTournamentCadence.options.contains(cadenceDays) { return ATHLTHLocalization.choose(english: "Choose a valid round interval.", norwegian: "Velg et gyldig rundeintervall.") }
+        if inviteSource == .club && selectedClubID == nil { return ATHLTHLocalization.choose(english: "Choose a club.", norwegian: "Velg klubb.") }
+        if exerciseMode == .vote && !(proposalsCloseAt > Date().addingTimeInterval(120) && votesCloseAt > proposalsCloseAt && votesCloseAt < Date().addingTimeInterval(30 * 86_400)) { return ATHLTHLocalization.choose(english: "Check the deadlines for suggestions and voting.", norwegian: "Kontroller fristene for forslag og avstemning.") }
         return nil
     }
 
@@ -575,11 +575,11 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-            .navigationTitle(showsReviewScreen ? "Sammendrag" : fixedInvitees == nil ? "Ny konkurranse" : "Regler")
+            .navigationTitle(showsReviewScreen ? ATHLTHLocalization.choose(english: "Summary", norwegian: "Sammendrag") : fixedInvitees == nil ? ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse") : ATHLTHLocalization.choose(english: "Rules", norwegian: "Regler"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(showsReviewScreen ? "Tilbake" : fixedInvitees == nil ? "Avbryt" : "Tilbake") {
+                    Button(showsReviewScreen ? ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake") : fixedInvitees == nil ? ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt") : ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake")) {
                         if showsReviewScreen {
                             returnToRules()
                         } else {
@@ -713,7 +713,7 @@ struct ATHLTHTournamentCreator: View {
         .athlthStablePresentationBoundary()
         .fullScreenCover(isPresented: $showingDuelRoute.keepingPresentedWhenInactive(scenePhase)) {
             NavigationStack {
-                SavedRoutesView(selectionTitle: "Konkurranserute") { route in
+                SavedRoutesView(selectionTitle: ATHLTHLocalization.choose(english: "Competition route", norwegian: "Konkurranserute")) { route in
                     if addingRouteMeasure {
                         convertingLibraryID = nil
                         saveMeasure(ATHLTHCompetitionMeasureDraft(activity: routeMeasureActivity,
@@ -751,9 +751,9 @@ struct ATHLTHTournamentCreator: View {
                     exerciseDetails[item.id] = item
                 }
                 rematchSearchError = Set(details.map(\.id)).isSuperset(of: Set(missing)) ? nil :
-                    "Noen konkurranseøvelser er ikke tilgjengelige. Fjern dem eller prøv igjen."
+                    ATHLTHLocalization.choose(english: "Some competition exercises are unavailable. Remove them or try again.", norwegian: "Noen konkurranseøvelser er ikke tilgjengelige. Fjern dem eller prøv igjen.")
             } catch {
-                if !Task.isCancelled { rematchSearchError = "Kunne ikke hente øvelsesdetaljer. Prøv igjen når du er tilkoblet." }
+                if !Task.isCancelled { rematchSearchError = ATHLTHLocalization.choose(english: "Could not load exercise details. Try again when you are online.", norwegian: "Kunne ikke hente øvelsesdetaljer. Prøv igjen når du er tilkoblet.") }
             }
         }
         .athlthStablePresentationBoundary()
@@ -781,7 +781,7 @@ struct ATHLTHTournamentCreator: View {
             do {
                 clubs = try await directory.manageableClubs()
             } catch {
-                errorMessage = "Kunne ikke laste klubbene."
+                errorMessage = ATHLTHLocalization.choose(english: "Could not load your clubs.", norwegian: "Kunne ikke laste klubbene.")
             }
         }
         .task(id: activeClubID) {
@@ -798,14 +798,14 @@ struct ATHLTHTournamentCreator: View {
                 applyTemplate(saved)
             }
         }
-        .alert("Lagre konkurransemal", isPresented: $showingSaveTemplate) {
-            TextField("Navn på mal", text: $templateName)
-            Button("Avbryt", role: .cancel) {}
-            Button("Lagre") {
+        .alert(ATHLTHLocalization.choose(english: "Save competition template", norwegian: "Lagre konkurransemal"), isPresented: $showingSaveTemplate) {
+            TextField(ATHLTHLocalization.choose(english: "Template name", norwegian: "Navn på mal"), text: $templateName)
+            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt"), role: .cancel) {}
+            Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
                 Task { await storeTemplate() }
             }
         } message: {
-            Text("Malen lagrer regler og øvelser, men ingen venner, invitasjoner eller gamle startdatoer.")
+            Text(ATHLTHLocalization.choose(english: "The template saves rules and exercises, but no friends, invitations or previous start dates.", norwegian: "Malen lagrer regler og øvelser, men ingen venner, invitasjoner eller gamle startdatoer."))
         }
         .athlthStablePresentationBoundary()
         .fullScreenCover(isPresented: $showingCompetitionCoach) {
@@ -928,8 +928,8 @@ struct ATHLTHTournamentCreator: View {
                     competitionInvitationPace
                     if isSingleEvent {
                         Label(competitionSettings.race.discipline == .workout
-                              ? "Hver øvelse får en egen resultatmåling. Plasseringen i hver øvelse gir poeng til sammenlagtlisten."
-                              : "Sprint, distanse, tid og runder krever én gren og én øvelse. Velg Treningsøkt for å kombinere flere øvelser og grener.",
+                              ? ATHLTHLocalization.choose(english: "Each exercise gets its own result measurement. Placement in each exercise earns points for the overall standings.", norwegian: "Hver øvelse får en egen resultatmåling. Plasseringen i hver øvelse gir poeng til sammenlagtlisten.")
+                              : ATHLTHLocalization.choose(english: "Sprint, distance, time and laps require one discipline and one exercise. Choose Workout to combine several exercises and disciplines.", norwegian: "Sprint, distanse, tid og runder krever én gren og én øvelse. Velg Treningsøkt for å kombinere flere øvelser og grener."),
                               systemImage: "info.circle")
                             .font(.caption)
                             .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -937,7 +937,7 @@ struct ATHLTHTournamentCreator: View {
                     }
                     if let fixedActivity {
                         Label(
-                            "Konkurransen gjelder bare \(fixedActivity.title)",
+                            ATHLTHLocalization.choose(english: "This competition is for \(fixedActivity.title) only", norwegian: "Konkurransen gjelder bare \(fixedActivity.title)"),
                             systemImage: fixedActivity.symbol
                         )
                         .font(.subheadline.weight(.semibold))
@@ -948,7 +948,7 @@ struct ATHLTHTournamentCreator: View {
                             .font(.caption).foregroundStyle(.orange)
                     }
                     if !competitionSettings.race.isOperational && !manualPublicationReady {
-                        Label(plannedMeasures.isEmpty ? "Dette oppsettet kan lagres som mal, men publisering krever videre støtte i den universelle treningsmotoren." : "Tilpassede mål som ikke støttes av valgt konkurranseform, kan lagres som mal.",
+                        Label(plannedMeasures.isEmpty ? ATHLTHLocalization.choose(english: "This setup can be saved as a template, but publishing requires further support in the universal workout engine.", norwegian: "Dette oppsettet kan lagres som mal, men publisering krever videre støtte i den universelle treningsmotoren.") : ATHLTHLocalization.choose(english: "Custom targets that are not supported by the selected competition format can be saved as a template.", norwegian: "Tilpassede mål som ikke støttes av valgt konkurranseform, kan lagres som mal."),
                               systemImage: "exclamationmark.triangle")
                             .font(.caption)
                             .foregroundStyle(.orange)
@@ -1051,7 +1051,7 @@ struct ATHLTHTournamentCreator: View {
             } label: {
                 HStack(spacing: 8) {
                     if publishing { ProgressView().tint(.white) }
-                    Text(showsSendAction ? (publishing ? "Sender…" : isDuel ? "Send invitasjon" : "Send invitasjoner") : "Fortsett til sammendrag")
+                    Text(showsSendAction ? (publishing ? ATHLTHLocalization.choose(english: "Sending…", norwegian: "Sender…") : isDuel ? ATHLTHLocalization.choose(english: "Send invitation", norwegian: "Send invitasjon") : ATHLTHLocalization.choose(english: "Send invitations", norwegian: "Send invitasjoner")) : ATHLTHLocalization.choose(english: "Continue to summary", norwegian: "Fortsett til sammendrag"))
                     if !showsSendAction { Image(systemName: "arrow.right") }
                 }
                 .font(.headline)
@@ -1228,7 +1228,7 @@ struct ATHLTHTournamentCreator: View {
             let clean = invitationPaceText.trimmingCharacters(in: .whitespacesAndNewlines)
             let pace = mode == "none" || clean.isEmpty ? nil : ATHLTHGhostPaceTimeConversion.paceSeconds(from: clean)
             if mode != "none", !clean.isEmpty, !(pace.map { (60...3600).contains($0) } ?? false) {
-                errorMessage = "Angi et gyldig måltempo, for eksempel 5:30/km, eller la feltet stå tomt."
+                errorMessage = ATHLTHLocalization.choose(english: "Enter a valid target pace, for example 5:30/km, or leave the field empty.", norwegian: "Angi et gyldig måltempo, for eksempel 5:30/km, eller la feltet stå tomt.")
                 return
             }
             // Re-register timed identities from older local templates before
@@ -1254,7 +1254,7 @@ struct ATHLTHTournamentCreator: View {
             onPublished?(publishedID)
             dismiss()
         } catch {
-            errorMessage = "Kunne ikke publisere: " + error.localizedDescription
+            errorMessage = ATHLTHLocalization.choose(english: "Could not publish: ", norwegian: "Kunne ikke publisere: ") + error.localizedDescription
         }
     }
 
@@ -1273,9 +1273,9 @@ struct ATHLTHTournamentCreator: View {
     private func entryArtworkPreview(_ entryFormat: ATHLTHCompetitionFormat) -> some View {
         let count = chosenIDs.count + 1
         let participantText = entryFormat == .duel
-            ? "\(count) av 2 deltakere" : "\(count) deltakere"
+            ? ATHLTHLocalization.choose(english: "\(count) of 2 participants", norwegian: "\(count) av 2 deltakere") : ATHLTHLocalization.choose(english: "\(count) participants", norwegian: "\(count) deltakere")
         let exerciseText = totalExerciseCount > 0
-            ? "\(totalExerciseCount) konkurranseøvelser" : "Ingen øvelser valgt ennå"
+            ? ATHLTHLocalization.choose(english: "\(totalExerciseCount) competition exercises", norwegian: "\(totalExerciseCount) konkurranseøvelser") : ATHLTHLocalization.choose(english: "No exercises selected yet", norwegian: "Ingen øvelser valgt ennå")
         return ATHLTHCompetitionEntryView.compactArtworkCard(
             artwork: ATHLTHCompetitionEntryView.artworkName(for: entryFormat),
             participants: entryFormat.title + " · " + participantText,
@@ -1302,13 +1302,13 @@ struct ATHLTHTournamentCreator: View {
                 Text("Deltakere").font(ATHLTHTrainDesign.cardTitle)
                 Spacer()
                 Text(entryFormat == .duel ? "\(chosenIDs.count + 1)/2" :
-                    "\(chosenIDs.count + 1) deltakere")
+                    ATHLTHLocalization.choose(english: "\(chosenIDs.count + 1) participants", norwegian: "\(chosenIDs.count + 1) deltakere"))
                     .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
             }
             Label("Du (arrangør)", systemImage: "person.crop.circle.fill")
                 .font(.subheadline)
             if !entryUnavailableIDs.isEmpty {
-                Text("Finner ikke \(entryUnavailableIDs.count) av de valgte i vennelisten. Vent på oppdatering eller fjern dem fra utkastet.")
+                Text(ATHLTHLocalization.choose(english: "\(entryUnavailableIDs.count) of the selected people could not be found in your friends list. Wait for an update or remove them from the draft.", norwegian: "Finner ikke \(entryUnavailableIDs.count) av de valgte i vennelisten. Vent på oppdatering eller fjern dem fra utkastet."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
                 Button("Fjern utilgjengelige deltakere") {
                     let missing = entryUnavailableIDs
@@ -1324,12 +1324,12 @@ struct ATHLTHTournamentCreator: View {
                     Spacer()
                     Button { chosenIDs.remove(friend.userID); chosenNames.removeValue(forKey: friend.userID) } label: {
                         Image(systemName: "xmark.circle").frame(width: 44, height: 44)
-                            .accessibilityLabel("Fjern \(friend.resolvedName)")
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Remove \(friend.resolvedName)", norwegian: "Fjern \(friend.resolvedName)"))
                     }.buttonStyle(.plain)
                 }
             }
             Button { showingParticipantChoices.toggle() } label: {
-                Label(entryFormat == .duel && !chosenIDs.isEmpty ? "Bytt motstander" : "Legg til venner",
+                Label(entryFormat == .duel && !chosenIDs.isEmpty ? ATHLTHLocalization.choose(english: "Change opponent", norwegian: "Bytt motstander") : ATHLTHLocalization.choose(english: "Add friends", norwegian: "Legg til venner"),
                     systemImage: showingParticipantChoices ? "chevron.up" : "plus.circle")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -1372,8 +1372,8 @@ struct ATHLTHTournamentCreator: View {
                 }
                 }
             }
-            Text(entryFormat == .duel ? "Nøyaktig to deltakere, inkludert deg." :
-                "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(entryFormat) + 1) deltakere, inkludert deg.")
+            Text(entryFormat == .duel ? ATHLTHLocalization.choose(english: "Exactly two participants, including you.", norwegian: "Nøyaktig to deltakere, inkludert deg.") :
+                ATHLTHLocalization.choose(english: "At least \(ATHLTHCompetitionCreationPolicy.minOpponents(entryFormat) + 1) participants, including you.", norwegian: "Minst \(ATHLTHCompetitionCreationPolicy.minOpponents(entryFormat) + 1) deltakere, inkludert deg."))
                 .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)
             if entryHasRouteHint {
                 Text("Velg ønsket distanse eller øvelse i reglene. Ruteverifisering støttes ikke i alle konkurranseformer ennå.")
@@ -1392,7 +1392,7 @@ struct ATHLTHTournamentCreator: View {
                 Button { format = item } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(item == .league ? "Stor liga" : "Gruppeliga").font(.subheadline.weight(.semibold))
+                            Text(item == .league ? ATHLTHLocalization.choose(english: "Big league", norwegian: "Stor liga") : ATHLTHLocalization.choose(english: "Group league", norwegian: "Gruppeliga")).font(.subheadline.weight(.semibold))
                             Text(item.subtitle).font(.caption)
                         }
                         Spacer()
@@ -1414,8 +1414,8 @@ struct ATHLTHTournamentCreator: View {
                 .font(.caption2.weight(.semibold))
                 .tracking(2)
                 .foregroundStyle(ATHLTHArenaV3Style.gold)
-            TextField(isSingleEvent ? "Navn på enkeltkonkurranse" :
-                      "Navn på liga eller cup", text: $title)
+            TextField(isSingleEvent ? ATHLTHLocalization.choose(english: "Single competition name", norwegian: "Navn på enkeltkonkurranse") :
+                      ATHLTHLocalization.choose(english: "League or cup name", norwegian: "Navn på liga eller cup"), text: $title)
                 .font(.title3.weight(.medium))
                 .padding(15)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1428,9 +1428,9 @@ struct ATHLTHTournamentCreator: View {
 
     private var formatSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Konkurranseform")
+            sectionTitle(ATHLTHLocalization.choose(english: "Competition format", norwegian: "Konkurranseform"))
             if isSingleEvent {
-                Label(isDuel ? "Duell · nøyaktig to deltakere" : "Enkeltkonkurranse · én hendelse for minst tre",
+                Label(isDuel ? ATHLTHLocalization.choose(english: "Duel · exactly two participants", norwegian: "Duell · nøyaktig to deltakere") : ATHLTHLocalization.choose(english: "Single competition · one event for at least three", norwegian: "Enkeltkonkurranse · én hendelse for minst tre"),
                       systemImage: "person.3.sequence.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
@@ -1501,7 +1501,7 @@ struct ATHLTHTournamentCreator: View {
             )
             errorMessage = nil
         } catch {
-            errorMessage = "Kunne ikke lagre malen: " + error.localizedDescription
+            errorMessage = ATHLTHLocalization.choose(english: "Could not save the template: ", norwegian: "Kunne ikke lagre malen: ") + error.localizedDescription
         }
     }
 
@@ -1509,17 +1509,17 @@ struct ATHLTHTournamentCreator: View {
         if restrictFormat && (saved.format != format ||
                               saved.singleEventMode != isSingleEvent ||
                               (saved.competitionSettings.race.duelMode == true) != isDuel) {
-            errorMessage = "Denne malen har en annen konkurranseform."
+            errorMessage = ATHLTHLocalization.choose(english: "This template has a different competition format.", norwegian: "Denne malen har en annen konkurranseform.")
             return
         }
         guard ATHLTHTournamentActivity.canCreate(with: Set(saved.allowedActivities)) else {
-            errorMessage = "Malen inneholder grener som ikke er tilgjengelige ennå."
+            errorMessage = ATHLTHLocalization.choose(english: "The template contains disciplines that are not available yet.", norwegian: "Malen inneholder grener som ikke er tilgjengelige ennå.")
             return
         }
         if let fixedActivity,
            !saved.allowedActivities.contains(fixedActivity) ||
            saved.competitionSettings.race.plannedMeasures.contains(where: { $0.activity != fixedActivity }) {
-            errorMessage = "Denne malen er ikke laget for \(fixedActivity.title)."
+            errorMessage = ATHLTHLocalization.choose(english: "This template is not made for \(fixedActivity.title).", norwegian: "Denne malen er ikke laget for \(fixedActivity.title).")
             return
         }
         format = saved.format
@@ -1561,7 +1561,7 @@ struct ATHLTHTournamentCreator: View {
 
     private var scoringSettingsSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            sectionTitle("Resultater og poeng")
+            sectionTitle(ATHLTHLocalization.choose(english: "Results and points", norwegian: "Resultater og poeng"))
             Divider().opacity(0.45)
             HStack(spacing: 8) {
                 Label("Poengmetode", systemImage: "trophy")
@@ -1641,7 +1641,7 @@ struct ATHLTHTournamentCreator: View {
                     .font(.subheadline.weight(.medium))
             }
             if competitionSettings.race.handicapPercentages != nil {
-                Text("Avtal en fordel på 0–30 % per deltaker. Tiden reduseres ved tidskonkurranse; andre målinger økes. Originalmålingen endres ikke. Alle må godkjenne.")
+                Text(ATHLTHLocalization.choose(english: "Agree on a 0–30% handicap per participant. Time is reduced in timed competitions; other measurements are increased. The original measurement is not changed. Everyone must approve.", norwegian: "Avtal en fordel på 0–30 % per deltaker. Tiden reduseres ved tidskonkurranse; andre målinger økes. Originalmålingen endres ikke. Alle må godkjenne."))
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                 ForEach(athletes, id: \.id) { athlete in
                     Stepper(value: Binding(
@@ -1667,24 +1667,24 @@ struct ATHLTHTournamentCreator: View {
     private var rematchExerciseSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                sectionTitle(isRematch ? "Velg øvelser til rematch" : "Konkurranseøvelser")
+                sectionTitle(isRematch ? ATHLTHLocalization.choose(english: "Choose rematch exercises", norwegian: "Velg øvelser til rematch") : ATHLTHLocalization.choose(english: "Competition exercises", norwegian: "Konkurranseøvelser"))
                 Spacer(minLength: 8)
                 if usesExplicitExercises {
                     Text("\(totalExerciseCount)/12").font(.caption.monospacedDigit().weight(.medium))
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                        .accessibilityLabel("\(totalExerciseCount) av 12 øvelser")
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "\(totalExerciseCount) of 12 exercises", norwegian: "\(totalExerciseCount) av 12 øvelser"))
                 }
             }
-            Text(isRematch ? "Behold øvelsene eller velg nye." : "Velg det dere skal konkurrere i.")
+            Text(isRematch ? ATHLTHLocalization.choose(english: "Keep the exercises or choose new ones.", norwegian: "Behold øvelsene eller velg nye.") : ATHLTHLocalization.choose(english: "Choose what you will compete in.", norwegian: "Velg det dere skal konkurrere i."))
                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             if allowedActivities.contains(.strength) {
                 Label("Manuell registrering · bygger på tillit. Ingen automatisk verifisering.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                Label(isDuel ? "Motstanderens resultat vises først når begge har levert." : "Resultatene deles først når alle har levert øvelsen.", systemImage: "lock")
+                Label(isDuel ? ATHLTHLocalization.choose(english: "Your opponent's result is shown once both have submitted.", norwegian: "Motstanderens resultat vises først når begge har levert.") : ATHLTHLocalization.choose(english: "Results are shared once everyone has submitted the exercise.", norwegian: "Resultatene deles først når alle har levert øvelsen."), systemImage: "lock")
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             if !usesExplicitExercises {
-                Label("Øvelser velges senere · " + exerciseMode.title, systemImage: "clock")
+                Label(ATHLTHLocalization.choose(english: "Exercises chosen later · ", norwegian: "Øvelser velges senere · ") + exerciseMode.title, systemImage: "clock")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
@@ -1700,7 +1700,7 @@ struct ATHLTHTournamentCreator: View {
                         symbol: exerciseActivities[id]?.symbol ?? "dumbbell", size: 48)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
-                            ?? rematchNames[id] ?? "Valgt øvelse")
+                            ?? rematchNames[id] ?? ATHLTHLocalization.choose(english: "Selected exercise", norwegian: "Valgt øvelse"))
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         if let details = exerciseDetails[id], details.canCustomizeMeasure {
@@ -1752,8 +1752,8 @@ struct ATHLTHTournamentCreator: View {
                 }
                 if competitionSettings.race.effectiveScoringMode.needsGoal {
                     let metric = exerciseMetrics[id] ?? "repetitions"
-                    let unit = metric == "duration" ? "meter" : metric == "distance" || metric == "time" ? "sekunder" : "repetisjoner"
-                    TextField("Mål i " + unit, value: Binding<Double?>(
+                    let unit = metric == "duration" ? ATHLTHLocalization.choose(english: "meters", norwegian: "meter") : metric == "distance" || metric == "time" ? ATHLTHLocalization.choose(english: "seconds", norwegian: "sekunder") : ATHLTHLocalization.choose(english: "repetitions", norwegian: "repetisjoner")
+                    TextField(ATHLTHLocalization.choose(english: "Target in ", norwegian: "Mål i ") + unit, value: Binding<Double?>(
                         get: { competitionSettings.race.goal(for: id) },
                         set: { value in
                             var goals = competitionSettings.race.scoringGoals ?? [:]
@@ -1862,9 +1862,9 @@ struct ATHLTHTournamentCreator: View {
             if showTimedStrength {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Flest reps på tid").font(.subheadline.weight(.semibold))
-                    Text("Samme tidsgrense på hver av de \(timedStrengthIDs.count) valgte repetisjonsøvelsene. Hver øvelse gir egne poeng; ikke én felles AMRAP-klokke.")
+                    Text(ATHLTHLocalization.choose(english: "The same time limit for each of the \(timedStrengthIDs.count) selected rep exercises. Each exercise earns its own points; there is no shared AMRAP clock.", norwegian: "Samme tidsgrense på hver av de \(timedStrengthIDs.count) valgte repetisjonsøvelsene. Hver øvelse gir egne poeng; ikke én felles AMRAP-klokke."))
                         .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    Stepper("\(timedStrengthSeconds) sek per øvelse", value: $timedStrengthSeconds, in: 10...600, step: 10)
+                    Stepper(ATHLTHLocalization.choose(english: "\(timedStrengthSeconds) sec per exercise", norwegian: "\(timedStrengthSeconds) sek per øvelse"), value: $timedStrengthSeconds, in: 10...600, step: 10)
                     HStack {
                         Button("Avbryt") { showTimedStrength = false }
                         Spacer()
@@ -2023,7 +2023,7 @@ struct ATHLTHTournamentCreator: View {
         guard total > 0 else { return nil }
         let partial = known.count + custom.count < totalExerciseCount
         let minutes = Int(ceil(Double(total) / 60))
-        return (partial ? "Minst " : "Ca. ") + String(minutes) + " min · ett forsøk"
+        return (partial ? ATHLTHLocalization.choose(english: "At least ", norwegian: "Minst ") : ATHLTHLocalization.choose(english: "Approx. ", norwegian: "Ca. ")) + String(minutes) + ATHLTHLocalization.choose(english: " min · one attempt", norwegian: " min · ett forsøk")
     }
 
     private var competitionLibraryActivities: Set<ATHLTHTournamentActivity> {
@@ -2109,16 +2109,16 @@ struct ATHLTHTournamentCreator: View {
                             count: competitionDynamicType.isAccessibilitySize ? 1 : min(liveSummary ? 5 : 3, count))
         return VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: columns, spacing: 8) {
-                competitionAddButton("Forhåndsdef.", symbol: "list.bullet.rectangle", accessibilityTitle: "Forhåndsdefinerte øvelser") {
+                competitionAddButton(ATHLTHLocalization.choose(english: "Presets", norwegian: "Forhåndsdef."), symbol: "list.bullet.rectangle", accessibilityTitle: ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Forhåndsdefinerte øvelser")) {
                     inlineCardioActivity = nil
                     openExercisePicker(templates: true)
                 }
-                competitionAddButton("Bibliotek", symbol: "books.vertical") {
+                competitionAddButton(ATHLTHLocalization.choose(english: "Library", norwegian: "Bibliotek"), symbol: "books.vertical") {
                     inlineCardioActivity = nil
                     openExercisePicker(templates: false)
                 }
                 if hasCardio {
-                    competitionAddButton("Gå/løping", symbol: "figure.run") {
+                    competitionAddButton(ATHLTHLocalization.choose(english: "Walk/run", norwegian: "Gå/løping"), symbol: "figure.run") {
                         inlineCardioActivity = nil
                         cardioForInterval = false
                         showingCardioLibrary = true
@@ -2133,7 +2133,7 @@ struct ATHLTHTournamentCreator: View {
                 if cardio.contains(.running) && isDuel {
                     sharedRunningRouteMenu(canAddExercise: enabled)
                 } else if let activity = cardio.first {
-                    competitionAddButton(activity == .running ? "Løperute" : "Gårute",
+                    competitionAddButton(activity == .running ? ATHLTHLocalization.choose(english: "Running route", norwegian: "Løperute") : ATHLTHLocalization.choose(english: "Walking route", norwegian: "Gårute"),
                                          symbol: "point.topleft.down.curvedto.point.bottomright.up") {
                         inlineCardioActivity = nil
                         routeMeasureActivity = activity
@@ -2266,7 +2266,7 @@ struct ATHLTHTournamentCreator: View {
 
     private func sharedRunningRouteMenu(canAddExercise: Bool) -> some View {
         Menu {
-            Button(competitionSettings.race.routeID == nil ? "Velg felles løperute" : "Endre felles løperute", systemImage: "point.topleft.down.curvedto.point.bottomright.up") {
+            Button(competitionSettings.race.routeID == nil ? ATHLTHLocalization.choose(english: "Choose shared running route", norwegian: "Velg felles løperute") : ATHLTHLocalization.choose(english: "Change shared running route", norwegian: "Endre felles løperute"), systemImage: "point.topleft.down.curvedto.point.bottomright.up") {
                 addingRouteMeasure = false
                 showingDuelRoute = true
             }
@@ -2327,7 +2327,7 @@ struct ATHLTHTournamentCreator: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityTitle ?? title)
-        .accessibilityHint(subtitle ?? "Legg til konkurranseøvelse")
+        .accessibilityHint(subtitle ?? ATHLTHLocalization.choose(english: "Add competition exercise", norwegian: "Legg til konkurranseøvelse"))
         .disabled(!ATHLTHTournamentActivity.canCreate(with: allowedActivities) || totalExerciseCount >= 12)
         .opacity(ATHLTHTournamentActivity.canCreate(with: allowedActivities) && totalExerciseCount < 12 ? 1 : 0.5)
     }
@@ -2352,14 +2352,14 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
         } label: {
-            Label(current.map { "Treningsmiljø · " + $0.title } ?? "Treningsmiljø",
+            Label(current.map { ATHLTHLocalization.choose(english: "Training environment · ", norwegian: "Treningsmiljø · ") + $0.title } ?? ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"),
                   systemImage: "location")
         }
     }
 
     private var exerciseRulesSection: some View {
         VStack(alignment: .leading, spacing: 13) {
-            sectionTitle("Velg øvelser")
+            sectionTitle(ATHLTHLocalization.choose(english: "Choose exercises", norwegian: "Velg øvelser"))
             Text("Bestem hvordan konkurransens øvelser skal settes sammen.")
                 .font(.caption)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
@@ -2431,7 +2431,7 @@ struct ATHLTHTournamentCreator: View {
                     DatePicker("Stemmefrist", selection: $votesCloseAt,
                                in: proposalsCloseAt.addingTimeInterval(60)...,
                                displayedComponents: [.date, .hourAndMinute])
-                    Text("Alle får inntil \(exerciseCount) stemmer – én per øvelse. Å ikke stemme er helt greit. De \(exerciseCount) med flest stemmer velges. Ved likt resultat avgjør en tilfeldig trekning.")
+                    Text(ATHLTHLocalization.choose(english: "Everyone gets up to \(exerciseCount) votes – one per exercise. Not voting is perfectly fine. The \(exerciseCount) exercises with the most votes are chosen. Ties are settled by a random draw.", norwegian: "Alle får inntil \(exerciseCount) stemmer – én per øvelse. Å ikke stemme er helt greit. De \(exerciseCount) med flest stemmer velges. Ved likt resultat avgjør en tilfeldig trekning."))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2460,7 +2460,7 @@ struct ATHLTHTournamentCreator: View {
 
     private var groupsSection: some View {
         VStack(alignment: .leading, spacing: 13) {
-            sectionTitle("Gruppespill")
+            sectionTitle(ATHLTHLocalization.choose(english: "Group stage", norwegian: "Gruppespill"))
             HStack {
                 Text("Deltakere per gruppe")
                 Spacer()
@@ -2505,7 +2505,7 @@ struct ATHLTHTournamentCreator: View {
                     competitionSettings.setWarmup(scope, plan: competitionSettings.warmupPlan ?? .init())
                 })) {
                     ForEach(ATHLTHCompetitionWarmupScope.allCases) { scope in
-                        Text(scope == .shared && isDuel ? "For begge" : scope.title).tag(scope)
+                        Text(scope == .shared && isDuel ? ATHLTHLocalization.choose(english: "For both", norwegian: "For begge") : scope.title).tag(scope)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -2520,7 +2520,7 @@ struct ATHLTHTournamentCreator: View {
                     Text("Gå").tag(ATHLTHTournamentActivity.walking)
                     Text("Løping").tag(ATHLTHTournamentActivity.running)
                 }
-                Stepper("Varighet: \(plan.durationMinutes) min", value: Binding(
+                Stepper(ATHLTHLocalization.choose(english: "Duration: \(plan.durationMinutes) min", norwegian: "Varighet: \(plan.durationMinutes) min"), value: Binding(
                     get: { competitionSettings.warmupPlan?.durationMinutes ?? 10 },
                     set: { minutes in
                         var updated = competitionSettings.warmupPlan ?? .init()
@@ -2529,8 +2529,8 @@ struct ATHLTHTournamentCreator: View {
                     }), in: 1...30)
                 .font(.subheadline)
                 Text(competitionSettings.warmupScope == .personal
-                    ? "Privat oppsett lagres på denne enheten. Velg eventuelt oppvarming på nytt i iPhone-lobbyen før du markerer deg klar."
-                    : "Alle får samme valg i lobbyen. Hver deltaker starter sin egen oppvarming på iPhone før de markerer seg klar.")
+                    ? ATHLTHLocalization.choose(english: "Private setup is saved on this device. Choose any warm-up again in the iPhone lobby before you mark yourself ready.", norwegian: "Privat oppsett lagres på denne enheten. Velg eventuelt oppvarming på nytt i iPhone-lobbyen før du markerer deg klar.")
+                    : ATHLTHLocalization.choose(english: "Everyone gets the same choice in the lobby. Each participant starts their own warm-up on iPhone before marking themselves ready.", norwegian: "Alle får samme valg i lobbyen. Hver deltaker starter sin egen oppvarming på iPhone før de markerer seg klar."))
                     .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
             Text("En separat treningsøkt før start. Påvirker ikke konkurransens poeng eller plassering.")
@@ -2545,7 +2545,7 @@ struct ATHLTHTournamentCreator: View {
     private var warmupSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                sectionTitle("Oppvarmingsrunder")
+                sectionTitle(ATHLTHLocalization.choose(english: "Warm-up rounds", norwegian: "Oppvarmingsrunder"))
                 Spacer()
                 Text("Valgfritt")
                     .font(.caption)
@@ -2602,7 +2602,7 @@ struct ATHLTHTournamentCreator: View {
     private var seasonSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                sectionTitle("Klubbsesong")
+                sectionTitle(ATHLTHLocalization.choose(english: "Club season", norwegian: "Klubbsesong"))
                 Spacer()
                 if clubs.contains(where: { $0.id == activeClubID }) {
                     Button {
@@ -2641,9 +2641,9 @@ struct ATHLTHTournamentCreator: View {
     private var inviteSection: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack {
-                sectionTitle("Deltakere")
+                sectionTitle(ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere"))
                 Spacer()
-                Text("\(athletes.count) valgt")
+                Text(ATHLTHLocalization.choose(english: "\(athletes.count) selected", norwegian: "\(athletes.count) valgt"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
             }
@@ -2728,7 +2728,7 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
             if !chosenIDs.isEmpty {
-                Text("Valgte: " + athletes.dropFirst().map(\.username).joined(separator: ", "))
+                Text(ATHLTHLocalization.choose(english: "Selected: ", norwegian: "Valgte: ") + athletes.dropFirst().map(\.username).joined(separator: ", "))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     .lineLimit(3)
@@ -2775,7 +2775,7 @@ struct ATHLTHTournamentCreator: View {
         let weight = exercise.map { race.weight(for: $0) } ?? 1
         let sample = goal.map { [$0 * 0.9, $0 * 1.1] } ?? [10.0, 12.0]
         let participants = Array(athletes.prefix(2))
-        let unit = metric == "duration" ? "m" : metric == "distance" || metric == "time" ? "sek" : "repetisjoner"
+        let unit = metric == "duration" ? "m" : metric == "distance" || metric == "time" ? ATHLTHLocalization.choose(english: "sec", norwegian: "sek") : ATHLTHLocalization.choose(english: "repetitions", norwegian: "repetisjoner")
         if participants.count == 2,
            let points = ATHLTHCompetitionRaceRules.previewPoints(
                 mode: race.effectiveScoringMode, metric: metric, values: sample,
@@ -2872,7 +2872,7 @@ struct ATHLTHTournamentCreator: View {
 
     private var reviewHeader: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(canSave ? "KLAR FOR INVITASJON" : "GJENNOMGANG AV KONKURRANSEN")
+            Text(canSave ? ATHLTHLocalization.choose(english: "READY TO INVITE", norwegian: "KLAR FOR INVITASJON") : ATHLTHLocalization.choose(english: "COMPETITION REVIEW", norwegian: "GJENNOMGANG AV KONKURRANSEN"))
                 .font(.caption2.weight(.semibold))
                 .tracking(1.5).foregroundStyle(ATHLTHArenaV3Style.gold)
             Text(effectiveTitle).font(.system(size: 25, weight: .semibold, design: .serif))
@@ -2894,15 +2894,15 @@ struct ATHLTHTournamentCreator: View {
                 }
                 .padding(.vertical, 8)
             } else {
-                reviewRow("Deltakere", "\(athletes.count)")
+                reviewRow(ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere"), "\(athletes.count)")
                 ForEach(athletes, id: \.id) { athlete in
                     HStack(spacing: 10) {
                         reviewAvatar(athlete, size: 34)
                         Text(athlete.username).font(.subheadline)
                     }.foregroundStyle(ATHLTHArenaV3Style.ink)
                 }
-                if !isSingleEvent { reviewRow("Sesong", "\(continuationSeasonNumber ?? 1)") }
-                if !warmupRounds.isEmpty { reviewRow("Oppvarming", "\(warmupRounds.count) runder · 0 poeng") }
+                if !isSingleEvent { reviewRow(ATHLTHLocalization.choose(english: "Season", norwegian: "Sesong"), "\(continuationSeasonNumber ?? 1)") }
+                if !warmupRounds.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), ATHLTHLocalization.choose(english: "\(warmupRounds.count) rounds · 0 points", norwegian: "\(warmupRounds.count) runder · 0 poeng")) }
             }
         }
         .padding(16)
@@ -2919,27 +2919,27 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private var reviewExercises: some View {
-        reviewCard("Konkurranseøvelser", symbol: "list.bullet.rectangle") {
-            reviewRow("Grener", ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title).joined(separator: " · "))
-            reviewRow("Øvelser", exerciseMode == .open ? "Åpen liste" : "\(resolvedExerciseCount)")
-            if let time = knownCompetitionTime { reviewRow("Tidsestimat", time) }
+        reviewCard(ATHLTHLocalization.choose(english: "Competition exercises", norwegian: "Konkurranseøvelser"), symbol: "list.bullet.rectangle") {
+            reviewRow(ATHLTHLocalization.choose(english: "Disciplines", norwegian: "Grener"), ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title).joined(separator: " · "))
+            reviewRow(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"), exerciseMode == .open ? ATHLTHLocalization.choose(english: "Open list", norwegian: "Åpen liste") : "\(resolvedExerciseCount)")
+            if let time = knownCompetitionTime { reviewRow(ATHLTHLocalization.choose(english: "Time estimate", norwegian: "Tidsestimat"), time) }
             if let warmup = competitionSettings.warmupPlan {
-                reviewRow("Oppvarming", warmup.title + " · " +
-                    (competitionSettings.warmupScope == .personal ? "Bare meg" : "Felles") + " · 0 poeng")
+                reviewRow(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), warmup.title + " · " +
+                    (competitionSettings.warmupScope == .personal ? ATHLTHLocalization.choose(english: "Only me", norwegian: "Bare meg") : ATHLTHLocalization.choose(english: "Shared", norwegian: "Felles")) + ATHLTHLocalization.choose(english: " · 0 points", norwegian: " · 0 poeng"))
             }
             if competitionSettings.race.discipline != .workout {
-                reviewRow("Konkurranseform", competitionSettings.race.discipline.title)
+                reviewRow(ATHLTHLocalization.choose(english: "Competition format", norwegian: "Konkurranseform"), competitionSettings.race.discipline.title)
                 if competitionSettings.race.discipline == .distance ||
                     (competitionSettings.race.discipline == .sprint && competitionSettings.race.sprintTarget == .distance) {
-                    reviewRow("Distanse", "\(competitionSettings.race.targetDistanceMeters) m")
+                    reviewRow(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"), "\(competitionSettings.race.targetDistanceMeters) m")
                 }
                 if competitionSettings.race.discipline == .duration ||
                     (competitionSettings.race.discipline == .sprint && competitionSettings.race.sprintTarget == .duration) {
-                    reviewRow("Varighet", "\(competitionSettings.race.targetDurationSeconds) sek")
+                    reviewRow(ATHLTHLocalization.choose(english: "Duration", norwegian: "Varighet"), ATHLTHLocalization.choose(english: "\(competitionSettings.race.targetDurationSeconds) sec", norwegian: "\(competitionSettings.race.targetDurationSeconds) sek"))
                 }
                 if competitionSettings.race.discipline == .laps {
-                    reviewRow("Runder", "\(competitionSettings.race.lapCount)")
-                    reviewRow("Løype", competitionSettings.race.lapCourseName)
+                    reviewRow(ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder"), "\(competitionSettings.race.lapCount)")
+                    reviewRow(ATHLTHLocalization.choose(english: "Course", norwegian: "Løype"), competitionSettings.race.lapCourseName)
                 }
             }
             ForEach(plannedMeasures) { item in
@@ -2952,7 +2952,7 @@ struct ATHLTHTournamentCreator: View {
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     if let id = item.libraryID {
-                        reviewRow("Treningsmiljø", competitionSettings.effectiveEnvironment(activity: item.activity, exerciseID: id).title)
+                        reviewRow(ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"), competitionSettings.effectiveEnvironment(activity: item.activity, exerciseID: id).title)
                     }
                     if item.manualMetric != nil && item.isValid {
                         Label("Manuell resultatregistrering", systemImage: "checkmark.seal")
@@ -2965,22 +2965,22 @@ struct ATHLTHTournamentCreator: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if competitionSettings.race.routeID != nil {
-                reviewRow("Felles løperute", competitionSettings.race.routeName)
+                reviewRow(ATHLTHLocalization.choose(english: "Shared running route", norwegian: "Felles løperute"), competitionSettings.race.routeName)
             }
             ForEach(competitionSettings.selectedExerciseIDs ?? [], id: \.self) { id in
                 Divider()
                 VStack(alignment: .leading, spacing: 5) {
                     ATHLTHWorkoutMovementHeader(
-                        title: exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) } ?? rematchNames[id] ?? "Valgt øvelse",
+                        title: exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) } ?? rematchNames[id] ?? ATHLTHLocalization.choose(english: "Selected exercise", norwegian: "Valgt øvelse"),
                         detail: exerciseDetails[id]?.resultDescription ?? "",
                         entry: exerciseLibrary.entry(withID: id),
                         symbol: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
                     if let goal = competitionSettings.race.goal(for: id), competitionSettings.race.effectiveScoringMode.needsGoal {
-                        reviewRow("Mål", goal.formatted())
+                        reviewRow(ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål"), goal.formatted())
                     }
-                    reviewRow("Poengvekt", "\(competitionSettings.race.weight(for: id))×")
+                    reviewRow(ATHLTHLocalization.choose(english: "Points weight", norwegian: "Poengvekt"), "\(competitionSettings.race.weight(for: id))×")
                     if let activity = exerciseActivities[id] {
-                        reviewRow("Treningsmiljø", competitionSettings.effectiveEnvironment(activity: activity, exerciseID: id).title)
+                        reviewRow(ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"), competitionSettings.effectiveEnvironment(activity: activity, exerciseID: id).title)
                     }
                 }
             }
@@ -2993,45 +2993,45 @@ struct ATHLTHTournamentCreator: View {
         if let load = item.loadDescription { details.append(load) }
         if let rules = item.executionRules, !rules.isEmpty { details.append(rules) }
         if let incline = item.treadmillInclinePercent, item.cardioChoice == .incline {
-            details.append(incline.formatted() + " % stigning")
+            details.append(incline.formatted() + ATHLTHLocalization.choose(english: "% incline", norwegian: " % stigning"))
         }
         if item.measure.needsDistance { details.append("\(item.distanceMeters) m") }
-        if item.measure.needsDuration { details.append("\(item.durationSeconds) sek") }
+        if item.measure.needsDuration { details.append(ATHLTHLocalization.choose(english: "\(item.durationSeconds) sec", norwegian: "\(item.durationSeconds) sek")) }
         if item.measure.needsPace {
             let seconds = item.paceSecondsPerKM % 60
             details.append("\(item.paceSecondsPerKM / 60):\(seconds < 10 ? "0" : "")\(seconds) min/km")
         }
         if item.measure.needsSpeed { details.append("\(item.speedKMH.formatted()) km/t") }
         if item.measure == .intervalDistance {
-            details.append("\(item.intervals) × \(item.workSeconds) sek · pause \(item.restSeconds) sek")
+            details.append(ATHLTHLocalization.choose(english: "\(item.intervals) × \(item.workSeconds) sec · rest \(item.restSeconds) sec", norwegian: "\(item.intervals) × \(item.workSeconds) sek · pause \(item.restSeconds) sek"))
         }
-        details.append("\(item.attempts) forsøk")
-        if includesWeight { details.append("\(item.pointsWeight)× poeng") }
+        details.append(ATHLTHLocalization.choose(english: "\(item.attempts) attempts", norwegian: "\(item.attempts) forsøk"))
+        if includesWeight { details.append(ATHLTHLocalization.choose(english: "\(item.pointsWeight)× points", norwegian: "\(item.pointsWeight)× poeng")) }
         return details.joined(separator: " · ")
     }
 
     private var reviewTiming: some View {
-        reviewCard("Start og frister", symbol: "calendar") {
+        reviewCard(ATHLTHLocalization.choose(english: "Start and deadlines", norwegian: "Start og frister"), symbol: "calendar") {
             reviewRow("Start", competitionSettings.startMode.title)
             if let start = competitionSettings.startsAt {
-                reviewRow("Tidspunkt", start.formatted(date: .abbreviated, time: .shortened))
+                reviewRow(ATHLTHLocalization.choose(english: "Time", norwegian: "Tidspunkt"), start.formatted(date: .abbreviated, time: .shortened))
             }
-            reviewRow("Tilgjengelighet", competitionSettings.unlock.title)
+            reviewRow(ATHLTHLocalization.choose(english: "Availability", norwegian: "Tilgjengelighet"), competitionSettings.unlock.title)
             if competitionSettings.unlock == .interval {
-                reviewRow("Intervall", "\(competitionSettings.every) · \(competitionSettings.unit.title)")
+                reviewRow(ATHLTHLocalization.choose(english: "Interval", norwegian: "Intervall"), "\(competitionSettings.every) · \(competitionSettings.unit.title)")
             }
-            reviewRow("Gjennomføringsfrist", ATHLTHTournamentCadence.window(competitionSettings.completionHours))
+            reviewRow(ATHLTHLocalization.choose(english: "Completion deadline", norwegian: "Gjennomføringsfrist"), ATHLTHTournamentCadence.window(competitionSettings.completionHours))
             if let end = competitionSettings.endsAt {
-                reviewRow("Slutt", end.formatted(date: .abbreviated, time: .shortened))
+                reviewRow(ATHLTHLocalization.choose(english: "End", norwegian: "Slutt"), end.formatted(date: .abbreviated, time: .shortened))
             }
-            reviewRow("Svarfrist", "\(competitionSettings.invitationDays) dager")
-            reviewRow("Ubesvarte invitasjoner", isDuel ? "Duellen avlyses" : competitionSettings.unansweredPolicy.title)
+            reviewRow(ATHLTHLocalization.choose(english: "Reply deadline", norwegian: "Svarfrist"), ATHLTHLocalization.choose(english: "\(competitionSettings.invitationDays) days", norwegian: "\(competitionSettings.invitationDays) dager"))
+            reviewRow(ATHLTHLocalization.choose(english: "Unanswered invitations", norwegian: "Ubesvarte invitasjoner"), isDuel ? ATHLTHLocalization.choose(english: "The duel is called off", norwegian: "Duellen avlyses") : competitionSettings.unansweredPolicy.title)
         }
     }
 
     private var reviewRules: some View {
-        reviewCard("Regler og poeng", symbol: "slider.horizontal.3") {
-            reviewRow("Treningsmiljø", competitionSettings.environment.title)
+        reviewCard(ATHLTHLocalization.choose(english: "Rules and points", norwegian: "Regler og poeng"), symbol: "slider.horizontal.3") {
+            reviewRow(ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"), competitionSettings.environment.title)
             ForEach(ATHLTHTournamentActivity.allCases.filter {
                 competitionSettings.activityEnvironments[$0.rawValue] != nil
             }) { activity in
@@ -3042,15 +3042,15 @@ struct ATHLTHTournamentCreator: View {
                 ATHLTHCompetitionMeetingPointPreview(settings: competitionSettings)
                 Divider()
             }
-            reviewRow("Registrering", competitionSettings.race.recordingDevice.title)
+            reviewRow(ATHLTHLocalization.choose(english: "Recording", norwegian: "Registrering"), competitionSettings.race.recordingDevice.title)
             if !competitionSettings.race.equipmentRules.isEmpty {
-                reviewRow("Utstyr", competitionSettings.race.equipmentRules)
+                reviewRow(ATHLTHLocalization.choose(english: "Equipment", norwegian: "Utstyr"), competitionSettings.race.equipmentRules)
             }
-            reviewRow("Frivillig liveposisjon", competitionSettings.race.allowOptInLiveLocation ? "Tillatt" : "Av")
-            reviewRow("Publisering i feed", competitionSettings.allowFeedPost ? "Tillatt etter avslutning" : "Av")
+            reviewRow(ATHLTHLocalization.choose(english: "Optional live location", norwegian: "Frivillig liveposisjon"), competitionSettings.race.allowOptInLiveLocation ? ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt") : ATHLTHLocalization.choose(english: "Off", norwegian: "Av"))
+            reviewRow(ATHLTHLocalization.choose(english: "Posting to the feed", norwegian: "Publisering i feed"), competitionSettings.allowFeedPost ? ATHLTHLocalization.choose(english: "Allowed after finishing", norwegian: "Tillatt etter avslutning") : ATHLTHLocalization.choose(english: "Off", norwegian: "Av"))
             if competitionSettings.race.discipline == .workout {
-                reviewRow("Poeng", competitionSettings.race.scoringSummary)
-                reviewRow("Resultatgodkjenning", ATHLTHTournamentCadence.window(competitionSettings.race.reviewHours ?? 48))
+                reviewRow(ATHLTHLocalization.choose(english: "Points", norwegian: "Poeng"), competitionSettings.race.scoringSummary)
+                reviewRow(ATHLTHLocalization.choose(english: "Result approval", norwegian: "Resultatgodkjenning"), ATHLTHTournamentCadence.window(competitionSettings.race.reviewHours ?? 48))
                 ForEach(athletes.filter { competitionSettings.race.handicap(for: $0.id) > 0 }, id: \.id) { athlete in
                     reviewRow("Handicap · " + athlete.username, "\(competitionSettings.race.handicap(for: athlete.id)) %")
                 }
@@ -3065,14 +3065,14 @@ struct ATHLTHTournamentCreator: View {
     }
 
     private var reviewAgreement: some View {
-        reviewCard("Tilleggsavtaler", symbol: "checkmark.shield") {
+        reviewCard(ATHLTHLocalization.choose(english: "Additional agreements", norwegian: "Tilleggsavtaler"), symbol: "checkmark.shield") {
             let terms = competitionSettings.agreement
-            if !terms.allowed.isEmpty { reviewRow("Tillatt", terms.allowed) }
-            if !terms.prohibited.isEmpty { reviewRow("Ikke tillatt", terms.prohibited) }
-            if !terms.firstPrize.isEmpty { reviewRow("Premie – 1. plass", terms.firstPrize) }
-            if !terms.secondPrize.isEmpty { reviewRow("Premie – 2. plass", terms.secondPrize) }
-            if !terms.thirdPrize.isEmpty { reviewRow("Premie – 3. plass", terms.thirdPrize) }
-            if !terms.loserConsequence.isEmpty { reviewRow("Avtale etter konkurransen", terms.loserConsequence) }
+            if !terms.allowed.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Allowed", norwegian: "Tillatt"), terms.allowed) }
+            if !terms.prohibited.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Not allowed", norwegian: "Ikke tillatt"), terms.prohibited) }
+            if !terms.firstPrize.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Prize – 1st place", norwegian: "Premie – 1. plass"), terms.firstPrize) }
+            if !terms.secondPrize.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Prize – 2nd place", norwegian: "Premie – 2. plass"), terms.secondPrize) }
+            if !terms.thirdPrize.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Prize – 3rd place", norwegian: "Premie – 3. plass"), terms.thirdPrize) }
+            if !terms.loserConsequence.isEmpty { reviewRow(ATHLTHLocalization.choose(english: "Agreement after the competition", norwegian: "Avtale etter konkurransen"), terms.loserConsequence) }
         }
     }
 
@@ -3095,7 +3095,7 @@ struct ATHLTHTournamentCreator: View {
             }
         } catch {
             guard activeClubID == clubID else { return }
-            errorMessage = "Kunne ikke hente klubbens sesonger."
+            errorMessage = ATHLTHLocalization.choose(english: "Could not load the club's seasons.", norwegian: "Kunne ikke hente klubbens sesonger.")
         }
     }
 
@@ -3109,7 +3109,7 @@ struct ATHLTHTournamentCreator: View {
             clubAthletes = people
             errorMessage = nil
         } catch {
-            errorMessage = "Kunne ikke hente klubbens medlemmer."
+            errorMessage = ATHLTHLocalization.choose(english: "Could not load the club's members.", norwegian: "Kunne ikke hente klubbens medlemmer.")
         }
     }
 }
@@ -3143,15 +3143,15 @@ struct ATHLTHTournamentDraftDetailView: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 7) {
                     Text((draft.singleEventMode
-                          ? (draft.competitionSettings.race.duelMode == true ? "DUELL" : "ENKELTKONKURRANSE") : draft.format.title.uppercased()) +
-                          " · UTKAST")
+                          ? (draft.competitionSettings.race.duelMode == true ? ATHLTHLocalization.choose(english: "DUEL", norwegian: "DUELL") : ATHLTHLocalization.choose(english: "SINGLE COMPETITION", norwegian: "ENKELTKONKURRANSE")) : draft.format.title.uppercased()) +
+                          ATHLTHLocalization.choose(english: " · DRAFT", norwegian: " · UTKAST"))
                         .font(.caption2.weight(.semibold))
                         .tracking(2.2)
                         .foregroundStyle(ATHLTHArenaV3Style.gold)
                     Text(draft.title)
                         .font(.system(size: 31, weight: .regular, design: .serif))
                         .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    Text("\(draft.participants.count) deltakere")
+                    Text(ATHLTHLocalization.choose(english: "\(draft.participants.count) participants", norwegian: "\(draft.participants.count) deltakere"))
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
                     if let linkedSeason {
@@ -3178,7 +3178,7 @@ struct ATHLTHTournamentDraftDetailView: View {
                     HStack(spacing: 10) {
                         if publishing { ProgressView().tint(.white) }
                         Image(systemName: "paperplane")
-                        Text(publishing ? "Publiserer…" : "Publiser og inviter")
+                        Text(publishing ? ATHLTHLocalization.choose(english: "Publishing…", norwegian: "Publiserer…") : ATHLTHLocalization.choose(english: "Publish and invite", norwegian: "Publiser og inviter"))
                         Spacer()
                         Image(systemName: "arrow.up.right")
                     }
@@ -3199,7 +3199,7 @@ struct ATHLTHTournamentDraftDetailView: View {
                               systemImage: "flag.checkered")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHArenaV3Style.gold)
-                        Text("Øvelse: " + draft.competitionSettings.race.discipline.title)
+                        Text(ATHLTHLocalization.choose(english: "Exercise: ", norwegian: "Øvelse: ") + draft.competitionSettings.race.discipline.title)
                             .font(.subheadline)
                         Text("Ingen ligakamper eller cupoppsett opprettes. Alle må godta og trykke Klar.")
                             .font(.caption)
@@ -3212,11 +3212,11 @@ struct ATHLTHTournamentDraftDetailView: View {
                 } else if draft.format == .groups {
                     groupsView
                 } else {
-                    tableView(draft.participants, title: "Ligatabell")
+                    tableView(draft.participants, title: ATHLTHLocalization.choose(english: "League table", norwegian: "Ligatabell"))
                 }
                 Text(draft.singleEventMode
-                     ? "Etter publisering opprettes én gruppesamtale med invitasjoner. Startsignalet og resultatgodkjenningen håndteres av konkurransen."
-                     : "Forhåndsvisningen viser bare kampstrukturen. Ved publisering sendes invitasjoner, men ingen oppgjør eller resultater teller før alle har svart og arrangøren starter.")
+                     ? ATHLTHLocalization.choose(english: "Publishing creates one group chat with invitations. The start signal and result approval are handled by the competition.", norwegian: "Etter publisering opprettes én gruppesamtale med invitasjoner. Startsignalet og resultatgodkjenningen håndteres av konkurransen.")
+                     : ATHLTHLocalization.choose(english: "The preview only shows the match structure. Publishing sends invitations, but no matches or results count until everyone has replied and the organizer starts.", norwegian: "Forhåndsvisningen viser bare kampstrukturen. Ved publisering sendes invitasjoner, men ingen oppgjør eller resultater teller før alle har svart og arrangøren starter."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
@@ -3225,7 +3225,7 @@ struct ATHLTHTournamentDraftDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
-        .navigationTitle("Konkurranse")
+        .navigationTitle(ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: draft.seasonID) {
             guard let seasonID = draft.seasonID else {
@@ -3247,7 +3247,7 @@ struct ATHLTHTournamentDraftDetailView: View {
             onPublished?(id)
             dismiss()
         } catch {
-            publishError = "Kunne ikke publisere: " + error.localizedDescription
+            publishError = ATHLTHLocalization.choose(english: "Could not publish: ", norwegian: "Kunne ikke publisere: ") + error.localizedDescription
         }
     }
 
@@ -3293,7 +3293,7 @@ struct ATHLTHTournamentDraftDetailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(groups.indices, id: \.self) { index in
-                            Button("Gruppe \(Character(UnicodeScalar(65 + index)!))") {
+                            Button(ATHLTHLocalization.choose(english: "Group \(Character(UnicodeScalar(65 + index)!))", norwegian: "Gruppe \(Character(UnicodeScalar(65 + index)!))")) {
                                 selectedGroup = index
                             }
                             .font(.subheadline.weight(.semibold))
@@ -3307,8 +3307,8 @@ struct ATHLTHTournamentDraftDetailView: View {
                     }
                 }
                 tableView(groups[min(selectedGroup, groups.count - 1)],
-                          title: "Gruppe \(Character(UnicodeScalar(65 + min(selectedGroup, groups.count - 1))!))")
-                Text("Topp \(draft.qualifiersPerGroup) fra hver gruppe går videre til sluttspill.")
+                          title: ATHLTHLocalization.choose(english: "Group \(Character(UnicodeScalar(65 + min(selectedGroup, groups.count - 1))!))", norwegian: "Gruppe \(Character(UnicodeScalar(65 + min(selectedGroup, groups.count - 1))!))"))
+                Text(ATHLTHLocalization.choose(english: "The top \(draft.qualifiersPerGroup) from each group advance to the knockout stage.", norwegian: "Topp \(draft.qualifiersPerGroup) fra hver gruppe går videre til sluttspill."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             }
@@ -3346,7 +3346,7 @@ struct ATHLTHTournamentDraftDetailView: View {
                 .padding(.vertical, 7)
                 if index != athletes.count - 1 { Divider() }
             }
-            Text("\(ATHLTHTournamentStructure.leagueMatchCount(athletes.count)) kamper planlegges · K = kamper, P = poeng")
+            Text(ATHLTHLocalization.choose(english: "\(ATHLTHTournamentStructure.leagueMatchCount(athletes.count)) matches planned · M = matches, P = points", norwegian: "\(ATHLTHTournamentStructure.leagueMatchCount(athletes.count)) kamper planlegges · K = kamper, P = poeng"))
                 .font(.caption2)
                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
         }
@@ -3365,7 +3365,7 @@ struct ATHLTHTournamentDraftDetailView: View {
                     let totalRounds = Int(log2(Double(size)))
                     ForEach(0..<totalRounds, id: \.self) { round in
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(round == totalRounds - 1 ? "Finale" : "Runde \(round + 1)")
+                            Text(round == totalRounds - 1 ? ATHLTHLocalization.choose(english: "Final", norwegian: "Finale") : ATHLTHLocalization.choose(english: "Round \(round + 1)", norwegian: "Runde \(round + 1)"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ATHLTHArenaV3Style.gold)
                             let matches = size / (1 << (round + 1))
@@ -3377,9 +3377,9 @@ struct ATHLTHTournamentDraftDetailView: View {
                                         Divider()
                                         Text(pair[game].1)
                                     } else {
-                                        Text("Vinner kamp \(2 * game + 1)")
+                                        Text(ATHLTHLocalization.choose(english: "Winner of match \(2 * game + 1)", norwegian: "Vinner kamp \(2 * game + 1)"))
                                         Divider()
-                                        Text("Vinner kamp \(2 * game + 2)")
+                                        Text(ATHLTHLocalization.choose(english: "Winner of match \(2 * game + 2)", norwegian: "Vinner kamp \(2 * game + 2)"))
                                     }
                                 }
                                 .font(.caption.weight(.medium))
@@ -3443,7 +3443,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                         }
                         if draft.cardioChoice == .incline {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("Avtalt stigning (%)").font(.caption.weight(.semibold))
+                                Text(ATHLTHLocalization.choose(english: "Agreed incline (%)", norwegian: "Avtalt stigning (%)")).font(.caption.weight(.semibold))
                                 TextField("1–20 %", value: $draft.treadmillInclinePercent, format: .number)
                                     .keyboardType(.decimalPad).padding(10)
                                     .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 10))
@@ -3474,28 +3474,28 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                                 .accessibilityAddTraits(draft.measure == option ? [.isSelected] : [])
                         }
                         if draft.measure.needsReps {
-                            Stepper("Repetisjoner: \(draft.repetitions)", value: $draft.repetitions, in: 1...1_000)
+                            Stepper(ATHLTHLocalization.choose(english: "Repetitions: \(draft.repetitions)", norwegian: "Repetisjoner: \(draft.repetitions)"), value: $draft.repetitions, in: 1...1_000)
                         }
                         if draft.measure.needsDistance {
-                            integerField("Distanse (meter)", value: $draft.distanceMeters)
+                            integerField(ATHLTHLocalization.choose(english: "Distance (meters)", norwegian: "Distanse (meter)"), value: $draft.distanceMeters)
                         }
                         if draft.measure.needsDuration {
-                            integerField("Tid (sekunder)", value: $draft.durationSeconds)
+                            integerField(ATHLTHLocalization.choose(english: "Time (seconds)", norwegian: "Tid (sekunder)"), value: $draft.durationSeconds)
                         }
                         if draft.measure.needsPace {
-                            integerField("Pace (sekunder per km)", value: $draft.paceSecondsPerKM)
+                            integerField(ATHLTHLocalization.choose(english: "Pace (seconds per km)", norwegian: "Pace (sekunder per km)"), value: $draft.paceSecondsPerKM)
                         }
                         if draft.measure == .paceEndurance {
-                            Stepper("Toleranse: \(draft.paceToleranceSeconds) sek/km", value: $draft.paceToleranceSeconds, in: 1...120)
+                            Stepper(ATHLTHLocalization.choose(english: "Tolerance: \(draft.paceToleranceSeconds) sec/km", norwegian: "Toleranse: \(draft.paceToleranceSeconds) sek/km"), value: $draft.paceToleranceSeconds, in: 1...120)
                         }
                         if draft.measure.needsSpeed {
-                            numberField("Hastighet (km/t)", value: $draft.speedKMH)
-                            numberField("Toleranse (km/t)", value: $draft.speedToleranceKMH)
+                            numberField(ATHLTHLocalization.choose(english: "Speed (km/h)", norwegian: "Hastighet (km/t)"), value: $draft.speedKMH)
+                            numberField(ATHLTHLocalization.choose(english: "Tolerance (km/h)", norwegian: "Toleranse (km/t)"), value: $draft.speedToleranceKMH)
                         }
                         if draft.measure == .intervalDistance {
-                            Stepper("Antall drag: \(draft.intervals)", value: $draft.intervals, in: 1...100)
-                            integerField("Drag (sekunder)", value: $draft.workSeconds)
-                            integerField("Pause (sekunder)", value: $draft.restSeconds)
+                            Stepper(ATHLTHLocalization.choose(english: "Number of intervals: \(draft.intervals)", norwegian: "Antall drag: \(draft.intervals)"), value: $draft.intervals, in: 1...100)
+                            integerField(ATHLTHLocalization.choose(english: "Interval (seconds)", norwegian: "Drag (sekunder)"), value: $draft.workSeconds)
+                            integerField(ATHLTHLocalization.choose(english: "Rest (seconds)", norwegian: "Pause (sekunder)"), value: $draft.restSeconds)
                             Text("Kun distansen i dragene inngår i resultatet.").font(.caption)
                         }
                     }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
@@ -3519,7 +3519,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                                 }
                             }
                             if draft.acceptsFixedLoad && draft.effectiveLoadMode == .shared {
-                                numberField("Felles vekt (kg)", value: $draft.kilograms)
+                                numberField(ATHLTHLocalization.choose(english: "Shared weight (kg)", norwegian: "Felles vekt (kg)"), value: $draft.kilograms)
                                 Text("Samme avtalte belastning for alle deltakere.").font(.caption)
                             }
                             if !draft.acceptsFixedLoad || draft.effectiveLoadMode == .shared || draft.measure == .volume {
@@ -3547,11 +3547,11 @@ private struct ATHLTHCompetitionMeasureEditor: View {
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Forsøk og poeng").font(.system(size: 21, design: .serif))
-                        Stepper("Antall forsøk: \(draft.attempts)", value: $draft.attempts, in: 1...10)
-                        Stepper("Poengvekt: \(draft.pointsWeight)×", value: $draft.pointsWeight, in: 1...5)
+                        Stepper(ATHLTHLocalization.choose(english: "Number of attempts: \(draft.attempts)", norwegian: "Antall forsøk: \(draft.attempts)"), value: $draft.attempts, in: 1...10)
+                        Stepper(ATHLTHLocalization.choose(english: "Points weight: \(draft.pointsWeight)×", norwegian: "Poengvekt: \(draft.pointsWeight)×"), value: $draft.pointsWeight, in: 1...5)
                         Text(draft.activity == .strength
-                            ? "Beste gyldige forsøk teller. Styrkeresultater registreres manuelt og bygger på tillit."
-                            : "Egendefinerte kondisjonsmål kan lagres som utkast, men kan ikke publiseres ennå.")
+                            ? ATHLTHLocalization.choose(english: "The best valid attempt counts. Strength results are entered manually and rely on trust.", norwegian: "Beste gyldige forsøk teller. Styrkeresultater registreres manuelt og bygger på tillit.")
+                            : ATHLTHLocalization.choose(english: "Custom cardio targets can be saved as a draft but cannot be published yet.", norwegian: "Egendefinerte kondisjonsmål kan lagres som utkast, men kan ikke publiseres ennå."))
                             .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                     }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(ATHLTHArenaV3Style.panel())
                 }
@@ -3561,7 +3561,7 @@ private struct ATHLTHCompetitionMeasureEditor: View {
             .foregroundStyle(ATHLTHArenaV3Style.ink)
             .font(.subheadline)
             .tint(ATHLTHArenaV3Style.gold)
-            .navigationTitle("Konkurranseøvelse")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Competition exercise", norwegian: "Konkurranseøvelse"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
