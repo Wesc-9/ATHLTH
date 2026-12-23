@@ -118,6 +118,8 @@ struct ProductRootTabView: View {
     @EnvironmentObject private var notifications:
         ATHLTHNotificationStore
     @State private var observedAppBadgeCount: Int?
+    @State private var sideMenuBadges = ATHLTHSideMenuBadges()
+    @State private var showingSideMenuWorkoutDraft = false
     @Environment(\.scenePhase)
     private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -242,6 +244,7 @@ struct ProductRootTabView: View {
         sideMenuUtilityDestination = nil
         sideMenuSearchQuery = ""
         sideMenuFullScreenDestination = nil
+        showingSideMenuWorkoutDraft = false
 
         friendShareToastDismissTask?.cancel()
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
@@ -751,8 +754,13 @@ struct ProductRootTabView: View {
     var body: some View {
         tabsWithCoachDock
         .background {
-            ATHLTHRootBadgeObserver(count: $observedAppBadgeCount)
+            ATHLTHRootBadgeObserver(count: $observedAppBadgeCount, badges: $sideMenuBadges)
                 .frame(width: 0, height: 0)
+            Color.clear
+                .frame(width: 0, height: 0)
+                .sheet(isPresented: $showingSideMenuWorkoutDraft) {
+                    SessionEditorView(standaloneDate: Date())
+                }
             ATHLTHMirroredWorkoutPresenter()
                 .frame(width: 0, height: 0)
             #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
@@ -816,12 +824,25 @@ struct ProductRootTabView: View {
 
                     ATHLTHSideMenuView(
                         selectedTab: selectedTab,
+                        badges: sideMenuBadges,
+                        displayName: session.profile.displayName,
+                        avatarURL: session.profile.avatarURL,
+                        accountID: session.signedIn ? session.profile.userID : nil,
                         onSelect: selectFromSideMenu,
                         onDismiss: { showingSideMenu = false },
                         onExpandSearch: { query in
                             sideMenuSearchQuery = query
                             selectFromSideMenu(.search)
-                        }
+                        },
+                        onOpenWorkoutStatus: {
+                            trainNavigationRequest = .today
+                            selectedTab = 1
+                        },
+                        onReturnToStrength: {
+                            trainNavigationRequest = .quick(.strength)
+                            selectedTab = 1
+                        },
+                        onContinueDraft: { showingSideMenuWorkoutDraft = true }
                     )
                     .transition(
                         reduceMotion ? .opacity : .move(edge: .leading)
@@ -946,20 +967,24 @@ private struct ATHLTHRootBadgeObserver: View {
     @EnvironmentObject private var notifications: ATHLTHNotificationStore
     @EnvironmentObject private var health: HealthKitManager
     @Binding var count: Int?
+    @Binding var badges: ATHLTHSideMenuBadges
 
-    private var badgeCount: Int {
-        ATHLTHSideMenuBadgePolicy.counts(
+    private var currentBadges: ATHLTHSideMenuBadges {
+        let counts = ATHLTHSideMenuBadgePolicy.counts(
             messaging: messaging, social: social,
             notificationStore: notifications, health: health
-        ).total
+        )
+        return ATHLTHSideMenuBadges(inbox: counts.inbox, notifications: counts.notifications)
     }
 
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onChange(of: badgeCount, initial: true) { _, newCount in
-                if count != newCount { count = newCount }
+            .onChange(of: currentBadges, initial: true) { _, latest in
+                let total = latest.inbox + latest.notifications
+                if badges != latest { badges = latest }
+                if count != total { count = total }
             }
     }
 }

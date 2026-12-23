@@ -100,7 +100,9 @@ struct DeleteAccountView: View {
         defer { deleting = false }
 
         do {
+            let userID = session.profile.userID
             let result = try await accountService.deleteAccount()
+            ATHLTHRecentSearchStore.save([], for: userID)
 
             if result.appleManualRevocationRequired,
                session.signInMethod == .apple {

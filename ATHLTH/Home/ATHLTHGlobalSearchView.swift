@@ -284,8 +284,15 @@ struct ATHLTHGlobalSearchView: View {
         .onSubmit(of: .search) {
             if embeddedInSideMenu { expandSearch() } else { rememberSearch(query); searchFocused = false }
         }
-        .onChange(of: social.currentUserID) { _, _ in
-            query = ""; recentSearches = []; quickSelection = nil; isSearchingRemote = false
+        .onAppear {
+            // Recent searches belong to the full search only.
+            guard !embeddedInSideMenu, recentSearches.isEmpty else { return }
+            recentSearches = ATHLTHRecentSearchStore.load(for: social.currentUserID)
+            rememberSearch(query)
+        }
+        .onChange(of: social.currentUserID) { _, userID in
+            query = ""; quickSelection = nil; isSearchingRemote = false
+            recentSearches = embeddedInSideMenu ? [] : ATHLTHRecentSearchStore.load(for: userID)
         }
     }
 
@@ -398,13 +405,20 @@ struct ATHLTHGlobalSearchView: View {
     private var searchLanding: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !recentSearches.isEmpty {
-                Text(tr("Recent searches", "Nylige søk")).font(.headline)
+                HStack {
+                    Text(tr("Recent searches", "Nylige søk")).font(.headline)
+                    Spacer()
+                    Button(tr("Clear", "Tøm")) { storeRecentSearches([]) }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .accessibilityLabel(tr("Clear recent searches", "Tøm nylige søk"))
+                }
                 ForEach(recentSearches, id: \.self) { value in
                     HStack {
                         Button { query = value } label: {
                             Label(value, systemImage: "clock").frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Button { recentSearches.removeAll { $0 == value } } label: {
+                        Button { storeRecentSearches(recentSearches.filter { $0 != value }) } label: {
                             Image(systemName: "xmark").frame(width: 44, height: 44)
                         }.accessibilityLabel(tr("Remove search", "Fjern søk"))
                     }.buttonStyle(.plain).frame(minHeight: 44)
@@ -611,11 +625,12 @@ struct ATHLTHGlobalSearchView: View {
     }
 
     private func rememberSearch(_ raw: String) {
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.count >= 2 else { return }
-        recentSearches.removeAll { $0.caseInsensitiveCompare(value) == .orderedSame }
-        recentSearches.insert(value, at: 0)
-        recentSearches = Array(recentSearches.prefix(6))
+        storeRecentSearches(ATHLTHRecentSearchStore.adding(raw, to: recentSearches))
+    }
+
+    private func storeRecentSearches(_ searches: [String]) {
+        recentSearches = searches
+        ATHLTHRecentSearchStore.save(searches, for: social.currentUserID)
     }
 
     private var matchingUsers: [SocialProfileCard] {

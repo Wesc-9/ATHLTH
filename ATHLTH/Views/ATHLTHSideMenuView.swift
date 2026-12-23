@@ -75,6 +75,13 @@ enum ATHLTHSideMenuBadgePolicy {
     }
 }
 
+/// Ready-made counts, so the drawer never observes the message, social or
+/// health stores and stays still while they update in the background.
+struct ATHLTHSideMenuBadges: Equatable {
+    var inbox = 0
+    var notifications = 0
+}
+
 /// One palette for the phone drawer and native iPad Studio sidebar.
 enum ATHLTHSidebarPalette {
     static var canvas: Color {
@@ -115,35 +122,30 @@ private struct ATHLTHSideMenuPressStyle: ButtonStyle {
 /// Compact shortcuts, never copies of ATHLTH's canonical feature screens.
 /// The backdrop and presentation animation are owned by ProductRootTabView.
 struct ATHLTHSideMenuView: View {
-    @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var messaging: MessagingStore
-    @EnvironmentObject private var notificationStore: ATHLTHNotificationStore
-    @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var health: HealthKitManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var rowTextSize: CGFloat = 15.5
     @GestureState private var closingDragX: CGFloat = 0
 
+    @State private var showingPersonalRows = false
+
     let selectedTab: Int
+    let badges: ATHLTHSideMenuBadges
+    let displayName: String
+    let avatarURL: URL?
+    let accountID: UUID?
     let onSelect: (ATHLTHSideMenuDestination) -> Void
     let onDismiss: () -> Void
     var onExpandSearch: (String) -> Void = { _ in }
+    var onOpenWorkoutStatus: () -> Void = {}
+    var onReturnToStrength: () -> Void = {}
+    var onContinueDraft: () -> Void = {}
 
     @AppStorage(ATHLTHAppearance.storageKey) private var appearanceTheme = ATHLTHAppearance.defaultTheme.rawValue
     private var menuSurface: Color { ATHLTHSidebarPalette.canvas }
     private var menuInk: Color { ATHLTHSidebarPalette.ink }
     private var menuMuted: Color { ATHLTHSidebarPalette.muted }
     private var menuBronze: Color { ATHLTHSidebarPalette.gold }
-
-    private var badges: (inbox: Int, notifications: Int, total: Int) {
-        ATHLTHSideMenuBadgePolicy.counts(
-            messaging: messaging,
-            social: social,
-            notificationStore: notificationStore,
-            health: health
-        )
-    }
 
     var body: some View {
         let _ = appearanceTheme
@@ -168,12 +170,20 @@ struct ATHLTHSideMenuView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
+                        ATHLTHSideMenuResumeRow(
+                            accountID: accountID,
+                            onReturnToStrength: onReturnToStrength,
+                            onOpenWorkoutStatus: onOpenWorkoutStatus,
+                            onContinueDraft: onContinueDraft,
+                            onDismiss: onDismiss
+                        )
                         ForEach(ATHLTHSideMenuDestination.phoneUtilityRows.filter { $0 != .search }) { destination in
                             staticRow(destination)
                         }
                         Divider().padding(.vertical, 12).padding(.horizontal, 7)
                         ForEach(ATHLTHSideMenuDestination.phonePrimaryRows) { destination in
                             staticRow(destination)
+                            if destination == .trainingLibrary { personalContent }
                         }
                     }
                     .padding(.horizontal, 11)
@@ -223,21 +233,14 @@ struct ATHLTHSideMenuView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 6) {
-            // Render the actual approved app-icon artwork, not the
-            // approximated pulse path or a locally redrawn logo.
+            // Pre-rendered from the approved ATHLTHOfficialBrandMaster artwork,
+            // so no image filters run while the drawer slides in.
             VStack(spacing: 3) {
-                menuInk
+                Image("ATHLTHSideMenuMark")
+                    .renderingMode(.template)
+                    .resizable()
                     .frame(width: 44, height: 34)
-                    .mask {
-                        Image("ATHLTHOfficialBrandMaster")
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                            .frame(width: 56, height: 56)
-                            .colorInvert()
-                            .contrast(2)
-                            .luminanceToAlpha()
-                    }
+                    .foregroundStyle(menuInk)
                     .accessibilityHidden(true)
                 Text("ATHLTH")
                     .font(.system(size: 12, weight: .medium))
@@ -302,6 +305,10 @@ struct ATHLTHSideMenuView: View {
         case .community: item = ("Community", "Fellesskap", "person.3.fill", "community")
         case .clubs: item = ("Club", "Klubb", "person.3", "clubs")
         case .arena: item = ("Competition", "Konkurranse", "trophy", "competition")
+        case .myWorkouts: item = ("My workouts", "Mine økter", "list.bullet.rectangle", "my-workouts")
+        case .myTrainingPlans: item = ("My plans", "Mine planer", "calendar", "my-plans")
+        case .myRoutes: item = ("My routes", "Mine ruter", "map", "my-routes")
+        case .myExercises: item = ("My exercises", "Mine øvelser", "dumbbell", "my-exercises")
         case .ghostRace: item = ("Ghost Race", "Ghost Race", "flag.checkered", "ghost-race")
         default: item = ("", "", "circle", destination.rawValue)
         }
@@ -346,10 +353,51 @@ struct ATHLTHSideMenuView: View {
         .accessibilityIdentifier("athlth-side-menu-" + item.identifier)
     }
 
+    /// Collapsed by default, keeping the shared and social entries in view.
+    @ViewBuilder
+    private var personalContent: some View {
+        let title = ATHLTHLocalization.choose(english: "My content", norwegian: "Mitt innhold")
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showingPersonalRows.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "folder")
+                    .font(.system(size: 17, weight: .regular))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.system(size: rowTextSize))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .medium))
+                    .rotationEffect(.degrees(showingPersonalRows ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(menuInk.opacity(0.78))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 46, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ATHLTHSideMenuPressStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(showingPersonalRows
+            ? ATHLTHLocalization.choose(english: "Expanded", norwegian: "Utvidet")
+            : ATHLTHLocalization.choose(english: "Collapsed", norwegian: "Lukket"))
+        .accessibilityIdentifier("athlth-side-menu-my-content")
+        if showingPersonalRows {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(ATHLTHSideMenuDestination.phonePersonalRows) { staticRow($0) }
+            }
+            .padding(.leading, 18)
+            .transition(.opacity)
+        }
+    }
+
     @ViewBuilder
     private var profileImage: some View {
         Group {
-            if let avatarURL = session.profile.avatarURL {
+            if let avatarURL {
                 ATHLTHStorageImage(url: avatarURL, maxPixelSize: 160) { phase in
                     switch phase {
                     case .success(let image):
@@ -401,8 +449,7 @@ struct ATHLTHSideMenuView: View {
             Button { onSelect(.profile) } label: {
                 HStack(spacing: 8) {
                     profileImage
-                    Text(session.profile.displayName.isEmpty
-                         ? "ATHLTH" : session.profile.displayName)
+                    Text(displayName.isEmpty ? "ATHLTH" : displayName)
                         .font(.system(size: rowTextSize, weight: .semibold))
                         .foregroundStyle(menuInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)

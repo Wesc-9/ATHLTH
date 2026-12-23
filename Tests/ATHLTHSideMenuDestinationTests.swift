@@ -25,6 +25,30 @@ final class ATHLTHSideMenuDestinationTests: XCTestCase {
         XCTAssertEqual(rows.filter { $0 == .ghostRace }.count, 1)
     }
 
+    func testPersonalContentRowsAreSeparateFromPrimaryRows() {
+        XCTAssertEqual(ATHLTHSideMenuDestination.phonePersonalRows,
+                       [.myWorkouts, .myTrainingPlans, .myRoutes, .myExercises])
+        XCTAssertTrue(Set(ATHLTHSideMenuDestination.phonePersonalRows)
+            .isDisjoint(with: ATHLTHSideMenuDestination.phonePrimaryRows))
+    }
+
+    func testRecentSearchesPersistPerAccount() throws {
+        let suite = "athlth.tests.recentSearch"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let user = UUID()
+        var searches = ATHLTHRecentSearchStore.adding(" Oslo ", to: [])
+        searches = ATHLTHRecentSearchStore.adding("j", to: searches)
+        searches = ATHLTHRecentSearchStore.adding("Klubb", to: searches)
+        searches = ATHLTHRecentSearchStore.adding("oslo", to: searches)
+        XCTAssertEqual(searches, ["oslo", "Klubb"])
+        ATHLTHRecentSearchStore.save(searches, for: user, defaults: defaults)
+        XCTAssertEqual(ATHLTHRecentSearchStore.load(for: user, defaults: defaults), searches)
+        XCTAssertEqual(ATHLTHRecentSearchStore.load(for: UUID(), defaults: defaults), [])
+        ATHLTHRecentSearchStore.save([], for: user, defaults: defaults)
+        XCTAssertEqual(ATHLTHRecentSearchStore.load(for: user, defaults: defaults), [])
+    }
+
     func testExerciseProgressIsNotASideMenuDestination() {
         XCTAssertNil(ATHLTHSideMenuDestination(rawValue: "exerciseProgress"))
     }
