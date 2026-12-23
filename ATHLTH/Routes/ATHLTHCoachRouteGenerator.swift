@@ -22,8 +22,8 @@ struct ATHLTHCoachRouteBrief: Equatable {
         var title: String {
             switch self {
             case .mixed: return ATHLTHLocalization.choose(english: "Mixed", norwegian: "Blandet")
-            case .asphalt: return "Asfalt"
-            case .gravel: return "Grus"
+            case .asphalt: return ATHLTHLocalization.choose(english: "Asphalt", norwegian: "Asfalt")
+            case .gravel: return ATHLTHLocalization.choose(english: "Gravel", norwegian: "Grus")
             case .path: return ATHLTHLocalization.choose(english: "Trail", norwegian: "Sti")
             case .mountain: return ATHLTHLocalization.choose(english: "Mountain hike", norwegian: "Fjelltur")
             }
@@ -89,12 +89,12 @@ struct ATHLTHCoachRouteBrief: Equatable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .any: "Ingen preferanse"
-            case .forest: "Skog og mark"
-            case .nature: "Natur og utsikt"
-            case .mountain: "Fjell"
-            case .water: "Ved vann"
-            case .cabin: "Turisthytte"
+            case .any: ATHLTHLocalization.choose(english: "No preference", norwegian: "Ingen preferanse")
+            case .forest: ATHLTHLocalization.choose(english: "Forest and countryside", norwegian: "Skog og mark")
+            case .nature: ATHLTHLocalization.choose(english: "Nature and views", norwegian: "Natur og utsikt")
+            case .mountain: ATHLTHLocalization.choose(english: "Mountains", norwegian: "Fjell")
+            case .water: ATHLTHLocalization.choose(english: "By the water", norwegian: "Ved vann")
+            case .cabin: ATHLTHLocalization.choose(english: "Mountain cabin", norwegian: "Turisthytte")
             }
         }
     }
@@ -103,6 +103,17 @@ struct ATHLTHCoachRouteBrief: Equatable {
         case forest, coast, mountain, water, park, city
         var id: String { rawValue }
         var title: String {
+            switch self {
+            case .forest: ATHLTHLocalization.choose(english: "Forest and countryside", norwegian: "Skog og mark")
+            case .coast: ATHLTHLocalization.choose(english: "Along the coast", norwegian: "Langs sjøen")
+            case .mountain: ATHLTHLocalization.choose(english: "Mountains and views", norwegian: "Fjell og utsikt")
+            case .water: ATHLTHLocalization.choose(english: "By the water", norwegian: "Ved vann")
+            case .park: ATHLTHLocalization.choose(english: "Parks and green areas", norwegian: "Park og grøntområder")
+            case .city: ATHLTHLocalization.choose(english: "City and town centre", norwegian: "By og sentrum")
+            }
+        }
+        /// Fixed Norwegian wording for the map search, independent of the app language.
+        var searchName: String {
             switch self {
             case .forest: "Skog og mark"
             case .coast: "Langs sjøen"
@@ -664,7 +675,7 @@ enum ATHLTHCoachRouteGenerator {
 
     private static func searchQueries(for brief: ATHLTHCoachRouteBrief) -> [String] {
         if !brief.surroundings.isEmpty {
-            return ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map { $0.title + " tursti" }
+            return ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map { $0.searchName + " tursti" }
         }
         if let hike = brief.hikePreference {
             switch hike {

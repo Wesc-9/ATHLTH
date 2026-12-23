@@ -302,7 +302,7 @@ struct RouteDetailView: View {
         NavigationLink {
             TargetGhostSetupView(
                 route: directedRoute,
-                challengeTitle: "Måltid · " + attempt.athleteName,
+                challengeTitle: ATHLTHLocalization.choose(english: "Target time · ", norwegian: "Måltid · ") + attempt.athleteName,
                 suggestedDurationSeconds: attempt.durationSeconds
             )
         } label: {

@@ -691,7 +691,7 @@ struct TargetGhostSetupView: View {
                         templateName = route.title
                         namingRouteTemplate = true
                     } label: {
-                        Label(routeTemplateSaved ? "Mal lagret" : "Lagre som rutemal",
+                        Label(routeTemplateSaved ? ATHLTHLocalization.choose(english: "Template saved", norwegian: "Mal lagret") : ATHLTHLocalization.choose(english: "Save as route template", norwegian: "Lagre som rutemal"),
                               systemImage: routeTemplateSaved ? "checkmark" : "bookmark")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
@@ -1429,7 +1429,7 @@ struct TargetGhostSetupView: View {
                 .background(ATHLTHTheme.surfaceStone, in: Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(step < 0 ? "Reduser tempo" : "Øk tempo")
+        .accessibilityLabel(step < 0 ? ATHLTHLocalization.choose(english: "Slower pace", norwegian: "Reduser tempo") : ATHLTHLocalization.choose(english: "Faster pace", norwegian: "Øk tempo"))
     }
 
     private var ghostStrategyCard: some View {

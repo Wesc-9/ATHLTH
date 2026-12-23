@@ -663,7 +663,7 @@ struct RouteLibraryListView: View {
         case .longest: return tr("Longest", "Lengste")
         case .leastClimbing: return tr("Least climbing", "Minst stigning")
         case .mostClimbing: return tr("Most climbing", "Mest stigning")
-        case .name: return "A–Å"
+        case .name: return ATHLTHLocalization.choose(english: "A–Z", norwegian: "A–Å")
         }
     }
 

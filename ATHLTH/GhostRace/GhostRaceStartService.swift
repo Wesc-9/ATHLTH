@@ -105,11 +105,12 @@ enum ATHLTHSoloGhostPacePolicy {
         let title: String
         let meters: Double
     }
-    static let presets: [Preset] = [
+    static var presets: [Preset] { [
         .init(title: "1 km", meters: 1_000), .init(title: "2 km", meters: 2_000),
         .init(title: "5 km", meters: 5_000), .init(title: "10 km", meters: 10_000),
-        .init(title: "Halvmaraton", meters: 21_097.5), .init(title: "Maraton", meters: 42_195)
-    ]
+        .init(title: ATHLTHLocalization.choose(english: "Half marathon", norwegian: "Halvmaraton"), meters: 21_097.5),
+        .init(title: ATHLTHLocalization.choose(english: "Marathon", norwegian: "Maraton"), meters: 42_195)
+    ] }
 
     static func transfer(paceSeconds: Double, distanceMeters: Double?,
                          durationSeconds: Double?) -> WatchRunningWorkoutTransfer? {
@@ -185,7 +186,7 @@ enum GhostRaceStartService {
         }
         guard var transfer = ATHLTHSoloGhostPacePolicy.transfer(
             paceSeconds: paceSeconds, distanceMeters: distanceMeters, durationSeconds: durationSeconds
-        ) else { throw failure("Velg en gyldig målfart og distanse.") }
+        ) else { throw failure(ATHLTHLocalization.choose(english: "Choose a valid target pace and distance.", norwegian: "Velg en gyldig målfart og distanse.")) }
         try await validateSoloLaunch(phoneWorkout: phoneWorkout, watchConnection: watchConnection,
                                      captureDevice: captureDevice)
         if let validateBeforeStart {
@@ -195,7 +196,7 @@ enum GhostRaceStartService {
         guard phoneWorkout.active == nil, !phoneWorkout.hasPendingLaunch,
               !watchConnection.hasActiveIPhoneWorkout,
               !watchConnection.workoutLaunchInProgress else {
-            throw failure("En annen treningsøkt er aktiv eller i ferd med å starte.")
+            throw failure(ATHLTHLocalization.choose(english: "Another workout is active or about to start.", norwegian: "En annen treningsøkt er aktiv eller i ferd med å starte."))
         }
         // Reserve the original phone recorder before any side effects.
         // Watch keeps its established launch path; no new recording owner.
@@ -217,7 +218,7 @@ enum GhostRaceStartService {
             phoneWorkout.start(walking: false, title: transfer.title,
                                audioCoach: audio, structuredWorkout: transfer, admissionID: admissionID)
             guard phoneWorkout.active != nil else {
-                throw failure("Ghost Race kunne ikke starte. Kontroller stedstilgang og aktiv økt.")
+                throw failure(ATHLTHLocalization.choose(english: "Ghost Race couldn't start. Check location access and any active workout.", norwegian: "Ghost Race kunne ikke starte. Kontroller stedstilgang og aktiv økt."))
             }
         } else {
             watchConnection.sendAudioCoachConfiguration(audio)
