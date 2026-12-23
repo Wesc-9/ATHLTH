@@ -652,7 +652,7 @@ struct AroundYouExploreView: View {
     @State private var popularityCacheKey: String?
     @State private var popularityFetchedAt: Date?
     @State private var discoveryTargetKilometers = 5.0
-    @State private var discoveryTargetReason = "Forslag nær 5 km."
+    @State private var discoveryTargetReason = ATHLTHLocalization.choose(english: "Suggestions around 5 km.", norwegian: "Forslag nær 5 km.")
     @State private var popularityLoading = false
     @State private var popularityFailed = false
     @State private var discoveryCreationMode: ExploreCreationMode?
@@ -907,7 +907,7 @@ struct AroundYouExploreView: View {
                             ForEach(mapRouteClusters) { cluster in
                                 Annotation(
                                     cluster.count == 1
-                                        ? "Rute" : "\(cluster.count) ruter",
+                                        ? ATHLTHLocalization.choose(english: "Route", norwegian: "Rute") : ATHLTHLocalization.choose(english: "\(cluster.count) routes", norwegian: "\(cluster.count) ruter"),
                                     coordinate: cluster.coordinate
                                 ) {
                                     Button {
@@ -1326,7 +1326,7 @@ struct AroundYouExploreView: View {
             popularityCacheKey = nil
             popularityFetchedAt = nil
             discoveryTargetKilometers = 5
-            discoveryTargetReason = "Forslag nær 5 km."
+            discoveryTargetReason = ATHLTHLocalization.choose(english: "Suggestions around 5 km.", norwegian: "Forslag nær 5 km.")
         }
         .onAppear {
             guard isActive else { return }
@@ -2115,7 +2115,7 @@ struct AroundYouExploreView: View {
                 longitude: finish.longitude
             )) < 35
 
-            Annotation(loop ? "Start og mål" : "Start",
+            Annotation(loop ? ATHLTHLocalization.choose(english: "Start and finish", norwegian: "Start og mål") : "Start",
                        coordinate: start, anchor: .center) {
                 HStack(spacing: 4) {
                     if let departure = selectedDirectionCues.first {
@@ -2139,14 +2139,14 @@ struct AroundYouExploreView: View {
                 }
                 .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
                 .accessibilityLabel(loop
-                    ? "Rundløype: start og mål"
-                    : "Rutens start")
+                    ? ATHLTHLocalization.choose(english: "Loop: start and finish", norwegian: "Rundløype: start og mål")
+                    : ATHLTHLocalization.choose(english: "Route start", norwegian: "Rutens start"))
                 .allowsHitTesting(false)
             }
             .annotationTitles(.hidden)
 
             if !loop {
-                Annotation("Mål", coordinate: finish,
+                Annotation(ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål"), coordinate: finish,
                            anchor: .center) {
                     Image(systemName: "flag.checkered")
                         .font(.system(size: 11, weight: .bold))
@@ -2168,7 +2168,7 @@ struct AroundYouExploreView: View {
             }
 
             ForEach(visibleDirectionCues(using: proxy, start: start, finish: finish)) { cue in
-                Annotation(cue.id == -1 ? "Løp denne veien først" : "Retning",
+                Annotation(cue.id == -1 ? ATHLTHLocalization.choose(english: "Run this way first", norwegian: "Løp denne veien først") : ATHLTHLocalization.choose(english: "Direction", norwegian: "Retning"),
                            coordinate: cue.coordinate, anchor: .center) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 11, weight: .bold))
@@ -2177,7 +2177,7 @@ struct AroundYouExploreView: View {
                         .frame(width: 18, height: 18)
                         .background(selectedRouteLineColor, in: Circle())
                         .overlay { Circle().strokeBorder(.white.opacity(0.95), lineWidth: 1) }
-                        .accessibilityLabel(cue.id == -1 ? "Startretning" : "Retning langs valgt rute")
+                        .accessibilityLabel(cue.id == -1 ? ATHLTHLocalization.choose(english: "Starting direction", norwegian: "Startretning") : ATHLTHLocalization.choose(english: "Direction along the selected route", norwegian: "Retning langs valgt rute"))
                         .allowsHitTesting(false)
                 }
                 .annotationTitles(.hidden)
@@ -2597,12 +2597,12 @@ struct AroundYouExploreView: View {
                 if let estimates = metrics.estimates {
                     HStack(spacing: 8) {
                         Label(
-                            "Gå · ~" + routeEstimatedMinutes(estimates.walk),
+                            ATHLTHLocalization.choose(english: "Walk · ~", norwegian: "Gå · ~") + routeEstimatedMinutes(estimates.walk),
                             systemImage: "figure.walk"
                         )
                         Spacer(minLength: 6)
                         Label(
-                            "Løp · ~" + routeEstimatedMinutes(estimates.run),
+                            ATHLTHLocalization.choose(english: "Run · ~", norwegian: "Løp · ~") + routeEstimatedMinutes(estimates.run),
                             systemImage: "figure.run"
                         )
                         Spacer(minLength: 6)
@@ -3516,23 +3516,23 @@ struct AroundYouExploreView: View {
                 }
             }
             Section(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute")) {
-                exploreChoice("Underlag", selection: $surfaceFilter,
-                    options: [("any", "Alle"), ("mixed", "Blandet")] + ATHLTHRouteSurface.allCases.map { ($0.rawValue, $0.title) })
-                exploreChoice("Løypetype", selection: $shapeFilter,
-                    options: [("any","Alle"),("loop","Rundløype"),("return","Tur/retur"),("point","A til B")])
-                exploreChoice("Høydemeter", selection: $climbFilter,
-                    options: [("any","Alle"),("flat","Flat ≤10 hm/km"),("rolling","Kupert 10–30 hm/km"),("steep","Bratt >30 hm/km")])
-                exploreChoice("Estimert varighet", selection: $durationFilter,
-                    options: [("any","Alle"),("run30","Løp ≤30 min"),("run60","Løp ≤60 min"),("walk60","Gå ≤60 min")])
+                exploreChoice(ATHLTHLocalization.choose(english: "Surface", norwegian: "Underlag"), selection: $surfaceFilter,
+                    options: [("any", ATHLTHLocalization.choose(english: "All", norwegian: "Alle")), ("mixed", ATHLTHLocalization.choose(english: "Mixed", norwegian: "Blandet"))] + ATHLTHRouteSurface.allCases.map { ($0.rawValue, $0.title) })
+                exploreChoice(ATHLTHLocalization.choose(english: "Route type", norwegian: "Løypetype"), selection: $shapeFilter,
+                    options: [("any",ATHLTHLocalization.choose(english: "All", norwegian: "Alle")),("loop",ATHLTHLocalization.choose(english: "Loop", norwegian: "Rundløype")),("return",ATHLTHLocalization.choose(english: "Out and back", norwegian: "Tur/retur")),("point",ATHLTHLocalization.choose(english: "A to B", norwegian: "A til B"))])
+                exploreChoice(ATHLTHLocalization.choose(english: "Elevation gain", norwegian: "Høydemeter"), selection: $climbFilter,
+                    options: [("any",ATHLTHLocalization.choose(english: "All", norwegian: "Alle")),("flat",ATHLTHLocalization.choose(english: "Flat ≤10 m/km", norwegian: "Flat ≤10 hm/km")),("rolling",ATHLTHLocalization.choose(english: "Rolling 10–30 m/km", norwegian: "Kupert 10–30 hm/km")),("steep",ATHLTHLocalization.choose(english: "Hilly >30 m/km", norwegian: "Bratt >30 hm/km"))])
+                exploreChoice(ATHLTHLocalization.choose(english: "Estimated duration", norwegian: "Estimert varighet"), selection: $durationFilter,
+                    options: [("any",ATHLTHLocalization.choose(english: "All", norwegian: "Alle")),("run30",ATHLTHLocalization.choose(english: "Run ≤30 min", norwegian: "Løp ≤30 min")),("run60",ATHLTHLocalization.choose(english: "Run ≤60 min", norwegian: "Løp ≤60 min")),("walk60",ATHLTHLocalization.choose(english: "Walk ≤60 min", norwegian: "Gå ≤60 min"))])
                 Text("Ruter uten dokumentert underlag eller høyde vises ikke når slike filtre er aktive.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Synlighet og historikk") {
                 Toggle("Kun mine og lagrede", isOn: $showOwnedRoutesOnly)
-                exploreChoice("Synlighet", selection: $visibilityFilter,
-                    options: [("any","Alle"),("public","Offentlig"),("friends","Følgere"),("private","Privat")])
-                exploreChoice("Økter knyttet til ruten", selection: $historyFilter,
-                    options: [("any","Alle"),("linked","Gjennomført med koblet økt"),("unlinked","Ingen koblet økt"),("saved","Lagrede ruter")])
+                exploreChoice(ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"), selection: $visibilityFilter,
+                    options: [("any",ATHLTHLocalization.choose(english: "All", norwegian: "Alle")),("public",ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")),("friends",ATHLTHLocalization.choose(english: "Followers", norwegian: "Følgere")),("private",ATHLTHLocalization.choose(english: "Private", norwegian: "Privat"))])
+                exploreChoice(ATHLTHLocalization.choose(english: "Workouts linked to the route", norwegian: "Økter knyttet til ruten"), selection: $historyFilter,
+                    options: [("any",ATHLTHLocalization.choose(english: "All", norwegian: "Alle")),("linked",ATHLTHLocalization.choose(english: "Completed with a linked workout", norwegian: "Gjennomført med koblet økt")),("unlinked",ATHLTHLocalization.choose(english: "No linked workout", norwegian: "Ingen koblet økt")),("saved",ATHLTHLocalization.choose(english: "Saved routes", norwegian: "Lagrede ruter"))])
                 Text("Historikkfilteret bruker ferdige ATHLTH-økter på iPhone med koblet rute-ID.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Sorter", selection: $routeSort) {
@@ -3641,7 +3641,7 @@ struct AroundYouExploreView: View {
             discoveryTargetKilometers = workout.targetDistanceKilometers.flatMap {
                 $0.isFinite && $0 > 0 ? $0 : nil
             } ?? (Double(workout.durationMinutes ?? 30) * 60 / pace)
-            discoveryTargetReason = "Forslag til dagens økt: \(workout.title)."
+            discoveryTargetReason = ATHLTHLocalization.choose(english: "Suggestions for today's workout: \(workout.title).", norwegian: "Forslag til dagens økt: \(workout.title).")
             return
         }
         let health = settings.appleHealthIntegrationEnabled ? HealthKitManager.shared.workouts : []
@@ -3661,8 +3661,8 @@ struct AroundYouExploreView: View {
         }
         let recent = samples.sorted { $0.0 > $1.0 }.prefix(8)
         discoveryTargetKilometers = recent.isEmpty ? 5 : recent.reduce(0.0) { $0 + $1.1 / 1000 } / Double(recent.count)
-        discoveryTargetReason = recent.isEmpty ? "Forslag nær 5 km." :
-            "Forslag basert på nyere løpeturer i tilgjengelig treningshistorikk."
+        discoveryTargetReason = recent.isEmpty ? ATHLTHLocalization.choose(english: "Suggestions around 5 km.", norwegian: "Forslag nær 5 km.") :
+            ATHLTHLocalization.choose(english: "Suggestions based on recent runs in your available training history.", norwegian: "Forslag basert på nyere løpeturer i tilgjengelig treningshistorikk.")
     }
 
     private func loadExplorePopularity(_ routes: [AroundYouRouteItem]) async {
@@ -3705,7 +3705,7 @@ struct AroundYouExploreView: View {
                     Text("\(item.distanceKilometers, specifier: "%.1f") km · \(ATHLTHRouteDetailsPolicy.shape(item.trainingRoute).label)")
                         .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                     if let stats = routePopularity[item.id] {
-                        Text("\(stats.totalAttempts) kvalifiserte forsøk")
+                        Text(ATHLTHLocalization.choose(english: "\(stats.totalAttempts) qualified attempts", norwegian: "\(stats.totalAttempts) kvalifiserte forsøk"))
                             .font(.caption2).foregroundStyle(ATHLTHTheme.accentDeep)
                     }
                 }
@@ -4247,7 +4247,7 @@ struct AroundYouExploreView: View {
             }
             exploreSyncMessage = ""
         } catch {
-            if ownsAccount() { exploreSyncMessage = "Lagret på enheten. Kontosynkronisering venter." }
+            if ownsAccount() { exploreSyncMessage = ATHLTHLocalization.choose(english: "Saved on this device. Account sync is pending.", norwegian: "Lagret på enheten. Kontosynkronisering venter.") }
         }
     }
 
@@ -4420,9 +4420,9 @@ private enum ExploreEquipmentStatus: String, Codable, CaseIterable, Identifiable
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .available: "Ja"
-        case .unavailable: "Nei"
-        case .unknown: "Ukjent"
+        case .available: ATHLTHLocalization.choose(english: "Yes", norwegian: "Ja")
+        case .unavailable: ATHLTHLocalization.choose(english: "No", norwegian: "Nei")
+        case .unknown: ATHLTHLocalization.choose(english: "Unknown", norwegian: "Ukjent")
         }
     }
 }
@@ -4469,6 +4469,17 @@ private enum ExploreFacilityCategory: String, CaseIterable, Identifiable {
     case gym, sport, track, outdoor, swimming, cycling
     var id: String { rawValue }
     var title: String {
+        switch self {
+        case .gym: ATHLTHLocalization.choose(english: "Gym", norwegian: "Treningssenter")
+        case .sport: ATHLTHLocalization.choose(english: "Sports facility", norwegian: "Idrettsanlegg")
+        case .track: ATHLTHLocalization.choose(english: "Running track", norwegian: "Friidrettsbane")
+        case .outdoor: ATHLTHLocalization.choose(english: "Outdoor gym", norwegian: "Utendørs treningspark")
+        case .swimming: ATHLTHLocalization.choose(english: "Swimming pool", norwegian: "Svømmehall")
+        case .cycling: ATHLTHLocalization.choose(english: "Cycling facility", norwegian: "Sykkelanlegg")
+        }
+    }
+    /// Fixed Apple Maps query and picker value, independent of the app language.
+    var searchQuery: String {
         switch self {
         case .gym: "Treningssenter"
         case .sport: "Idrettsanlegg"
@@ -4577,7 +4588,7 @@ private struct ExploreRouteConditionsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Vær og dagslys") {
-                    Button(weatherLoading ? "Henter vær…" : "Hent vær langs ruten") {
+                    Button(weatherLoading ? ATHLTHLocalization.choose(english: "Loading weather…", norwegian: "Henter vær…") : ATHLTHLocalization.choose(english: "Get weather along the route", norwegian: "Hent vær langs ruten")) {
                         weatherRequest += 1
                     }.disabled(!allowNetwork || weatherLoading)
                     if weatherLoading { ProgressView() }
@@ -4591,7 +4602,7 @@ private struct ExploreRouteConditionsView: View {
                     }
                 }
                 Section("Fasiliteter nær ruten") {
-                    Button(placesLoading ? "Søker…" : "Finn vann, toaletter og trening") {
+                    Button(placesLoading ? ATHLTHLocalization.choose(english: "Searching…", norwegian: "Søker…") : ATHLTHLocalization.choose(english: "Find water, toilets and gyms", norwegian: "Finn vann, toaletter og trening")) {
                         placeRequest += 1
                     }.disabled(!allowNetwork || placesLoading)
                     if placesLoading { ProgressView() }
@@ -4602,8 +4613,8 @@ private struct ExploreRouteConditionsView: View {
                     ForEach(places) { place in
                         Button { place.item.openInMaps() } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(place.item.name ?? place.category).font(.subheadline.weight(.semibold))
-                                Text("\(place.category) · ca. \(Int(place.distance.rounded())) m fra ruten i luftlinje")
+                                Text(place.item.name ?? categoryTitle(place.category)).font(.subheadline.weight(.semibold))
+                                Text(ATHLTHLocalization.choose(english: "\(categoryTitle(place.category)) · approx. \(Int(place.distance.rounded())) m from the route as the crow flies", norwegian: "\(place.category) · ca. \(Int(place.distance.rounded())) m fra ruten i luftlinje"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }.buttonStyle(.plain)
@@ -4624,7 +4635,7 @@ private struct ExploreRouteConditionsView: View {
 
     private func weatherRow(_ value: ExploreRouteWeather, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(weather.count == 1 ? "Ruteområdet" : index == 0 ? "Start" : index == weather.count - 1 ? "Mål" : "Midtveis")
+            Text(weather.count == 1 ? ATHLTHLocalization.choose(english: "Route area", norwegian: "Ruteområdet") : index == 0 ? "Start" : index == weather.count - 1 ? ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål") : ATHLTHLocalization.choose(english: "Halfway", norwegian: "Midtveis"))
                 .font(.subheadline.weight(.semibold))
             if let current = value.current {
                 HStack(spacing: 14) {
@@ -4639,7 +4650,7 @@ private struct ExploreRouteConditionsView: View {
                     }
                 }.font(.caption)
                 if let isDay = current.is_day {
-                    Text(isDay == 1 ? "Dagslys nå" : "Mørkt nå").font(.caption).foregroundStyle(.secondary)
+                    Text(isDay == 1 ? ATHLTHLocalization.choose(english: "Daylight now", norwegian: "Dagslys nå") : ATHLTHLocalization.choose(english: "Dark now", norwegian: "Mørkt nå")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             if let values = value.daily?.sunset, let sunset = values.first ?? nil, sunset.isFinite, sunset > 0 {
@@ -4647,7 +4658,7 @@ private struct ExploreRouteConditionsView: View {
                 let zone = value.timezone.flatMap { TimeZone(identifier: $0) }
                 let formatter = DateFormatter()
                 let _ = configure(formatter, zone: zone)
-                Text("Solnedgang: " + formatter.string(from: date)).font(.caption)
+                Text(ATHLTHLocalization.choose(english: "Sunset: ", norwegian: "Solnedgang: ") + formatter.string(from: date)).font(.caption)
                 if date > Date(), value.current?.is_day == 1 {
                     Text("Ca. \(max(0, Int(date.timeIntervalSinceNow / 60))) min til solnedgang")
                         .font(.caption).foregroundStyle(.secondary)
@@ -4707,6 +4718,15 @@ private struct ExploreRouteConditionsView: View {
         } catch {
             guard !Task.isCancelled else { return }
             weatherError = true
+        }
+    }
+
+    private func categoryTitle(_ category: String) -> String {
+        switch category {
+        case "Drikkevann": ATHLTHLocalization.choose(english: "Drinking water", norwegian: category)
+        case "Offentlig toalett": ATHLTHLocalization.choose(english: "Public toilet", norwegian: category)
+        case "Treningssenter": ATHLTHLocalization.choose(english: "Gym", norwegian: category)
+        default: category
         }
     }
 
@@ -5288,7 +5308,7 @@ private struct ExploreFacilityPin: Identifiable {
     @MainActor
     static func search(_ category: ExploreFacilityCategory, region: MKCoordinateRegion) async -> [Self] {
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = category.title
+        request.naturalLanguageQuery = category.searchQuery
         request.region = region
         request.resultTypes = .pointOfInterest
         guard let response = try? await MKLocalSearch(request: request).start(), !Task.isCancelled else { return [] }
@@ -5326,7 +5346,7 @@ private struct ExploreFacilityDetailView: View {
                             .foregroundStyle(ATHLTHTheme.accentDeep)
                             .frame(width: 44, height: 44)
                     }.buttonStyle(.plain)
-                    .accessibilityLabel(isFavorite ? "Fjern favoritt" : "Lagre favoritt")
+                    .accessibilityLabel(isFavorite ? ATHLTHLocalization.choose(english: "Remove favorite", norwegian: "Fjern favoritt") : ATHLTHLocalization.choose(english: "Save favorite", norwegian: "Lagre favoritt"))
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").frame(width: 36, height: 36)
                     }.buttonStyle(.plain).accessibilityLabel("Lukk")
@@ -5359,7 +5379,7 @@ private struct ExploreFacilityDetailView: View {
                 if let location {
                     let coordinate = facility.item.placemark.coordinate
                     let meters = location.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
-                    Label(meters < 1000 ? "\(Int(meters.rounded())) m unna" : String(format: "%.1f km unna", meters / 1000), systemImage: "location")
+                    Label(meters < 1000 ? ATHLTHLocalization.choose(english: "\(Int(meters.rounded())) m away", norwegian: "\(Int(meters.rounded())) m unna") : String(format: ATHLTHLocalization.choose(english: "%.1f km away", norwegian: "%.1f km unna"), meters / 1000), systemImage: "location")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ExploreFacilityOpeningHoursView(facility: facility)
@@ -5423,7 +5443,7 @@ struct ExploreWeeklyOpeningHours: Equatable, Codable {
             func time(_ minutes: Int) -> String {
                 String(format: "%02d:%02d", (minutes / 60) % 24, minutes % 60)
             }
-            return start == 0 && end == 1440 ? "Døgnåpent" : "\(time(start))–\(time(end))"
+            return start == 0 && end == 1440 ? ATHLTHLocalization.choose(english: "Open 24 hours", norwegian: "Døgnåpent") : "\(time(start))–\(time(end))"
         }
     }
     // Monday = 0, Sunday = 6; holiday hours are separate.
@@ -5682,8 +5702,8 @@ private struct ExploreFacilityOpeningHoursView: View {
     }
 
     private func title(_ intervals: [ExploreWeeklyOpeningHours.Interval]?) -> String {
-        guard let intervals else { return "Ikke oppgitt" }
-        return intervals.isEmpty ? "Stengt" : intervals.map(\.title).joined(separator: ", ")
+        guard let intervals else { return ATHLTHLocalization.choose(english: "Not listed", norwegian: "Ikke oppgitt") }
+        return intervals.isEmpty ? ATHLTHLocalization.choose(english: "Closed", norwegian: "Stengt") : intervals.map(\.title).joined(separator: ", ")
     }
 
     var body: some View {
@@ -5708,7 +5728,7 @@ private struct ExploreFacilityOpeningHoursView: View {
                                 }
                                 Spacer(minLength: 4)
                                 if !specialUnknown, let open = record.schedule.isOpen(at: now, calendar: calendar) {
-                                    Text(open ? "Åpent nå" : "Stengt")
+                                    Text(open ? ATHLTHLocalization.choose(english: "Open now", norwegian: "Åpent nå") : ATHLTHLocalization.choose(english: "Closed", norwegian: "Stengt"))
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(open ? Color.green : Color.secondary)
                                 }
@@ -5720,7 +5740,7 @@ private struct ExploreFacilityOpeningHoursView: View {
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain)
                         if expanded {
-                            let names = ["Mandag","Tirsdag","Onsdag","Torsdag","Fredag","Lørdag","Søndag"]
+                            let names = [ATHLTHLocalization.choose(english: "Monday", norwegian: "Mandag"),ATHLTHLocalization.choose(english: "Tuesday", norwegian: "Tirsdag"),ATHLTHLocalization.choose(english: "Wednesday", norwegian: "Onsdag"),ATHLTHLocalization.choose(english: "Thursday", norwegian: "Torsdag"),ATHLTHLocalization.choose(english: "Friday", norwegian: "Fredag"),ATHLTHLocalization.choose(english: "Saturday", norwegian: "Lørdag"),ATHLTHLocalization.choose(english: "Sunday", norwegian: "Søndag")]
                             ForEach(0..<7, id: \.self) { index in
                                 HStack {
                                     Text(names[index]).fontWeight(index == day ? .semibold : .regular)
@@ -5738,7 +5758,7 @@ private struct ExploreFacilityOpeningHoursView: View {
                                 }.font(.caption)
                             }
                             if let url = record.sourceURL {
-                                Link("Kilde: \(record.source)", destination: url)
+                                Link(ATHLTHLocalization.choose(english: "Source: \(record.source)", norwegian: "Kilde: \(record.source)"), destination: url)
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                             if !record.allYearConfirmed {
@@ -5872,6 +5892,7 @@ private struct ExploreCommunityEquipmentView: View {
     @State private var submitting: String?
     @State private var message: String?
 
+    // Norwegian names are the stable keys used by the shared equipment votes.
     private static let equipment = [
         "Manualer", "Vektstang", "Vektskiver", "Knebøystativ", "Treningsbenk",
         "Kabelapparat", "Smith-maskin", "Beinpress", "Nedtrekk", "Pull-up-stang",
@@ -5879,11 +5900,26 @@ private struct ExploreCommunityEquipmentView: View {
         "Ellipsemaskin", "Trappemaskin", "Treningstau", "Medisinball"
     ]
 
+    private static let englishEquipment = [
+        "Manualer": "Dumbbells", "Vektstang": "Barbell", "Vektskiver": "Weight plates",
+        "Knebøystativ": "Squat rack", "Treningsbenk": "Workout bench",
+        "Kabelapparat": "Cable machine", "Smith-maskin": "Smith machine",
+        "Beinpress": "Leg press", "Nedtrekk": "Lat pulldown", "Pull-up-stang": "Pull-up bar",
+        "Treningsstrikk": "Resistance bands", "Tredemølle": "Treadmill",
+        "Romaskin": "Rowing machine", "Spinningsykkel": "Spin bike",
+        "Ellipsemaskin": "Elliptical", "Trappemaskin": "Stair climber",
+        "Treningstau": "Battle ropes", "Medisinball": "Medicine ball"
+    ]
+
+    private static func displayName(_ name: String) -> String {
+        ATHLTHLocalization.choose(english: englishEquipment[name] ?? name, norwegian: name)
+    }
+
     private var visibleNames: [String] {
         Self.equipment.filter { name in
-            (search.isEmpty || name.localizedCaseInsensitiveContains(search)) &&
+            (search.isEmpty || Self.displayName(name).localizedCaseInsensitiveContains(search)) &&
             (!showOnlyAvailable || rows[name.lowercased()]?.community_status == "available")
-        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }.sorted { Self.displayName($0).localizedStandardCompare(Self.displayName($1)) == .orderedAscending }
     }
 
     var body: some View {
@@ -5906,7 +5942,7 @@ private struct ExploreCommunityEquipmentView: View {
                     }
                 }
             }
-            .searchable(text: $search, prompt: "Søk etter utstyr")
+            .searchable(text: $search, prompt: ATHLTHLocalization.choose(english: "Search equipment", norwegian: "Søk etter utstyr"))
             .navigationTitle("Treningsutstyr")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -5926,7 +5962,7 @@ private struct ExploreCommunityEquipmentView: View {
         let myStatus = row?.my_status ?? "unknown"
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(name).font(.subheadline.weight(.medium))
+                Text(Self.displayName(name)).font(.subheadline.weight(.medium))
                 Spacer()
                 if status == "available" {
                     Text("Tilgjengelig").font(.caption.weight(.medium)).foregroundStyle(.green)
@@ -5949,7 +5985,7 @@ private struct ExploreCommunityEquipmentView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(submitting != nil || isLoading)
-                    .accessibilityLabel("\(name): \(vote.title)")
+                    .accessibilityLabel("\(Self.displayName(name)): \(vote.title)")
                     .accessibilityAddTraits(myStatus == vote.rawValue ? .isSelected : [])
                 }
             }
@@ -5962,7 +5998,7 @@ private struct ExploreCommunityEquipmentView: View {
         let client = SupabaseEnvironment.client
         guard let account = client.auth.currentUser?.id else {
             isLoading = false
-            message = "Logg inn for å se og bidra med treningsutstyr."
+            message = ATHLTHLocalization.choose(english: "Sign in to view and contribute equipment.", norwegian: "Logg inn for å se og bidra med treningsutstyr.")
             return
         }
         isLoading = true
@@ -5975,7 +6011,7 @@ private struct ExploreCommunityEquipmentView: View {
             rows = Dictionary(uniqueKeysWithValues: result.map { ($0.equipment_key, $0) })
             message = nil
         } catch {
-            if !Task.isCancelled { message = "Kunne ikke hente utstyret. Dra ned for å prøve igjen." }
+            if !Task.isCancelled { message = ATHLTHLocalization.choose(english: "Couldn't load the equipment. Pull down to try again.", norwegian: "Kunne ikke hente utstyret. Dra ned for å prøve igjen.") }
         }
     }
 
@@ -5994,7 +6030,7 @@ private struct ExploreCommunityEquipmentView: View {
             else { personalEquipment[name] = vote }
             await refresh()
         } catch {
-            if !Task.isCancelled { message = "Endringen ble ikke sendt. Vent litt og prøv igjen." }
+            if !Task.isCancelled { message = ATHLTHLocalization.choose(english: "Your change wasn't sent. Wait a moment and try again.", norwegian: "Endringen ble ikke sendt. Vent litt og prøv igjen.") }
         }
     }
 }
@@ -6012,14 +6048,14 @@ private struct ExploreTrainingPlacesView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 Picker("Treningssted", selection: $category) {
-                    ForEach(ExploreFacilityCategory.allCases.map(\.title), id: \.self) {
-                        Text($0).tag($0)
+                    ForEach(ExploreFacilityCategory.allCases) {
+                        Text($0.title).tag($0.searchQuery)
                     }
                 }.pickerStyle(.menu)
                 if let region {
                     Map(position: $position) {
                         ForEach(Array(results.enumerated()), id: \.offset) { _, item in
-                            Marker(item.name ?? "Treningssted", coordinate: item.placemark.coordinate)
+                            Marker(item.name ?? ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"), coordinate: item.placemark.coordinate)
                                 .tint(ATHLTHTheme.premiumGold)
                         }
                     }.frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 16))
@@ -6035,7 +6071,7 @@ private struct ExploreTrainingPlacesView: View {
                                 span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008)))
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.name ?? "Treningssted").font(.subheadline.weight(.semibold))
+                                Text(item.name ?? ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted")).font(.subheadline.weight(.semibold))
                                 if let address = item.placemark.title { Text(address).font(.caption).foregroundStyle(.secondary) }
                             }
                         }
@@ -6047,7 +6083,7 @@ private struct ExploreTrainingPlacesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
             .task(id: category) {
-                guard let region else { error = "Velg først et kartområde i Utforsk."; return }
+                guard let region else { error = ATHLTHLocalization.choose(english: "Choose a map area in Explore first.", norwegian: "Velg først et kartområde i Utforsk."); return }
                 loading = true; error = nil; results = []
                 let query = category
                 let request = MKLocalSearch.Request()
@@ -6126,7 +6162,7 @@ private struct ExplorePersonalWorkoutMap: View {
                         }
                     }
                 }
-                Text(heatmap ? "Overlappende GPS-spor gir sterkere farge. Kun privat visning på enheten, maksimalt 50 økter." : "Privat kart over opptil 50 GPS-økter registrert på iPhone. Rutene deles ikke med andre brukere.")
+                Text(heatmap ? ATHLTHLocalization.choose(english: "Overlapping GPS tracks show stronger color. Private view on this device only, up to 50 workouts.", norwegian: "Overlappende GPS-spor gir sterkere farge. Kun privat visning på enheten, maksimalt 50 økter.") : ATHLTHLocalization.choose(english: "Private map of up to 50 GPS workouts recorded on iPhone. The routes are not shared with other users.", norwegian: "Privat kart over opptil 50 GPS-økter registrert på iPhone. Rutene deles ikke med andre brukere."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding()
