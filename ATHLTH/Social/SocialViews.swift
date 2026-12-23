@@ -1522,6 +1522,7 @@ struct FriendProfileView: View {
     @State private var followOverview = SocialFollowOverview.empty
     @State private var sharedActivityDays: [ATHLTHProfileActivityDay] = []
     @State private var showingComparison = false
+    @State private var sharedProfile: ATHLTHSharePayload?
     @State private var followActionInProgress = false
     @State private var followActionError: String?
     @State private var showAllSharedWorkouts = false
@@ -1637,6 +1638,7 @@ struct FriendProfileView: View {
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
+        .sheet(item: $sharedProfile) { ATHLTHShareSheet(payload: $0) }
         .sheet(isPresented: $showingComparison) {
             NavigationStack {
                 if let profile, let owner = visitScope.viewer, visitScope.isMutual {
@@ -1654,7 +1656,10 @@ struct FriendProfileView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if profile?.card.isPublicProfile == true, profile?.canViewDetails == true {
-                            ShareLink(item: ATHLTHProfileLink(id: userID).url) {
+                            Button {
+                                sharedProfile = .profile(owner: session.profile.userID, name: profile?.card.resolvedName ?? "ATHLTH",
+                                                         link: ATHLTHProfileLink(id: userID))
+                            } label: {
                                 Label(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"), systemImage: "square.and.arrow.up")
                             }
                         }

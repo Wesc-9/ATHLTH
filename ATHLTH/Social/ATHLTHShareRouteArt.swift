@@ -18,35 +18,28 @@ struct ATHLTHShareRoutePoint: Equatable, Sendable {
 /// Built once when the recording is loaded, not each time a page is drawn.
 struct ATHLTHShareRoute: Equatable, Sendable {
     static let maximumPoints = 300
-    /// Without the first and last 250 meters.
-    let safe: [ATHLTHShareRoutePoint]
-    let full: [ATHLTHShareRoutePoint]
+    /// The whole recording, from start to finish.
+    let points: [ATHLTHShareRoutePoint]
+    /// False for a published route, which may have been shortened back then.
+    let isComplete: Bool
 
-    /// A route that was already trimmed when the workout was published.
     init(published: [CLLocationCoordinate2D]) {
-        let points = published.filter(CLLocationCoordinate2DIsValid)
+        let valid = published.filter(CLLocationCoordinate2DIsValid)
             .map { ATHLTHShareRoutePoint(latitude: $0.latitude, longitude: $0.longitude) }
-        safe = points.count >= 2 ? Self.sampled(points) : []
-        full = []
+        points = valid.count >= 2 ? Self.sampled(valid) : []
+        isComplete = false
     }
 
     init(_ recording: [CLLocation]) {
         let valid = recording.filter { CLLocationCoordinate2DIsValid($0.coordinate) }
-        guard valid.count >= 2 else { safe = []; full = []; return }
+        guard valid.count >= 2 else { points = []; isComplete = false; return }
         let efforts = Self.efforts(valid)
-        let points = valid.enumerated().map { index, location in
+        points = Self.sampled(valid.enumerated().map { index, location in
             ATHLTHShareRoutePoint(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
                 altitude: location.verticalAccuracy > 0 && location.altitude.isFinite ? location.altitude : nil,
                 effort: efforts?[index])
-        }
-        full = Self.sampled(points)
-        struct Key: Hashable { let latitude: Double, longitude: Double }
-        var lookup: [Key: ATHLTHShareRoutePoint] = [:]
-        for point in points { lookup[Key(latitude: point.latitude, longitude: point.longitude)] = point }
-        safe = WorkoutRouteSharing.preview(valid, hideStartAndEnd: true).map { item in
-            lookup[Key(latitude: item.latitude, longitude: item.longitude)]
-                ?? ATHLTHShareRoutePoint(latitude: item.latitude, longitude: item.longitude)
-        }
+        })
+        isComplete = true
     }
 
     static func sampled(_ points: [ATHLTHShareRoutePoint]) -> [ATHLTHShareRoutePoint] {
@@ -248,12 +241,20 @@ struct ATHLTHShareRouteArt: View, Equatable {
     }
 }
 
+/// A map picture and where the route is on it.
+struct ATHLTHShareMap: Sendable {
+    let image: UIImage
+    let line: [CGPoint]
+}
+
 /// A real Apple map with the route on it, either as a card that melts into the
 /// athlete's own photo or as the whole story.
 @MainActor
 enum ATHLTHShareMapRenderer {
     enum Kind: String, Sendable {
         case card, story
+        /// The story map without the route, which the video draws itself.
+        case video
         var size: CGSize { self == .card ? ATHLTHShareRouteStyle.map.size : CGSize(width: 360, height: 640) }
         /// The part of the picture that the route has to fit inside.
         var routeArea: CGRect {
@@ -291,7 +292,7 @@ enum ATHLTHShareMapRenderer {
         return reached.filter { $0.kilometer.isMultiple(of: step) }
     }
 
-    static func image(points: [ATHLTHShareRoutePoint], kind: Kind, satellite: Bool, showsEnds: Bool) async -> UIImage? {
+    static func image(points: [ATHLTHShareRoutePoint], kind: Kind, satellite: Bool, showsEnds: Bool) async -> ATHLTHShareMap? {
         guard let rect = mapRect(for: points.map(\.coordinate), kind: kind) else { return nil }
         let options = MKMapSnapshotter.Options()
         options.mapRect = rect
@@ -311,16 +312,17 @@ enum ATHLTHShareMapRenderer {
         let background = snapshot.image
         let line = points.map { snapshot.point(for: $0.coordinate) }
         // Drawing the full size picture takes a moment; keep the page responsive.
-        return await Task.detached(priority: .userInitiated) {
+        let image = await Task.detached(priority: .userInitiated) {
             draw(background, line: line, points: points, kind: kind, satellite: satellite, showsEnds: showsEnds)
         }.value
+        return image.map { ATHLTHShareMap(image: $0, line: line) }
     }
 
     private nonisolated static func draw(_ background: UIImage, line: [CGPoint], points: [ATHLTHShareRoutePoint],
                                          kind: Kind, satellite: Bool, showsEnds: Bool) -> UIImage? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
-        format.opaque = kind == .story
+        format.opaque = kind != .card
         let size = kind.size
         let result = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             background.draw(in: CGRect(origin: .zero, size: size))
@@ -328,6 +330,7 @@ enum ATHLTHShareMapRenderer {
             context.setLineCap(.round)
             context.setLineJoin(.round)
             let width: CGFloat = kind == .card ? 4 : 5.2
+            if kind != .video {
             context.addLines(between: line)
             context.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 5, color: UIColor.black.withAlphaComponent(0.35).cgColor)
             context.setStrokeColor(UIColor.white.cgColor)
@@ -343,15 +346,16 @@ enum ATHLTHShareMapRenderer {
                 context.addLine(to: line[index + 1])
                 context.strokePath()
             }
-            // A trimmed route must not look as if it starts where the line does.
+            // A shortened route must not look as if it starts where the line does.
             if showsEnds, let first = line.first, let last = line.last {
                 for mark in kilometerMarks(points) { drawMark(String(mark.kilometer), at: line[mark.index], context: context) }
                 drawEnd(first, fill: .white, ring: UIColor(red: 0.10, green: 0.18, blue: 0.27, alpha: 1), context: context)
                 drawEnd(last, fill: UIColor(red: 0.10, green: 0.18, blue: 0.27, alpha: 1), ring: .white, context: context)
             }
+            }
             let credit = NSAttributedString(string: "Apple Maps", attributes: [
                 .font: UIFont.systemFont(ofSize: 7.5, weight: .medium),
-                .foregroundColor: (kind == .story || satellite ? UIColor.white : UIColor.darkGray).withAlphaComponent(0.8)
+                .foregroundColor: (kind != .card || satellite ? UIColor.white : UIColor.darkGray).withAlphaComponent(0.8)
             ])
             let creditSize = credit.size()
             credit.draw(at: kind == .card

@@ -437,6 +437,7 @@ private enum CommunityMatchupMetricEmphasis {
 
 struct CommunityFriendsVsFriendsDetailView: View {
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var challenges: ChallengeStore
 
@@ -514,7 +515,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if selectedFriend != nil {
-                    ShareLink(item: matchupShareText) {
+                    ATHLTHShareButton(payload: matchupShare) {
                         Image(systemName: "square.and.arrow.up")
                             .foregroundStyle(ATHLTHTheme.accentDeep)
                     }
@@ -1782,9 +1783,16 @@ struct CommunityFriendsVsFriendsDetailView: View {
         }
     }
 
+    private func matchupShare() -> ATHLTHSharePayload {
+        .card(owner: session.profile.userID, kind: ATHLTHLocalization.choose(english: "Head-to-head", norwegian: "Duell mot duell"),
+              icon: "person.2.fill",
+              value: primaryScoreText(primaryScoreValues.mine) + " – " + primaryScoreText(primaryScoreValues.theirs),
+              title: currentDisplayName + " – " + (selectedFriend?.resolvedName ?? ""), text: matchupShareText)
+    }
+
     private var matchupShareText: String {
-        let friend = selectedFriend?.resolvedName ?? "Friend"
-        return "ATHLTH · Head-to-head\n" +
+        let friend = selectedFriend?.resolvedName ?? ATHLTHLocalization.choose(english: "Friend", norwegian: "Venn")
+        return "ATHLTH · " + ATHLTHLocalization.choose(english: "Head-to-head", norwegian: "Duell mot duell") + "\n" +
             "\(currentDisplayName) vs \(friend)\n" +
             "\(primaryScoreTitle): " +
             "\(primaryScoreText(primaryScoreValues.mine)) – " +

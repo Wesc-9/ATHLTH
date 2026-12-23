@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 import CoreLocation
 import MapKit
 import UIKit
@@ -252,9 +253,8 @@ extension ATHLTHWorkoutShareComposerTests {
         let payload = ATHLTHWorkoutSharePayload(publishedWorkoutID: UUID(), title: "Run", artwork: "GoalRunning",
             metrics: [.duration: "25:00", .partners: "Friend", .peakPulse: "160 bpm"],
             publishedRoute: route)
-        XCTAssertGreaterThanOrEqual(payload.routeTrace.count, 2)
-        XCTAssertTrue(payload.routeTrace.allSatisfy { (0...290).contains($0.x) && (0...150).contains($0.y) })
-        XCTAssertTrue(payload.fullRouteTrace.isEmpty)
+        XCTAssertEqual(payload.route.points.count, 2)
+        XCTAssertFalse(payload.route.isComplete)
         XCTAssertFalse(payload.defaultFields.contains(.partners))
         XCTAssertNil(payload.metrics[.peakPulse])
     }
@@ -273,33 +273,28 @@ extension ATHLTHWorkoutShareComposerTests {
         }
     }
 
-    func testRecordedRouteKeepsPaceHeightAndPrivateEnds() throws {
-        let points = recording()
-        let route = ATHLTHShareRoute(points)
-        XCTAssertLessThanOrEqual(route.full.count, ATHLTHShareRoute.maximumPoints)
-        XCTAssertEqual(route.full.first?.latitude, points.first?.coordinate.latitude)
-        XCTAssertLessThan(try XCTUnwrap(route.full[10].effort), 0.1)
-        XCTAssertGreaterThan(try XCTUnwrap(route.full[route.full.count - 10].effort), 0.9)
-        XCTAssertGreaterThanOrEqual(route.safe.count, 2)
-        XCTAssertNotNil(route.safe.first?.effort)
-        for point in route.safe {
-            let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
-            XCTAssertGreaterThanOrEqual(location.distance(from: points[0]), 249)
-            XCTAssertGreaterThanOrEqual(location.distance(from: points[points.count - 1]), 249)
-        }
-        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: route.safe).contains(.pace))
+    func testRecordedRouteKeepsPaceHeightAndBothEnds() throws {
+        let recorded = recording()
+        let route = ATHLTHShareRoute(recorded)
+        XCTAssertTrue(route.isComplete)
+        XCTAssertLessThanOrEqual(route.points.count, ATHLTHShareRoute.maximumPoints)
+        XCTAssertEqual(route.points.first?.latitude, recorded.first?.coordinate.latitude)
+        XCTAssertEqual(route.points.last?.latitude, recorded.last?.coordinate.latitude)
+        XCTAssertLessThan(try XCTUnwrap(route.points[10].effort), 0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(route.points[route.points.count - 10].effort), 0.9)
+        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: route.points).contains(.pace))
     }
 
     func testRouteWithoutTimesHasNoPaceStyle() {
         let route = ATHLTHShareRoute(published: recording().map(\.coordinate))
-        XCTAssertFalse(ATHLTHShareRouteStyle.available(for: route.safe).contains(.pace))
-        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: route.safe).contains(.relief))
+        XCTAssertFalse(ATHLTHShareRouteStyle.available(for: route.points).contains(.pace))
+        XCTAssertTrue(ATHLTHShareRouteStyle.available(for: route.points).contains(.relief))
         XCTAssertTrue(ATHLTHShareRouteStyle.available(for: []).isEmpty)
     }
 
     func testMapKeepsTheRouteInsideItsAreaAndMarksKilometers() throws {
-        let points = ATHLTHShareRoute(recording()).full
-        for kind in [ATHLTHShareMapRenderer.Kind.card, .story] {
+        let points = ATHLTHShareRoute(recording()).points
+        for kind in [ATHLTHShareMapRenderer.Kind.card, .story, .video] {
             let rect = try XCTUnwrap(ATHLTHShareMapRenderer.mapRect(for: points.map(\.coordinate), kind: kind))
             XCTAssertEqual(rect.width / rect.height, Double(kind.size.width / kind.size.height), accuracy: 0.001)
             let unit = rect.width / Double(kind.size.width)
@@ -314,7 +309,7 @@ extension ATHLTHWorkoutShareComposerTests {
     }
 
     @MainActor func testReliefStaysInsideItsPicture() throws {
-        let points = ATHLTHShareRoute(recording()).full
+        let points = ATHLTHShareRoute(recording()).points
         let size = ATHLTHShareRouteStyle.relief.size
         let relief = try XCTUnwrap(ATHLTHShareRouteArt.relief(points, size: size))
         for point in relief.base + relief.top {
@@ -351,5 +346,75 @@ extension ATHLTHWorkoutShareComposerTests {
         }
         XCTAssertEqual(try photo(.white).suggestedInk, .midnight)
         XCTAssertEqual(try photo(.black).suggestedInk, .light)
+    }
+}
+
+
+extension ATHLTHWorkoutShareComposerTests {
+    func testCounterEndsWithTheExactText() {
+        for text in ["26:53", "1:02:09", "4,68 km", "4.68 km", "1 200 kg", "1,200.5 kg", "12", "145 bpm", "Styrke"] {
+            XCTAssertEqual(ATHLTHShareCounter(text).text(at: 1), text)
+        }
+        XCTAssertEqual(ATHLTHShareCounter("26:00").text(at: 0.5), "13:00")
+        XCTAssertEqual(ATHLTHShareCounter("1:00:00").text(at: 0.5), "0:30:00")
+        XCTAssertEqual(ATHLTHShareCounter("5,00 km").text(at: 0.5), "2,50 km")
+        XCTAssertEqual(ATHLTHShareCounter("4 000 kg").text(at: 0.5), "2 000 kg")
+        XCTAssertEqual(ATHLTHShareCounter("1,200.5 kg").text(at: 0), "0.0 kg")
+        XCTAssertEqual(ATHLTHShareCounter("5:45 /km", counts: false).text(at: 0.2), "5:45 /km")
+    }
+
+    func testVideoProgressCoversTheWholeRoute() {
+        XCTAssertEqual(ATHLTHShareVideoScene.progress(at: 0), 0)
+        XCTAssertEqual(ATHLTHShareVideoScene.progress(at: ATHLTHShareVideoScene.duration), 1)
+        XCTAssertGreaterThan(ATHLTHShareVideoScene.progress(at: 3), ATHLTHShareVideoScene.progress(at: 2))
+    }
+
+    func testExportedVideoIsAPlayableStory() async throws {
+        let background = UIGraphicsImageRenderer(size: CGSize(width: 36, height: 64)).image {
+            UIColor.blue.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 36, height: 64))
+        }
+        let line = (0...20).map { CGPoint(x: 60 + Double($0) * 10, y: 120 + Double($0 % 5) * 12) }
+        let scene = ATHLTHShareVideoScene(background: background, brand: nil, ink: .white, shadow: .black, title: "Run",
+            metrics: [.init(title: "Distance", counter: .init("5.00 km")), .init(title: "Duration", counter: .init("25:00"))],
+            notes: [], line: line, base: line.map { CGPoint(x: $0.x, y: $0.y + 20) }, efforts: [], onMap: false, showsEnds: true)
+        let url = try ATHLTHShareVideoExporter.temporaryURL()
+        defer { ATHLTHShareVideoExporter.removeOldFiles() }
+        try await ATHLTHShareVideoExporter.export(scene, to: url, pixels: CGSize(width: 180, height: 320), duration: 0.5)
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration)
+        XCTAssertEqual(duration.seconds, 0.5, accuracy: 0.05)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let size = try await XCTUnwrap(tracks.first).load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 180, height: 320))
+    }
+
+    func testVideoUsesEachPlatformsOwnVideoKey() {
+        let data = Data([0x01])
+        let snap = "18fe3ff2-4d2f-4d5d-a142-ed50be8d910b"
+        let cases: [(ATHLTHStoryPlatform, String, String)] = [
+            (.instagram, "123456789", "com.instagram.sharedSticker.backgroundVideo"),
+            (.facebook, "123456789", "com.facebook.sharedSticker.backgroundVideo"),
+            (.snapchat, snap, "com.snapchat.creativekit.backgroundVideo")
+        ]
+        for (platform, id, key) in cases {
+            let transfer = ATHLTHStoryTransfer(platform: platform, clientID: id, format: .story, png: Data(), video: data)
+            XCTAssertTrue(transfer.isValid)
+            XCTAssertEqual(transfer.pasteboardItem[key] as? Data, data)
+        }
+    }
+
+    func testSharedContentForFriendsNeverOffersAPublicPicture() throws {
+        let draft = try MessageShareDraft(kind: .exercise, title: "Knebøy", subtitle: "Øvelse", snapshot: "x", requiresMutualFollow: true)
+        let payload = ATHLTHSharePayload.content(owner: UUID(), draft: draft)
+        XCTAssertTrue(payload.friendsOnly)
+        XCTAssertTrue(payload.isShareable)
+        XCTAssertEqual(payload.value, "Knebøy")
+        let event = ATHLTHSharePayload.card(owner: UUID(), kind: "Event", icon: "calendar", value: "Run", title: "Monday", text: "Run\nMonday")
+        XCTAssertEqual(event.message, "Run\nMonday")
+    }
+
+    func testProfileCodeIsMade() {
+        XCTAssertNotNil(ATHLTHShareQRCode.image(ATHLTHProfileLink(id: UUID()).url.absoluteString))
     }
 }

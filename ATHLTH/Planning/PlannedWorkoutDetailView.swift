@@ -426,7 +426,7 @@ struct PlannedWorkoutDetailView: View {
                 healthLinkPicker
             }
             .sheet(item: $preparedShare) { draft in
-                ATHLTHDirectShareSheet(draft: draft)
+                ATHLTHShareSheet(draft: draft)
             }
             .alert(
                 ATHLTHLocalization.choose(

@@ -286,6 +286,16 @@ enum ATHLTHStoryLauncher {
         let transfer = ATHLTHStoryTransfer(platform: platform, clientID: clientID, format: format, png: data,
             stickerWidth: max(1, Int((size.width / longest * 240).rounded())),
             stickerHeight: max(1, Int((size.height / longest * 240).rounded())), ink: ink)
+        return await hand(over: transfer, allowed: allowed)
+    }
+
+    static func open(_ platform: ATHLTHStoryPlatform, clientID: String, video url: URL,
+                     allowed: () -> Bool) async -> Outcome {
+        guard let data = await Task.detached(priority: .userInitiated, operation: { try? Data(contentsOf: url) }).value else { return .failed }
+        return await hand(over: .init(platform: platform, clientID: clientID, format: .story, png: Data(), video: data), allowed: allowed)
+    }
+
+    private static func hand(over transfer: ATHLTHStoryTransfer, allowed: () -> Bool) async -> Outcome {
         guard let initialURL = transfer.destinationURL(), UIApplication.shared.canOpenURL(initialURL) else { return .unavailable }
         guard !Task.isCancelled, allowed() else { return .cancelled }
         let pasteboard = UIPasteboard.general

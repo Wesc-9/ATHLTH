@@ -66,7 +66,7 @@ struct TrophyCollectionView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
-    @State private var share: ATHLTHAwardSharePayload?
+    @State private var share: ATHLTHSharePayload?
     @State private var localRecordValues: [ProfileFeaturedRecordKind: String] = [:]
     private let stats: ProfilePerformanceStats?
     private let healthRecords: [HealthPersonalRecord]
@@ -209,7 +209,7 @@ struct TrophyCollectionView: View {
         .background(ATHLTHTheme.canvasTop.ignoresSafeArea())
         .navigationTitle(ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $share) { payload in NavigationStack { ATHLTHAwardShareView(payload: payload) } }
+        .sheet(item: $share) { payload in ATHLTHShareSheet(payload: payload) }
         .task(id: owner) { localRecordValues = [:]; share = nil; await refreshRecords() }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { share = nil; localRecordValues = [:] } }
     }
@@ -1172,7 +1172,7 @@ struct TrophyDetailView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
-    @State private var awardShare: ATHLTHAwardSharePayload?
+    @State private var awardShare: ATHLTHSharePayload?
 
     let trophyID: String
 
@@ -1398,7 +1398,7 @@ struct TrophyDetailView: View {
                 ContentUnavailableView(ATHLTHLocalization.choose(english: "Trophy unavailable", norwegian: "Trofeet er utilgjengelig"), systemImage: "trophy")
             }
         }
-        .sheet(item: $awardShare) { payload in NavigationStack { ATHLTHAwardShareView(payload: payload) } }
+        .sheet(item: $awardShare) { payload in ATHLTHShareSheet(payload: payload) }
         .task(id: trophyID) {
             guard let trophy,
                   trophy.isPrestigeTrophy,

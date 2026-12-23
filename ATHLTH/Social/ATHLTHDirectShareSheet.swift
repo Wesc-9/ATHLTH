@@ -9,18 +9,27 @@ struct ATHLTHDirectShareSheet: View {
 
     let draft: MessageShareDraft
     /// Set for exercises visible only to mutually following friends.
-    var mutualFollowsOnly = false
+    let mutualFollowsOnly: Bool
 
     private var requiresMutualFollow: Bool {
         mutualFollowsOnly || draft.requiresMutualFollow
     }
 
-    @State private var username = ""
+    @State private var username: String
     @State private var recipient: SocialProfileCard?
     @State private var note = ""
     @State private var sending = false
     @State private var sent = false
     @State private var errorMessage: String?
+
+    /// A friend chosen on the share page is ready; another can be searched for.
+    init(draft: MessageShareDraft, mutualFollowsOnly: Bool = false, person: SocialProfileCard? = nil) {
+        self.draft = draft
+        self.mutualFollowsOnly = mutualFollowsOnly
+        let name = person?.username ?? ""
+        _username = State(initialValue: name)
+        _recipient = State(initialValue: name.isEmpty ? nil : person)
+    }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)

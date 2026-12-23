@@ -7,7 +7,7 @@ struct ATHLTHGhostShareButton: View {
     var report: ATHLTHGhostRaceReport? = nil
     var compact = false
     @EnvironmentObject private var session: AppSessionStore
-    @State private var payload: ATHLTHAwardSharePayload?
+    @State private var payload: ATHLTHSharePayload?
 
     var body: some View {
         if session.signedIn, result.outcome != .incomplete {
@@ -33,7 +33,7 @@ struct ATHLTHGhostShareButton: View {
             .foregroundStyle(ATHLTHTheme.primaryText)
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Share result", norwegian: "Del resultatet"))
             .sheet(item: $payload) { payload in
-                NavigationStack { ATHLTHAwardShareView(payload: payload) }
+                ATHLTHShareSheet(payload: payload)
             }
         }
     }

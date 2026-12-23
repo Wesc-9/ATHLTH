@@ -2396,7 +2396,12 @@ struct CommunityEventDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let item = community.item(id: eventID) {
-                    ShareLink(item: eventShareText(item)) {
+                    ATHLTHShareButton(payload: {
+                        .card(owner: session.profile.userID, kind: ATHLTHLocalization.choose(english: "Event", norwegian: "Arrangement"),
+                              icon: "calendar", value: item.event.title,
+                              title: item.event.startsAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(ATHLTHMetricText.locale)),
+                              text: eventShareText(item))
+                    }) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)

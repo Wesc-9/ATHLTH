@@ -5424,7 +5424,7 @@ struct HomeFollowingWorkoutDetailView: View {
         if let privateWorkout {
             return .init(workout: privateWorkout, averageHeartRate: averagePulse,
                 completedSets: strengthProjection?.rows.reduce(0) { $0 + $1.sets },
-                route: routeCoordinates, shareRoute: privateRoute.count >= 2 ? privateShareRoute : nil, elevationGain: elevation.count >= 5 ? zip(elevation, elevation.dropFirst()).reduce(0.0) { $0 + max(0, $1.1.altitudeMeters - $1.0.altitudeMeters) } : nil,
+                route: routeCoordinates, shareRoute: privateRoute.count >= 2 ? privateShareRoute : ATHLTHShareRoute(published: publishedRoute), elevationGain: elevation.count >= 5 ? zip(elevation, elevation.dropFirst()).reduce(0.0) { $0 + max(0, $1.1.altitudeMeters - $1.0.altitudeMeters) } : nil,
                 bestKilometer: splits.map(\.durationSeconds).min(), partners: social.acceptedTrainingPartnerNames(for: workoutID), maximumHeartRate: maximumPulse)
         }
         var metrics: [ATHLTHWorkoutSharePayload.Field: String] = [:]

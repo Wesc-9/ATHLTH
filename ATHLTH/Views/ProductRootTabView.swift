@@ -8568,7 +8568,7 @@ struct ATHLTHProfileView: View {
     @State private var profileTool: ProfileTool?
     @State private var showingAchievements = false
     @State private var sharedSummaryTask: Task<Void, Never>?
-    @State private var selectedAwardShare: ATHLTHAwardSharePayload?
+    @State private var selectedAwardShare: ATHLTHSharePayload?
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
     @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
@@ -8899,7 +8899,7 @@ struct ATHLTHProfileView: View {
     private var profileToolPresentation: some View {
         profileLifecycle
         .sheet(item: $selectedAwardShare) { payload in
-            NavigationStack { ATHLTHAwardShareView(payload: payload) }
+            ATHLTHShareSheet(payload: payload)
         }
         .sheet(isPresented: $showingAchievements) {
             NavigationStack {
@@ -9176,7 +9176,7 @@ struct ATHLTHProfileView: View {
     @ViewBuilder
     private func profileToolContent(_ tool: ProfileTool, owner: UUID) -> some View {
         if social.privacy?.userID == owner, social.privacy?.profileVisibility == "public" {
-            ATHLTHProfileShareView(link: .init(id: owner))
+            ATHLTHProfileShareView(link: .init(id: owner), showsDone: true)
         }
     }
 

@@ -1573,7 +1573,7 @@ private struct ATHLTHMarketplaceDetailView: View {
             }
         }
         .sheet(item: Binding(get: { messageDraft.map { ShareDraftPresentation(draft: $0) } }, set: { if $0 == nil { messageDraft = nil } })) { item in
-            ATHLTHDirectShareSheet(draft: item.draft, mutualFollowsOnly: self.item.visibility == "friends")
+            ATHLTHShareSheet(draft: item.draft, friendsOnly: self.item.visibility == "friends")
         }
         .sheet(isPresented: $showingProfile) {
             NavigationStack { FriendProfileView(userID: item.ownerID) }
@@ -6460,7 +6460,7 @@ struct MyTrainingPlansLibraryView: View {
             }
         }
         .sheet(item: $preparedShare) { draft in
-            ATHLTHDirectShareSheet(draft: draft)
+            ATHLTHShareSheet(draft: draft)
         }
         .alert(
             ATHLTHLocalization.choose(

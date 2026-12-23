@@ -1,10 +1,12 @@
+import CoreImage.CIFilterBuiltins
+import PhotosUI
 import SwiftUI
 import UIKit
-import PhotosUI
 
-/// A minimal, explicit sharing snapshot. No raw health records, goal data,
-/// workout routes or identifiers enter the rendered image or message.
-struct ATHLTHAwardSharePayload: Identifiable {
+/// Anything in ATHLTH that can be shared: a picture card, and optionally a
+/// link, a text or content a friend can open. No raw health records, goal
+/// data, workout routes or identifiers enter the rendered image or message.
+struct ATHLTHSharePayload: Identifiable {
     let id = UUID()
     let owner: UUID
     let title: String
@@ -13,6 +15,29 @@ struct ATHLTHAwardSharePayload: Identifiable {
     let kindLabel: String
     let trophy: TrophyProgressItem?
     var details: String? = nil
+    /// Opens in ATHLTH for the friend who receives it.
+    var draft: MessageShareDraft? = nil
+    var link: URL? = nil
+    /// Replaces the standard message, for example for an event.
+    var text: String? = nil
+    /// Content for friends only never gets a public picture.
+    var friendsOnly = false
+
+    static func content(owner: UUID, draft: MessageShareDraft, friendsOnly: Bool = false) -> Self {
+        .init(owner: owner, title: draft.subtitle ?? "", value: draft.title, icon: draft.kind.systemImage,
+              kindLabel: draft.kind.localizedTitle, trophy: nil, draft: draft,
+              friendsOnly: friendsOnly || draft.requiresMutualFollow)
+    }
+
+    static func profile(owner: UUID, name: String, link: ATHLTHProfileLink) -> Self {
+        .init(owner: owner, title: ATHLTHLocalization.choose(english: "Scan to open the profile", norwegian: "Skann for å åpne profilen"),
+              value: name, icon: "person.crop.circle", kindLabel: ATHLTHLocalization.choose(english: "Profile", norwegian: "Profil"),
+              trophy: nil, link: link.url, text: "ATHLTH · " + name + "\n" + link.url.absoluteString)
+    }
+
+    static func card(owner: UUID, kind: String, icon: String, value: String, title: String, text: String) -> Self {
+        .init(owner: owner, title: title, value: value, icon: icon, kindLabel: kind, trophy: nil, text: text)
+    }
 
     static func record(owner: UUID, kind: ProfileFeaturedRecordKind, value: String) -> Self {
         .init(owner: owner, title: kind.title, value: value, icon: kind.icon,
@@ -53,11 +78,13 @@ struct ATHLTHAwardSharePayload: Identifiable {
     var isGhostRace: Bool { kindLabel == Self.ghostLabel }
 
     var isShareable: Bool {
+        if draft != nil || link != nil { return true }
         if let trophy { return trophy.isUnlocked && !trophy.isPrivateGoalAward }
         return !value.isEmpty && value != "—" && value != "-"
     }
 
     var message: String {
+        if let text { return text }
         let symbol = isGhostRace ? "🏁" : "🏅"
         let text = "\(symbol) ATHLTH · \(kindLabel)\n\(title) · \(value)"
         guard let details else { return text }
@@ -65,12 +92,13 @@ struct ATHLTHAwardSharePayload: Identifiable {
     }
 }
 
-private struct ATHLTHAwardShareArtwork: View {
-    let payload: ATHLTHAwardSharePayload
+private struct ATHLTHShareArtwork: View {
+    let payload: ATHLTHSharePayload
     let ink: ATHLTHWorkoutShareInk
     let background: ATHLTHWorkoutShareBackground
     let photo: UIImage?
     let height: CGFloat
+    var code: UIImage? = nil
 
     var body: some View {
         ZStack {
@@ -91,6 +119,11 @@ private struct ATHLTHAwardShareArtwork: View {
                 ATHLTHShareOfficialBrand(ink: ink.color)
                 if let trophy = payload.trophy {
                     ATHLTHTrophyCoreView(trophy: trophy, size: 124)
+                } else if let code {
+                    Image(uiImage: code).interpolation(.none).resizable().scaledToFit()
+                        .frame(width: 150, height: 150)
+                        .padding(14)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 } else {
                     Image(systemName: payload.icon)
                         .font(.system(size: 40, weight: .medium))
@@ -102,8 +135,10 @@ private struct ATHLTHAwardShareArtwork: View {
                     .font(.system(size: 12, weight: .semibold)).tracking(2).opacity(0.85)
                 Text(payload.value).font(.system(size: 46, weight: .semibold)).tracking(-1)
                     .monospacedDigit().lineLimit(2).minimumScaleFactor(0.4)
-                Text(payload.title).font(.system(size: 19, weight: .medium))
-                    .lineLimit(2).minimumScaleFactor(0.65)
+                if !payload.title.isEmpty {
+                    Text(payload.title).font(.system(size: 19, weight: .medium))
+                        .lineLimit(2).minimumScaleFactor(0.65)
+                }
             }
             .multilineTextAlignment(.center)
             .foregroundStyle(ink.color)
@@ -115,11 +150,68 @@ private struct ATHLTHAwardShareArtwork: View {
     }
 }
 
+enum ATHLTHShareQRCode {
+    static func image(_ text: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage,
+              let code = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: code)
+    }
+}
+
+/// The share menu for everything in ATHLTH, ready to present as a sheet.
+struct ATHLTHShareSheet: View {
+    private let payload: ATHLTHSharePayload?
+    private let draft: MessageShareDraft?
+    private let friendsOnly: Bool
+    @EnvironmentObject private var session: AppSessionStore
+
+    init(payload: ATHLTHSharePayload) {
+        self.payload = payload
+        draft = nil
+        friendsOnly = false
+    }
+
+    /// Plans, workouts, exercises and routes that a friend can open.
+    init(draft: MessageShareDraft, friendsOnly: Bool = false) {
+        payload = nil
+        self.draft = draft
+        self.friendsOnly = friendsOnly
+    }
+
+    var body: some View {
+        NavigationStack {
+            if let payload {
+                ATHLTHShareView(payload: payload)
+            } else if let draft {
+                ATHLTHShareView(payload: .content(owner: session.profile.userID, draft: draft, friendsOnly: friendsOnly))
+            }
+        }
+    }
+}
+
+/// A share button that owns its own sheet.
+struct ATHLTHShareButton<Content: View>: View {
+    let payload: () -> ATHLTHSharePayload
+    @ViewBuilder let label: Content
+    @State private var shared: ATHLTHSharePayload?
+
+    var body: some View {
+        Button { shared = payload() } label: { label }
+            .sheet(item: $shared) { ATHLTHShareSheet(payload: $0) }
+    }
+}
+
 /// The same page as for workouts: a large preview, one card and the same
 /// destinations.
-struct ATHLTHAwardShareView: View {
-    let payload: ATHLTHAwardSharePayload
+struct ATHLTHShareView: View {
+    let payload: ATHLTHSharePayload
+    /// False when the page is opened from a list with its own back button.
+    var showsDone = true
     @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var social: SocialStore
     @Environment(\.dismiss) private var dismiss
     @State private var background: ATHLTHWorkoutShareBackground = .transparent
     @State private var ink: ATHLTHWorkoutShareInk = .light
@@ -127,14 +219,18 @@ struct ATHLTHAwardShareView: View {
     @State private var photoSelection: PhotosPickerItem?
     @State private var photoLoading = false
     @State private var showingPhotoPicker = false
-    @State private var showingFriends = false
-    @State private var exported: Export?
+    @State private var friend: FriendTarget?
+    @State private var exported: ATHLTHShareExport?
+    @State private var code: UIImage?
     @State private var working: String?
     @State private var notice: String?
 
-    private struct Export: Identifiable {
+    private struct FriendTarget: Identifiable {
         let id = UUID()
-        let image: UIImage
+        let person: SocialProfileCard?
+    }
+    private var friends: [SocialProfileCard] {
+        social.mutualFollows.filter { social.relationshipState(with: $0.userID) != .blocked }
     }
     private var allowed: Bool {
         session.signedIn && session.profile.userID == payload.owner && payload.isShareable
@@ -143,8 +239,8 @@ struct ATHLTHAwardShareView: View {
     /// A clear image is trimmed; the others fill a whole story.
     private var exportHeight: CGFloat { background == .transparent ? 420 : 640 }
 
-    private func artwork(height: CGFloat, photo: UIImage?) -> ATHLTHAwardShareArtwork {
-        .init(payload: payload, ink: ink, background: background, photo: photo, height: height)
+    private func artwork(height: CGFloat, photo: UIImage?) -> ATHLTHShareArtwork {
+        .init(payload: payload, ink: ink, background: background, photo: photo, height: height, code: code)
     }
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -168,26 +264,37 @@ struct ATHLTHAwardShareView: View {
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ATHLTHShareDestinationBar(working: working, disabled: busy || !allowed,
-                                      onPlatform: shareDirectly, onMore: shareElsewhere)
+            if !payload.friendsOnly {
+                ATHLTHShareDestinationBar(working: working, disabled: busy || !allowed,
+                                          onPlatform: shareDirectly, onMore: shareElsewhere)
+            }
         }
-        .navigationTitle(payload.isGhostRace ? tr("Share result", "Del resultatet") : tr("Share achievement", "Del utmerkelse"))
+        .navigationTitle(payload.isGhostRace ? tr("Share result", "Del resultatet")
+            : payload.draft == nil && payload.link == nil && payload.text == nil ? tr("Share achievement", "Del utmerkelse")
+            : tr("Share", "Del"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done", "Ferdig")) { dismiss() } } }
+        .toolbar {
+            if showsDone { ToolbarItem(placement: .cancellationAction) { Button(tr("Done", "Ferdig")) { dismiss() } } }
+        }
+        .task(id: payload.link) { code = payload.link.flatMap { ATHLTHShareQRCode.image($0.absoluteString) } }
         .photosPicker(isPresented: $showingPhotoPicker, selection: $photoSelection, matching: .images)
         .task(id: photoSelection) { await loadPhoto() }
         .sensoryFeedback(.selection, trigger: [background.rawValue, ink.rawValue])
         .sheet(item: $exported) { item in
-            if allowed { ATHLTHWorkoutPNGActivitySheet(image: item.image) }
+            if allowed { ATHLTHShareActivitySheet(export: item) }
         }
-        .sheet(isPresented: $showingFriends) {
-            if allowed { ATHLTHAwardFriendShareView(payload: payload) }
+        .sheet(item: $friend) { target in
+            if allowed, let draft = payload.draft {
+                ATHLTHDirectShareSheet(draft: draft, mutualFollowsOnly: payload.friendsOnly, person: target.person)
+            } else if allowed {
+                ATHLTHShareFriendView(payload: payload, person: target.person)
+            }
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", role: .cancel) { notice = nil }
         }
         .onChange(of: allowed) { _, valid in
-            if !valid { exported = nil; showingFriends = false; photo = nil; dismiss() }
+            if !valid { exported = nil; friend = nil; photo = nil; dismiss() }
         }
     }
 
@@ -213,25 +320,15 @@ struct ATHLTHAwardShareView: View {
 
     private var optionsCard: some View {
         VStack(spacing: 8) {
-            ATHLTHShareBackgroundTiles(options: [.transparent, .photo, .midnight, .ivory], selection: background,
-                photo: photo?.preview, photoLoading: photoLoading, onChoose: choose)
-            separator.padding(.top, 4)
-            ATHLTHShareInkButtons(ink: $ink, background: background)
-            separator
-            Button { showingFriends = true } label: {
-                HStack(spacing: 8) {
-                    Text(tr("Send to a friend", "Send til en venn"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Spacer(minLength: 6)
-                    Image(systemName: "paperplane.fill")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            friendStrip
+            if !payload.friendsOnly {
+                separator
+                ATHLTHShareBackgroundTiles(options: [.transparent, .photo, .midnight, .ivory], selection: background,
+                    photo: photo?.preview, photoLoading: photoLoading, onChoose: choose)
+                    .padding(.vertical, 4)
+                separator
+                ATHLTHShareInkButtons(ink: $ink, background: background)
             }
-            .buttonStyle(.plain)
         }
         .padding(14)
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -239,6 +336,52 @@ struct ATHLTHAwardShareView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8).allowsHitTesting(false)
         }
+    }
+
+    /// Friends first: it is the only place where the content can be opened.
+    private var friendStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("Send to a friend", "Send til en venn"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(friends.prefix(12)) { person in
+                        Button { friend = .init(person: person) } label: {
+                            friendLabel(person.resolvedName.split(separator: " ").first.map(String.init) ?? person.resolvedName) {
+                                SocialAvatar(profile: person, size: 46)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("Send to ", "Send til ") + person.resolvedName)
+                    }
+                    Button { friend = .init(person: nil) } label: {
+                        friendLabel(friends.isEmpty ? tr("Choose", "Velg") : tr("Search", "Søk")) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .frame(width: 46, height: 46)
+                                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Find a recipient", "Finn mottaker"))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func friendLabel<Picture: View>(_ name: String, @ViewBuilder picture: () -> Picture) -> some View {
+        VStack(spacing: 5) {
+            picture()
+            Text(name)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(1)
+                .frame(width: 56)
+        }
+        .contentShape(Rectangle())
     }
 
     private var separator: some View {
@@ -296,7 +439,11 @@ struct ATHLTHAwardShareView: View {
             notice = tr("Could not create the image.", "Kunne ikke lage bildet.")
             return
         }
-        if allowed { exported = .init(image: image) }
+        // A link or an event is more useful with its text beside the picture.
+        guard allowed else { return }
+        var items: [Any] = [image]
+        if let link = payload.link { items.append(link) } else if let text = payload.text { items.append(text) }
+        exported = .init(items: items)
     }
 
     private func shareDirectly(to platform: ATHLTHStoryPlatform) {
@@ -315,14 +462,21 @@ struct ATHLTHAwardShareView: View {
     }
 }
 
-private struct ATHLTHAwardFriendShareView: View {
-    let payload: ATHLTHAwardSharePayload
+private struct ATHLTHShareFriendView: View {
+    let payload: ATHLTHSharePayload
+
+    init(payload: ATHLTHSharePayload, person: SocialProfileCard? = nil) {
+        self.payload = payload
+        _recipient = State(initialValue: person?.userID)
+        _query = State(initialValue: person?.resolvedName ?? "")
+    }
+
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var messaging: MessagingStore
     @Environment(\.dismiss) private var dismiss
     @State private var recipient: UUID?
-    @State private var query = ""
+    @State private var query: String
     @State private var sending = false
     @State private var sent = false
     @State private var error: String?

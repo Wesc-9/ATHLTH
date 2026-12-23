@@ -172,33 +172,19 @@ struct ATHLTHProfileLink: Identifiable, Equatable {
     }
 }
 
+/// The athlete's own profile in the shared menu, with a QR code on the card.
 struct ATHLTHProfileShareView: View {
     let link: ATHLTHProfileLink
-    @State private var qr: CGImage?
+    var showsDone = false
+    @EnvironmentObject private var session: AppSessionStore
+
+    private var name: String {
+        let clean = session.profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "@" + session.profile.username : clean
+    }
+
     var body: some View {
-        VStack(spacing: 18) {
-            if let qr {
-                Image(decorative: qr, scale: 1)
-                    .interpolation(.none).resizable().scaledToFit()
-                    .frame(maxWidth: 220).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16))
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Profile QR code", norwegian: "Profilens QR-kode"))
-            }
-            ShareLink(item: link.url) {
-                Label(ATHLTHLocalization.choose(english: "Share profile link", norwegian: "Del profillenke"), systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(.borderedProminent)
-            Text(ATHLTHLocalization.choose(english: "Opens in ATHLTH. Your privacy settings still apply.", norwegian: "Åpnes i ATHLTH. Personverninnstillingene dine gjelder fortsatt."))
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .padding(24)
-        .navigationTitle(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
-        .task(id: link.id) {
-            let filter = CIFilter.qrCodeGenerator()
-            filter.message = Data(link.url.absoluteString.utf8)
-            if let output = filter.outputImage {
-                qr = CIContext().createCGImage(output, from: output.extent)
-            }
-        }
+        ATHLTHShareView(payload: .profile(owner: session.profile.userID, name: name, link: link), showsDone: showsDone)
     }
 }
 

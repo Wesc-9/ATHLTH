@@ -3218,7 +3218,7 @@ struct ExerciseDetailView: View {
             CustomExerciseEditorView(editing: currentEntry)
         }
         .sheet(item: $preparedShare) { draft in
-            ATHLTHDirectShareSheet(draft: draft)
+            ATHLTHShareSheet(draft: draft)
         }
         .alert(
             ATHLTHLocalization.choose(
@@ -4462,9 +4462,7 @@ struct CustomExerciseEditorView: View {
                 if category != .running && category != .walking { intervalBlocks = [] }
             }
             .sheet(item: $friendShareDraft, onDismiss: { dismiss() }) { draft in
-                ATHLTHDirectShareSheet(
-                    draft: draft, mutualFollowsOnly: true
-                )
+                ATHLTHShareSheet(draft: draft, friendsOnly: true)
             }
             .fileImporter(
                 isPresented: $showingVideoImporter,

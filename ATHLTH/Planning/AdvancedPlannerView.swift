@@ -167,7 +167,7 @@ struct AdvancedPlannerView: View {
         }
         .athlthStablePresentationBoundary()
         .sheet(item: $preparedShare) { draft in
-            ATHLTHDirectShareSheet(draft: draft)
+            ATHLTHShareSheet(draft: draft)
         }
         .alert(
             ATHLTHLocalization.choose(

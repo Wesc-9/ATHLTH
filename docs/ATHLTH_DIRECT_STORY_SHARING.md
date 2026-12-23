@@ -30,3 +30,9 @@ The iOS workout share editor supports native handoff to a destination's editor, 
 - A missing ID or missing destination app leaves ordinary sharing and saving available. A successful system URL launch is not evidence of successful content import; verify on a real signed device.
 - Verify selected fields, optional health-data opt-in, account switching, no location or route export, no automatic publishing, and no reuse of stale payload.
 - Production requires platform registration, applicable review/approval, signed-device validation, and separate TestFlight authorization.
+
+## Shared menu (3.3.8)
+
+`ATHLTHShareSheet` is the one share menu: pass an `ATHLTHSharePayload` for a card, link or text, or a `MessageShareDraft` for content that a friend can open. Workouts use `ATHLTHWorkoutShareComposer`, which has the same tiles, colors and destination bar plus routes, maps and video. Routes in an image or video are complete, from start to finish. Videos are made on the device (H.264, 1080 × 1920, about six seconds, no sound).
+
+Snapchat still uses the Staging identifier. After Snap approves the project, set `ATHLTH_SNAP_CLIENT_ID` in `project.yml` to the public Production client ID.

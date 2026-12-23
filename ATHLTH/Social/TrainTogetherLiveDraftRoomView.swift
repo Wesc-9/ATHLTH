@@ -2261,7 +2261,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                         Label(String(abs(a - b)) + tr(" exercises", " øvelser"), systemImage: "dumbbell")
                     }
             }.font(.subheadline.monospacedDigit()).tint(accent)
-            ShareLink(item: tr("My workout time", "Min treningstid") + " · " + ownTime + " · ATHLTH") {
+            ATHLTHShareButton(payload: {
+                .card(owner: session.profile.userID, kind: tr("Trained together", "Trent sammen"), icon: "stopwatch",
+                      value: ownTime, title: tr("My workout time", "Min treningstid"),
+                      text: tr("My workout time", "Min treningstid") + " · " + ownTime + " · ATHLTH")
+            }) {
                 Label(tr("Share my time", "Del min tid"), systemImage: "square.and.arrow.up")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }.buttonStyle(.bordered)

@@ -256,8 +256,8 @@ final class ATHLTHSoloGhostTimelineTests: XCTestCase {
             targetMeters: 5_000, targetSeconds: nil))
         let stopped = try XCTUnwrap(ATHLTHSoloGhostComparison.result(elapsed: 600, meters: 2_000, pace: 330,
             targetMeters: 5_000, targetSeconds: nil))
-        XCTAssertTrue(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: .init(finished)).isShareable)
-        XCTAssertFalse(ATHLTHAwardSharePayload.ghostRace(owner: UUID(), result: .init(stopped)).isShareable)
+        XCTAssertTrue(ATHLTHSharePayload.ghostRace(owner: UUID(), result: .init(finished)).isShareable)
+        XCTAssertFalse(ATHLTHSharePayload.ghostRace(owner: UUID(), result: .init(stopped)).isShareable)
     }
 }
 

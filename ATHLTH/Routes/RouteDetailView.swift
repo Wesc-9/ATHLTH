@@ -589,7 +589,7 @@ struct RouteDetailView: View {
             routeSharingOptionsSheet
         }
         .sheet(item: $routeMessageDraft) { draft in
-            ATHLTHDirectShareSheet(draft: draft)
+            ATHLTHShareSheet(draft: draft)
         }
         .sheet(isPresented: $showingMetadataEditor) {
             NavigationStack {

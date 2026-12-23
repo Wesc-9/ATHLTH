@@ -4071,7 +4071,7 @@ struct WorkoutTemplateDetailView: View {
             }
         }
         .sheet(item: $preparedShare) { draft in
-            ATHLTHDirectShareSheet(draft: draft)
+            ATHLTHShareSheet(draft: draft)
         }
         .confirmationDialog(
             tr("Reset your personal targets?", "Nullstille dine personlige mål?"),
