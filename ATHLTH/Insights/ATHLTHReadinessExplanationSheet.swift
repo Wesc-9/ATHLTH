@@ -8,6 +8,7 @@ struct ATHLTHReadinessExplanationSheet: View {
     let sleep: SleepSummary
     let heart: HeartSummary
     var assessment: ATHLTHDailyFormPolicy.Assessment? = nil
+    var history: [ATHLTHDailyFormPolicy.Day] = []
 
     private var displayScore: Int? { assessment?.displayScore ?? recovery.score }
 
@@ -36,6 +37,44 @@ struct ATHLTHReadinessExplanationSheet: View {
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var checkInHistory: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Your check-ins · last 7 days", "Dine innsjekker · siste 7 dager"))
+                .font(.system(size: 22, design: .serif))
+            ForEach(history) { day in
+                HStack(spacing: 5) {
+                    Text(day.date.formatted(.dateTime.weekday(.abbreviated)))
+                        .frame(minWidth: 38, alignment: .leading)
+                        .foregroundStyle(ATHLTHInsightsStyle.muted)
+                    checkInValue(day.energy, symbol: "bolt")
+                    checkInValue(day.stress, symbol: "waveform.path.ecg")
+                    checkInValue(day.soreness, symbol: "figure.cooldown")
+                    checkInValue(day.motivation, symbol: "flame")
+                    checkInValue(day.sleep, symbol: "moon")
+                }
+                .font(.caption)
+            }
+            Text(tr("Energy · stress · soreness · motivation · sleep. Dash means unanswered.",
+                    "Energi · stress · ømhet · motivasjon · søvn. Strek betyr ubesvart."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHInsightsStyle.muted)
+        }
+        .foregroundStyle(ATHLTHInsightsStyle.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(17)
+        .athlthInsightsSurface()
+    }
+
+    private func checkInValue(_ value: Int?, symbol: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol)
+                .foregroundStyle(ATHLTHInsightsStyle.accent)
+                .accessibilityHidden(true)
+            Text(value.map(String.init) ?? "–").monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
     }
 
     var body: some View {
@@ -71,6 +110,10 @@ struct ATHLTHReadinessExplanationSheet: View {
                         .padding(17)
                         .athlthInsightsSurface()
                     }
+                    if history.contains(where: { $0.energy != nil || $0.stress != nil || $0.soreness != nil
+                        || $0.motivation != nil || $0.sleep != nil }) {
+                        checkInHistory
+                    }
                     if let diagnostics = recovery.diagnostics {
                         coverageCard(diagnostics)
                     }
@@ -91,9 +134,9 @@ struct ATHLTHReadinessExplanationSheet: View {
                         name: tr("Sleep", "Søvn"), icon: "moon.stars.fill",
                         weight: 45, factor: sleepRatio,
                         current: sleep.totalAsleep > 0
-                            ? String(format: "%.1f t", sleep.totalAsleep / 3600) : "—",
+                            ? ATHLTHMetricText.duration(minutes: Int((sleep.totalAsleep / 60).rounded())) : "—",
                         baseline: recovery.averageSleepDuration.map {
-                            String(format: "%.1f t", $0 / 3600)
+                            ATHLTHMetricText.duration(minutes: Int(($0 / 60).rounded()))
                         } ?? "—",
                         color: Color(red: 0.51, green: 0.45, blue: 0.70),
                         explanation: tr(

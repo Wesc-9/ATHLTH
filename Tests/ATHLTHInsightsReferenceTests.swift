@@ -23,9 +23,4 @@ final class ATHLTHInsightsReferenceTests: XCTestCase {
         XCTAssertEqual(load.runningMinutes + load.strengthMinutes +
                        load.walkingMinutes + load.otherMinutes, load.acuteMinutes)
     }
-
-    func testThreeInsightsSectionsPreserveUnderlyingHealthMetrics() {
-        XCTAssertEqual(ATHLTHInsightsSection.allCases,
-                       [.overview, .training, .development])
-    }
 }

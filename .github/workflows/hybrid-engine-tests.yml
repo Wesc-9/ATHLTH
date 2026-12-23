@@ -163,7 +163,6 @@ on:
       - ATHLTH/Social/SupabaseMessagingService.swift
       - ATHLTH/Social/MessagingModels.swift
       - Tests/ATHLTHDirectMessageDeliveryTests.swift
-      - ATHLTH/Insights/InsightsSessionBaselines.swift
       - ATHLTH/Surfaces/ATHLTHLiveViewRequest.swift
       - ATHLTH/Studio/ATHLTHPrivateLiveStrengthStatusStore.swift
       - Tests/StrengthTimedSetCountdownTests.swift
@@ -513,7 +512,6 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHRouteDirectionGeometryTests \
             -only-testing:ATHLTHTests/HomeDailyRecommendationPolicyTests \
             -only-testing:ATHLTHTests/HomeCoachWorkoutSelectionTests \
-            -only-testing:ATHLTHTests/InsightsSessionBaselinesTests \
             -only-testing:ATHLTHTests/HomeTrainingPatternAdvisorTests \
             -only-testing:ATHLTHTests/ATHLTHPlanDraftValidatorTests \
             -only-testing:ATHLTHTests/ATHLTHWatchLaunchPolicyTests \

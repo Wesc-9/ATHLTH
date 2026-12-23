@@ -29,270 +29,6 @@ extension View {
     }
 }
 
-/// Insights uses the same editorial navigation and colors as Train.
-/// The sections filter presentation only; none change health or workout data.
-enum ATHLTHInsightsSection: String, CaseIterable, Identifiable {
-    case overview, training, development
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .overview: return ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
-        case .training: return ATHLTHLocalization.choose(english: "Training", norwegian: "Trening")
-        case .development: return ATHLTHLocalization.choose(english: "Trends", norwegian: "Utvikling")
-        }
-    }
-}
-
-/// The same translucent segmented selector used by Train Today,
-/// sized for three clear destinations on iPhone.
-struct ATHLTHInsightsNavigation: View {
-    @Binding var selection: ATHLTHInsightsSection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        HStack(spacing: ATHLTHTrainDesign.headerTabSpacing) {
-            ForEach(ATHLTHInsightsSection.allCases) { section in
-                let active = selection == section
-                Button {
-                    guard selection != section else { return }
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                        selection = section
-                    }
-                } label: {
-                    Text(section.title)
-                        .font(.caption.weight(active ? .semibold : .medium))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                        .minimumScaleFactor(0.78)
-                        .foregroundStyle(active ? ATHLTHInsightsStyle.ink :
-                                         ATHLTHInsightsStyle.ink.opacity(0.76))
-                        .frame(
-                            minWidth: ATHLTHTrainDesign.headerTabHeight,
-                            maxWidth: dynamicTypeSize.isAccessibilitySize
-                                ? .infinity
-                                : (section == .development
-                                    ? ATHLTHTrainDesign.headerWideTabWidth
-                                    : ATHLTHTrainDesign.headerTabWidth),
-                            minHeight: ATHLTHTrainDesign.headerTabHeight
-                        )
-                        .background {
-                            if active {
-                                RoundedRectangle(cornerRadius: 12,
-                                                style: .continuous)
-                                    .fill(ATHLTHTheme.isMidnight ? ATHLTHTheme.surfaceStone : Color.white.opacity(0.96))
-                                    .shadow(color: .black.opacity(0.07), radius: 3, y: 2)
-                            }
-                        }
-                        .contentShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(section.title)
-                .accessibilityAddTraits(active ? .isSelected : [])
-            }
-        }
-        .padding(ATHLTHTrainDesign.headerTabPadding)
-        .background(ATHLTHTrainDesign.paper.opacity(0.97),
-                    in: RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(ATHLTHTrainDesign.rule.opacity(0.42), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: ATHLTHTrainDesign.ink.opacity(0.08), radius: 9, y: 3)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(ATHLTHLocalization.choose(
-            english: "Insights sections", norwegian: "Innsiktfaner"))
-    }
-}
-
-/// Completed, muscle-attributed strength training is the only source of this
-/// activity estimate. It is not a clinical assessment of muscle fatigue.
-struct ATHLTHInsightsMuscleSummary {
-    let profile: StrengthMuscleProfile
-    let sessionCount: Int
-    /// Time-weighted equivalent weekly muscle sets, over the last 28 days.
-    var weeklyLoad: [StrengthMuscleRegion: Double] = [:]
-    /// The preceding twelve weeks provide a personal reference when present.
-    var previousWeeklyLoad: [StrengthMuscleRegion: Double] = [:]
-    var reliableBaselineRegions: Set<StrengthMuscleRegion> = []
-
-    static let empty = ATHLTHInsightsMuscleSummary(profile: .empty, sessionCount: 0)
-
-    struct ActivityEstimate {
-        let weeklyLoad: [StrengthMuscleRegion: Double]
-        let previousWeeklyLoad: [StrengthMuscleRegion: Double]
-        let reliableBaselineRegions: Set<StrengthMuscleRegion>
-    }
-
-    /// Half-life affects the age of the logged training, NOT tissue recovery.
-    /// The denominator converts an exponentially weighted 28-day sum back
-    /// into weekly-equivalent sets, rather than forcing the peak to 100%.
-    static func estimateActivity(
-        samples: [(date: Date, profile: StrengthMuscleProfile)],
-        at now: Date
-    ) -> ActivityEstimate {
-        let recentDays = 28.0
-        let previousDays = 84.0
-        let halfLifeDays = 10.0
-        let dailyDecay = log(2.0) / halfLifeDays
-        let weeklyNormalization = (1 - exp(-dailyDecay * recentDays))
-            / (dailyDecay * 7.0)
-
-        var weighted: [StrengthMuscleRegion: Double] = [:]
-        var previousTotal: [StrengthMuscleRegion: Double] = [:]
-        var previousWeeks: [StrengthMuscleRegion: Set<Date>] = [:]
-        var previousExposureCount: [StrengthMuscleRegion: Int] = [:]
-        let calendar = Calendar.current
-
-        for sample in samples {
-            let ageDays = now.timeIntervalSince(sample.date) / 86_400
-            guard ageDays >= 0, ageDays < recentDays + previousDays else {
-                continue
-            }
-            for activation in sample.profile.activations {
-                guard activation.score.isFinite, activation.score > 0 else {
-                    continue
-                }
-                if ageDays < recentDays {
-                    weighted[activation.region, default: 0] +=
-                        activation.score * exp(-dailyDecay * ageDays)
-                } else {
-                    previousTotal[activation.region, default: 0] += activation.score
-                    previousExposureCount[activation.region, default: 0] += 1
-                    let weekStart = calendar.dateInterval(
-                        of: .weekOfYear, for: sample.date
-                    )?.start ?? calendar.startOfDay(for: sample.date)
-                    previousWeeks[activation.region, default: []].insert(weekStart)
-                }
-            }
-        }
-
-        let reference = previousTotal.mapValues { $0 / (previousDays / 7.0) }
-        let reliable = Set(reference.keys.filter { region in
-            (previousExposureCount[region] ?? 0) >= 3 &&
-                (previousWeeks[region]?.count ?? 0) >= 3
-        })
-        return ActivityEstimate(
-            weeklyLoad: weighted.mapValues { $0 / weeklyNormalization },
-            previousWeeklyLoad: reference,
-            reliableBaselineRegions: reliable
-        )
-    }
-
-    static func make(from history: [StrengthWorkoutLog], at now: Date = Date()) -> Self {
-        let recentCutoff = now.addingTimeInterval(-28 * 86_400)
-        let historyCutoff = now.addingTimeInterval(-112 * 86_400)
-        // Incomplete, future and zero-working-set logs must not inflate the map.
-        let usable = history.filter {
-            $0.isFinished && $0.totalWorkingSets > 0 &&
-                $0.startedAt >= historyCutoff && $0.startedAt <= now
-        }
-
-        var samples: [(date: Date, profile: StrengthMuscleProfile)] = []
-        var values: [StrengthMuscleRegion: Double] = [:]
-        var primary: Set<StrengthMuscleRegion> = []
-        var secondary: Set<StrengthMuscleRegion> = []
-        var recentCount = 0
-
-        for workout in usable {
-            let profile = StrengthMuscleProfileBuilder
-                .make(
-                    workout: workout,
-                    library: [],
-                    completedWorkingSetsOnly: true
-                ).profile
-            samples.append((date: workout.startedAt, profile: profile))
-            guard workout.startedAt >= recentCutoff else { continue }
-            recentCount += 1
-            for activation in profile.activations
-                where activation.score.isFinite && activation.score > 0 {
-                values[activation.region, default: 0] += activation.score
-            }
-            primary.formUnion(profile.primaryRegions)
-            secondary.formUnion(profile.secondaryRegions)
-        }
-
-        guard recentCount > 0 else { return .empty }
-        let activity = estimateActivity(samples: samples, at: now)
-        return ATHLTHInsightsMuscleSummary(
-            profile: StrengthMuscleProfile(
-                activations: values.map {
-                    StrengthMuscleActivation(region: $0.key, score: $0.value)
-                },
-                primaryRegions: primary,
-                secondaryRegions: secondary
-            ),
-            sessionCount: recentCount,
-            weeklyLoad: activity.weeklyLoad,
-            previousWeeklyLoad: activity.previousWeeklyLoad,
-            reliableBaselineRegions: activity.reliableBaselineRegions
-        )
-    }
-}
-
-/// Percentage of a training-activity reference, NOT percent muscle exhaustion.
-/// A conservative minimum reference protects sparse histories from exaggeration.
-struct ATHLTHInsightsMuscleFocus: Identifiable {
-    let region: StrengthMuscleRegion
-    let percentage: Int
-    let score: Double
-    let needsLoadBalanceAttention: Bool
-    var id: StrengthMuscleRegion { region }
-}
-
-enum ATHLTHInsightsMuscleRanking {
-    /// Heuristic reference: 12 effective working sets per week per muscle.
-    /// Personal history can increase this reference, but never make it tiny.
-    private static let minimumWeeklyReference = 12.0
-
-    static func all(_ summary: ATHLTHInsightsMuscleSummary) -> [ATHLTHInsightsMuscleFocus] {
-        summary.profile.activations.compactMap { item in
-            guard item.score.isFinite && item.score > 0 else { return nil }
-            let weekly = summary.weeklyLoad[item.region] ?? item.score
-            guard weekly.isFinite, weekly > 0 else { return nil }
-            let baseline = summary.reliableBaselineRegions.contains(item.region)
-                ? (summary.previousWeeklyLoad[item.region] ?? 0) : 0
-            let target = max(minimumWeeklyReference, baseline * 1.25)
-            let fraction = min(max(weekly / target, 0), 1)
-            // 100% is earned only at a meaningful dose, not awarded to the
-            // largest logged muscle just because it is ranked first.
-            let percentage = Int((fraction * 100).rounded())
-            let unusuallyElevated = summary.reliableBaselineRegions.contains(item.region)
-                && summary.sessionCount >= 3 && baseline >= 3
-                && weekly >= minimumWeeklyReference
-                && weekly >= baseline * 1.5
-                && percentage >= 85
-
-            return ATHLTHInsightsMuscleFocus(
-                region: item.region,
-                percentage: percentage,
-                score: weekly,
-                needsLoadBalanceAttention: unusuallyElevated
-            )
-        }.sorted {
-            if $0.percentage != $1.percentage {
-                return $0.percentage > $1.percentage
-            }
-            if $0.score != $1.score { return $0.score > $1.score }
-            return $0.region.rawValue < $1.region.rawValue
-        }
-    }
-
-    static func extremes(_ summary: ATHLTHInsightsMuscleSummary)
-    -> (most: [ATHLTHInsightsMuscleFocus], least: [ATHLTHInsightsMuscleFocus]) {
-        let sorted = all(summary)
-        let high = Array(sorted.prefix(2))
-        let highRegions = Set(high.map(\.region))
-        let low = Array(sorted.reversed().filter {
-            !highRegions.contains($0.region)
-        }.prefix(2))
-        return (high, low)
-    }
-}
-
 /// One presentation scale for the shared recovery engine. Missing muscle
 /// evidence starts at 100% in this display only; it is not measured recovery.
 enum ATHLTHMuscleRecoveryPresentation {
@@ -331,6 +67,24 @@ enum ATHLTHMuscleRecoveryPresentation {
             if $0.hasEvidence != $1.hasEvidence { return $0.hasEvidence }
             return $0.muscleGroup < $1.muscleGroup
         }
+    }
+
+    /// Groups that make sense as the focus of a workout, most ready first.
+    private static let workoutGroups = ["Chest", "Back", "Shoulders", "Arms", "Core",
+                                        "Glutes", "Quads", "Hamstrings", "Calves"]
+
+    static func readyGroups(_ statuses: [MuscleRecoveryStatus], limit: Int = 3) -> [String] {
+        Array(rankedRows(statuses)
+            .filter { $0.isReady && workoutGroups.contains($0.muscleGroup) }
+            .map(\.muscleGroup).prefix(limit))
+    }
+
+    /// Recorded groups that still need rest, least recovered first.
+    static func restingGroups(_ statuses: [MuscleRecoveryStatus], limit: Int = 2) -> [MuscleRecoveryStatus] {
+        Array(statuses.filter { !isReady($0) }.sorted {
+            let left = percent($0), right = percent($1)
+            return left == right ? $0.muscleGroup < $1.muscleGroup : left < right
+        }.prefix(limit))
     }
 
     static func isReady(_ status: MuscleRecoveryStatus) -> Bool {
@@ -379,24 +133,40 @@ enum ATHLTHMuscleRecoveryPresentation {
     }
 }
 
-struct ATHLTHInsightsMuscleCard: View {
+/// The main card of Insights: what is ready today, what needs rest and one
+/// way to act on it.
+struct ATHLTHInsightsMuscleCard: View, Equatable {
     let statuses: [MuscleRecoveryStatus]
     var sorenessRatings: [String: RecoverySorenessLevel] = [:]
+    var canUseCoach = false
+    /// Recovery moves with the clock, so the card also redraws every half hour.
+    var halfHour = Int(Date().timeIntervalSince1970 / 1_800)
     var onSoreness: ((String, RecoverySorenessLevel) -> Void)? = nil
+    /// Ready muscle groups, in the language of the app.
+    var onCreateWorkout: (([String]) -> Void)? = nil
     @State private var showAllMuscles = false
     @State private var selectedMuscle: MuscleSelection?
+
+    // Closures never change what is drawn.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.statuses == rhs.statuses && lhs.sorenessRatings == rhs.sorenessRatings &&
+            lhs.canUseCoach == rhs.canUseCoach && lhs.halfHour == rhs.halfHour
+    }
 
     private struct MuscleSelection: Identifiable {
         let id: String
     }
 
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
     var body: some View {
         let rows = ATHLTHMuscleRecoveryPresentation.rows(statuses)
-        let ranked = ATHLTHMuscleRecoveryPresentation.rankedRows(statuses)
-        let ready = Array(ranked.filter(\.isReady).prefix(2))
-        let rest = Array(ranked.reversed().filter { !$0.isReady }.prefix(2))
+        let ready = ATHLTHMuscleRecoveryPresentation.readyGroups(statuses)
+        let resting = ATHLTHMuscleRecoveryPresentation.restingGroups(statuses)
         var tints: [StrengthMuscleRegion: Color] = [:]
-        for row in ranked {
+        for row in ATHLTHMuscleRecoveryPresentation.rankedRows(statuses) {
             for region in ATHLTHMuscleRecoveryPresentation.regions(row.muscleGroup) {
                 tints[region] = ATHLTHMuscleRecoveryPresentation.tint(row.percent)
             }
@@ -404,64 +174,110 @@ struct ATHLTHInsightsMuscleCard: View {
         let profile = StrengthMuscleProfile(activations: tints.keys.map {
             StrengthMuscleActivation(region: $0, score: 1)
         })
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Label(ATHLTHLocalization.choose(english: "Your muscle recovery", norwegian: "Din muskelrestitusjon"),
-                      systemImage: "figure.strengthtraining.traditional")
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(ATHLTHInsightsStyle.ink)
-                Spacer(minLength: 3)
-                Text(ATHLTHLocalization.choose(english: "14 days", norwegian: "14 dager"))
-                    .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
-            }
+        return VStack(alignment: .leading, spacing: 16) {
+            Text(tr("Your muscle recovery", "Din muskelrestitusjon"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(ATHLTHInsightsStyle.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            muscleMap(profile, tints: tints)
+                .frame(maxWidth: 380)
+                .frame(maxWidth: .infinity)
 
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 14) {
-                    muscleMap(profile, tints: tints).frame(width: 144)
-                    ranking(ready: ready, rest: rest).frame(minWidth: 145)
-                }
-                VStack(spacing: 12) {
-                    muscleMap(profile, tints: tints).frame(maxWidth: 220)
-                    ranking(ready: ready, rest: rest)
-                }
-            }
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { legend }
+                HStack(spacing: 12) { legend }
                 VStack(alignment: .leading, spacing: 5) { legend }
             }
-            .font(.caption2)
+            .font(.caption)
             .foregroundStyle(ATHLTHInsightsStyle.muted)
+            .frame(maxWidth: .infinity)
+
+            VStack(alignment: .leading, spacing: 12) {
+                if !ready.isEmpty {
+                    summaryRow(icon: "checkmark.circle.fill", tint: ATHLTHInsightsStyle.accent,
+                               title: tr("Ready today", "Klar i dag"), detail: names(ready))
+                }
+                ForEach(resting, id: \.muscleGroup) { status in
+                    summaryRow(icon: "clock", tint: ATHLTHMuscleRecoveryPresentation.tint(
+                                   ATHLTHMuscleRecoveryPresentation.percent(status)),
+                               title: recoveryCoachMuscleName(status.muscleGroup), detail: readyTime(status))
+                }
+            }
+
+            if !ready.isEmpty, let onCreateWorkout {
+                Button { onCreateWorkout(ready.map(recoveryCoachMuscleName)) } label: {
+                    Label(canUseCoach ? tr("Create a workout with Coach", "Lag økt med Coach")
+                                      : tr("Find a workout", "Finn en økt"),
+                          systemImage: canUseCoach ? "sparkles" : "arrow.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(ATHLTHInsightsStyle.ink, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(names(ready))
+                .accessibilityIdentifier("athlth-insights-create-workout")
+            }
 
             DisclosureGroup(isExpanded: $showAllMuscles) {
-                VStack(spacing: 12) {
+                VStack(spacing: 14) {
                     ForEach(rows) { row in
                         muscleRow(row)
                     }
                 }.padding(.top, 12)
             } label: {
-                Text(ATHLTHLocalization.choose(english: "All muscle groups", norwegian: "Alle muskelgrupper"))
+                Text(tr("All muscle groups", "Alle muskelgrupper"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHInsightsStyle.ink)
+                    .frame(minHeight: 44)
             }
             .tint(ATHLTHInsightsStyle.accent)
-            .padding(12)
-            .background(ATHLTHInsightsStyle.canvas, in: RoundedRectangle(cornerRadius: 15))
 
-            Text(ATHLTHLocalization.choose(
-                english: "Estimated recovery from the last 14 days of recorded training and check-ins. Without muscle-specific data, 100% is the starting value. It is not a measurement or a guarantee that training is safe.",
-                norwegian: "Estimert restitusjon fra de siste 14 dagenes registrerte trening og innsjekk. Uten muskelspesifikke data er 100 % startverdien. Det er ikke en måling eller en garanti for at trening er trygg."
-            ))
-            .font(.caption2).foregroundStyle(ATHLTHInsightsStyle.muted)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(tr("Estimate from training and check-ins in the last 14 days, not a measurement.",
+                    "Estimat fra trening og innsjekk siste 14 dager, ikke en måling."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHInsightsStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(17)
+        .padding(18)
         .athlthInsightsSurface()
         .sheet(item: $selectedMuscle) { selection in
             muscleDetail(selection.id)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+    }
+
+    private func names(_ groups: [String]) -> String {
+        let names = groups.map(recoveryCoachMuscleName)
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + tr(" and ", " og ") + last.lowercased()
+    }
+
+    private func readyTime(_ status: MuscleRecoveryStatus) -> String {
+        guard let seconds = status.estimatedTimeToRecovery(
+            percent: ATHLTHMuscleRecoveryPresentation.readyPercent), seconds > 0 else {
+            return tr("Needs a new check-in", "Trenger ny innsjekk")
+        }
+        let hours = max(1, Int((seconds / 3_600).rounded(.up)))
+        return hours < 24 ? tr("Ready in about \(hours) h", "Klar om ca. \(hours) t")
+            : tr("Ready in about \(Int((Double(hours) / 24).rounded(.up))) d",
+                 "Klar om ca. \(Int((Double(hours) / 24).rounded(.up))) d")
+    }
+
+    private func summaryRow(icon: String, tint: Color, title: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tint).accessibilityHidden(true)
+            Text(title).fontWeight(.semibold)
+            Spacer(minLength: 8)
+            Text(detail)
+                .foregroundStyle(ATHLTHInsightsStyle.muted)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(ATHLTHInsightsStyle.ink)
+        .accessibilityElement(children: .combine)
     }
 
     private func muscleDetail(_ group: String) -> some View {
@@ -484,30 +300,8 @@ struct ATHLTHInsightsMuscleCard: View {
                     selectedMuscle = MuscleSelection(id: group)
                 }
             })
-            .frame(height: 190)
+            .frame(height: 290)
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Estimated recovery by muscle group", norwegian: "Estimert restitusjon per muskelgruppe"))
-    }
-
-    private func ranking(ready: [ATHLTHMuscleRecoveryPresentation.Row], rest: [ATHLTHMuscleRecoveryPresentation.Row]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            rankingSection(ATHLTHLocalization.choose(english: "READY TO TRAIN", norwegian: "KLAR FOR TRENING"), rows: ready)
-            rankingSection(ATHLTHLocalization.choose(english: "NEEDS RECOVERY", norwegian: "TRENGER RESTITUSJON"), rows: rest)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func rankingSection(_ title: String, rows: [ATHLTHMuscleRecoveryPresentation.Row]) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.caption2.weight(.bold)).tracking(0.5)
-                .foregroundStyle(ATHLTHInsightsStyle.muted)
-            if rows.isEmpty {
-                Text(ATHLTHLocalization.choose(english: "None in this category", norwegian: "Ingen i denne kategorien"))
-                    .font(.caption).foregroundStyle(ATHLTHInsightsStyle.muted)
-            } else {
-                ForEach(rows) { row in
-                    muscleRow(row)
-                }
-            }
-        }
     }
 
     @ViewBuilder private var legend: some View {
@@ -692,38 +486,3 @@ private struct ATHLTHMuscleRecoveryDetail: View {
         return "\(minutes / 60) " + tr("h", "t") + " \(minutes % 60) min"
     }
 }
-
-/// Only Apple Health workouts are counted: no duplicate counting of mirrored
-/// ATHLTH sessions or fabricated load scores.
-struct ATHLTHInsightsTrainingDay: Identifiable {
-    let date: Date
-    let minutes: Double
-    let sessions: Int
-
-    var id: Date { date }
-
-    static func make(from workouts: [WorkoutSummary], at now: Date = Date()) -> [Self] {
-        let calendar = Calendar.current
-        let end = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -6, to: end) ?? end
-        var minutesByDay: [Date: Double] = [:]
-        var countsByDay: [Date: Int] = [:]
-        for workout in workouts {
-            let day = calendar.startOfDay(for: workout.startDate)
-            guard day >= start && day <= end else { continue }
-            minutesByDay[day, default: 0] += max(0, workout.duration / 60)
-            countsByDay[day, default: 0] += 1
-        }
-        return (0..<7).compactMap { index in
-            guard let date = calendar.date(byAdding: .day, value: index, to: start) else {
-                return nil
-            }
-            return Self(
-                date: date,
-                minutes: minutesByDay[date, default: 0],
-                sessions: countsByDay[date, default: 0]
-            )
-        }
-    }
-}
-

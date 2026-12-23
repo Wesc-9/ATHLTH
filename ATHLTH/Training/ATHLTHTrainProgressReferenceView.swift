@@ -558,6 +558,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 if area == .general { overviewTrainingMixCard }
                 if area != .walking, let plan = session.activePlan { overviewPlanCard(plan) }
                 overviewGoalsCard
+                if area != .walking { ATHLTHTrainingDetailsCard() }
                 if let milestone = latestOverviewMilestone { overviewMilestoneCard(milestone) }
             }
         }
