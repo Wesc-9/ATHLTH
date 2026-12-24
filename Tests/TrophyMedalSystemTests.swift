@@ -19,10 +19,24 @@ final class TrophyMedalSystemTests: XCTestCase {
         }
     }
 
-    func testAllCategoriesHaveDistinctEmblems() {
-        let emblems = TrophyCategory.allCases.map(\.medalSystemImage)
-        XCTAssertEqual(emblems.count, TrophyCategory.allCases.count)
-        XCTAssertEqual(Set(emblems).count, emblems.count)
+    /// The medal shows the symbol of its own series, so it must exist and be
+    /// different from the others.
+    func testEveryMedalSeriesHasItsOwnSymbol() {
+        let symbols = TrophyCatalog.allSeries.map(\.systemImage)
+        XCTAssertEqual(Set(symbols).count, symbols.count)
+        for symbol in symbols {
+            XCTAssertNotNil(UIImage(systemName: symbol), symbol)
+        }
+    }
+
+    func testFinishedAwardPicturesAreInTheApp() {
+        for metal in ATHLTHMedalMetal.allCases {
+            XCTAssertNotNil(UIImage(named: metal.artwork(for: 44)))
+            XCTAssertNotNil(UIImage(named: metal.artwork(for: 200)))
+        }
+        for name in ["ATHLTHPrestigeCup", "ATHLTHRecordPlate", "ATHLTHRecordPlateSmall", "ATHLTHShareWeightPlate"] {
+            XCTAssertNotNil(UIImage(named: name), name)
+        }
     }
 
     func testRarityMapsToExactlyThreeMaterialFinishes() {
@@ -66,14 +80,14 @@ final class TrophyMedalSystemTests: XCTestCase {
         }
     }
 
-    func testReededMedalDieIsFiniteForCompactAwards() {
-        for size: CGFloat in [54, 78, 190] {
-            let path = ATHLTHMedalReededEdge().path(
-                in: CGRect(x: 0, y: 0, width: size, height: size))
-            XCTAssertFalse(path.isEmpty)
-            XCTAssertTrue(path.boundingRect.width.isFinite)
-            XCTAssertTrue(path.boundingRect.height.isFinite)
-            XCTAssertGreaterThan(path.boundingRect.width, size * 0.8)
+    func testLiftSymbolsStayInsideTheirFrame() {
+        for size: CGFloat in [24, 78, 190] {
+            let frame = CGRect(x: 0, y: 0, width: size, height: size)
+            for lift in ATHLTHLift.allCases {
+                let bounds = ATHLTHLiftFigure(lift: lift).path(in: frame).boundingRect
+                XCTAssertFalse(bounds.isEmpty)
+                XCTAssertTrue(frame.insetBy(dx: -0.5, dy: -0.5).contains(bounds), "\(lift)")
+            }
         }
     }
 
