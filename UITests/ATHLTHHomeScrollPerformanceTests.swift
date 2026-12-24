@@ -49,15 +49,10 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 scroll.swipeUp()
             }
             XCTAssertTrue(feed.exists && feed.isHittable, "Mixed social activity feed was not exercised")
-            // Loading additional rows is explicit. Exercise a second batch
-            // without relying on layout-driven onAppear pagination.
-            let more = app.buttons["athlth-home-feed-show-more"].firstMatch
-            for _ in 0..<12 {
-                if more.exists && more.isHittable { break }
-                scroll.swipeUp()
-            }
-            XCTAssertTrue(more.exists && more.isHittable)
-            more.tap()
+            // Scrolling to the end continues the feed by itself, so the
+            // button may be gone before it can be tapped. Exercise later
+            // batches by scrolling, as an athlete does.
+            for _ in 0..<12 { scroll.swipeUp() }
             XCTAssertEqual(app.state, .runningForeground)
             for _ in 0..<12 { scroll.swipeDown() }
         }
