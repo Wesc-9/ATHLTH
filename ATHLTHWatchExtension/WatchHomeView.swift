@@ -11,6 +11,14 @@ struct WatchHomeView: View {
     @State private var launchError: String?
     @State private var selectedSharedLobby: WatchSharedLobbyReference?
 
+    /// "Today 18:00". The year only takes up space on a small screen.
+    private func when(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDateInToday(date) { return tr("Today", "I dag") + " " + time }
+        if Calendar.current.isDateInTomorrow(date) { return tr("Tomorrow", "I morgen") + " " + time }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
+    }
+
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
@@ -315,7 +323,7 @@ struct WatchHomeView: View {
                         .font(.system(size: 14, weight: .semibold, design: .rounded)).lineLimit(2).minimumScaleFactor(0.75)
                         if let next {
                             if let date = next.scheduledStart {
-                                Text(date.formatted(date: .abbreviated, time: .shortened))
+                                Text(when(date))
                                     .font(.system(size: 8)).lineLimit(1).minimumScaleFactor(0.75)
                             }
                             HStack(spacing: 3) {
@@ -325,7 +333,7 @@ struct WatchHomeView: View {
                                 Image(systemName: "play.circle.fill").font(.system(size: 19))
                             }
                         } else if let shared = sharedLobbies.first {
-                            Text(shared.scheduledStart.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("Shared workout", "Fellesøkt"))
+                            Text(shared.scheduledStart.map { when($0) } ?? tr("Shared workout", "Fellesøkt"))
                                 .font(.system(size: 8)).lineLimit(1)
                         } else {
                             Text(tr("Open schedule", "Se kalender")).font(.system(size: 8))
@@ -495,7 +503,7 @@ struct WatchHomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(reference.title, systemImage: "person.2").font(.headline).lineLimit(2)
                         if let date = reference.scheduledStart {
-                            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                            Text(when(date)).font(.caption2)
                         }
                         Text(tr("Shared workout", "Fellesøkt")).font(.caption2)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(9).watchSurface(radius: 12)
@@ -504,7 +512,7 @@ struct WatchHomeView: View {
             ForEach(upcoming, id: \.workoutID) { workout in
                 if let recipe = ATHLTHWatchTodayLaunchAdapter.prepared(from: workout) {
                     if let date = workout.scheduledStart {
-                        Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                        Text(when(date)).font(.caption2)
                     }
                     recipeRow(recipe)
                 }
