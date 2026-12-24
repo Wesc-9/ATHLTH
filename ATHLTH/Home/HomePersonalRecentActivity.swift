@@ -1503,8 +1503,9 @@ struct HomePersonalRecentActivitySection: View {
                     showOlderActivities(authorizedCount: authorized.count)
                 }
                 // A new page is a new end of the feed, also when it is short
-                // enough to leave this row on screen.
-                .id(visibleLimit)
+                // enough to leave this row on screen. Only this button gets a
+                // new identity; no text field is inside it.
+                .id("feed-end-\(visibleLimit)")
             }
         }
         .task(id: "\(isActive)|\(accountID?.uuidString ?? "")") {
