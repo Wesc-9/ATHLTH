@@ -304,13 +304,29 @@ struct OnboardingFlowView: View {
             proxy.size.width < 380
         let horizontalPadding: CGFloat =
             narrowWidth ? 16 : 24
+        // The logo keeps its place on the ceiling of the photo, whatever the
+        // height of the phone and its status bar.
+        let screenHeight =
+            proxy.size.height +
+                proxy.safeAreaInsets.top +
+                proxy.safeAreaInsets.bottom
         let brandTopPadding: CGFloat =
-            compactHeight ? 8 : 18
+            compactHeight
+                ? 8
+                : max(
+                    14,
+                    screenHeight * 0.098 -
+                        proxy.safeAreaInsets.top
+                )
         let spacerMinimum: CGFloat =
             compactHeight ? 36 : 150
 
         ZStack {
-            accountForegroundGradients
+            accountForegroundGradients(
+                tallArtwork: OnboardingHeroPhoto.usesTallArtwork(
+                    for: CGSize(width: proxy.size.width, height: screenHeight)
+                )
+            )
 
             // Small iPhones (SE-class) do not have enough vertical room for
             // the fixed login composition used on larger phones. Prefer the
@@ -318,7 +334,7 @@ struct OnboardingFlowView: View {
             // version instead of allowing the controls to be pushed offscreen.
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 0) {
-                    accountBrand
+                    accountBrand()
                         .padding(
                             .top,
                             brandTopPadding
@@ -372,7 +388,7 @@ struct OnboardingFlowView: View {
 
                 ScrollView {
                     VStack(spacing: 18) {
-                        accountBrand
+                        accountBrand()
 
                         accountSignInPanel
 
@@ -437,14 +453,14 @@ struct OnboardingFlowView: View {
         )
 
         ZStack {
-            accountForegroundGradients
+            accountForegroundGradients(tallArtwork: false)
 
             // iPad gets its own foreground layout. The iPhone path above is
             // intentionally left independent so future tablet fixes cannot
             // alter the iPhone login screen.
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 0) {
-                    accountBrand
+                    accountBrand(scale: 1.3)
                         .padding(.top, compactHeight ? 10 : 24)
 
                     Spacer(minLength: compactHeight ? 24 : 52)
@@ -472,7 +488,7 @@ struct OnboardingFlowView: View {
 
                 ScrollView {
                     VStack(spacing: 24) {
-                        accountBrand
+                        accountBrand(scale: 1.3)
 
                         accountSignInPanel
 
@@ -501,18 +517,36 @@ struct OnboardingFlowView: View {
     }
 
     @ViewBuilder
-    private var accountForegroundGradients: some View {
+    private func accountForegroundGradients(tallArtwork: Bool) -> some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color.black.opacity(0.44),
-                    Color.black.opacity(0.10),
-                    Color.clear
-                ],
-                startPoint: .top,
-                endPoint: UnitPoint(x: 0.5, y: 0.38)
-            )
-            .ignoresSafeArea()
+            if tallArtwork {
+                // The ceiling stays dark all the way down to the tagline and
+                // then lets the sky through.
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.50), location: 0),
+                        .init(color: .black.opacity(0.50), location: 0.165),
+                        .init(color: .black.opacity(0.36), location: 0.20),
+                        .init(color: .black.opacity(0.22), location: 0.245),
+                        .init(color: .black.opacity(0.08), location: 0.295),
+                        .init(color: .clear, location: 0.335)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.44),
+                        Color.black.opacity(0.10),
+                        Color.clear
+                    ],
+                    startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.38)
+                )
+                .ignoresSafeArea()
+            }
 
             LinearGradient(
                 colors: [
@@ -542,39 +576,36 @@ struct OnboardingFlowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var accountBrand: some View {
+    private func accountBrand(scale: CGFloat = 1) -> some View {
         let tagline = ATHLTHLocalization.choose(
             english: "Your body. Your data. Your progress.",
             norwegian: "Din kropp. Dine data. Din fremgang."
         )
 
-        return VStack(spacing: 10) {
-            Color.white
-                .frame(width: 66, height: 51)
-                .mask {
-                    Image("ATHLTHOfficialBrandMaster")
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: 84, height: 84)
-                        .colorInvert()
-                        .contrast(2)
-                        .luminanceToAlpha()
+        return VStack(spacing: 13 * scale) {
+            // Lit like the light strip in the ceiling of the photo: warm white
+            // with a faint amber glow close to the letters.
+            accountLockup(scale: scale)
+                .foregroundStyle(OnboardingTheme.loginLight)
+                .background {
+                    ZStack {
+                        accountLockup(scale: scale)
+                            .blur(radius: 24 * scale)
+                            .opacity(0.10)
+                        accountLockup(scale: scale)
+                            .blur(radius: 10 * scale)
+                            .opacity(0.31)
+                        accountLockup(scale: scale)
+                            .blur(radius: 3 * scale)
+                            .opacity(0.26)
+                    }
+                    .foregroundStyle(OnboardingTheme.loginGlow)
                 }
-                .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
-                .accessibilityHidden(true)
-
-            Text("ATHLTH")
-                .font(.system(size: 30, weight: .medium, design: .default))
-                .tracking(7)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .fixedSize()
 
             Text(verbatim: tagline)
-                .font(.system(size: 15, weight: .medium))
-                .tracking(0.4)
-                .foregroundStyle(.white.opacity(0.96))
+                .font(.system(size: 14 * scale, weight: .regular))
+                .tracking(0.35 * scale)
+                .foregroundStyle(OnboardingTheme.loginTagline)
                 .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 1)
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
@@ -583,6 +614,15 @@ struct OnboardingFlowView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "ATHLTH. \(tagline)"))
+    }
+
+    /// The official logo with the name under it, as one vector drawing.
+    private func accountLockup(scale: CGFloat) -> some View {
+        Image("ATHLTHLoginLockup")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 160 * scale, height: 74.8 * scale)
     }
 
     private var accountSignInPanel: some View {
