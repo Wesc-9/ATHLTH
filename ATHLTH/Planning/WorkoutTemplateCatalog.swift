@@ -7129,8 +7129,12 @@ struct WorkoutTemplateBuilderView: View {
             if workbenchCoachFocuses.contains(.fullBody),
                blocks.contains(where: { StudioTimeBudget.ordinaryStrength($0) }) {
                 intake.focus = .fullBody
+                // A focused day (three or more exercises of one kind) stays
+                // focused. Otherwise Coach fills in what the workout lacks.
+                let focusedDay = strengthEntries.count >= 3 &&
+                    Set(strengthEntries.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }).count == 1
                 let groups = ATHLTHCoachChatWorkoutIntake.MuscleGroup.allCases.filter { group in
-                    strengthEntries.contains { group.matches($0) }
+                    focusedDay && strengthEntries.contains { group.matches($0) }
                 }
                 intake.muscleGroups = groups.isEmpty ? nil : Set(groups.prefix(4))
             } else if workbenchCoachFocuses.contains(.running),
@@ -7224,7 +7228,8 @@ struct WorkoutTemplateBuilderView: View {
                 aerobicEvidence: stillAllowed ? evidence : [:],
                 excludedExerciseIDs: (editorDestination.isShared ? Set<UUID>() : ATHLTHCoachPreferences.excludedIDs(for: owner))
                     .union(existingIDs).union(duplicateIDs),
-                recoveryMuscles: stillAllowed ? recovery : []
+                recoveryMuscles: stillAllowed ? recovery : [],
+                complementing: improving ? original : []
             )
             // Keep the selected location in the preview. Do not change the
             // shared draft itself until the athlete accepts this proposal.
@@ -7842,16 +7847,20 @@ struct WorkoutTemplateBuilderView: View {
                                 isRunning: draft.workout.kind == .running,
                                 showsExerciseArtwork: true, opensLibraryExerciseDetails: true,
                                 showsPhaseLabels: true, showsCoachWeightSuggestions: true)
-                            Button(workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
-                                (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt"))) {
+                            Button {
                                 if !workbenchCoachImproving && !workbenchCoachOriginal.isEmpty {
                                     workbenchCoachReplacement = draft
                                 } else {
                                     applyWorkbenchCoachDraft(draft)
                                 }
+                            } label: {
+                                Text(workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
+                                    (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt")))
+                                    .font(.headline)
+                                    .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 50)
+                                    .background(studioAccent, in: Capsule())
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(studioAccent)
+                            .buttonStyle(.plain)
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)

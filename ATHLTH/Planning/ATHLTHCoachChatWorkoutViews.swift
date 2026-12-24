@@ -63,6 +63,7 @@ struct ATHLTHCoachEvidenceDisclosure: View {
 /// One presentation for actual workout metadata and optional generated
 /// selection reasoning, used by both guided and standalone proposal review.
 struct ATHLTHCoachWorkoutRationale: View {
+    @EnvironmentObject private var library: ExerciseLibraryStore
     let blocks: [WorkoutTemplateBlock]
     let kind: WorkoutKind
     var reason: String? = nil
@@ -75,10 +76,11 @@ struct ATHLTHCoachWorkoutRationale: View {
                 if let method = blocks.compactMap(\.groupKind).first {
                     Text(workoutText("Method: ", "Treningsmetode: ") + method.title)
                 }
-                let muscles = ATHLTHCoachScheduleVariety.muscleKeys(
+                let muscles = Set(ATHLTHCoachScheduleVariety.muscleKeys(
                     blocks.filter { $0.resolvedPhase == .main })
+                    .map { library.localizedBodyPartTitle(ExerciseLibraryStore.canonicalMuscleFilter($0)) })
                 if !muscles.isEmpty {
-                    Text(workoutText("Primary muscle metadata: ", "Registrerte primære muskler: ") + muscles.sorted().joined(separator: ", "))
+                    Text(workoutText("Main muscles: ", "Hovedmuskler: ") + muscles.sorted().joined(separator: ", "))
                 }
             }
             .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)

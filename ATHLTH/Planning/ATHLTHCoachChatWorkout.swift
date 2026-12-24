@@ -637,6 +637,7 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
         if movements > 0 {
             reasons.append(ATHLTHLocalization.choose(english: "\(movements) distinct main exercises.", norwegian: "\(movements) ulike øvelser i hoveddelen."))
         }
+        if let sets = setReason(blocks) { reasons.append(sets) }
         if blocks.contains(where: { $0.resolvedPhase == .warmup }) {
             reasons.append(ATHLTHLocalization.choose(english: "Includes preparation before the main work.", norwegian: "Inneholder oppvarming før hoveddelen."))
         }
@@ -647,6 +648,19 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
             reasons.append(ATHLTHLocalization.choose(english: "Any suggested weights should be reviewed before training.", norwegian: "Eventuelle vektforslag bør vurderes før trening."))
         }
         return reasons.joined(separator: " ")
+    }
+
+    private func setReason(_ blocks: [WorkoutTemplateBlock]) -> String? {
+        let sets = blocks.filter {
+            $0.resolvedPhase == .main && $0.kind == .exercise && $0.groupID == nil && ($0.repetitions ?? 0) > 0
+        }.map { $0.setCount ?? 1 }
+        guard let fewest = sets.min(), let most = sets.max(), fewest >= 2 else { return nil }
+        let amount = fewest == most ? "\(most)" : "\(fewest)–\(most)"
+        let why = most > 2 ? "" : ATHLTHLocalization.choose(
+            english: ", because time is short or the day should be easy", norwegian: ", fordi tiden er knapp eller dagen bør være lett")
+        return ATHLTHLocalization.choose(
+            english: "\(amount) sets per exercise\(why). ACSM advises 2–3 sets for strength.",
+            norwegian: "\(amount) sett per øvelse\(why). ACSM anbefaler 2–3 sett for styrke.")
     }
 
     var durationDescription: String? {
@@ -745,7 +759,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                            aerobicEvidence: [ATHLTHCoachMode: ATHLTHUniversalCoachPolicy.AerobicEvidence] = [:],
                            favoriteExerciseIDs: Set<UUID> = [],
                            excludedExerciseIDs: Set<UUID> = [],
-                           recoveryMuscles: [RecoveryAIMuscleInput] = []) -> [ATHLTHCoachChatWorkoutDraft] {
+                           recoveryMuscles: [RecoveryAIMuscleInput] = [],
+                           complementing existing: [WorkoutTemplateBlock] = []) -> [ATHLTHCoachChatWorkoutDraft] {
         guard (1...3).contains(intake.alternatives),
               intake.durationRange.contains(intake.minutes),
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
@@ -811,6 +826,22 @@ enum ATHLTHCoachChatWorkoutFactory {
         let aerobicEvidence = shared ? [:] : aerobicEvidence
         let blocked = Set(excludedExerciseIDs.map { ATHLTHCoachPreferences.canonicalExerciseID($0) })
         let allowPortableCardio = library.isEmpty && blocked.isEmpty
+        // What the current workout already trains, read before its exercises
+        // are filtered out of the library below.
+        let existingWork = existing.filter { $0.kind == .exercise && $0.resolvedPhase == .main }
+        let existingPatterns = Set(existingWork.map {
+            ATHLTHUniversalCoachPolicy.movementPattern(name: $0.title,
+                primaryMuscles: $0.exerciseSnapshot?.primaryMuscles.joined(separator: " ") ?? "")
+        })
+        let existingFamilies = Set(existingWork.compactMap { block in
+            ATHLTHExerciseReferenceResolver.resolve(block, in: library).map(ATHLTHUniversalCoachPolicy.strengthFamily)
+        })
+        var existingSets: [String: Int] = [:]
+        for block in existingWork {
+            for muscle in Set(ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(block.exerciseSnapshot?.primaryMuscles ?? [])) {
+                existingSets[muscle, default: 0] += max(1, block.setCount ?? 1)
+            }
+        }
         var seenExerciseIDs = Set<UUID>()
         let library = library.filter {
             (!shared || $0.exercise.origin == .publicCatalog) &&
@@ -1002,7 +1033,11 @@ enum ATHLTHCoachChatWorkoutFactory {
                 compound: ATHLTHUniversalCoachPolicy.compoundStrengthMovement(entry), minutes: intake.minutes)
             let fatigued = recoveryPenalty(primary: entry.exercise.snapshot.primaryMuscles,
                 secondary: entry.exercise.snapshot.secondaryMuscles ?? [], muscles: recovery) > 0
-            return ATHLTHUniversalCoachPolicy.strengthPrescriptionForDailyLevel(base,
+            // An easy day or a tired muscle still lowers this to two below.
+            let standard = ATHLTHUniversalCoachPolicy.StrengthPrescription(
+                sets: max(base.sets, ATHLTHUniversalCoachPolicy.standardCoachSets),
+                reps: base.reps, rpe: base.rpe, restSeconds: base.restSeconds)
+            return ATHLTHUniversalCoachPolicy.strengthPrescriptionForDailyLevel(standard,
                 level: fatigued ? .easy : level)
         }
         // A modest variety penalty only after repeated recorded exposure.
@@ -1028,7 +1063,18 @@ enum ATHLTHCoachChatWorkoutFactory {
                         secondary: entry.exercise.snapshot.secondaryMuscles ?? [],
                         muscles: recovery) - (recentExercisePenalty[entry.id] ?? 0))
         }
-        let candidates = ranked.sorted {
+        /// Prefer a new kind of movement, and hold back on muscles that the
+        /// current workout already gives plenty of sets.
+        func overlapPenalty(_ entry: ExerciseLibraryEntry) -> Double {
+            let sets = ATHLTHCoachStrengthComparableHistory.doseMuscleKeys(entry.exercise.primaryMuscles)
+                .map { existingSets[$0, default: 0] }.max() ?? 0
+            let family = existingFamilies.contains(ATHLTHUniversalCoachPolicy.strengthFamily(entry)) ? 8.0 : 0
+            return family + (sets >= 9 ? 12 : sets >= 6 ? 6 : 0)
+        }
+        let adjusted = existingWork.isEmpty ? ranked : ranked.map {
+            (offset: $0.offset, entry: $0.entry, score: $0.score - overlapPenalty($0.entry))
+        }
+        let candidates = adjusted.sorted {
             $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score
         }.map(\.entry)
         let now = Date()
@@ -1037,6 +1083,9 @@ enum ATHLTHCoachChatWorkoutFactory {
             history, now: now, earliest: earliest)
         let experienced = !shared && intake.experience != .beginner &&
             recent.filter(ATHLTHCoachStrengthComparableHistory.hasWorkingSetExposure).count >= 2
+        // Reserve useful preparation, and closing time in longer sessions.
+        let strengthBudget = Double(intake.minutes * 60 -
+            (intake.minutes >= 45 ? 660 : intake.minutes >= 20 ? 180 : 60))
         let count: Int
         switch method {
         case .circuit: count = intake.minutes >= 30 && candidates.count >= intake.alternatives + 3 ? 4 : 3
@@ -1050,31 +1099,33 @@ enum ATHLTHCoachChatWorkoutFactory {
             let fullBody = intake.focus == .fullBody && groups.isEmpty
             let broad = intake.focus == .back || intake.focus == .legs || groups.count > 1
             let available = max(0, candidates.count - intake.alternatives + 1)
+            // The same set, repetition and rest prescription drives both this
+            // selection estimate and the executable recipe below.
+            let limit: Int
             if intake.minutes >= 45 {
-                // Reserve useful preparation and closing time. The same set,
-                // repetition and rest prescription drives both this selection
-                // estimate and the executable recipe below.
                 let isolatedArmFocus = groups == [.biceps] || groups == [.triceps]
-                let limit = isolatedArmFocus ? max(3, required.count) :
+                limit = isolatedArmFocus ? max(3, required.count) :
                     fullBody ? 8 : broad ? (experienced ? 8 : 7) : (experienced ? 6 : 5)
-                let eligibleCount = min(available, limit)
-                let budget = Double(intake.minutes * 60 - 480)
-                var estimated = 0.0
-                var desired = 0
-                for entry in candidates.prefix(eligibleCount) {
-                    let prescription = prescriptionFor(entry, experienced: experienced)
-                    let setSeconds = isStaticCore(entry) ? (shared || intake.experience == .beginner ? 20 : 30) : prescription.reps * 4 + 15
-                    let cost = Double(prescription.sets * setSeconds + prescription.sets * prescription.restSeconds)
-                    if desired >= 2 && estimated + cost - Double(prescription.restSeconds) > budget { break }
-                    estimated += cost
-                    desired += 1
-                }
-                count = min(eligibleCount, max(desired, max(required.count, groups.count)))
             } else {
-                count = ATHLTHUniversalCoachPolicy.singleSessionStrengthExerciseCount(
+                limit = ATHLTHUniversalCoachPolicy.singleSessionStrengthExerciseCount(
                     minutes: intake.minutes, fullBody: fullBody, broadFocus: broad || !groups.isEmpty,
                     available: available)
             }
+            let eligibleCount = min(available, limit)
+            var estimated = 0.0
+            var workingSets = 0
+            var desired = 0
+            for entry in candidates.prefix(eligibleCount) {
+                let prescription = prescriptionFor(entry, experienced: experienced)
+                let setSeconds = isStaticCore(entry) ? (shared || intake.experience == .beginner ? 20 : 30) : prescription.reps * 4 + 15
+                let cost = Double(prescription.sets * setSeconds + prescription.sets * prescription.restSeconds)
+                if desired >= 2 && (estimated + cost - Double(prescription.restSeconds) > strengthBudget ||
+                    workingSets + prescription.sets > 18) { break }
+                estimated += cost
+                workingSets += prescription.sets
+                desired += 1
+            }
+            count = min(available, max(desired, max(required.count, groups.count)))
         }
         guard count >= 2, count >= required.count, candidates.count >= count + intake.alternatives - 1 else { return [] }
         if (method == .emom || method == .amrap) && !experienced { return [] }
@@ -1116,7 +1167,8 @@ enum ATHLTHCoachChatWorkoutFactory {
                 for offset in 0..<min(ordered.count, 12) {
                     let rotated = Array(ordered[offset...]) + Array(ordered[..<offset])
                     let balanced = ATHLTHUniversalCoachPolicy.balancedIndices(
-                        patterns: rotated.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }, count: count).map { rotated[$0] }
+                        patterns: rotated.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }, count: count,
+                        covered: existingPatterns).map { rotated[$0] }
                     options.append(balanced)
                     if !used.contains(Set(balanced.map(\.id))) { break }
                 }
@@ -1216,7 +1268,9 @@ enum ATHLTHCoachChatWorkoutFactory {
                 scheduledStart: nil, durationMinutes: intake.minutes, targetDistanceKilometers: nil,
                 targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: exercises, notes: nil)
             let timedIDs = Set(entries.filter { isStaticCore($0) }.map(\.id))
-            var blocks = method == .traditional && intake.minutes >= 45
+            // One row per exercise with its own sets and rest, like every
+            // other exercise in the workout builder.
+            var blocks = method == .traditional
                 ? ATHLTHUniversalCoachPolicy.uniformStrengthBlocks(exercises)
                 : ATHLTHUnifiedWorkout.editorBlocks(from: workout)
             for index in blocks.indices where blocks[index].kind == .exercise {
@@ -1226,16 +1280,15 @@ enum ATHLTHCoachChatWorkoutFactory {
                 blocks[index].targetEffortRPE = nil
             }
             if method == .traditional {
-                if intake.minutes >= 45 {
-                    // Fit the actual executable session rather than the calendar
-                    // duration. Preserve rest and intensity; remove whole lower
-                    // priority movements if the longer prescription exceeds time.
-                    let reserve = 480 + 180
-                    blocks = ATHLTHUniversalCoachPolicy.fitSingleStrengthWork(
-                        blocks, minutes: intake.minutes, reserveSeconds: reserve,
-                        allowThirdSet: experienced && level != .easy)
-                    guard !blocks.isEmpty else { return [] }
-                }
+                // Fit the actual executable session rather than the calendar
+                // duration. Requested movements and muscles are never dropped.
+                let covering = groups.compactMap { group in orderedEntries.first { group.matches($0) }?.id } +
+                    regions.compactMap { region in orderedEntries.first { region.matches($0) }?.id }
+                blocks = ATHLTHUniversalCoachPolicy.fitCoachStrength(
+                    blocks, budgetSeconds: strengthBudget,
+                    shortensRest: intake.minutes < 45 && intent != .maximalStrength,
+                    keeping: required.union(covering))
+                guard !blocks.isEmpty else { return [] }
                 blocks = ATHLTHUniversalCoachPolicy.traditionalStrengthPreparation(blocks, minutes: intake.minutes)
                 guard let prepared = ATHLTHUniversalCoachPolicy.singleWorkoutPreparation(
                     blocks, kind: .strength, include: false, skip: false,
