@@ -537,7 +537,8 @@ enum ATHLTHFriendsStripLayout {
     static let spacing: CGFloat = 6
     // Home is a small preview, not a horizontally scrolling directory.
     static let compactMaximumCount = 5
-    static let compactTileWidth: CGFloat = 60
+    /// The narrowest tile: the avatar with its status ring.
+    static let compactTileWidth: CGFloat = 56
     static let compactAvatarSize: CGFloat = 46
     static let compactTileMinHeight: CGFloat = 68
     static let compactHorizontalInset: CGFloat = 10
@@ -548,6 +549,14 @@ enum ATHLTHFriendsStripLayout {
         let fitting = min(CGFloat(compactMaximumCount),
                           (usable + spacing) / (compactTileWidth + spacing))
         return max(1, Int(fitting.rounded(.down)))
+    }
+
+    /// Five friends fill the row. Fewer keep the same places from the left.
+    static func compactTileWidth(for availableWidth: CGFloat) -> CGFloat {
+        guard availableWidth.isFinite, availableWidth > 0 else { return compactTileWidth }
+        let count = CGFloat(compactVisibleCount(for: availableWidth))
+        let usable = availableWidth - 2 * compactHorizontalInset
+        return max(compactTileWidth, (usable - (count - 1) * spacing) / count)
     }
 
     static func tileWidth(for availableWidth: CGFloat) -> CGFloat {
@@ -769,7 +778,7 @@ struct HomeActiveFriendsStrip: View {
             } else {
                 HStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
                     ForEach(preview) { friend in
-                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth)
+                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth(for: compactStripWidth))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

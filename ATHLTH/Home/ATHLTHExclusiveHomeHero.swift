@@ -122,22 +122,7 @@ struct ATHLTHHomeDashboardHero: View {
                     .white.opacity(0.88)
                 )
 
-            Text(workout.title)
-                .font(
-                    .system(
-                        size:
-                            UIDevice.current
-                                .userInterfaceIdiom == .pad
-                                ? 29
-                                : 25,
-                        weight: .bold,
-                        design: .rounded
-                    )
-                )
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-
+            // The title is shown in the calendar below, not over the artwork.
             HStack(spacing: 13) {
                 if let distance =
                         workout.targetDistanceKilometers,
@@ -228,6 +213,7 @@ struct ATHLTHHomeDashboardHero: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isStarting)
+                .accessibilityHint(workout.title)
 
                 Button(
                     action: onOpenPlan
