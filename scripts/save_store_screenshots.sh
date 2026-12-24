@@ -8,4 +8,10 @@ git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git add store-screenshots
 git diff --cached --quiet && exit 0
 git commit -q -m "App Store pictures: $1 [skip ci]"
-git push origin HEAD:store-screenshots
+# The phone and the Watch job save to the same branch.
+for attempt in 1 2 3 4; do
+  git push -q origin HEAD:store-screenshots && exit 0
+  git fetch -q origin store-screenshots
+  git rebase -q --autostash FETCH_HEAD
+done
+exit 1
