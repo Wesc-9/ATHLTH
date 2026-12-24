@@ -1,0 +1,23 @@
+name: StartTrial
+options:
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  StartTrial:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [StartTrial.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wesc9.starttrial
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  StartTrial:
+    build:
+      targets:
+        StartTrial: [test]
+    test:
+      targets: [StartTrial]

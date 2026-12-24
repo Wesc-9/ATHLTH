@@ -212,6 +212,17 @@ struct ATHLTHiPadStudioRootView: View {
     // A user-controlled, per-window preference independent of the active page.
     @SceneStorage("athlth.studio.sidebarUserVisible") private var sidebarUserVisible = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
+    /// Trial on the picture branch only: which value opens the menu.
+    private static let startTrial = ProcessInfo.processInfo.arguments
+        .first { $0.hasPrefix("--athlth-ipad-start=") }
+        .map { String($0.dropFirst("--athlth-ipad-start=".count)) }
+    private static var sidebarOpen: NavigationSplitViewVisibility {
+        switch startTrial {
+        case "double": .doubleColumn
+        case "automatic": .automatic
+        default: .all
+        }
+    }
     @State private var focusedPlanningDate: Date?
     @AppStorage(ATHLTHShortcutNavigation.preferenceKey) private var shortcutNavigationToken = ""
     @State private var trainRequest: ATHLTHTrainNavigationRequest?
@@ -300,7 +311,7 @@ struct ATHLTHiPadStudioRootView: View {
         _focusedPlanningDate = State(initialValue: !resetNavigationOnLaunch && plannerPreview
             ? Calendar.current.startOfDay(for: .now) : nil)
         // Plan Studio and every other destination start with the same menu.
-        _sidebarVisibility = State(initialValue: .all)
+        _sidebarVisibility = State(initialValue: Self.sidebarOpen)
     }
 
     @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
@@ -620,7 +631,7 @@ struct ATHLTHiPadStudioRootView: View {
                 // Restore exactly once per scene/view identity, not again
                 // when closing an inspector or returning from background.
                 sidebarVisibility = studioAutoFocus
-                    ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
+                    ? .detailOnly : (sidebarUserVisible ? Self.sidebarOpen : .detailOnly)
                 let compatibilityLaunch = ProcessInfo.processInfo.arguments
                     .contains {
                          $0.hasPrefix("--athlth-compatibility-tab=") ||
@@ -635,7 +646,7 @@ struct ATHLTHiPadStudioRootView: View {
                     // Do not replay a stale detail path that may have caused a crash.
                     clearAccountBoundStudioSelection()
                     communityTab = .overview
-                    sidebarVisibility = .all
+                    sidebarVisibility = Self.sidebarOpen
                     Logger(subsystem: "com.wesc9.athlth", category: "Startup")
                         .notice("Studio navigation reset after interrupted launches")
                 } else if !compatibilityLaunch {
@@ -664,7 +675,7 @@ struct ATHLTHiPadStudioRootView: View {
                 }
             }
             #if targetEnvironment(simulator)
-            if ATHLTHStoreDemo.isActive {
+            if ATHLTHStoreDemo.isActive, Self.startTrial == nil {
                 // Store pictures in portrait: the whole home screen, no panels.
                 sidebarVisibility = .detailOnly
                 Task { @MainActor in
@@ -763,7 +774,13 @@ struct ATHLTHiPadStudioRootView: View {
             // not erase the last valid foreground checkpoint.
             checkpointDetailPathIfPossible()
         }
+        .onChange(of: showingInspector) { _, shown in
+            Logger(subsystem: "com.wesc9.athlth", category: "StartTrial")
+                .notice("messages \(shown ? "open" : "closed", privacy: .public)")
+        }
         .onChange(of: sidebarVisibility) { _, visibility in
+            Logger(subsystem: "com.wesc9.athlth", category: "StartTrial")
+                .notice("menu \(String(describing: visibility), privacy: .public)")
             persistSidebarVisibility(visibility)
         }
         )
@@ -792,7 +809,7 @@ struct ATHLTHiPadStudioRootView: View {
             if page != nil { savedSidebarPage = "" }
         }
         .onChange(of: studioAutoFocus) { _, focused in
-            sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
+            sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? Self.sidebarOpen : .detailOnly)
         }
         )
     }

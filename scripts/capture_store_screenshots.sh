@@ -231,6 +231,22 @@ else
   PHONE=$(pick iOS "iPhone 17 Pro Max" "iPhone 16 Pro Max" "Pro Max")
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
   test -n "$PHONE"; test -n "$PAD"
+  # [ipad start] tries which panels an iPad opens with, with real taps.
+  if titled "ipad start"; then
+    udid="${PAD%%|*}"
+    bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
+    bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
+    bounded 900 xcrun simctl install "$udid" "$APP"
+    speak "$udid" ipad nb nb_NO
+    (cd "$HERE/ipad-start-trial" && xcodegen generate --quiet &&
+      TEST_RUNNER_OUT="$OUT" TEST_RUNNER_APP="$BUNDLE" bounded 4500 xcodebuild test \
+        -project StartTrial.xcodeproj -scheme StartTrial -destination "id=$udid" -parallel-testing-enabled NO \
+        -derivedDataPath "${RUNNER_TEMP:-/tmp}/StartTrial" 2>&1 | tail -60) || true
+    bounded 60 xcrun simctl spawn "$udid" log show --last 60m --style compact \
+      --predicate 'category == "StartTrial"' 2>/dev/null | tail -200 > "$OUT/ipad-start-log.txt" || true
+    save "iPad start trial"
+    exit 0
+  fi
   # A round with [only sign-in] in its title photographs just the first screen.
   if titled "only sign-in"; then
     # The shortest iPhone is made here when the machine does not have one.
