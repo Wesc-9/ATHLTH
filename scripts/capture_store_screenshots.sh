@@ -35,6 +35,39 @@ photograph() { # udid, file, language, locale, extra arguments
   sips -g pixelWidth -g pixelHeight "$OUT/$file.png" | tail -2
 }
 
+# Records one real screen. The page is given time to load before it moves.
+film() { # udid, file, language, locale, seconds, extra arguments
+  local udid="$1" file="$2" language="$3" locale="$4" seconds="$5"; shift 5
+  xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
+  SIMCTL_CHILD_TZ=Europe/Oslo xcrun simctl launch "$udid" "$BUNDLE" \
+    --athlth-compatibility-preview --athlth-store-demo "$@" \
+    -AppleLanguages "($language)" -AppleLocale "$locale"
+  sleep 11
+  local raw="${RUNNER_TEMP:-/tmp}/$file.mov"
+  rm -f "$raw"
+  xcrun simctl io "$udid" recordVideo --codec=h264 --force "$raw" &
+  local recorder=$!
+  sleep "$seconds"
+  kill -INT "$recorder"; wait "$recorder" || true
+  ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "fps=30,scale=886:-2:flags=lanczos,crop=886:1920:0:0" \
+    -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$OUT/$file.mp4"
+  ls -l "$OUT/$file.mp4"
+}
+
+films() { # udid
+  local pair language locale
+  # English is added when the Norwegian video is approved.
+  for pair in ${FILM_LANGUAGES:-nb:nb_NO}; do
+    language="${pair%%:*}"; locale="${pair#*:}"
+    film "$1" "video-home-$language" "$language" "$locale" 24 --athlth-compatibility-tab=0 --athlth-store-scroll=640 || true
+    film "$1" "video-run-$language" "$language" "$locale" 26 --athlth-store-scene=run || true
+    film "$1" "video-ghost-$language" "$language" "$locale" 26 --athlth-store-scene=ghost || true
+    film "$1" "video-compete-$language" "$language" "$locale" 10 --athlth-store-scene=compete || true
+    film "$1" "video-insights-$language" "$language" "$locale" 24 --athlth-compatibility-tab=2 --athlth-store-scroll=900 || true
+    film "$1" "video-share-$language" "$language" "$locale" 24 --athlth-store-scene=share || true
+  done
+}
+
 run() { # label, udid|name, kinds of picture
   local label="$1" udid="${2%%|*}" name="${2#*|}"
   echo "::notice::$label pictures on $name"
@@ -46,6 +79,7 @@ run() { # label, udid|name, kinds of picture
       --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
   fi
   xcrun simctl install "$udid" "$APP"
+  xcrun simctl privacy "$udid" grant location "$BUNDLE" || true
   # The first launch is slow; it is thrown away.
   photograph "$udid" "warmup" nb nb_NO --athlth-compatibility-tab=0 || true
   rm -f "$OUT/warmup.png"
@@ -70,4 +104,9 @@ else
   test -n "$PHONE"; test -n "$PAD"
   run iphone "$PHONE"
   run ipad "$PAD"
+  if command -v ffmpeg >/dev/null; then
+    xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
+    xcrun simctl bootstatus "${PHONE%%|*}" -b
+    films "${PHONE%%|*}"
+  fi
 fi

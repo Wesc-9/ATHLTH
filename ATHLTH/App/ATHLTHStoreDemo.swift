@@ -1,4 +1,5 @@
 #if targetEnvironment(simulator)
+import CoreLocation
 import SwiftUI
 import UIKit
 
@@ -310,6 +311,42 @@ enum ATHLTHStoreDemo {
             acuteMinutes: 323, chronicWeeklyAverageMinutes: 305, strengthMinutes: 99, runningMinutes: 166, walkingMinutes: 58))
     }
 
+    /// Totals for the insights page, counted from the same invented workouts.
+    static func progress(from start: Date, to end: Date, previousStart: Date, previousEnd: Date) -> HealthProgressSnapshot {
+        func part(_ from: Date, _ until: Date) -> [WorkoutSummary] {
+            workouts.filter { $0.startDate >= from && $0.startDate < until }
+        }
+        let current = part(start, end), previous = part(previousStart, previousEnd)
+        var buckets: [HealthProgressBucket] = []
+        var week = start
+        while week < end, buckets.count < 60 {
+            let next = min(calendar.date(byAdding: .day, value: 7, to: week) ?? end, end)
+            let recorded = part(week, next)
+            buckets.append(HealthProgressBucket(
+                startDate: week, endDate: next, workoutCount: recorded.count,
+                averageDailySteps: 8_300 + Double(buckets.count) * 290, averageSleepDuration: 7.2 * 3600 + Double(buckets.count) * 300,
+                trainingDuration: recorded.reduce(0) { $0 + $1.duration },
+                workoutDistanceMeters: recorded.reduce(0) { $0 + ($1.distanceMeters ?? 0) }))
+            week = next
+        }
+        return HealthProgressSnapshot(
+            startDate: start, endDate: end, workoutCount: current.count, totalSteps: 252_000, averageDailySteps: 9_010,
+            averageSleepDuration: 7.4 * 3600, trainingDuration: current.reduce(0) { $0 + $1.duration },
+            workoutDistanceMeters: current.reduce(0) { $0 + ($1.distanceMeters ?? 0) },
+            activeWorkoutDays: Set(current.map { calendar.startOfDay(for: $0.startDate) }).sorted(), buckets: buckets,
+            previousWorkoutCount: previous.count, previousTotalSteps: 233_000, previousAverageDailySteps: 8_330,
+            previousAverageSleepDuration: 7.1 * 3600, previousTrainingDuration: previous.reduce(0) { $0 + $1.duration },
+            previousWorkoutDistanceMeters: previous.reduce(0) { $0 + ($1.distanceMeters ?? 0) })
+    }
+
+    static func sharePayload(_ route: [CLLocation]) -> ATHLTHWorkoutSharePayload {
+        let kilometers = Double(max(route.count - 1, 0)) / 100
+        let summary = WorkoutSummary(demoID: id(9000), activity: .running, start: now.addingTimeInterval(-3_600),
+                                     minutes: kilometers * 5.3, kilometers: kilometers, calories: 402, pulse: 151, indoor: false)
+        return ATHLTHWorkoutSharePayload(workout: SocialPublishableWorkout(summary: summary),
+                                         shareRoute: ATHLTHShareRoute(route), elevationGain: 64)
+    }
+
     // MARK: Feed
 
     static var feed: [SocialFeedItem] {
@@ -343,7 +380,7 @@ enum ATHLTHStoreDemo {
 
 extension WorkoutSummary {
     fileprivate init(demoID: UUID, activity: WorkoutActivity, start: Date, minutes: Double, kilometers: Double?,
-                     calories: Double, pulse: Double) {
+                     calories: Double, pulse: Double, indoor: Bool? = nil) {
         id = demoID
         self.activity = activity
         startDate = start
@@ -351,7 +388,7 @@ extension WorkoutSummary {
         duration = minutes * 60
         distanceMeters = kilometers.map { $0 * 1000 }
         activeEnergyKilocalories = calories
-        isIndoor = activity == .strength
+        isIndoor = indoor ?? (activity == .strength)
         averageHeartRate = pulse
         maximumHeartRate = pulse + 24
     }

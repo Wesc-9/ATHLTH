@@ -7299,3 +7299,60 @@ final class IPhoneWorkoutStore:
     }
 
 }
+
+#if targetEnvironment(simulator)
+extension IPhoneWorkoutStore {
+    /// App Store video only: an invented run that moves twelve times as fast
+    /// as a real one. No GPS, sensor, sound or storage is used.
+    func startStoreDemo(route: [CLLocation], ghost: Bool) {
+        guard ATHLTHStoreDemo.isActive, route.count > 60, active == nil else { return }
+        let pace = ATHLTHStoreDemoRoute.secondsPerKilometer
+        let first = route.count * 2 / 5
+        var workout = PhoneWorkout(walking: false, start: Date(), lastCheckpoint: Date())
+        workout.runEnvironment = .outdoor
+        workout.autoPauseEnabled = false
+        workout.workoutTitle = ghost
+            ? ATHLTHLocalization.choose(english: "Bygdøy loop", norwegian: "Bygdøy rundt")
+            : ATHLTHLocalization.choose(english: "Evening run", norwegian: "Kveldstur")
+        if ghost {
+            workout.ghostRaceTitle = "Ghost Race · Jonas"
+            workout.ghostOpponentName = "Jonas"
+        }
+        Self.moveStoreDemo(&workout, along: route, from: first, to: Double(first), ghost: ghost)
+        active = workout
+        Task { @MainActor [weak self] in
+            // The first seconds stand still while the map loads.
+            try? await Task.sleep(for: .seconds(14))
+            var position = Double(first)
+            while position < Double(route.count - 2) {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let self, var current = self.active else { return }
+                position += 0.2 * 12 * 1_000 / pace / 10
+                Self.moveStoreDemo(&current, along: route, from: first, to: position, ghost: ghost)
+                self.active = current
+            }
+        }
+    }
+
+    private static func moveStoreDemo(_ workout: inout PhoneWorkout, along route: [CLLocation], from first: Int,
+                                      to position: Double, ghost: Bool) {
+        let pace = ATHLTHStoreDemoRoute.secondsPerKilometer
+        let now = Date(), index = min(Int(position), route.count - 1), metres = position * 10
+        workout.points = route.prefix(index + 1).map {
+            PhoneRoutePoint(CLLocation(coordinate: $0.coordinate, altitude: $0.altitude, horizontalAccuracy: 5,
+                                       verticalAccuracy: 4, timestamp: now))
+        }
+        workout.distanceMeters = metres
+        workout.accumulatedSeconds = metres * pace / 1_000
+        workout.resumedAt = now
+        workout.start = now.addingTimeInterval(-workout.accumulatedSeconds)
+        workout.currentPaceSecondsPerKilometer = pace - 9 + 6 * sin(position / 5)
+        guard ghost else { return }
+        // Behind at first, then past the friend.
+        let gained = (position - Double(first)) * 0.55 - 6
+        workout.ghostTimeDeltaSeconds = gained
+        workout.ghostDistanceDeltaMeters = gained * 1_000 / pace
+        workout.routeProgressPercent = min(position / Double(route.count - 1) * 100, 100)
+    }
+}
+#endif
