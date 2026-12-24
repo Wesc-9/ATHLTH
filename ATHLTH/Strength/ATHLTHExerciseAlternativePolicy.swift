@@ -18,17 +18,24 @@ enum ATHLTHExerciseAlternativePolicy {
     static func options(for original: ExerciseLibraryEntry, in library: [ExerciseLibraryEntry],
                         excludedIDs: Set<UUID> = []) -> [ExerciseLibraryEntry] {
         let movement = ATHLTHUniversalCoachPolicy.movementPattern(original)
-        return library.filter { entry in
-            entry.id != original.id && (entry.source == .repDB || entry.source == .athlthCatalog) &&
-            !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID(entry.id)) &&
-            !sharedMuscles(original, entry).isEmpty &&
-            entry.exercise.snapshot.defaultStrengthTargetKind == .reps &&
-            ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: "") &&
-            ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
+        var matches: [(entry: ExerciseLibraryEntry, score: Int)] = []
+        // Written as separate steps: one long expression is too slow to compile.
+        for entry in library {
+            guard entry.id != original.id else { continue }
+            guard entry.source == .repDB || entry.source == .athlthCatalog else { continue }
+            guard !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID(entry.id)) else { continue }
+            guard !sharedMuscles(original, entry).isEmpty else { continue }
+            guard entry.exercise.snapshot.defaultStrengthTargetKind == .reps else { continue }
+            guard ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: "") else { continue }
+            guard ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement else { continue }
+            let score = ATHLTHUniversalCoachPolicy.substitutionScore(
+                original: original, candidate: entry, favoriteIDs: [])
+            matches.append((entry: entry, score: score))
         }
-        .map { (entry: $0, score: ATHLTHUniversalCoachPolicy.substitutionScore(
-            original: original, candidate: $0, favoriteIDs: [])) }
-        .sorted { $0.score == $1.score ? $0.entry.canonicalName < $1.entry.canonicalName : $0.score > $1.score }
-        .map { $0.entry }
+        matches.sort { left, right in
+            if left.score != right.score { return left.score > right.score }
+            return left.entry.canonicalName < right.entry.canonicalName
+        }
+        return matches.map { $0.entry }
     }
 }
