@@ -21,6 +21,7 @@ enum ATHLTHGuidedPlanDayPolicy {
 }
 
 struct ATHLTHTrainingPlanBuilderFlow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var widthClass
     private var planContentWidth: CGFloat { widthClass == .regular ? .infinity : 720 }
@@ -5366,21 +5367,73 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             onClearDay: { day in pendingClearDay = weekDayKey(day) }
         )
             if selectedPlanWeekIndex < weekCount - 1 {
-                HStack(spacing: 12) {
-                    Button(ATHLTHLocalization.choose(english: "Next week", norwegian: "Neste uke")) {
-                        selectedPlanWeekIndex += 1
-                        selectedAdvancedWeekDay = nil
-                        saveResumableDraft()
-                    }
-                    Button(ATHLTHLocalization.choose(english: "Copy to remaining weeks and review", norwegian: "Kopier til resten og se over")) {
-                        copyAdvancedWeek(from: selectedPlanWeekIndex,
-                            to: Array((selectedPlanWeekIndex + 1)..<weekCount), overwrite: false)
-                        step = .review
-                    }
-                }
-                .buttonStyle(.bordered)
+                weekStepButtons(canCopy: current.contains { !$0.workouts.isEmpty })
             }
         }
+    }
+
+    /// Two equal choices under the days, in the same style as the day rows.
+    private func weekStepButtons(canCopy: Bool) -> some View {
+        let first = selectedPlanWeekIndex + 2
+        let weeks = first == weekCount ? "\(first)" : "\(first)–\(weekCount)"
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            Button {
+                copyAdvancedWeek(from: selectedPlanWeekIndex,
+                    to: Array((selectedPlanWeekIndex + 1)..<weekCount), overwrite: false)
+                step = .review
+            } label: {
+                weekStepLabel(
+                    title: ATHLTHLocalization.choose(english: "Copy week", norwegian: "Kopier uken"),
+                    detail: ATHLTHLocalization.choose(english: "To week \(weeks)", norwegian: "Til uke \(weeks)"),
+                    symbol: "square.on.square")
+            }
+            .disabled(!canCopy)
+            .opacity(canCopy ? 1 : 0.45)
+            .accessibilityHint(ATHLTHLocalization.choose(
+                english: "Copies this week to the remaining weeks and opens the summary",
+                norwegian: "Kopierer uken til resten av planen og åpner sammendraget"))
+            Button {
+                selectedPlanWeekIndex += 1
+                selectedAdvancedWeekDay = nil
+                saveResumableDraft()
+            } label: {
+                weekStepLabel(
+                    title: ATHLTHLocalization.choose(english: "Next week", norwegian: "Neste uke"),
+                    detail: ATHLTHLocalization.choose(english: "Week \(first) of \(weekCount)", norwegian: "Uke \(first) av \(weekCount)"),
+                    symbol: "arrow.right")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func weekStepLabel(title: String, detail: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(ATHLTHTrainDesign.rule, lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
     }
 
     private func advancedWeekItems(for week: Int) -> [ATHLTHAdvancedWeekBuilderView.Day] {
