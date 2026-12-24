@@ -561,20 +561,13 @@ struct ProductRootTabView: View {
             let isCompatibilityPreview = ProcessInfo.processInfo.arguments.contains {
                 $0.hasPrefix("--athlth-compatibility-tab=")
             }
-            let isFirstOpening = ATHLTHRootOpening.isFirst()
-            if !isFirstOpening,
-               !isCompatibilityPreview,
+            if !isCompatibilityPreview,
                session.signedIn,
                persistedTabAccount == session.profile.userID.uuidString,
                (0...4).contains(persistedSelectedTab) {
                 selectedTab = persistedSelectedTab
             }
             restoreInterruptedPlanTabIfNeeded()
-            if isFirstOpening, session.signedIn, !session.previewModeEnabled {
-                // The app opened here, not where it was closed last time.
-                persistedSelectedTab = selectedTab
-                persistedTabAccount = session.profile.userID.uuidString
-            }
         }
         .task {
             updateDailyCheckInReminder()

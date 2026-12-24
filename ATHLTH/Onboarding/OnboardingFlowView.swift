@@ -120,11 +120,7 @@ struct OnboardingFlowView: View {
         }
         .foregroundStyle(step == .account ? Color.white : OnboardingTheme.primaryText)
         .preferredColorScheme(step == .account && !introIsWhite ? .dark : .light)
-        .onAppear {
-            // Whoever signs in from here is taken to Home.
-            ATHLTHRootOpening.startOver()
-            skipIntroIfUnwanted()
-        }
+        .onAppear(perform: skipIntroIfUnwanted)
         .task(id: scenePhase) {
             await playIntroIfNeeded()
         }
