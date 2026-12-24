@@ -4,6 +4,7 @@
 - No inherited TestFlight exceptions. Do not upload 3.3.8 without new explicit user authorization and the ordinary release gates.
 - 2026-12-24: The owner explicitly asked for one quick internal-only TestFlight upload of 3.3.8 build 175 without tests, because only he will test it. Exact parent b902ad7d7843876144640f3d4911eefaf8a51368, first attempt only. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. All later uploads need new authorization and the ordinary gates.
 - 2026-12-24: That attempt (run 51505518998) never got a Mac runner and uploaded nothing. The owner asked to fix the errors and start again: one retry of the same internal-only build 175, exact parent a35dc0630833a452e89c55f797f11c9685c7dcee, first attempt only, same protections.
+- 2026-12-24: The retry (run 51549976089) never got a Mac runner either and uploaded nothing, because the automatic tests took the runners. The owner then said to send it without tests as an exception: one second retry with exact parent d8849867ee421db8f3024888fc21f9be105dda6c, the same protections, and no Mac test workflows for that one push.
 
 ---
 
