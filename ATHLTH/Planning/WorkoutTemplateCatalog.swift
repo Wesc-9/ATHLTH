@@ -6153,9 +6153,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var activeRouteID: UUID? {
-        let routeTitle = session.savedRoutes.first {
-            $0.id == selectedRouteID
-        }?.title
+        let routeTitle = session.workoutRoute(selectedRouteID)?.title
         return ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
             selectedRouteID: selectedRouteID,
             routeTitle: routeTitle,
@@ -6165,7 +6163,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private var activeRoute: TrainingRoute? {
         guard let id = activeRouteID else { return nil }
-        return session.savedRoutes.first { $0.id == id }
+        return session.workoutRoute(id)
     }
 
     private var resolvedDurationMinutes: Int? {
@@ -6222,6 +6220,8 @@ struct WorkoutTemplateBuilderView: View {
             audioCoachDraft.standardActivity = coachStandardActivity
         }
         coachIsCustomized = true
+        // Choosing it turns it on. The switch inside turns it off again.
+        audioCoachDraft.enabled = true
         selectedWorkoutExtra = .audioCoach
     }
 
@@ -6236,25 +6236,118 @@ struct WorkoutTemplateBuilderView: View {
         session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter
     }
 
+    private func openWorkoutExtra(_ kind: ATHLTHWorkoutExtraKind) {
+        switch kind {
+        case .audioCoach:
+            openAudioCoach()
+        case .spotify:
+            selectedWorkoutExtra = .spotify
+        case .ghostRace:
+            loadGuidanceDefaultsIfNeeded()
+            if ghostDraft.targetTimeText.isEmpty {
+                ghostDraft.load(route: activeRoute, settings: settings)
+            }
+            selectedWorkoutExtra = .ghostRace
+        case .navigation:
+            guard activeRouteID != nil else { return }
+            loadGuidanceDefaultsIfNeeded()
+            routeIsCustomized = true
+            routeGuardianDraft.enabled = true
+            selectedWorkoutExtra = .navigation
+        }
+    }
+
+    private func removeWorkoutExtra(_ kind: ATHLTHWorkoutExtraKind) {
+        switch kind {
+        case .audioCoach:
+            loadGuidanceDefaultsIfNeeded()
+            coachIsCustomized = true
+            audioCoachDraft.enabled = false
+        case .spotify:
+            selectedSpotifyPlaylist = nil
+            spotifyAutoplayOnStart = false
+            spotifyIntervalTrack = nil
+        case .ghostRace:
+            studioBasicGhostSelected = false
+            ghostDraft.enabled = false
+            intervalGhostConfiguration.isEnabled = false
+        case .navigation:
+            loadGuidanceDefaultsIfNeeded()
+            routeIsCustomized = true
+            routeGuardianDraft.enabled = false
+        }
+        persistWorkoutDraft()
+    }
+
+    private var activeWorkoutExtras: [ATHLTHActiveWorkoutExtra] {
+        let quickStart = quickStartFooter != nil
+        let followsSettings = !quickStart && !editorDestination.isShared
+        let fromSettings = tr("From Settings", "Fra Innstillinger")
+        var extras: [ATHLTHActiveWorkoutExtra] = []
+        if session.canAccess(.audioCoach), ATHLTHActiveWorkoutExtraPolicy.isActive(
+            chosen: coachIsCustomized, enabled: audioCoachDraft.enabled, followsSettings: followsSettings,
+            settingsEnabled: coachStandardActivity.map { settings.activityStandard($0).enabled }
+                ?? settings.audioCoachEnabledByDefault) {
+            extras.append(.init(kind: .audioCoach, detail: coachIsCustomized ? nil : fromSettings))
+        }
+        if activeRoute != nil, ATHLTHActiveWorkoutExtraPolicy.isActive(
+            chosen: routeIsCustomized, enabled: routeGuardianDraft.enabled,
+            followsSettings: followsSettings, settingsEnabled: settings.routeAlertsEnabled) {
+            extras.append(.init(kind: .navigation, detail: routeIsCustomized ? nil : fromSettings))
+        }
+        let routeGhost = activeRoute != nil && ghostDraft.targetDuration != nil
+        if routeGhost || (intervalGhostConfiguration.isEnabled && intervalGhostConfiguration.isValid) {
+            extras.append(.init(kind: .ghostRace, detail: routeGhost ? ghostDraft.targetTimeText : nil))
+        }
+        // A playlist that will not start by itself does nothing in a quick start.
+        let playlist = spotifyAutoplayOnStart == true || !quickStart ? selectedSpotifyPlaylist : nil
+        if playlist != nil || spotifyIntervalTrack != nil {
+            extras.append(.init(kind: .spotify, detail: playlist.map {
+                $0.name + (spotifyAutoplayOnStart == true ? "" : " · " + tr("does not start by itself", "starter ikke av seg selv"))
+            } ?? tr("Music in intervals", "Musikk i intervaller")))
+        }
+        return extras
+    }
+
+    /// Type-erased: this editor is already at the limit of nested view types.
+    private var workoutExtrasAndGear: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 13) {
+            if !blocks.isEmpty {
+                ATHLTHActiveWorkoutExtrasCard(
+                    extras: activeWorkoutExtras,
+                    motionOwner: canOpenMotionSettings ? session.profile.userID : nil,
+                    onOpen: openWorkoutExtra, onRemove: removeWorkoutExtra,
+                    onOpenMotion: { selectedWorkoutExtra = .motion })
+            }
+            if basicHasStandaloneGear {
+                ATHLTHOverviewGearCard(
+                    selectedGearIDs: $selectedWorkoutGearIDs,
+                    activity: initialActivity == .walking ? .walking : .running,
+                    fillsInDefault: quickStartFooter != nil && !gearSelectionTouched
+                )
+                .accessibilityIdentifier("athlth-basic-workout-gear")
+            }
+        })
+    }
+
+    /// Choosing a playlist for a quick start is choosing to play it.
+    private var workoutPlaylistBinding: Binding<SpotifyPlaylistReference?> {
+        Binding(get: { selectedSpotifyPlaylist }, set: { playlist in
+            if quickStartFooter != nil, let playlist, playlist != selectedSpotifyPlaylist {
+                spotifyAutoplayOnStart = true
+            }
+            selectedSpotifyPlaylist = playlist
+        })
+    }
+
     private var workoutExtrasMenu: some View {
         ATHLTHWorkoutExtrasMenu(
             onGear: { selectedWorkoutExtra = .gear },
             onPlanWithFriend: openInlineFriendPlan,
             onSpotify: { selectedWorkoutExtra = .spotify },
             onAudioCoach: openAudioCoach,
-            onGhostRace: {
-                loadGuidanceDefaultsIfNeeded()
-                if ghostDraft.targetTimeText.isEmpty {
-                    ghostDraft.load(route: activeRoute, settings: settings)
-                }
-                selectedWorkoutExtra = .ghostRace
-            },
-            onNavigation: {
-                guard activeRouteID != nil else { return }
-                loadGuidanceDefaultsIfNeeded()
-                routeIsCustomized = true
-                selectedWorkoutExtra = .navigation
-            },
+            onGhostRace: { openWorkoutExtra(.ghostRace) },
+            onNavigation: { openWorkoutExtra(.navigation) },
             showsNavigation: activeRouteID != nil,
             showsGear: studioAdvanced || !basicHasStandaloneGear,
             showsExpandedLabel: false,
@@ -8326,7 +8419,8 @@ struct WorkoutTemplateBuilderView: View {
             }
             .sheet(isPresented: $showingStudioRoutePicker.keepingPresentedWhenInactive(scenePhase)) {
                 NavigationStack {
-                    RouteLibraryListView(source: .database, onSelect: { route in
+                    RouteLibraryListView(source: .database, savingRouteIsOptional: quickStartFooter != nil, onSelect: { route in
+                        session.holdWorkoutRoute(route)
                         useRoute(route, in: studioRoutePhase)
                         showingStudioRoutePicker = false
                     })
@@ -8340,12 +8434,10 @@ struct WorkoutTemplateBuilderView: View {
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showingStudioRouteBuilder.keepingPresentedWhenInactive(scenePhase)) {
-                RunRouteBuilderView(onRouteSaved: {
-                    guard let route = session.savedRoutes.max(by: {
-                        $0.createdAt < $1.createdAt
-                    }) else { return }
+                RunRouteBuilderView(onSavedRoute: { route in
+                    session.holdWorkoutRoute(route)
                     useRoute(route, in: studioRoutePhase)
-                }, selectsRouteForWorkout: true)
+                }, selectsRouteForWorkout: true, savingRouteIsOptional: quickStartFooter != nil)
             }
             .sheet(item: $selectedWorkoutExtra.keepingPresentedItemWhenInactive(scenePhase)) { destination in
                 switch destination {
@@ -8382,7 +8474,7 @@ struct WorkoutTemplateBuilderView: View {
                     )
                 case .spotify:
                     ATHLTHWorkoutSpotifyOptionsSheet(
-                        playlist: $selectedSpotifyPlaylist,
+                        playlist: workoutPlaylistBinding,
                         autoplay: $spotifyAutoplayOnStart,
                         intervalTrack: $spotifyIntervalTrack,
                         supportsIntervals: blocks.contains {
@@ -9189,6 +9281,7 @@ struct WorkoutTemplateBuilderView: View {
                     ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
                 }
             }
+            workoutExtrasAndGear
 
             Text(tr("Make it yours", "Gjør økten til din"))
                 .font(.headline)
@@ -9335,15 +9428,6 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             inlineFriendPlanSection
-            // Keep the existing availability and gear behavior. Only the
-            // direct friend flow moves the route action into the action grid.
-            if basicHasStandaloneGear {
-                WorkoutGearSelectionCard(
-                    selectedGearIDs: $selectedWorkoutGearIDs,
-                    activity: initialActivity == .walking ? .walking : .running
-                )
-                .accessibilityIdentifier("athlth-basic-workout-gear")
-            }
         }
     }
 
@@ -9424,7 +9508,8 @@ struct WorkoutTemplateBuilderView: View {
 
     private var basicHasStandaloneGear: Bool {
         basicShowsGearInsteadOfRoute ||
-            (!compactPlanWorkoutSettings && quickStartFooter == nil)
+            (!compactPlanWorkoutSettings && quickStartFooter == nil) ||
+            (quickStartFooter != nil && !blocks.isEmpty)
     }
 
     private var basicRouteEligible: Bool {
@@ -11125,9 +11210,7 @@ struct WorkoutTemplateBuilderView: View {
         }) else { return }
         let removed = blocks[index]
         let groupID = removed.groupID
-        let previousTitle = session.savedRoutes.first {
-            $0.id == selectedRouteID
-        }?.title
+        let previousTitle = session.workoutRoute(selectedRouteID)?.title
         let previousSelection = ATHLTHPlannedRoutePreviewPolicy.selectedRouteIDAfterDeleting(
             removed, selectedRouteID: selectedRouteID, routeTitle: previousTitle
         )
@@ -11152,9 +11235,7 @@ struct WorkoutTemplateBuilderView: View {
         // Delete the entire visible category and its underlying
         // execution steps. A hidden recovery phase can be displayed
         // inside Hoveddel; those steps must be removed with it.
-        let routeTitle = session.savedRoutes.first {
-            $0.id == selectedRouteID
-        }?.title
+        let routeTitle = session.workoutRoute(selectedRouteID)?.title
         let remaining = ATHLTHWorkoutPhaseDeletionPolicy.removing(
             phase, from: blocks, visiblePhases: studioVisiblePhases
         )
@@ -11226,9 +11307,7 @@ struct WorkoutTemplateBuilderView: View {
         guard let remaining = ATHLTHIntervalRecipeEditing.removing(
             blocks, groupID: id
         ) else { return }
-        let routeTitle = session.savedRoutes.first {
-            $0.id == selectedRouteID
-        }?.title
+        let routeTitle = session.workoutRoute(selectedRouteID)?.title
         blocks = remaining
         selectedRouteID = ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
             selectedRouteID: selectedRouteID,
@@ -12134,11 +12213,12 @@ struct WorkoutTemplateBuilderView: View {
 
     private func routeForRunBlock(_ index: Int) -> TrainingRoute? {
         guard blocks.indices.contains(index) else { return nil }
-        let title = session.savedRoutes.first { $0.id == selectedRouteID }?.title
+        let title = session.workoutRoute(selectedRouteID)?.title
         guard let routeID = ATHLTHPlannedRoutePreviewPolicy.routeID(
             for: blocks[index], in: blocks, selectedRouteID: selectedRouteID, routeTitle: title
         ) else { return nil }
         return session.savedRoutes.first { $0.id == routeID || $0.sharedSourceRouteID == routeID }
+            ?? session.workoutRoute(routeID)
     }
 
     private func updateRouteStepIfNeeded(_ id: UUID) {
@@ -12763,6 +12843,7 @@ struct WorkoutTemplateBuilderView: View {
             )
             return
         }
+        session.saveWorkoutOnlyRoutes(Set(([snapshot.routeID] + snapshot.resolvedWorkoutBlocks.map(\.routeID)).compactMap { $0 }))
         if let savedTemplateID, !asNew,
            session.updateSavedWorkoutTemplate(snapshot, id: savedTemplateID) {
             savedToMyWorkouts = true
@@ -13341,7 +13422,8 @@ struct WorkoutTemplateBuilderView: View {
     /// treadmill inclines instead of resetting every selection to 0%.
     private func preparedEnvironmentBlock(_ block: WorkoutTemplateBlock) -> WorkoutTemplateBlock {
         if block.kind == .run, let id = block.routeID,
-           let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
+           let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id })
+            ?? session.workoutRoute(id) {
             return ATHLTHPlannedRoutePreviewPolicy.lockingRoute(block, id: route.id, distanceMeters: route.distanceKilometers * 1_000)
         }
         return ATHLTHPlannedWorkoutMetrics.editorEnvironmentBlock(
@@ -13398,7 +13480,7 @@ struct WorkoutTemplateBuilderView: View {
             switch studioBasicRunMode {
             case .free: return RunQuickStartMode.free.title
             case .route:
-                return session.savedRoutes.first { $0.id == selectedRouteID }?.title
+                return session.workoutRoute(selectedRouteID)?.title
                     ?? RunQuickStartMode.route.title
             case .structured:
                 return blocks.first?.title ?? RunQuickStartMode.structured.title

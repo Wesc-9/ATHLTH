@@ -102,8 +102,8 @@ struct ATHLTHKeepTrainedRouteCard: View {
     }
 }
 
-/// The workout builder finds its route by ID among the saved ones, so an
-/// unsaved route is kept when the builder or advanced setup takes over.
+/// The workout builder refers to its route by ID, so an unsaved route is held
+/// for the workout when the builder or advanced setup takes over.
 struct ATHLTHKeepRouteForBuilder: ViewModifier {
     let builderNeedsRoute: Bool
     let advancedSetup: Bool
@@ -113,5 +113,55 @@ struct ATHLTHKeepRouteForBuilder: ViewModifier {
         content
             .onChange(of: builderNeedsRoute) { _, needed in if needed { keep() } }
             .onChange(of: advancedSetup) { _, advanced in if advanced { keep() } }
+    }
+}
+
+/// Routes picked for one workout without being saved. The workout overview
+/// refers to routes by ID, also after the app has been reopened.
+@MainActor
+enum ATHLTHWorkoutOnlyRoutes {
+    private static let storageName = "workoutOnlyRoutes.v1"
+    private static let maximumCount = 3
+    private static var loaded: (owner: UUID, routes: [TrainingRoute])?
+
+    private static func routes(owner: UUID) -> [TrainingRoute] {
+        if let loaded, loaded.owner == owner { return loaded.routes }
+        let stored = AccountLocalStorage.read([TrainingRoute].self, name: storageName, userID: owner) ?? []
+        loaded = (owner, stored)
+        return stored
+    }
+
+    static func route(_ id: UUID, owner: UUID) -> TrainingRoute? {
+        routes(owner: owner).first { $0.id == id }
+    }
+
+    static func hold(_ route: TrainingRoute, owner: UUID) {
+        let updated = Array(([route] + routes(owner: owner).filter { $0.id != route.id }).prefix(maximumCount))
+        loaded = (owner, updated)
+        AccountLocalStorage.write(updated, name: storageName, userID: owner)
+    }
+}
+
+extension AppSessionStore {
+    /// A saved route, or one held only for the workout being set up.
+    func workoutRoute(_ id: UUID?) -> TrainingRoute? {
+        guard let id else { return nil }
+        return savedRoutes.first { $0.id == id } ?? ATHLTHWorkoutOnlyRoutes.route(id, owner: profile.userID)
+    }
+
+    func isRouteSaved(_ id: UUID) -> Bool { savedRoutes.contains { $0.id == id } }
+
+    func holdWorkoutRoute(_ route: TrainingRoute) {
+        guard !isRouteSaved(route.id) else { return }
+        ATHLTHWorkoutOnlyRoutes.hold(route, owner: profile.userID)
+    }
+
+    /// A saved workout must be able to find its route again later.
+    func saveWorkoutOnlyRoutes(_ ids: Set<UUID>) {
+        for id in ids where !savedRoutes.contains(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
+            guard var route = ATHLTHWorkoutOnlyRoutes.route(id, owner: profile.userID) else { continue }
+            route.visibility = .privateOnly
+            addImportedRoute(route)
+        }
     }
 }

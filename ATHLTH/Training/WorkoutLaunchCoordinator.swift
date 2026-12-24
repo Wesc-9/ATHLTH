@@ -1540,6 +1540,7 @@ enum WorkoutLaunchCoordinator {
             : (configuration.route ?? walkingRecipe.flatMap { workout in
                 session?.savedRoutes.first { $0.id == workout.routeID }
             })
+        let walkingRouteAlerts = configuration.routeAlerts ?? settings.routeAlertConfiguration
         var walkingAudioCoach = settings.applyingFuelVoice(
             to: configuration.audioCoach
         )
@@ -1568,12 +1569,12 @@ enum WorkoutLaunchCoordinator {
                 structuredWorkout: walkingRecipe.map {
                     PlannedWorkoutWatchBuilder.runningTransfer(
                         from: $0,
-                        routeAlerts: settings.routeAlertConfiguration,
+                        routeAlerts: walkingRouteAlerts,
                         autoPauseEnabled: configuration.autoPauseEnabled
                     )
                 },
                 routeAlerts:
-                    settings.routeAlertConfiguration,
+                    walkingRouteAlerts,
                 autoPauseEnabled:
                     configuration.autoPauseEnabled,
                 plannedPlanID: plannedPlanID,
@@ -1637,13 +1638,13 @@ enum WorkoutLaunchCoordinator {
         var watchWorkout = walkingRecipe.map {
             PlannedWorkoutWatchBuilder.runningTransfer(
                 from: $0,
-                routeAlerts: settings.routeAlertConfiguration,
+                routeAlerts: walkingRouteAlerts,
                 autoPauseEnabled: configuration.autoPauseEnabled
             )
         } ?? WatchRunningWorkoutTransfer(
             title: selectedWalkingRoute?.title ?? "",
             steps: [],
-            routeAlerts: settings.routeAlertConfiguration,
+            routeAlerts: walkingRouteAlerts,
             autoPauseEnabled: configuration.autoPauseEnabled
         )
         if walkingRecipe != nil, plannedWalkingWorkout == nil, selectedWalkingRoute == nil,

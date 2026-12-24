@@ -710,6 +710,8 @@ struct WalkQuickStartConfiguration {
     var petIDs: Set<UUID> = []
     /// Local live layout choice, independent of the recording recipe.
     var simplePresentation: Bool? = nil
+    /// Nil follows Settings.
+    var routeAlerts: WatchRouteAlertConfiguration? = nil
     /// A walking course is optional; free walks continue to work as before.
     var route: TrainingRoute? = nil
     /// Explicitly clearing a planned route should not silently restore it
@@ -2016,7 +2018,7 @@ struct RunQuickStartSheet: View {
                 advancedSetup: isAdvancedSetup, keep: keepRouteForBuilder))
             .sheet(isPresented: $showingRoutes) {
                 NavigationStack {
-                    RouteLibraryListView(source: .mine, savingRouteIsOptional: !isAdvancedSetup, onSelect: { route in
+                    RouteLibraryListView(source: .mine, savingRouteIsOptional: true, onSelect: { route in
                         useRouteInRun(route)
                         showingRoutes = false
                     })
@@ -2319,8 +2321,9 @@ struct RunQuickStartSheet: View {
             spotifyPlaylist: advancedWorkout?.spotifyPlaylist ?? selectedSpotifyPlaylist,
             spotifyAutoplayOnStart: advancedWorkout?.spotifyAutoplayOnStart ?? spotifyAutoplay,
             spotifyIntervalTrack: advancedWorkout?.spotifyIntervalTrack,
-            audioCoachConfiguration: advancedWorkout?.audioCoachConfiguration ?? audioCoachConfiguration,
-            routeAlertConfiguration: advancedWorkout?.routeAlertConfiguration ?? routeGuardianDraft.configuration,
+            // Off until chosen in the overview, which lists what is active.
+            audioCoachConfiguration: advancedWorkout?.audioCoachConfiguration,
+            routeAlertConfiguration: advancedWorkout?.routeAlertConfiguration,
             ghostTargetDurationSeconds: advancedWorkout?.ghostTargetDurationSeconds ??
                 (ghostDraft.enabled ? ghostDraft.targetDuration : nil),
             ghostUpdates: advancedWorkout?.ghostUpdates,
@@ -3248,7 +3251,7 @@ struct RunQuickStartSheet: View {
                         .savedRoutes
                         .isEmpty {
                         NavigationLink {
-                            RunRouteBuilderView(onSavedRoute: useRouteInRun, selectsRouteForWorkout: true, savingRouteIsOptional: !isAdvancedSetup)
+                            RunRouteBuilderView(onSavedRoute: useRouteInRun, selectsRouteForWorkout: true, savingRouteIsOptional: true)
                         } label: {
                             Label(
                                 ATHLTHLocalization.choose(
@@ -3358,17 +3361,20 @@ struct RunQuickStartSheet: View {
         }
     }
 
-    /// The workout builder refers to its route by ID, so the route has to be
-    /// among the saved ones there. A plain route run uses the route itself.
+    /// The workout builder refers to its route by ID.
     private func keepRouteForBuilder() {
-        guard let selectedRoute,
-              !session.savedRoutes.contains(where: { $0.id == selectedRoute.id }) else { return }
-        var kept = selectedRoute
-        kept.visibility = .privateOnly
-        session.addImportedRoute(kept)
+        if let selectedRoute { session.holdWorkoutRoute(selectedRoute) }
+    }
+
+    /// Saved routes are found by ID at launch. One that is not saved has to
+    /// travel with the launch itself.
+    private func unsavedWorkoutRoute(_ id: UUID?) -> TrainingRoute? {
+        guard let id, !session.isRouteSaved(id) else { return nil }
+        return session.workoutRoute(id)
     }
 
     private func useRouteInRun(_ route: TrainingRoute) {
+        session.holdWorkoutRoute(route)
         let changedType = mode != .route
         selectedRoute = route
         if changedType {
@@ -3768,6 +3774,7 @@ struct RunQuickStartSheet: View {
         // remain a fallback only for settings without an explicit override.
         if let direct {
             routeAlerts = direct.routeAlertConfiguration ?? routeAlerts
+            if direct.routeAlertConfiguration == nil { routeAlerts.enabled = false }
             if runEnvironment != .outdoor || direct.routeID == nil { routeAlerts.enabled = false }
         }
         let basicGhostTarget: TimeInterval? = basicGhostSelected &&
@@ -3778,7 +3785,7 @@ struct RunQuickStartSheet: View {
                 route:
                     mode == .route
                         ? selectedRoute
-                        : nil,
+                        : unsavedWorkoutRoute(launchAdvancedWorkout?.routeID),
                 workout:
                     mode == .structured && direct == nil
                         ? selectedWorkout
@@ -3793,7 +3800,7 @@ struct RunQuickStartSheet: View {
                             .treadmillInclinePercent ?? 0
                         : nil,
                 audioCoach: session.canAccess(.audioCoach)
-                    ? (direct?.audioCoachConfiguration ??
+                    ? (direct != nil ? direct?.audioCoachConfiguration ?? .disabled :
                         (audioCoachDraft.enabled ? audioCoachConfiguration : .disabled))
                     : .disabled,
                 routeAlerts:
@@ -4237,9 +4244,7 @@ struct RunQuickStartSheet: View {
             return nil
         }
 
-        return session.savedRoutes.first {
-            $0.id == routeID
-        }
+        return session.workoutRoute(routeID)
     }
 
     private var audioCoachConfiguration:
@@ -4542,7 +4547,10 @@ struct WalkQuickStartSheet: View {
                 gearIDs: selectedGearIDs.isEmpty ? nil : Array(selectedGearIDs),
                 spotifyPlaylist: selectedSpotifyPlaylist,
                 spotifyAutoplayOnStart: spotifyAutoplay,
-                audioCoachConfiguration: audioCoachDraft.configuration()
+                // Off until chosen in the overview, which lists what is active.
+                audioCoachConfiguration: plannedSession != nil ? audioCoachDraft.configuration()
+                    : customWalk?.audioCoachConfiguration,
+                routeAlertConfiguration: customWalk?.routeAlertConfiguration
             ),
             draftContext: "quick-walk-overview",
             initialActivity: .walking,
@@ -4807,8 +4815,9 @@ struct WalkQuickStartSheet: View {
                 advancedSetup: isAdvancedSetup, keep: keepRouteForBuilder))
             .sheet(isPresented: $showingWalkingRoutes) {
                 NavigationStack {
-                    RouteLibraryListView(source: .mine, quickStartActivity: .walking, savingRouteIsOptional: !isAdvancedSetup, onSelect: { route in
+                    RouteLibraryListView(source: .mine, quickStartActivity: .walking, savingRouteIsOptional: true, onSelect: { route in
                         walkEnvironment = .outdoor
+                        session.holdWorkoutRoute(route)
                         selectedWalkingRoute = route
                         customWalk = nil
                         showingAllWalkTypes = false
@@ -4890,13 +4899,9 @@ struct WalkQuickStartSheet: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// The workout builder finds its route by ID among the saved ones.
+    /// The workout builder refers to its route by ID.
     private func keepRouteForBuilder() {
-        guard let selectedWalkingRoute,
-              !session.savedRoutes.contains(where: { $0.id == selectedWalkingRoute.id }) else { return }
-        var kept = selectedWalkingRoute
-        kept.visibility = .privateOnly
-        session.addImportedRoute(kept)
+        if let selectedWalkingRoute { session.holdWorkoutRoute(selectedWalkingRoute) }
     }
 
     private func walkSelectedRouteCard(_ route: TrainingRoute) -> some View {
@@ -5137,7 +5142,7 @@ struct WalkQuickStartSheet: View {
                 captureDevice: device,
                 audioCoach:
                     session.canAccess(.audioCoach)
-                        ? (snapshot?.audioCoachConfiguration ?? (audioCoachDraft.enabled ? audioCoachDraft.configuration() : .disabled))
+                        ? (snapshot != nil ? snapshot?.audioCoachConfiguration ?? .disabled : (audioCoachDraft.enabled ? audioCoachDraft.configuration() : .disabled))
                         : .disabled,
                 autoPauseEnabled:
                     launchEnvironment == .outdoor && settings.autoPauseOutdoorWorkouts,
@@ -5162,11 +5167,14 @@ struct WalkQuickStartSheet: View {
             block.isIndoor = true
             configuration.advancedWorkout = makeWalkingRecipe([block])
         }
-        let recipeRoute = selectedRecipe?.routeID.flatMap { id in
-            session.savedRoutes.first { $0.id == id }
-        }
+        let recipeRoute = session.workoutRoute(selectedRecipe?.routeID)
         configuration.route = launchEnvironment == .outdoor
             ? (snapshot != nil ? recipeRoute : selectedWalkingRoute ?? recipeRoute) : nil
+        if let snapshot {
+            var alerts = snapshot.routeAlertConfiguration ?? settings.routeAlertConfiguration
+            if snapshot.routeAlertConfiguration == nil { alerts.enabled = false }
+            configuration.routeAlerts = alerts
+        }
         configuration.suppressPlannedRoute =
             (snapshot != nil || walkingRouteChoiceTouched) && configuration.route == nil
         liveSharing.prepareOneWorkoutSharing(shareThisWorkoutOnIPad)
