@@ -552,10 +552,7 @@ private func bronzeButton(_ title: String, systemImage: String,
         .padding(.horizontal, 15)
         .frame(maxWidth: .infinity, minHeight: 50)
         .background(
-            LinearGradient(
-                colors: [ATHLTHTrainDesign.bronze,
-                         Color(red: 0.68, green: 0.49, blue: 0.26)],
-                startPoint: .leading, endPoint: .trailing),
+            ATHLTHTrainDesign.bronze,
             in: RoundedRectangle(cornerRadius: 17))
     }
     .buttonStyle(.plain)

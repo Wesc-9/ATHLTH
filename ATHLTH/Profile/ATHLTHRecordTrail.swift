@@ -13,9 +13,8 @@ struct ATHLTHRecordTrail: Equatable {
         func text(_ value: Double) -> String {
             switch self {
             case .weight:
-                return value.rounded() == value
-                    ? ATHLTHLocalization.format(english: "%.0f kg", norwegian: "%.0f kg", value)
-                    : ATHLTHLocalization.format(english: "%.1f kg", norwegian: "%.1f kg", value)
+                // The language chosen in ATHLTH decides the decimal sign, not the phone's.
+                return ATHLTHMetricText.decimal(value, digits: value.rounded() == value ? 0 : 1) + " kg"
             case .volume: return Self.whole(value) + " kg"
             case .reps: return Self.whole(value) + " reps"
             case .sets: return Self.whole(value) + ATHLTHLocalization.choose(english: " sets", norwegian: " sett")
