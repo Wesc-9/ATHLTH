@@ -13,7 +13,11 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
     @State private var configuring: ExerciseLibraryEntry?
     @State private var didAdd = false
     let phase: WorkoutPhaseKind
-    let onAdd: ([WorkoutTemplateBlock]) -> Void
+    @State private var added: [UUID: Int] = [:]
+    /// True when the athlete wants to choose another exercise right away.
+    let onAdd: ([WorkoutTemplateBlock], Bool) -> Void
+
+    private var addedCount: Int { added.values.reduce(0, +) }
 
     var body: some View {
         NavigationStack {
@@ -23,9 +27,13 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
                     add(ATHLTHIntervalRecipeEditing.forEditing(recipe))
                 },
                 selectionTitle: ATHLTHLocalization.choose(english: "Add exercise", norwegian: "Legg til øvelse"),
+                selectedExerciseCounts: added,
                 selectionActionTitle: ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten"),
                 onSelect: { entry in choose(entry) }
             )
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if addedCount > 0 { addedBar }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
@@ -36,17 +44,52 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
         .presentationDetents([.large])
         .sheet(item: $configuring) { entry in
             NavigationStack {
-                ATHLTHAdvancedExerciseConfigurationView(entry: entry, phase: phase) { blocks in
-                    add(blocks.map { block in
-                        guard block.kind == .exercise else { return block }
-                        var measured = block
-                        measured.assessmentMethod = ATHLTHAssessmentMethod.normalized(
-                            entry.exercise.assessmentMethod, for: block)
-                        return measured
-                    })
-                }
+                ATHLTHAdvancedExerciseConfigurationView(
+                    entry: entry, phase: phase,
+                    onAdd: { blocks in add(measured(blocks, entry)) },
+                    onAddMore: { blocks in
+                        // The page closes at once, so a second tap finds nothing to add.
+                        guard !didAdd, configuring != nil else { return }
+                        configuring = nil
+                        added[entry.id, default: 0] += 1
+                        onAdd(measured(blocks, entry), true)
+                    }
+                )
             }
             .presentationDetents([.large])
+        }
+    }
+
+    private var addedBar: some View {
+        HStack(spacing: 12) {
+            Text(addedCount == 1
+                 ? ATHLTHLocalization.choose(english: "1 exercise added", norwegian: "1 øvelse lagt til")
+                 : ATHLTHLocalization.choose(english: "\(addedCount) exercises added", norwegian: "\(addedCount) øvelser lagt til"))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+            Spacer(minLength: 0)
+            Button { dismiss() } label: {
+                Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
+                    .background(ATHLTHTrainDesign.bronze, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("plan-exercise-library-done")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(ATHLTHTrainDesign.canvas)
+    }
+
+    private func measured(_ blocks: [WorkoutTemplateBlock], _ entry: ExerciseLibraryEntry) -> [WorkoutTemplateBlock] {
+        blocks.map { block in
+            guard block.kind == .exercise else { return block }
+            var result = block
+            result.assessmentMethod = ATHLTHAssessmentMethod.normalized(entry.exercise.assessmentMethod, for: block)
+            return result
         }
     }
 
@@ -59,7 +102,7 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
     private func add(_ blocks: [WorkoutTemplateBlock]) {
         guard !didAdd, !blocks.isEmpty else { return }
         didAdd = true
-        onAdd(blocks)
+        onAdd(blocks, false)
     }
 }
 
@@ -72,6 +115,7 @@ struct ATHLTHAdvancedExerciseConfigurationView: View {
     let entry: ExerciseLibraryEntry
     let phase: WorkoutPhaseKind
     let onAdd: ([WorkoutTemplateBlock]) -> Void
+    let onAddMore: ([WorkoutTemplateBlock]) -> Void
     private struct EditableSet: Identifiable {
         let id = UUID()
         var weight: Double = 0
@@ -215,81 +259,92 @@ struct ATHLTHAdvancedExerciseConfigurationView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button {
-                guard !exerciseSets.isEmpty else { return }
-                let rows = exerciseSets.map {
-                    (reps: max(1, min($0.repetitions, 100)),
-                     weight: $0.weight.isFinite && $0.weight > 0 ? $0.weight : nil)
+            VStack(spacing: 8) {
+                Button { submit(onAdd) } label: {
+                    Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 49)
+                        .background(gold, in: RoundedRectangle(cornerRadius: 17))
                 }
-                let timed = isTimed
-                let duration: Double? = timed ? Double(holdSeconds) : nil
-                let uniform = rows.allSatisfy {
-                    (timed || $0.reps == rows[0].reps) && $0.weight == rows[0].weight
+                Button { submit(onAddMore) } label: {
+                    Text(tr("Add and choose more", "Legg til og velg flere"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(gold)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(ATHLTHTrainDesign.paleGold.opacity(0.55), in: RoundedRectangle(cornerRadius: 17))
                 }
-                // Snapshot actor-bound view/state values before entering the
-                // synchronous local builder (Swift 6 concurrency safety).
-                let localizedName = library.localizedExerciseName(entry)
-                let sourceIdentifier = entry.sourceIdentifier
-                let exerciseID = entry.id
-                let configuredPhase = phase
-                let savedNotes: String? = notes.isEmpty ? nil : notes
-                let shareableSnapshot = entry.source == .custom &&
-                    entry.exercise.isVisibleOutsideOwnerLibrary
-                    ? ATHLTHExerciseReferenceResolver.shareableSnapshot(entry.exercise)
-                    : nil
-                let payload: [WorkoutTemplateBlock] = {
-                    func block(_ row: (reps: Int, weight: Double?), index: Int) -> WorkoutTemplateBlock {
-                        var value = WorkoutTemplateBlock(
-                            sequence: index, kind: .exercise,
-                            title: localizedName,
-                            exerciseSlug: sourceIdentifier,
-                            distanceMeters: nil, repetitions: timed ? nil : row.reps,
-                            durationSeconds: duration,
-                            targetWeightKilograms: row.weight,
-                            loadNote: nil, notes: savedNotes,
-                            phase: configuredPhase
-                        )
-                        value.exerciseID = exerciseID
-                        value.exerciseSnapshot = shareableSnapshot
-                        return value
-                    }
-                    if uniform {
-                        var one = block(rows[0], index: 1)
-                        one.setCount = rows.count
-                        one.restBetweenSetsSeconds = Double(restSeconds)
-                        return [one]
-                    }
-                    var all: [WorkoutTemplateBlock] = []
-                    for index in rows.indices {
-                        var set = block(rows[index], index: all.count + 1)
-                        set.setCount = 1
-                        all.append(set)
-                        if index < rows.count - 1 && restSeconds > 0 {
-                            all.append(WorkoutTemplateBlock(
-                                sequence: all.count + 1, kind: .rest,
-                                title: tr("Between sets", "Mellom sett"),
-                                exerciseSlug: nil, distanceMeters: nil,
-                                repetitions: nil, durationSeconds: Double(restSeconds),
-                                targetWeightKilograms: nil, loadNote: nil,
-                                notes: nil, phase: .recovery
-                            ))
-                        }
-                    }
-                    return all
-                }()
-                onAdd(payload)
-            } label: {
-                Label(tr("Add exercise", "Legg til øvelse"),
-                      systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 49)
-                    .background(gold.gradient, in: RoundedRectangle(cornerRadius: 17))
+                .accessibilityIdentifier("plan-exercise-add-more")
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .background(ATHLTHTrainDesign.canvas)
         }
+    }
+
+    private func submit(_ deliver: ([WorkoutTemplateBlock]) -> Void) {
+        guard !exerciseSets.isEmpty else { return }
+        let rows = exerciseSets.map {
+            (reps: max(1, min($0.repetitions, 100)),
+             weight: $0.weight.isFinite && $0.weight > 0 ? $0.weight : nil)
+        }
+        let timed = isTimed
+        let duration: Double? = timed ? Double(holdSeconds) : nil
+        let uniform = rows.allSatisfy {
+            (timed || $0.reps == rows[0].reps) && $0.weight == rows[0].weight
+        }
+        // Snapshot actor-bound view/state values before entering the
+        // synchronous local builder (Swift 6 concurrency safety).
+        let localizedName = library.localizedExerciseName(entry)
+        let sourceIdentifier = entry.sourceIdentifier
+        let exerciseID = entry.id
+        let configuredPhase = phase
+        let savedNotes: String? = notes.isEmpty ? nil : notes
+        let shareableSnapshot = entry.source == .custom &&
+            entry.exercise.isVisibleOutsideOwnerLibrary
+            ? ATHLTHExerciseReferenceResolver.shareableSnapshot(entry.exercise)
+            : nil
+        let payload: [WorkoutTemplateBlock] = {
+            func block(_ row: (reps: Int, weight: Double?), index: Int) -> WorkoutTemplateBlock {
+                var value = WorkoutTemplateBlock(
+                    sequence: index, kind: .exercise,
+                    title: localizedName,
+                    exerciseSlug: sourceIdentifier,
+                    distanceMeters: nil, repetitions: timed ? nil : row.reps,
+                    durationSeconds: duration,
+                    targetWeightKilograms: row.weight,
+                    loadNote: nil, notes: savedNotes,
+                    phase: configuredPhase
+                )
+                value.exerciseID = exerciseID
+                value.exerciseSnapshot = shareableSnapshot
+                return value
+            }
+            if uniform {
+                var one = block(rows[0], index: 1)
+                one.setCount = rows.count
+                one.restBetweenSetsSeconds = Double(restSeconds)
+                return [one]
+            }
+            var all: [WorkoutTemplateBlock] = []
+            for index in rows.indices {
+                var set = block(rows[index], index: all.count + 1)
+                set.setCount = 1
+                all.append(set)
+                if index < rows.count - 1 && restSeconds > 0 {
+                    all.append(WorkoutTemplateBlock(
+                        sequence: all.count + 1, kind: .rest,
+                        title: tr("Between sets", "Mellom sett"),
+                        exerciseSlug: nil, distanceMeters: nil,
+                        repetitions: nil, durationSeconds: Double(restSeconds),
+                        targetWeightKilograms: nil, loadNote: nil,
+                        notes: nil, phase: .recovery
+                    ))
+                }
+            }
+            return all
+        }()
+        deliver(payload)
     }
 }

@@ -453,9 +453,18 @@ struct ATHLTHPlanGoalEntryView: View {
                 )
                 .allowsHitTesting(false)
 
-                LinearGradient(colors: [.clear, .black.opacity(0.10)],
-                               startPoint: .center, endPoint: .bottom)
-                    .allowsHitTesting(false)
+                // The title and text always stand on a light surface, also
+                // where the picture behind them is dark.
+                LinearGradient(
+                    stops: [
+                        .init(color: canvas.opacity(0), location: 0.24),
+                        .init(color: canvas.opacity(0.80), location: 0.50),
+                        .init(color: canvas.opacity(0.95), location: 0.68),
+                        .init(color: canvas.opacity(0.97), location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .allowsHitTesting(false)
 
                 VStack(alignment: .leading, spacing: wide ? 8 : 6) {
                     Image(systemName: item.icon)

@@ -1662,12 +1662,12 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     advancedAddDestination = nil
                 }
             } else {
-                ATHLTHPlanExerciseLibraryPicker(phase: destination.phase) { blocks in
+                ATHLTHPlanExerciseLibraryPicker(phase: destination.phase) { blocks, addingMore in
                     insertGuidedLibraryExercise(
                         blocks, day: destination.day, week: destination.week,
                         workoutIndex: destination.workoutIndex, phase: destination.phase
                     )
-                    advancedAddDestination = nil
+                    if !addingMore { advancedAddDestination = nil }
                 }
             }
     }
@@ -2438,7 +2438,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 ForEach(0..<stepDisplayTotal, id: \.self) { index in
                     Capsule()
                         .fill(index == 0 ? sourceGold :
-                              Color(red: 0.87, green: 0.85, blue: 0.82))
+                              ATHLTHTrainDesign.rule)
                         .frame(height: 3)
                 }
             }
@@ -2882,7 +2882,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         .fill(
                             index <= stepDisplayNumber
                                 ? sourceGold
-                                : Color(red: 0.87, green: 0.85, blue: 0.82)
+                                : ATHLTHTrainDesign.rule
                         )
                         .frame(height: 3)
                 }
