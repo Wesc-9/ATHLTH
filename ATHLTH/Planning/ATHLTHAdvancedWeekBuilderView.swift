@@ -37,6 +37,8 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     var onRedo: () -> Void = {}
     var onTransferWorkout: (Int, Int, Set<Int>, Bool) -> Bool = { _, _, _, _ in false }
     var onReviewWithCoach: () -> Void = {}
+    /// Leaves for the summary before every week has been visited.
+    var onFinish: (() -> Void)? = nil
     var onSaveWorkoutToLibrary: (Int, Int) -> Bool = { _, _ in false }
     let onAddExercise: (Int, Int, WorkoutPhaseKind) -> Void
     let onAddWorkout: (Int) -> Void
@@ -243,6 +245,11 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             }
             Button(action: onReviewWithCoach) {
                 Label(tr("Ask Coach", "Be Coach hjelpe"), systemImage: "sparkles")
+            }
+            if let onFinish {
+                Button(action: onFinish) {
+                    Label(tr("Go to summary", "Gå til sammendrag"), systemImage: "list.bullet.rectangle")
+                }
             }
             Button(role: .destructive) { pendingRecovery = true } label: {
                 Label(tr("Recovery week", "Restitusjonsuke"), systemImage: "moon.stars")

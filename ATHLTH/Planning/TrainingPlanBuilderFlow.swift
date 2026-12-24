@@ -21,7 +21,6 @@ enum ATHLTHGuidedPlanDayPolicy {
 }
 
 struct ATHLTHTrainingPlanBuilderFlow: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var widthClass
     private var planContentWidth: CGFloat { widthClass == .regular ? .infinity : 720 }
@@ -155,6 +154,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var guidedTargetDays: Set<Int>?
     @State private var reviewingGuidedDay = false
     @State private var showingGuidedFinishOptions = false
+    /// Raised when the week overview should show the top of a new week.
+    @State private var weekTopRequest = 0
     @State private var selectingCoachDays = false
     @State private var coachSelectedKeys: Set<Int> = []
     @State private var coachFillScope: Set<Int>?
@@ -2203,25 +2204,31 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     // This must NOT be generic. A generic ScrollView over nested wizard
     // steps recreates the deeply mangled runtime metadata from build 94.
     private func wizardScroll(_ page: AnyView) -> some View {
-        ScrollView {
-            LazyVStack(
-                alignment: .leading,
-                spacing: 16
-            ) {
-                if step == .week && (mode == .advanced || isEditingExisting) {
-                    AnyView(sourceChoiceHeader)
-                } else if !isEditingExisting {
-                    AnyView(progressHeader)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(
+                    alignment: .leading,
+                    spacing: 16
+                ) {
+                    if step == .week && (mode == .advanced || isEditingExisting) {
+                        AnyView(sourceChoiceHeader)
+                    } else if !isEditingExisting {
+                        AnyView(progressHeader)
+                    }
+                    page
                 }
-                page
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 118)
+                .frame(maxWidth: planContentWidth)
+                .frame(maxWidth: .infinity)
+                .id("athlth-plan-page")
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 14)
-            .padding(.bottom, 118)
-            .frame(maxWidth: planContentWidth)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.hidden)
+            .onChange(of: weekTopRequest) { _, _ in
+                proxy.scrollTo("athlth-plan-page", anchor: .top)
+            }
         }
-        .scrollIndicators(.hidden)
     }
 
     private let sourceInk = ATHLTHTrainDesign.ink
@@ -5329,6 +5336,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 transferPlanWorkout(day: day, index: index, targets: targets, move: move)
             },
             onReviewWithCoach: { startCoachRemaining(returnToReview: false) },
+            onFinish: isEditingExisting ? nil : { requestGuidedSummary() },
             onSaveWorkoutToLibrary: { day, index in
                 let workouts = planWorkouts(key: weekDayKey(day))
                 guard workouts.indices.contains(index), workouts[index].isValid, session.signedIn else { return false }
@@ -5367,45 +5375,31 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             onClearDay: { day in pendingClearDay = weekDayKey(day) }
         )
             if selectedPlanWeekIndex < weekCount - 1 {
-                weekStepButtons(canCopy: current.contains { !$0.workouts.isEmpty })
+                copyWeekButton(canCopy: current.contains { !$0.workouts.isEmpty })
             }
         }
     }
 
-    /// Two equal choices under the days, in the same style as the day rows.
-    private func weekStepButtons(canCopy: Bool) -> some View {
+    /// Copying comes up when the week is done, so it stands under the days.
+    private func copyWeekButton(canCopy: Bool) -> some View {
         let first = selectedPlanWeekIndex + 2
         let weeks = first == weekCount ? "\(first)" : "\(first)–\(weekCount)"
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Button {
-                copyAdvancedWeek(from: selectedPlanWeekIndex,
-                    to: Array((selectedPlanWeekIndex + 1)..<weekCount), overwrite: false)
-                step = .review
-            } label: {
-                weekStepLabel(
-                    title: ATHLTHLocalization.choose(english: "Copy week", norwegian: "Kopier uken"),
-                    detail: ATHLTHLocalization.choose(english: "To week \(weeks)", norwegian: "Til uke \(weeks)"),
-                    symbol: "square.on.square")
-            }
-            .disabled(!canCopy)
-            .opacity(canCopy ? 1 : 0.45)
-            .accessibilityHint(ATHLTHLocalization.choose(
-                english: "Copies this week to the remaining weeks and opens the summary",
-                norwegian: "Kopierer uken til resten av planen og åpner sammendraget"))
-            Button {
-                selectedPlanWeekIndex += 1
-                selectedAdvancedWeekDay = nil
-                saveResumableDraft()
-            } label: {
-                weekStepLabel(
-                    title: ATHLTHLocalization.choose(english: "Next week", norwegian: "Neste uke"),
-                    detail: ATHLTHLocalization.choose(english: "Week \(first) of \(weekCount)", norwegian: "Uke \(first) av \(weekCount)"),
-                    symbol: "arrow.right")
-            }
+        return Button {
+            copyAdvancedWeek(from: selectedPlanWeekIndex,
+                to: Array((selectedPlanWeekIndex + 1)..<weekCount), overwrite: false)
+            step = .review
+        } label: {
+            weekStepLabel(
+                title: ATHLTHLocalization.choose(english: "Copy week", norwegian: "Kopier uken"),
+                detail: ATHLTHLocalization.choose(english: "To week \(weeks)", norwegian: "Til uke \(weeks)"),
+                symbol: "square.on.square")
         }
         .buttonStyle(.plain)
+        .disabled(!canCopy)
+        .opacity(canCopy ? 1 : 0.45)
+        .accessibilityHint(ATHLTHLocalization.choose(
+            english: "Copies this week to the remaining weeks and opens the summary",
+            norwegian: "Kopierer uken til resten av planen og åpner sammendraget"))
     }
 
     private func weekStepLabel(title: String, detail: String, symbol: String) -> some View {
@@ -7151,10 +7145,51 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         )
     }
 
+    /// In the week overview the main button leads through the weeks first, and
+    /// to the summary on the last week or when every week is filled.
+    private var nextWeekIsNextStep: Bool {
+        guard step == .week, mode == .advanced, weekPlanningApproach != .guided,
+              !reviewingGuidedDay, selectedPlanWeekIndex < weekCount - 1 else { return false }
+        return !(0..<weekCount).allSatisfy { guidedWorkoutCount(week: $0) >= guidedWeeklyTarget }
+    }
+
+    private var nextWeekTitle: String {
+        let week = selectedPlanWeekIndex + 2
+        return ATHLTHLocalization.choose(
+            english: "Next week · \(week) of \(weekCount)", norwegian: "Neste uke · \(week) av \(weekCount)")
+    }
+
+    private var bottomActionTitle: String {
+        if step == .week {
+            if reviewingGuidedDay { return ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig") }
+            if weekPlanningApproach == .guided {
+                return guidedDayCursor >= weekCount * 7
+                    ? ATHLTHLocalization.choose(english: "Review plan", norwegian: "Se over planen")
+                    : ATHLTHLocalization.choose(english: "Next day", norwegian: "Neste dag")
+            }
+            if mode == .advanced {
+                return ATHLTHLocalization.choose(english: "Finish · Summary", norwegian: "Ferdig · Sammendrag")
+            }
+        }
+        if step == .basics && mode == .basic {
+            return ATHLTHLocalization.choose(english: "Create my plan", norwegian: "Lag planen min")
+        }
+        return ATHLTHLocalization.choose(english: "Next", norwegian: "Neste")
+    }
+
+    private func showNextPlanWeek() {
+        guard selectedPlanWeekIndex < weekCount - 1 else { return }
+        selectedPlanWeekIndex += 1
+        selectedAdvancedWeekDay = nil
+        weekTopRequest += 1
+        saveResumableDraft()
+    }
+
     private var bottomActionBar: some View {
         if isEditingExisting && step == .week {
             return AnyView(existingPlanDayActions)
         }
+        let advancesWeek = nextWeekIsNextStep
         return AnyView(VStack(spacing: 0) {
             Divider()
                 .opacity(0.35)
@@ -7173,6 +7208,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                   guidedDayCursor < weekCount * 7 {
                             if reviewingGuidedDay { openGuidedSummary() }
                             else { advanceGuidedDay() }
+                        } else if advancesWeek {
+                            showNextPlanWeek()
                         } else if step == .week && mode == .advanced {
                             requestGuidedSummary()
                         } else {
@@ -7180,21 +7217,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         }
                     } label: {
                         HStack {
-                            Text(
-                                reviewingGuidedDay && step == .week
-                                ? ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")
-                                : step == .basics && mode == .basic
-                                ? ATHLTHLocalization.choose(english: "Create my plan", norwegian: "Lag planen min")
-                                : (step == .week && weekPlanningApproach == .guided
-                                    ? (guidedDayCursor >= weekCount * 7
-                                        ? ATHLTHLocalization.choose(
-                                            english: "Review plan", norwegian: "Se over planen")
-                                        : ATHLTHLocalization.choose(
-                                            english: "Next day", norwegian: "Neste dag"))
-                                    : step == .week && mode == .advanced
-                                        ? ATHLTHLocalization.choose(english: "Finish · Summary", norwegian: "Ferdig · Sammendrag")
-                                        : ATHLTHLocalization.choose(english: "Next", norwegian: "Neste"))
-                            )
+                            Text(advancesWeek ? nextWeekTitle : bottomActionTitle)
                             .font(.subheadline.weight(.bold))
 
                             Spacer()
