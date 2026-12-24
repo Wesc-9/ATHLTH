@@ -163,7 +163,7 @@ struct ATHLTHLiveWorkoutMapView: View {
                             norwegian: "TILSKUER"
                         )
                     )
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                     .tracking(1.0)
                     .foregroundStyle(
                         ATHLTHTheme.accentDeep

@@ -2177,10 +2177,10 @@ struct GoalCreationView: View {
                 )
                 .font(
                     .system(
-                        size: 9.5,
+                        size: 10,
                         weight: .semibold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     ATHLTHPlanDesign.secondaryInk
                 )
@@ -2740,7 +2740,7 @@ struct GoalCreationView: View {
                                     norwegian: "eller skriv inn selv"
                                 )
                             )
-                            .font(.system(size: 9))
+                            .font(.system(size: 10)).minimumScaleFactor(0.8)
                             .foregroundStyle(.tertiary)
                             .fixedSize()
 
@@ -3712,10 +3712,10 @@ struct GoalCreationView: View {
                                 )
                                 .font(
                                     .system(
-                                        size: 8,
+                                        size: 10,
                                         weight: .bold
                                     )
-                                )
+                                ).minimumScaleFactor(0.8)
                                 .tracking(0.7)
                                 .foregroundStyle(
                                     ATHLTHPlanDesign.accentInk
@@ -4239,7 +4239,7 @@ struct GoalCreationView: View {
                 )
                 .font(
                     .system(
-                        size: 9.5,
+                        size: 10,
                         weight: .semibold
                     )
                 )
@@ -4422,10 +4422,10 @@ struct GoalCreationView: View {
         )
         .font(
             .system(
-                size: 9,
+                size: 10,
                 weight: .semibold
             )
-        )
+        ).minimumScaleFactor(0.8)
         .foregroundStyle(
             emphasized
                 ? ATHLTHPlanDesign.accentInk
@@ -5897,10 +5897,10 @@ private struct GoalPreviewCard: View {
                     )
                     .font(
                         .system(
-                            size: 9,
+                            size: 10,
                             weight: .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .padding(
                         .horizontal,
                         9

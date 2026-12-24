@@ -421,7 +421,7 @@ private struct ATHLTHWorkoutShareStatistics: View, Equatable {
                     Text(ATHLTHLocalization.choose(english: "Fast", norwegian: "Rask"))
                 }
             }
-            .font(.system(size: 9, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
             .frame(height: 16)
             if showsRoute {
                 ATHLTHShareRouteArt(points: route, style: routeStyle, ink: ink, map: map).equatable()

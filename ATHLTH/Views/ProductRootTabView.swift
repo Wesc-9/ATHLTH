@@ -2548,7 +2548,7 @@ struct ATHLTHHomeView: View {
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .lineLimit(1)
                 Text(detail)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10)).minimumScaleFactor(0.8)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                     .lineLimit(1)
             }
@@ -2722,7 +2722,7 @@ struct ATHLTHHomeView: View {
                     Text(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
                         .lineLimit(1)
                         .fixedSize()
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .bold))
@@ -2761,7 +2761,7 @@ struct ATHLTHHomeView: View {
                                                 english: "\(count) activities", norwegian: "\(count) aktiviteter"))
                                     }
                                 }
-                                .font(.system(size: 9, weight: .medium))
+                                .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                                 .foregroundStyle(ATHLTHTrainDesign.secondary)
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(.isHeader)
@@ -2985,15 +2985,15 @@ struct ATHLTHHomeView: View {
 
                 if cancelled {
                     Text(ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst"))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                         .foregroundStyle(.red)
                 } else if endTime != nil {
                     Text(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"))
-                        .font(.system(size: 9))
+                        .font(.system(size: 10)).minimumScaleFactor(0.8)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                 } else if tentative {
                     Text(ATHLTHLocalization.choose(english: "Awaiting acceptance", norwegian: "Venter på aksept"))
-                        .font(.system(size: 9).italic())
+                        .font(.system(size: 10).italic()).minimumScaleFactor(0.8)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                         .lineLimit(1)
                 } else if isTrainTogether {
@@ -3002,7 +3002,7 @@ struct ATHLTHHomeView: View {
                         + (trainingPartner.map { " · \($0)" } ?? ""),
                         systemImage: "person.2.fill"
                     )
-                    .font(.system(size: 9))
+                    .font(.system(size: 10)).minimumScaleFactor(0.8)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                     .lineLimit(1)
                 }
@@ -3442,9 +3442,9 @@ struct ATHLTHHomeView: View {
                 Text(cancelled ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst") : detail)
                     .font(
                         .system(
-                            size: 8.5
+                            size: 10
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(cancelled ? Color.red : ATHLTHTheme.mutedText)
                     .lineLimit(1)
             }
@@ -7628,7 +7628,7 @@ struct ATHLTHTrainView: View {
                             norwegian: "UFERDIG ØKT"
                         )
                     )
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                     .tracking(1.25)
                     .foregroundStyle(
                         needsReview

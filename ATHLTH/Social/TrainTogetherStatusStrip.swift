@@ -1667,10 +1667,10 @@ struct SocialWorkoutCompanionSheet:
             Text(title)
                 .font(
                     .system(
-                        size: 9,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .tracking(0.6)
                 .foregroundStyle(
                     .secondary

@@ -4567,7 +4567,7 @@ struct TrainingPlanLibraryView: View {
 
                     VStack(alignment: .leading, spacing: 5) {
                         Text(entry.trainingTypeTitle.uppercased())
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                             .tracking(1.1)
                             .foregroundStyle(bronze)
                             .lineLimit(1)
@@ -5136,7 +5136,7 @@ struct TrainingPlanCatalogDetailView: View {
 
     private func weekPhaseLabel(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -5203,7 +5203,7 @@ struct TrainingPlanCatalogDetailView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(ATHLTHPlanWorkoutArtwork.label(for: workout).uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                     .tracking(1.0)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 Text(workout.title)
@@ -5269,7 +5269,7 @@ struct TrainingPlanCatalogDetailView: View {
     private func planTargetCell(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label.uppercased())
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .lineLimit(1)
             Text(value)
@@ -5679,10 +5679,10 @@ struct PersonalizeTrainingPlanView: View {
                                     ))
                                         .font(
                                             .system(
-                                                size: 9,
+                                                size: 10,
                                                 weight: .bold
                                             )
-                                        )
+                                        ).minimumScaleFactor(0.8)
                                         .tracking(1.6)
                                         .foregroundStyle(
                                             ATHLTHTheme.mutedText
@@ -8244,7 +8244,7 @@ struct LibraryFavoritesView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(item.itemType.title.uppercased())
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .tracking(1.2)
                         .foregroundStyle(tint)
 
@@ -8253,7 +8253,7 @@ struct LibraryFavoritesView: View {
                         Text(ATHLTHLocalization.choose(
                             english: "MY OWN", norwegian: "EGEN"
                         ))
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)

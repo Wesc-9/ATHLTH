@@ -850,9 +850,9 @@ struct TrophyCollectionView: View {
                 )
                 .font(
                     .system(
-                        size: 9
+                        size: 10
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     .secondary
                 )
@@ -904,7 +904,7 @@ struct TrophyCollectionView: View {
                     Text(progressText)
                         .font(
                             .system(
-                                size: 9.5,
+                                size: 10,
                                 weight:
                                     .semibold,
                                 design:
@@ -938,10 +938,10 @@ struct TrophyCollectionView: View {
                 )
                 .font(
                     .system(
-                        size: 9.5,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     ATHLTHTheme
                         .premiumGold

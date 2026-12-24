@@ -611,7 +611,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                                 Text(tr("Week", "Uke") + " \(week + 1)")
                                     .font(.system(size: 10, weight: .semibold))
                                 Text(weekStart(week).formatted(.dateTime.day().month(.abbreviated)))
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10)).minimumScaleFactor(0.8)
                             }
                             .foregroundStyle(week == selectedWeek ? .white : ink)
                             .frame(width: 66, height: 56)
@@ -646,7 +646,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                                                                   to: weekStart(week)) ?? weekStart(week)
                                 VStack(spacing: 6) {
                                     Text(date.formatted(.dateTime.weekday(.abbreviated)))
-                                        .font(.system(size: 9))
+                                        .font(.system(size: 10)).minimumScaleFactor(0.8)
                                     Image(systemName: weekSymbols.indices.contains(week) &&
                                         weekSymbols[week].indices.contains(offset)
                                         ? weekSymbols[week][offset] : "calendar")
@@ -787,7 +787,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 Image(systemName: symbol)
                     .font(.system(size: 15)).foregroundStyle(gold)
                 Text(title)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(ink)
                     .lineLimit(2).minimumScaleFactor(0.72)
             }

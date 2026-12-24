@@ -1171,7 +1171,7 @@ struct ATHLTHTrainTodayPremiumView: View {
                         .multilineTextAlignment(.leading)
                     if !activity.isAvailable {
                         Text(tr("Coming soon", "Kommer snart"))
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }

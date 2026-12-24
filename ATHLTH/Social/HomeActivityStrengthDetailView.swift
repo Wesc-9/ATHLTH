@@ -2042,10 +2042,10 @@ struct HomeActivityStrengthDetailView: View {
                 Text("ATHLTH+")
                     .font(
                         .system(
-                            size: 9,
+                            size: 10,
                             weight: .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme.accentDeep
                     )

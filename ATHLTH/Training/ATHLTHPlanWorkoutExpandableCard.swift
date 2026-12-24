@@ -306,7 +306,7 @@ struct ATHLTHPlanWorkoutExpandableCard: View {
                                                 if entry.groupTitle != nil {
                                                     Text(tr("Open entire interval group",
                                                             "Åpne hele intervallserien"))
-                                                        .font(.system(size: 9))
+                                                        .font(.system(size: 10)).minimumScaleFactor(0.8)
                                                         .foregroundStyle(bronze)
                                                 }
                                             }

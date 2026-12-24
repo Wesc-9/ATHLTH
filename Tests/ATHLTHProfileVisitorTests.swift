@@ -36,4 +36,28 @@ final class ATHLTHProfileVisitorTests: XCTestCase {
         let host = UIHostingController(rootView: ATHLTHProfileWideTopCard(rows: []))
         XCTAssertLessThan(host.sizeThatFits(in: CGSize(width: 361, height: 900)).height, 110)
     }
+
+    func testFollowersOpenUnlessTheProfileIsClosedToTheVisitor() {
+        func opens(_ visibility: String?, mutual: Bool = false, blocked: Bool = false) -> Bool {
+            ATHLTHVisitedProfilePolicy.canOpenFollowList(visibility: visibility, isMutual: mutual, isBlocked: blocked)
+        }
+        XCTAssertTrue(opens("public"))
+        XCTAssertFalse(opens("private"))
+        XCTAssertFalse(opens("friends"))
+        XCTAssertFalse(opens(nil))
+        XCTAssertTrue(opens("private", mutual: true))
+        XCTAssertFalse(opens("public", mutual: true, blocked: true))
+    }
+
+    func testAutomaticPostTitlesFollowTheReader() {
+        ATHLTHLocalization.inLanguage(norwegian: true) {
+            XCTAssertEqual(ATHLTHFeedPostTitle.text(kind: "workout", title: "Løp completed", metadata: nil), "Løpeøkt fullført")
+            XCTAssertEqual(ATHLTHFeedPostTitle.text(kind: "personal_record", title: "New 5-rep PR · Squat",
+                                                    metadata: ["reps": "5", "exercise": "Squat"]), "Ny rekord på 5 repetisjoner · Squat")
+            XCTAssertTrue(ATHLTHFeedPostTitle.text(kind: "personal_record", title: "New 1 km",
+                                                   metadata: ["record_kind": "fastest1K"]).hasPrefix("Ny rekord: "))
+            XCTAssertEqual(ATHLTHFeedPostTitle.text(kind: "trophy", title: "Unlocked Marathon", metadata: nil), "Låste opp Marathon")
+            XCTAssertEqual(ATHLTHFeedPostTitle.text(kind: "workout", title: "Tur med Malin", metadata: nil), "Tur med Malin")
+        }
+    }
 }

@@ -1156,7 +1156,7 @@ struct SocialActivityCard: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.activity.title)
+                Text(ATHLTHFeedPostTitle.text(for: item.activity))
                     .font(communityStyle ? .system(.title3, design: .serif).weight(.medium) : .headline)
 
                 if let subtitle = item.activity.subtitle {
@@ -1836,7 +1836,7 @@ struct FriendProfileView: View {
 
                     }
 
-                    if profile.canViewDetails {
+                    if profile.canViewDetails || canOpenFollowList(profile) {
                         remoteProfileStats(profile)
                     } else {
                         Label(ATHLTHLocalization.choose(english: "Restricted profile", norwegian: "Begrenset profil"), systemImage: "lock.fill")
@@ -1898,21 +1898,16 @@ struct FriendProfileView: View {
         _ profile: SocialFriendProfile
     ) -> some View {
         HStack(spacing: 6) {
-            remoteHeroStat(
-                value:
-                    followOverview
-                        .followerCount
-                        .formatted(),
-                title:
-                    ATHLTHProfileVisitorText.followers(followOverview.followerCount),
+            followStat(
+                .followers, profile: profile, count: followOverview.followerCount,
+                profiles: followOverview.followers,
+                title: ATHLTHProfileVisitorText.followers(followOverview.followerCount),
                 icon: "person.fill"
             )
 
-            remoteHeroStat(
-                value:
-                    followOverview
-                        .followingCount
-                        .formatted(),
+            followStat(
+                .following, profile: profile, count: followOverview.followingCount,
+                profiles: followOverview.following,
                 title:
                     ATHLTHLocalization.choose(
                         english: "Following",
@@ -1947,6 +1942,28 @@ struct FriendProfileView: View {
                 icon: "chart.bar.fill"
             )
             }
+        }
+    }
+
+    private func canOpenFollowList(_ profile: SocialFriendProfile) -> Bool {
+        ATHLTHVisitedProfilePolicy.canOpenFollowList(
+            visibility: profile.card.profileVisibility, isMutual: visitScope.isMutual, isBlocked: visitScope.isBlocked)
+    }
+
+    @ViewBuilder
+    private func followStat(
+        _ mode: ProfileFollowListMode, profile: SocialFriendProfile, count: Int,
+        profiles: [SocialProfileCard], title: String, icon: String
+    ) -> some View {
+        if canOpenFollowList(profile) {
+            NavigationLink {
+                ATHLTHVisitedFollowList(mode: mode, name: profile.card.resolvedName, profiles: profiles, count: count)
+            } label: {
+                remoteHeroStat(value: count.formatted(), title: title, icon: icon)
+            }
+            .buttonStyle(.plain)
+        } else {
+            remoteHeroStat(value: count.formatted(), title: title, icon: icon)
         }
     }
 
@@ -2484,9 +2501,9 @@ struct FriendProfileView: View {
                             )
                             .font(
                                 .system(
-                                    size: 8
+                                    size: 10
                                 )
-                            )
+                            ).minimumScaleFactor(0.8)
                             .foregroundStyle(
                                 ATHLTHTheme
                                     .mutedText
@@ -2756,7 +2773,7 @@ struct FriendProfileView: View {
                 alignment: .leading,
                 spacing: 2
             ) {
-                Text(item.activity.title)
+                Text(ATHLTHFeedPostTitle.text(for: item.activity))
                     .font(
                         .subheadline
                             .weight(.semibold)

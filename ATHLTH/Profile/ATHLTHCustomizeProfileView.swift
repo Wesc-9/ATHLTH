@@ -103,8 +103,8 @@ enum ATHLTHProfileVisibilityChoice {
                 norwegian: "Bare venner kan åpne profilen din. Andre ser navn og bilde.")
         default:
             return ATHLTHLocalization.choose(
-                english: "Nobody else can open your profile. Others see your name and photo.",
-                norwegian: "Ingen andre kan åpne profilen din. Andre ser navn og bilde.")
+                english: "Nobody else can open your profile. Others see your name and photo. Friends can also see who you follow and who follows you.",
+                norwegian: "Ingen andre kan åpne profilen din. Andre ser navn og bilde. Venner kan også se hvem du følger, og hvem som følger deg.")
         }
     }
 }

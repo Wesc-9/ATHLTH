@@ -50,7 +50,7 @@ struct ATHLTHWorkoutDetailsCard<Details: View>: View {
                 english: scheduledAt == nil ? "NOW" : "PLANNED",
                 norwegian: scheduledAt == nil ? "NÅ" : "PLANLAGT"
             ))
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
             .tracking(0.8)
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             Text(scheduledAt?.wrappedValue ?? Date.now,

@@ -99,7 +99,7 @@ struct ATHLTHCompactIntervalRows: View {
 
     private func annotationText(_ value: String) -> some View {
         Text(value)
-            .font(.system(size: 9, weight: .semibold, design: .rounded))
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(ink.opacity(0.8))
             .lineLimit(1)

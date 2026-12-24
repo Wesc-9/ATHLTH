@@ -1361,7 +1361,7 @@ private struct HomeFriendQuickActionsPopover: View {
                     .font(.system(size: 15))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 Text(title)
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
@@ -1769,7 +1769,7 @@ struct HomePersonalRecentActivitySection: View {
                                 .font(.title2.weight(.medium))
                                 .foregroundStyle(ATHLTHTrainDesign.bronze)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(item.activity.title).font(.subheadline.weight(.semibold))
+                                Text(ATHLTHFeedPostTitle.text(for: item.activity)).font(.subheadline.weight(.semibold))
                                 if let detail = item.activity.subtitle, !detail.isEmpty {
                                     Text(detail).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                                 }
@@ -1887,7 +1887,7 @@ struct HomePersonalRecentActivitySection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(HomeRecentCardFormat.date(date))
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -2438,7 +2438,7 @@ private struct ATHLTHSharedActivityReferenceSheet: View {
                     } else {
                         VStack(spacing: 10) {
                             Image(systemName: "medal").font(.largeTitle)
-                            Text(item.activity.title).font(.headline)
+                            Text(ATHLTHFeedPostTitle.text(for: item.activity)).font(.headline)
                             if let subtitle = item.activity.subtitle { Text(subtitle).font(.subheadline) }
                             HomeCompactActivityEngagementRow(item: item)
                         }.padding()
@@ -4021,10 +4021,10 @@ private struct HomePersonalHistoryCard:
                         )
                         .font(
                             .system(
-                                size: 9,
+                                size: 10,
                                 weight: .bold
                             )
-                        )
+                        ).minimumScaleFactor(0.8)
                         .tracking(1.1)
                         .foregroundStyle(
                             ATHLTHTheme
@@ -4266,10 +4266,10 @@ private struct HomePersonalHistoryCard:
             Text(title.uppercased())
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .tracking(0.8)
                 .foregroundStyle(
                     ATHLTHTheme

@@ -411,7 +411,7 @@ struct ProfileGearTile: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(1)
                 Text(item.category.shortTitle)
-                    .font(.system(size: 8.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.92)
@@ -1158,7 +1158,7 @@ struct ProfileGearDetailView: View {
         tint: Color
     ) -> some View {
         Text(title)
-            .font(.system(size: 8, weight: .bold))
+            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
             .foregroundStyle(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)

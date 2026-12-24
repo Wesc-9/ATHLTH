@@ -306,7 +306,7 @@ struct ATHLTHTrainBlockProgressionView: View {
                                 .foregroundStyle(bronze)
                         }
                         Text(tr("BEFORE", "FØR"))
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                             .tracking(1)
                             .foregroundStyle(muted)
                         Text(change.before)
@@ -314,7 +314,7 @@ struct ATHLTHTrainBlockProgressionView: View {
                             .foregroundStyle(ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(tr("AFTER", "ETTER"))
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                             .tracking(1)
                             .foregroundStyle(bronze)
                         Text(change.after)
@@ -348,7 +348,7 @@ struct ATHLTHTrainBlockProgressionView: View {
                 .font(.system(size: 23, weight: .regular, design: .rounded))
                 .monospacedDigit()
             Text(label)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                 .foregroundStyle(muted)
         }
         .frame(maxWidth: .infinity)

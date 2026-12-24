@@ -104,7 +104,7 @@ struct ATHLTHPlanBuildMethodEntryView: View {
             )
             VStack(alignment: .leading, spacing: 7) {
                 Text(tr("BUILD YOUR PLAN", "BYGG DIN PLAN"))
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                     .tracking(2.5)
                     .foregroundStyle(secondary)
                 Text(tr("How will you\nbuild your plan?",
@@ -209,7 +209,7 @@ struct ATHLTHPlanBuildMethodEntryView: View {
                 HStack(spacing: 6) {
                     ForEach(qualities.indices, id: \.self) { i in
                         Label(qualities[i].1, systemImage: qualities[i].0)
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10))
                             .foregroundStyle(secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.67)
@@ -256,7 +256,7 @@ struct ATHLTHPlanBuildMethodEntryView: View {
                         .foregroundStyle(ink)
                         .lineLimit(1)
                     Text(subtitle)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10)).minimumScaleFactor(0.8)
                         .foregroundStyle(secondary)
                         .lineLimit(2)
                 }

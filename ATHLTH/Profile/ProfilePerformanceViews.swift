@@ -1687,7 +1687,7 @@ private struct ProfileRecordVisualTile: View {
                         .foregroundStyle(ATHLTHTheme.mutedText)
                 } else if let provenance {
                     Text(provenance)
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(ATHLTHTheme.mutedText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -1707,7 +1707,7 @@ private struct ProfileRecordVisualTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
             Text(detail)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                 .foregroundStyle(ATHLTHTheme.mutedText)
                 .lineLimit(1)
         }
@@ -2312,10 +2312,10 @@ struct PerformanceStatsView: View {
                 }
                 .font(
                     .system(
-                        size: 8,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .tracking(1.5)
                 .foregroundStyle(
                     .white.opacity(0.80)
@@ -2720,7 +2720,7 @@ struct PerformanceStatsView: View {
             Text(label)
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .medium
                     )
                 )
@@ -3349,10 +3349,10 @@ struct PerformanceStatsView: View {
         )
         .font(
             .system(
-                size: 8,
+                size: 10,
                 weight: .bold
             )
-        )
+        ).minimumScaleFactor(0.8)
         .tracking(0.45)
         .foregroundStyle(.white)
         .padding(
@@ -3411,11 +3411,11 @@ struct PerformanceStatsView: View {
                 Text(source)
                     .font(
                         .system(
-                            size: 7.5,
+                            size: 10,
                             weight:
                                 .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
                             .mutedText
@@ -3463,7 +3463,7 @@ struct PerformanceStatsView: View {
             )
             .font(
                 .system(
-                    size: 8.5,
+                    size: 10,
                     weight: .medium
                 )
             )
@@ -3850,10 +3850,10 @@ struct PerformanceStatsView: View {
             Text(label)
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .medium
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     ATHLTHTheme
                         .mutedText
@@ -3929,7 +3929,7 @@ struct PerformanceStatsView: View {
                     Text(point.label)
                         .font(
                             .system(
-                                size: 7.5,
+                                size: 10,
                                 weight:
                                     .medium
                             )
@@ -4559,7 +4559,7 @@ struct PerformanceStatsView: View {
             Text(title)
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .medium
                     )
                 )
@@ -5003,10 +5003,10 @@ struct PerformanceStatsView: View {
                 Text(detail)
                     .font(
                         .system(
-                            size: 8.5,
+                            size: 10,
                             weight: .medium
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
                             .mutedText
@@ -5359,10 +5359,10 @@ private struct PerformanceRecordCollectionView:
                 Text(source)
                     .font(
                         .system(
-                            size: 8,
+                            size: 10,
                             weight: .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
                             .mutedText
@@ -6751,10 +6751,10 @@ private struct PerformanceMilestonesDetailView:
                 }
                 .font(
                     .system(
-                        size: 9.5,
+                        size: 10,
                         weight: .medium
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     sourceRecord != nil
                         ? ATHLTHTheme
@@ -7236,7 +7236,7 @@ struct ProfileRecordShowcasePickerView:
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text("MOVE BETTER  ·  LIVE LONGER")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                     .tracking(2)
                     .foregroundStyle(ATHLTHTheme.mutedText)
 

@@ -1513,7 +1513,7 @@ struct OnboardingFlowView: View {
 
                             if let badge {
                                 Text(badge)
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                     .tracking(0.7)
                                     .foregroundStyle(OnboardingTheme.faintText)
                                     .padding(.horizontal, 7)

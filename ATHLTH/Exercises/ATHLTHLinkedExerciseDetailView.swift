@@ -168,7 +168,7 @@ struct ATHLTHLinkedExerciseDetailView: View {
                     ForEach(Array(plannedTargets.enumerated()), id: \.offset) { _, target in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(target.label.uppercased())
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             Text(target.value)
                                 .font(.subheadline.weight(.semibold))

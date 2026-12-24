@@ -1919,7 +1919,7 @@ struct CommunityWeeklyChallengeHero: View {
             }
             if remaining > 0 {
                 Text("+\(remaining.formatted(.number.notation(.compactName)))")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5)
                     .frame(minWidth: 28, minHeight: 28)
@@ -2214,7 +2214,7 @@ struct OfficialWeeklyChallengeCard: View {
                 Text("\(Int((progress * 100).rounded()))%")
                     .font(.system(size: 18, weight: .bold, design: .rounded))
                 Text(ATHLTHLocalization.choose(english: "complete", norwegian: "fullført"))
-                    .font(.system(size: 8, weight: .medium))
+                    .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
             }
             .foregroundStyle(.white)
         }

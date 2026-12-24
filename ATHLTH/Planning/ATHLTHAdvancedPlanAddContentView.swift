@@ -526,7 +526,7 @@ struct ATHLTHAdvancedExerciseConfigurationView: View {
                             .background(ATHLTHTrainDesign.paleGold, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tr("Weight (kg)", "Vekt (kg)"))
-                                .font(.system(size: 9)).foregroundStyle(secondary)
+                                .font(.system(size: 10)).minimumScaleFactor(0.8).foregroundStyle(secondary)
                             TextField("0", value: $exerciseSets[index].weight, format: .number)
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(.roundedBorder)
@@ -534,7 +534,7 @@ struct ATHLTHAdvancedExerciseConfigurationView: View {
                         if !isTimed {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(tr("Reps", "Reps"))
-                                    .font(.system(size: 9)).foregroundStyle(secondary)
+                                    .font(.system(size: 10)).minimumScaleFactor(0.8).foregroundStyle(secondary)
                                 TextField("10", value: $exerciseSets[index].repetitions,
                                           format: .number)
                                     .keyboardType(.numberPad)

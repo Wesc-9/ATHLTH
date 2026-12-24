@@ -1539,7 +1539,7 @@ struct ATHLTHPlannedWorkoutStudioView: View {
                             .stroke(bronze.opacity(0.65), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                         if let annotation, let labelY {
                             Text(annotation)
-                                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(bronze)
                                 .lineLimit(1)

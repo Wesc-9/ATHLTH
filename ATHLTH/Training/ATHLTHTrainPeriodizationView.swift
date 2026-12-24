@@ -227,7 +227,7 @@ struct ATHLTHTrainPeriodizationView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(tr("WEEK", "UKE"))
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                                 .tracking(0.8)
                                 .opacity(0.7)
                             Text("\(index + 1)")
@@ -238,7 +238,7 @@ struct ATHLTHTrainPeriodizationView: View {
                                       ? "leaf" : "circle.fill")
                                     .font(.system(size: 8))
                                 Text(parentBlock?.purpose.title ?? phaseShortLabel(item))
-                                    .font(.system(size: 9, weight: .medium))
+                                    .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                                     .lineLimit(1)
                             }
                         }
@@ -601,7 +601,7 @@ struct ATHLTHTrainPeriodizationView: View {
                 .font(.system(size: 23, weight: .regular, design: .rounded))
                 .foregroundStyle(ink)
             Text(name)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                 .tracking(0.6)
                 .foregroundStyle(muted)
         }

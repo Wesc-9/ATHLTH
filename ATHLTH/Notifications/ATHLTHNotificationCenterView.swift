@@ -198,7 +198,7 @@ struct ATHLTHNotificationCenterView: View {
                         let count = unreadCount(for: scope)
                         if count > 0 {
                             Text("\(min(count, 99))")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                 .foregroundStyle(
                                     selectedScope == scope
                                         ? ATHLTHTheme.accentDeep
@@ -1759,7 +1759,7 @@ struct ATHLTHNotificationCenterView: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 7) {
                     Text(notificationCategoryTitle(item))
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .tracking(1.0)
                         .foregroundStyle(tint)
 

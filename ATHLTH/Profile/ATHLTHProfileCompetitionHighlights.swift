@@ -317,7 +317,7 @@ struct ATHLTHProfileCompetitionCard: View {
                             .minimumScaleFactor(0.65)
                             .lineLimit(1)
                         Text(label)
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(dim)
                             .lineLimit(1)
                             .minimumScaleFactor(0.67)

@@ -305,7 +305,7 @@ struct RunningWorkoutLibraryView: View {
 
                 if !workout.isBuiltIn {
                     Text("MY WORKOUT")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .foregroundStyle(ATHLTHTheme.accent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 4)

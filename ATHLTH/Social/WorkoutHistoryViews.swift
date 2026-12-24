@@ -2040,7 +2040,7 @@ struct PostWorkoutReviewView: View {
                             workout.activity == .running
                             ? "figure.run.treadmill" : workout.presentationIcon
                     )
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                     .tracking(1.0)
                     .padding(.horizontal, 11)
                     .frame(height: 29)

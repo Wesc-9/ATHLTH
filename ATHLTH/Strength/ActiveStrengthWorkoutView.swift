@@ -6515,10 +6515,10 @@ struct ActiveStrengthWorkoutView: View {
             Text(label)
                 .font(
                     .system(
-                        size: 7.5,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .tracking(0.6)
                 .foregroundStyle(
                     ATHLTHTheme
@@ -8548,7 +8548,7 @@ struct ActiveStrengthWorkoutView: View {
                 .lineLimit(1)
 
             Text(label)
-                .font(.system(size: 8, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)

@@ -1090,10 +1090,10 @@ struct AroundYouExploreView: View {
                         }
                         .font(
                             .system(
-                                size: 9,
+                                size: 10,
                                 weight: .semibold
                             )
-                        )
+                        ).minimumScaleFactor(0.8)
                         .foregroundStyle(
                             ATHLTHTheme
                                 .primaryText
@@ -5203,7 +5203,7 @@ private struct ExploreFacilityMapSymbol: View {
     var body: some View {
         VStack(spacing: 1) {
             Text(name)
-                .font(.system(size: 8, weight: .medium))
+                .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                 .foregroundStyle(satellite ? Color.white : Color.black.opacity(0.82))
                 .lineLimit(1)
                 .padding(.horizontal, 3)

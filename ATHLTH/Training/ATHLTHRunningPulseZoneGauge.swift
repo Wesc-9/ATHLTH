@@ -206,7 +206,7 @@ struct ATHLTHRunningPulseZoneGauge: View {
                             for: zone, maximumBPM: maximum
                            ) {
                             Text("\(zoneBPM.lowerBound)–\(zoneBPM.upperBound)")
-                                .font(.system(size: 9, weight: .regular, design: .rounded))
+                                .font(.system(size: 10, weight: .regular, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(muted)
                                 .minimumScaleFactor(0.7)

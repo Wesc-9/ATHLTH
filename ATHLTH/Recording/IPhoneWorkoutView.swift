@@ -690,7 +690,7 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
                                 english: "ELAPSED", norwegian: "MEDGÅTT")
                              : ATHLTHLocalization.choose(
                                 english: "REMAINING", norwegian: "GJENSTÅR"))
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .tracking(0.8)
                             .foregroundStyle(ATHLTHTrainDesign.secondary)
                         if let remainingTime, step.measure == .time {

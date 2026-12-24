@@ -1559,11 +1559,11 @@ struct ProfileGearManagerView: View {
 
                     if details?.status == .retired {
                         Text(ATHLTHLocalization.choose(english: "RETIRED", norwegian: "UTGÅTT"))
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .foregroundStyle(.secondary)
                     } else if details?.isDefaultForRunning == true {
                         Text("DEFAULT")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .foregroundStyle(
                                 ATHLTHTheme.accentDeep
                             )

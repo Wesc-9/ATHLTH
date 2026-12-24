@@ -4436,7 +4436,7 @@ struct AIProgramBuilderView: View {
 
                                     if goal.isPrimary {
                                         Text("PRIMARY")
-                                            .font(.system(size: 8, weight: .bold))
+                                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                             .foregroundStyle(
                                                 ATHLTHTheme.accentDeep
                                             )

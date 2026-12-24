@@ -596,7 +596,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                         .font(.system(size: 28, weight: .light, design: .rounded))
                         .foregroundStyle(ink)
                     Text(tr("CURRENT", "PLANLAGT"))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                         .foregroundStyle(muted)
                 }
                 Spacer()
@@ -608,7 +608,7 @@ struct ATHLTHTrainProgressionCoachView: View {
                         .font(.system(size: 28, weight: .light, design: .rounded))
                         .foregroundStyle(ink)
                     Text(tr("PROPOSED", "FORSLAG"))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                         .foregroundStyle(muted)
                 }
             }
