@@ -138,6 +138,7 @@ struct RouteLibraryListView: View {
     var quickStartActivity: WorkoutKind = .running
     var ghostCompetitionSetup = false
     var onSelect: ((TrainingRoute) -> Void)? = nil
+    var savingRouteIsOptional = false
     @State private var criteria = ATHLTHRouteBrowseCriteria()
     @State private var filteringGeometry = false
 
@@ -181,8 +182,9 @@ struct RouteLibraryListView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(source: RouteLibrarySource, quickStartActivity: WorkoutKind = .running,
-         ghostCompetitionSetup: Bool = false, initialQuery: String = "", onSelect: ((TrainingRoute) -> Void)? = nil) {
+         ghostCompetitionSetup: Bool = false, initialQuery: String = "", savingRouteIsOptional: Bool = false, onSelect: ((TrainingRoute) -> Void)? = nil) {
         self.source = source
+        self.savingRouteIsOptional = savingRouteIsOptional
         _query = State(initialValue: initialQuery)
         _committedQuery = State(initialValue: initialQuery)
         _searchExpanded = State(initialValue: !initialQuery.isEmpty)
@@ -240,9 +242,9 @@ struct RouteLibraryListView: View {
             case .athlth:
                 databaseBrowseView
             case .mine:
-                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, quickStartActivity: quickStartActivity)
+                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, quickStartActivity: quickStartActivity, savingRouteIsOptional: savingRouteIsOptional)
             case .favorites:
-                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, favoritesOnly: true, quickStartActivity: quickStartActivity)
+                SavedRoutesView(onSelect: onSelect, showsFavoritesFilter: false, favoritesOnly: true, quickStartActivity: quickStartActivity, savingRouteIsOptional: savingRouteIsOptional)
             }
         }
         .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
@@ -533,8 +535,8 @@ struct RouteLibraryListView: View {
     private var createRouteLink: some View {
         NavigationLink {
             RunRouteBuilderView(onRouteSaved: {
-                didSaveRouteInBuilder = true
-            })
+                didSaveRouteInBuilder = onSelect == nil
+            }, onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil, savingRouteIsOptional: savingRouteIsOptional)
             .onDisappear {
                 guard didSaveRouteInBuilder else { return }
                 didSaveRouteInBuilder = false

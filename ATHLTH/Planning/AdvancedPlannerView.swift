@@ -8048,7 +8048,7 @@ struct SessionEditorView: View {
 
             if session.savedRoutes.isEmpty {
                 NavigationLink {
-                    RunRouteBuilderView()
+                    RunRouteBuilderView(onSavedRoute: { selectedRouteID = $0.id }, selectsRouteForWorkout: true)
                 } label: {
                     Label("Create a Route", systemImage: "map.fill")
                 }

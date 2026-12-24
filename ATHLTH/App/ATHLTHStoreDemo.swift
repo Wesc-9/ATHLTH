@@ -17,7 +17,7 @@ enum ATHLTHStoreDemo {
     nonisolated static let startsAtFeed = isActive &&
         ProcessInfo.processInfo.arguments.contains("--athlth-store-demo-feed")
 
-    private static func tr(_ english: String, _ norwegian: String) -> String {
+    static func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
@@ -41,12 +41,11 @@ enum ATHLTHStoreDemo {
 
     private static let people: [Person] = [
         Person(number: 1, name: "Stian Johansen", username: "stianjohansen", artwork: "GoalRunning", crop: (0.745, 0.055, 0.10)),
-        Person(number: 11, name: "Jonas Vik", username: "jonasvik", artwork: "ATHLTHTrackRace", crop: (0.235, 0.04, 0.17)),
-        Person(number: 12, name: "Ida Nygård", username: "idanygard", artwork: "ATHLTHStrengthTeam", crop: (0.18, 0.03, 0.26)),
-        Person(number: 13, name: "Sara Dahl", username: "saradahl", artwork: "OnboardingHero", crop: (0.44, 0.19, 0.30)),
-        Person(number: 14, name: "Henrik Moen", username: "henrikmoen", artwork: "ATHLTHStrengthTeam", crop: (0.70, 0.02, 0.25)),
-        Person(number: 15, name: "Maja Strand", username: "majastrand", artwork: "ATHLTHTrackRace", crop: (0.58, 0.04, 0.18)),
-        Person(number: 16, name: "Nora Lund", username: "noralund", artwork: "ATHLTHTrailEndurance", crop: (0.53, 0.035, 0.26))
+        Person(number: 11, name: "Andreas", username: "andreas", artwork: "ATHLTHTrackRace", crop: (0.235, 0.04, 0.17)),
+        Person(number: 12, name: "Malin", username: "malin", artwork: "ATHLTHStrengthTeam", crop: (0.18, 0.03, 0.26)),
+        Person(number: 13, name: "Rita", username: "rita", artwork: "OnboardingHero", crop: (0.44, 0.19, 0.30)),
+        Person(number: 14, name: "Oliver", username: "oliver", artwork: "ATHLTHStrengthTeam", crop: (0.70, 0.02, 0.25)),
+        Person(number: 15, name: "Jeppe", username: "jeppe", artwork: "ATHLTHHybridSled", crop: (.60, .02, .24))
     ]
 
     static let friendIDs: Set<UUID> = Set(people.dropFirst().map { id($0.number) })
@@ -127,6 +126,16 @@ enum ATHLTHStoreDemo {
                                                            equipment: [], imageURL: nil),
                         sets: sets, reps: reps, targetWeightKilograms: weight, targetRPE: nil,
                         restSeconds: 90, notes: nil)
+    }
+
+    /// The strength workout shown while it is being recorded.
+    static var strengthSession: PlannedSession {
+        planned(id(8_200), tr("Chest and triceps", "Bryst og triceps"), .strength, start: now, minutes: 55, exercises: [
+            exercise(11, "Bench Press", ["chest"], sets: 4, reps: 8, weight: 80),
+            exercise(12, "Incline Dumbbell Bench Press", ["chest"], sets: 3, reps: 10, weight: 26),
+            exercise(13, "Shoulder Press", ["shoulders"], sets: 3, reps: 10, weight: 18),
+            exercise(14, "Plank", ["abdominals"], sets: 3, reps: 12, weight: 0)
+        ])
     }
 
     private static var intervalBlocks: [WorkoutTemplateBlock] {
@@ -413,7 +422,7 @@ enum ATHLTHStoreDemo {
         [
             post(11, by: 1, daysAgo: 2, hour: 18, minute: 4, title: tr("Evening run", "Kveldstur"), metadata: [
                 "kind": "running", "duration_seconds": "2590", "distance_meters": "8140", "is_indoor": "false"
-            ], likedBy: [11, 12, 13, 15, 16]),
+            ], likedBy: [11, 12, 13, 14, 15]),
             post(12, by: 1, daysAgo: 4, hour: 17, minute: 40, title: tr("Upper body", "Overkropp"), metadata: [
                 "kind": "strength", "duration_seconds": "3060", "muscle_groups": "chest|back|shoulders",
                 "exercise_count": "6", "volume_kg": "6120"
@@ -443,7 +452,7 @@ enum ATHLTHStoreDemo {
         return [
             post(1, by: 15, daysAgo: 1, hour: 19, minute: 12, title: tr("Track night", "Kveld på banen"), metadata: [
                 "kind": "running", "duration_seconds": "2592", "distance_meters": "8210", "is_indoor": "false"
-            ], likedBy: [1, 11, 13, 16]),
+            ], likedBy: [1, 11, 13, 14]),
             post(2, by: 12, daysAgo: 1, hour: 17, minute: 5, title: tr("Push day", "Bryst og triceps"), metadata: [
                 "kind": "strength", "duration_seconds": "3120", "muscle_groups": "chest|triceps|shoulders",
                 "exercise_count": "6", "volume_kg": "5840"

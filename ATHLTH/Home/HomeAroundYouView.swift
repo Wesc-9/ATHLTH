@@ -1349,6 +1349,14 @@ struct AroundYouExploreView: View {
                 }
                 return
             }
+            if ATHLTHStoreDemo.isActive, selectedRoute == nil {
+                Task {
+                    let routes = await ATHLTHStoreDemoRoute.exploreRoutes()
+                    session.showStoreDemoRoutes(routes)
+                    try? await Task.sleep(for: .seconds(4))
+                    if let first = routes.first { selectRoute(first, fullyLoaded: true) }
+                }
+            }
             #endif
             locationStore.start()
             if selectedRoute == nil { centerOnUser() }

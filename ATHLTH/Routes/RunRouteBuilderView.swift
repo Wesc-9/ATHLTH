@@ -17,6 +17,12 @@ struct RunRouteBuilderView: View {
     /// Existing builder entry points may omit the callback.
     var onRouteSaved: (() -> Void)? = nil
     var onSavedRoute: ((TrainingRoute) -> Void)? = nil
+    /// Opened to pick a route: the main action hands it to the caller.
+    var selectsRouteForWorkout = false
+    /// The caller can use the route without finding it in the saved routes.
+    var savingRouteIsOptional = false
+    @State private var savesRouteForLater = false
+    @State private var coachRouteForWorkout: TrainingRoute?
     @StateObject private var searchLocation = HomeLocationStore()
     /// Precise one-shot position for the location button in Start and Finish.
     /// `searchLocation` is deliberately coarse and only biases search results.
@@ -56,6 +62,7 @@ struct RunRouteBuilderView: View {
     @State private var isSavingRoute = false
     @State private var completedSave: TrainingRoute?
     @State private var showingCoachRouteGenerator = false
+    @State private var routeToTrain: TrainingRoute?
 
     private var selectedAlternative: RunRouteAlternative? {
         guard let outbound = alternatives.first(where: { $0.id == selectedAlternativeID })
@@ -215,10 +222,23 @@ struct RunRouteBuilderView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingCoachRouteGenerator) {
+        .sheet(isPresented: $showingCoachRouteGenerator, onDismiss: {
+            // Close this screen only after Coach has closed.
+            guard let route = coachRouteForWorkout else { return }
+            coachRouteForWorkout = nil
+            onRouteSaved?()
+            onSavedRoute?(route)
+            dismiss()
+        }) {
             ATHLTHCoachRouteGeneratorView(
                 initialSearchCenter: searchMapCenter ?? initialSearchCenter,
+                selectsRouteForWorkout: selectsRouteForWorkout,
+                savingRouteIsOptional: savingRouteIsOptional,
                 onRouteSaved: { route in
+                    if selectsRouteForWorkout {
+                        coachRouteForWorkout = route
+                        return
+                    }
                     onRouteSaved?()
                     onSavedRoute?(route)
                 }
@@ -1224,12 +1244,44 @@ struct RunRouteBuilderView: View {
     private var saveRouteFooter: some View {
         VStack(spacing: 0) {
             Divider().overlay(ATHLTHPlanDesign.warmDivider)
+            if selectsRouteForWorkout && savingRouteIsOptional {
+                ATHLTHSaveRouteForLaterToggle(isOn: $savesRouteForLater)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+            }
+            HStack(spacing: 10) {
+            if !selectsRouteForWorkout {
+                // Asks after the workout whether the route is worth keeping.
+                Button {
+                    routeToTrain = makeRoute()
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"),
+                          systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 50)
+                        .background(
+                            ATHLTHPlanDesign.selectedSurface,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedAlternative == nil || isCalculating || isSavingRoute || completedSave != nil)
+                .opacity(selectedAlternative == nil || isCalculating || isSavingRoute ? 0.55 : 1)
+                .accessibilityIdentifier("athlth-route-builder-train-now")
+                .sheet(item: $routeToTrain) { route in
+                    ATHLTHRouteQuickTrainSheet(route: route)
+                }
+            }
             Button(action: saveRoute) {
                 Label(
                     isSavingRoute
                         ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
-                        : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
-                    systemImage: "square.and.arrow.down.fill"
+                        : selectsRouteForWorkout
+                            ? ATHLTHLocalization.choose(english: "Use route", norwegian: "Bruk ruten")
+                            : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
+                    systemImage: selectsRouteForWorkout ? "checkmark.circle.fill" : "square.and.arrow.down.fill"
                 )
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
@@ -1242,6 +1294,7 @@ struct RunRouteBuilderView: View {
             .buttonStyle(.plain)
             .disabled(selectedAlternative == nil || isCalculating || isSavingRoute || completedSave != nil)
             .opacity(selectedAlternative == nil || isCalculating || isSavingRoute ? 0.55 : 1)
+            }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
@@ -1642,8 +1695,8 @@ struct RunRouteBuilderView: View {
         )
     }
 
-    private func saveRoute() {
-        guard !isSavingRoute, completedSave == nil, let selectedAlternative else { return }
+    private func makeRoute() -> TrainingRoute? {
+        guard let selectedAlternative else { return nil }
 
         let coordinates = selectedAlternative.coordinates.enumerated().map {
             RouteCoordinate(
@@ -1654,7 +1707,7 @@ struct RunRouteBuilderView: View {
             )
         }
 
-        let route = TrainingRoute(
+        return TrainingRoute(
             id: UUID(),
             ownerID: session.profile.userID,
             title: effectiveRouteTitle,
@@ -1674,6 +1727,17 @@ struct RunRouteBuilderView: View {
             hideSharedStartNearHome: hideSharedStartNearHome,
             hideSharedEndNearHome: hideSharedEndNearHome
         )
+    }
+
+    private func saveRoute() {
+        guard !isSavingRoute, completedSave == nil, let route = makeRoute() else { return }
+
+        if selectsRouteForWorkout && savingRouteIsOptional && !savesRouteForLater {
+            // Not saved, so nothing is published either.
+            onSavedRoute?(route)
+            dismiss()
+            return
+        }
 
         guard ATHLTHRouteHomePrivacyPolicy.sharedVersion(of: route) != nil else {
             errorMessage = ATHLTHRouteHomePrivacyError.insufficientSafeRoute.localizedDescription

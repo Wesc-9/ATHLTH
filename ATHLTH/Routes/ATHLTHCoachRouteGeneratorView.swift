@@ -18,6 +18,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var routeWeatherLoading = false
 
     var onRouteSaved: ((TrainingRoute) -> Void)? = nil
+    /// Opened from a workout: the main action hands the route to that workout.
+    private let selectsRouteForWorkout: Bool
+    /// False when the workout finds its route again in the saved routes.
+    private let savingRouteIsOptional: Bool
+    @State private var savesRouteForLater = false
     private let initialSearchCenter: CLLocationCoordinate2D?
     private let initialSearchRegion: MKCoordinateRegion?
     private let discoveryMode: Bool
@@ -62,15 +67,20 @@ struct ATHLTHCoachRouteGeneratorView: View {
         discoveryMode: Bool = false,
         publicTrails: [PublicTrailRecord] = [],
         completedRouteIDs: Set<UUID> = [],
+        selectsRouteForWorkout: Bool = false,
+        savingRouteIsOptional: Bool = false,
         onRouteSaved: ((TrainingRoute) -> Void)? = nil
     ) {
+        self.selectsRouteForWorkout = selectsRouteForWorkout
+        self.savingRouteIsOptional = savingRouteIsOptional
         self.onRouteSaved = onRouteSaved
         self.initialSearchCenter = initialSearchCenter
         self.initialSearchRegion = initialSearchRegion
         self.discoveryMode = discoveryMode
         self.publicTrails = publicTrails
         self.completedRouteIDs = completedRouteIDs
-        _startScope = State(initialValue: initialSearchCenter != nil && !discoveryMode ? .map : (initialBrief.startMode == .nearby ? .nearby : .current))
+        // Start where the athlete is. The visible map area is an active choice.
+        _startScope = State(initialValue: initialBrief.startMode == .nearby ? .nearby : .current)
         var initial = initialBrief
         if discoveryMode {
             initial.routeShape = .loop
@@ -87,6 +97,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var mapCues: [ATHLTHExploreRouteMapPolicy.Cue] = []
     @State private var showingSettings = true
+    @State private var showingMoreOptions = false
     @State private var showingFullMap = false
     @State private var showingStartPicker = false
     @State private var showingPersonalization = false
@@ -113,6 +124,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
         resultBrief == brief && selected != nil
     }
     @State private var isGenerating = false
+    @State private var isLocatingStart = false
     @State private var failureMessage: String?
     @State private var customTitle = ""
     @State private var routeRequest = ""
@@ -609,7 +621,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     }
                 }
 
-                Section(tr("Terrain and surroundings", "Underlag og omgivelser")) {
+                Section {
+                    DisclosureGroup(isExpanded: $showingMoreOptions) {
                     Picker(tr("Preferred surface", "Ønsket underlag"),
                            selection: $brief.surface) {
                         ForEach(ATHLTHCoachRouteBrief.Surface.allCases) {
@@ -650,8 +663,17 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             Text(elevation.title).tag(elevation)
                         }
                     }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(tr("More options", "Flere valg"))
+                            // Shown while closed, so nothing affects the route unseen.
+                            Text(moreOptionsSummary)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("athlth-coach-route-more-options")
+                } footer: {
                     Text(tr("Elevation is estimated with Kartverket. Route coordinates are sent to the terrain service when you create a route.", "Høydeprofil beregnes med Kartverket når du lager en rute. Rutekoordinater sendes til høydetjenesten."))
-                        .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 if brief.validationMessage != nil || failureMessage != nil {
@@ -666,6 +688,16 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         }
                     }
                 }
+    }
+
+    private var moreOptionsSummary: String {
+        var parts = [tr("Surface", "Underlag") + ": " + brief.surface.title.lowercased()]
+        if brief.setting != .any { parts.append(brief.setting.title) }
+        parts += ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map(\.title)
+        if brief.elevation != .any { parts.append(brief.elevation.title) }
+        if brief.avoidBusyRoads { parts.append(tr("Quiet roads", "Lite trafikk")) }
+        if preferNewRoutes { parts.append(tr("New routes", "Nye ruter")) }
+        return parts.joined(separator: " · ")
     }
 
     private static let standardDistances = [0.8] + Array(stride(from: 1.0, through: 30.0, by: 0.5))
@@ -750,6 +782,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     Label(failureMessage, systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                // Inside a workout these would start or plan a second one.
+                if !selectsRouteForWorkout {
                 HStack(spacing: 10) {
                     Button {
                         quickTrainRoute = makeRoute(item)
@@ -768,6 +802,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     .buttonStyle(.bordered)
                 }
                 .disabled(!canUseResult)
+                }
             }
             .padding(.vertical, 8)
         }
@@ -870,6 +905,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if selectsRouteForWorkout && savingRouteIsOptional && canUseResult && !showingSettings {
+                ATHLTHSaveRouteForLaterToggle(isOn: $savesRouteForLater)
+            }
             Button {
                 if hasUninterpretedRequest {
                     interpretRequest()
@@ -880,11 +918,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if isGenerating || isInterpreting { ProgressView().tint(.white) }
+                    if isGenerating || isInterpreting || isLocatingStart { ProgressView().tint(.white) }
                     Label(isInterpreting ? tr("Interpreting…", "Tolker ønskene…") :
+                            isLocatingStart ? tr("Finding your position…", "Finner posisjonen din…") :
                             isGenerating ? tr("Finding routes…", "Finner ruter…") :
                             (canUseResult && !showingSettings
-                             ? tr("Save selected route", "Lagre rute") : tr("Create route", "Lag rute")),
+                             ? (selectsRouteForWorkout ? tr("Use route", "Bruk ruten") : tr("Save selected route", "Lagre rute")) : tr("Create route", "Lag rute")),
                           systemImage: canUseResult && !showingSettings ? "checkmark.circle.fill" : "sparkles")
                         .font(.headline)
                 }
@@ -892,7 +931,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(ATHLTHPlanDesign.accentInk)
-            .disabled(isGenerating || isInterpreting || personalizing || (!hasUninterpretedRequest && (brief.validationMessage != nil || !validPace)))
+            .disabled(isGenerating || isInterpreting || isLocatingStart || personalizing || (!hasUninterpretedRequest && (brief.validationMessage != nil || !validPace)))
             .accessibilityIdentifier("athlth-coach-route-create")
         }
         .padding(.horizontal, 20)
@@ -1170,8 +1209,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
             Text(tr(
-                "Calculated distance matches your request.",
-                "Beregnet rutelengde samsvarer med distansevalget."
+                "Your distance is a guide. The calculated length is shown above.",
+                "Distansen du valgte er veiledende. Beregnet lengde vises over."
             ))
             .font(.caption2)
             .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -1388,12 +1427,45 @@ struct ATHLTHCoachRouteGeneratorView: View {
         }
     }
 
+    /// The first position can arrive just after the button is tapped.
+    private func waitForPositionAndGenerate() {
+        isLocatingStart = true
+        failureMessage = nil
+        locationStore.refresh()
+        let scope = startScope
+        generationTask?.cancel()
+        generationTask = Task { @MainActor in
+            for _ in 0..<50 where locationStore.location == nil {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { break }
+            }
+            isLocatingStart = false
+            guard !Task.isCancelled, startScope == scope else { return }
+            guard locationStore.location != nil else {
+                failureMessage = tr(
+                    "Could not find your position. Try again, or choose a start on the map.",
+                    "Fant ikke posisjonen din. Prøv igjen, eller velg startpunkt på kart."
+                )
+                return
+            }
+            generate()
+        }
+    }
+
     private func generate() {
         guard !isGenerating, !personalizing, !isInterpreting, !hasUninterpretedRequest,
               brief.validationMessage == nil, validPace else { return }
-        if startScope == .custom && customStart == nil { failureMessage = ATHLTHLocalization.choose(english: "Choose a starting point from the search results first.", norwegian: "Velg et startsted fra søkeresultatene først."); return }
-        let anchor = startScope == .custom ? customStart.map { CLLocation(latitude: $0.placemark.coordinate.latitude, longitude: $0.placemark.coordinate.longitude) } : (useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location)
+        guard !isLocatingStart else { return }
+        // Nothing chosen under "address or place" also means starting here.
+        let startsHere = startScope == .custom && customStart == nil &&
+            startQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if startScope == .custom && customStart == nil && !startsHere { failureMessage = ATHLTHLocalization.choose(english: "Choose a starting point from the search results first.", norwegian: "Velg et startsted fra søkeresultatene først."); return }
+        let anchor = startScope == .custom && !startsHere ? customStart.map { CLLocation(latitude: $0.placemark.coordinate.latitude, longitude: $0.placemark.coordinate.longitude) } : (useMapCenter ? initialSearchCenter.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) } : locationStore.location)
         guard let location = anchor else {
+            if startScope != .map && locationStore.authorizationStatus != .denied &&
+                locationStore.authorizationStatus != .restricted {
+                waitForPositionAndGenerate()
+                return
+            }
             failureMessage = tr(
                 "Your location is unavailable. Allow location access in Settings.",
                 "Posisjonen er ikke tilgjengelig. Tillat posisjonstilgang i Innstillinger."
@@ -1576,7 +1648,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
             elevationGainMeters: nil,
             importedFilename: nil,
             createdAt: Date(),
-            startName: startScope == .custom ? (customStart?.name ?? startScope.title) : startScope.title,
+            startName: startScope == .custom ? (customStart?.name ?? StartScope.current.title) : startScope.title,
             endName: selected.shape == .oneWay
                 ? tr("Destination", "Mål")
                 : tr("Return to start", "Tilbake til start"),
@@ -1604,6 +1676,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
 
     private func save(_ selected: ATHLTHCoachRouteSuggestion) {
         guard let route = makeRoute(selected) else { return }
+        if selectsRouteForWorkout && savingRouteIsOptional && !savesRouteForLater {
+            onRouteSaved?(route)
+            dismiss()
+            return
+        }
         session.addImportedRoute(route)
         onRouteSaved?(route)
         // Reuse the existing publication path, not a parallel route database.
@@ -1612,6 +1689,20 @@ struct ATHLTHCoachRouteGeneratorView: View {
     }
 }
 
+
+/// Training a route never requires keeping it.
+struct ATHLTHSaveRouteForLaterToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(ATHLTHLocalization.choose(
+            english: "Also save in My routes", norwegian: "Lagre også i Mine ruter"), isOn: $isOn)
+            .font(.subheadline)
+            .tint(ATHLTHTrainDesign.bronze)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("athlth-route-save-for-later")
+    }
+}
 
 /// Keep camera gestures local to this map. Route geometry and cues are immutable
 /// for a suggestion ID; parent edits and disclosure updates do not rebuild it.

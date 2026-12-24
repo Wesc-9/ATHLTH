@@ -6961,3 +6961,32 @@ final class StrengthWorkoutStore: ObservableObject {
         if let next { currentSetIndex = next }
     }
 }
+
+#if targetEnvironment(simulator)
+extension StrengthWorkoutStore {
+    /// App Store pictures only: two of four sets are done. Nothing is stored.
+    func startStoreDemo() {
+        guard ATHLTHStoreDemo.isActive, activeWorkout == nil else { return }
+        loadingAccount = true
+        let session = ATHLTHStoreDemo.strengthSession, now = Date()
+        var logs = Self.strengthExerciseLogs(from: session)
+        guard !logs.isEmpty else { return }
+        for index in logs[0].sets.indices.prefix(2) {
+            logs[0].sets[index].completedReps = logs[0].sets[index].plannedReps
+            logs[0].sets[index].completedWeightKilograms = logs[0].sets[index].plannedWeightKilograms
+            logs[0].sets[index].completedAt = now.addingTimeInterval(Double(index) * 160 - 280)
+        }
+        var workout = StrengthWorkoutLog(
+            id: ATHLTHStoreDemo.id(8_201), plannedSessionID: session.id, watchSessionID: nil, captureDevice: .iPhone,
+            trackingMode: .advanced, title: session.title, startedAt: now.addingTimeInterval(-754), endedAt: nil,
+            exercises: logs,
+            healthMetrics: LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: nil, duration: nil, activeCalories: nil,
+                                                      averageHeartRate: nil, maxHeartRate: nil))
+        workout.simplePresentation = false
+        activeWorkout = workout
+        currentExerciseIndex = 0
+        currentSetIndex = min(2, logs[0].sets.count - 1)
+        reloadDraftFromCurrentSet()
+    }
+}
+#endif

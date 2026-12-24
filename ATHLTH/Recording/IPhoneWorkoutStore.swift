@@ -7318,8 +7318,8 @@ extension IPhoneWorkoutStore {
             ? ATHLTHLocalization.choose(english: "Bygdøy loop", norwegian: "Bygdøy rundt")
             : ATHLTHLocalization.choose(english: "Evening run", norwegian: "Kveldstur")
         if ghost {
-            workout.ghostRaceTitle = "Ghost Race · Jonas"
-            workout.ghostOpponentName = "Jonas"
+            workout.ghostRaceTitle = "Ghost Race · Andreas"
+            workout.ghostOpponentName = "Andreas"
         }
         Self.moveStoreDemo(&workout, along: route, from: first, to: Double(first), ghost: ghost)
         active = workout
@@ -7352,7 +7352,7 @@ extension IPhoneWorkoutStore {
         workout.currentPaceSecondsPerKilometer = pace - 9 + 6 * sin(position / 5)
         guard ghost else { return }
         // Behind at first, then past the friend.
-        let gained = (position - Double(first)) * 0.55 - 4
+        let gained = (position - Double(first)) * 0.55 + (ATHLTHStoreScene.leadsGhost ? 2 : -4)
         workout.ghostTimeDeltaSeconds = gained
         workout.ghostDistanceDeltaMeters = gained * 1_000 / pace
         workout.routeProgressPercent = min(position / Double(route.count - 1) * 100, 100)
