@@ -5,11 +5,12 @@ import XCTest
 final class HomeActivityCenterSafetyTests: XCTestCase {
     func testHomeFriendPreviewFitsAvailableWidthAndNeverExceedsFive() {
         XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 358), 5)
-        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 343), 5)
+        XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 343), 4)
         XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 320), 4)
-        for width in [343, 358, 398, 868] as [CGFloat] {
-            XCTAssertEqual(ATHLTHFriendsStripLayout.compactTileWidth(for: width) * 5
-                + ATHLTHFriendsStripLayout.spacing * 4,
+        for width in [320, 343, 358, 398, 868] as [CGFloat] {
+            let count = CGFloat(ATHLTHFriendsStripLayout.compactVisibleCount(for: width))
+            XCTAssertEqual(ATHLTHFriendsStripLayout.compactTileWidth(for: width) * count
+                + ATHLTHFriendsStripLayout.spacing * (count - 1),
                 width - 2 * ATHLTHFriendsStripLayout.compactHorizontalInset, accuracy: 0.01)
         }
         XCTAssertEqual(ATHLTHFriendsStripLayout.compactVisibleCount(for: 900), 5)

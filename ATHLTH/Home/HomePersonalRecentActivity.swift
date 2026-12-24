@@ -537,8 +537,8 @@ enum ATHLTHFriendsStripLayout {
     static let spacing: CGFloat = 6
     // Home is a small preview, not a horizontally scrolling directory.
     static let compactMaximumCount = 5
-    /// The narrowest tile: the avatar with its status ring.
-    static let compactTileWidth: CGFloat = 56
+    /// The narrowest comfortable tile. Smaller iPhones show four friends.
+    static let compactTileWidth: CGFloat = 60
     static let compactAvatarSize: CGFloat = 46
     static let compactTileMinHeight: CGFloat = 68
     static let compactHorizontalInset: CGFloat = 10
@@ -551,7 +551,7 @@ enum ATHLTHFriendsStripLayout {
         return max(1, Int(fitting.rounded(.down)))
     }
 
-    /// Five friends fill the row. Fewer keep the same places from the left.
+    /// Five friends (four on smaller iPhones) fill the row. Fewer keep the same places from the left.
     static func compactTileWidth(for availableWidth: CGFloat) -> CGFloat {
         guard availableWidth.isFinite, availableWidth > 0 else { return compactTileWidth }
         let count = CGFloat(compactVisibleCount(for: availableWidth))

@@ -1578,47 +1578,10 @@ struct ATHLTHHomeView: View {
             ATHLTHHomeScrollingLayout {
                 ZStack(alignment: .topTrailing) {
                     let activeAction = homeActiveActionTitle
-                    let displayed = universalRecordingOccupied ? nil : homeTodayPlanWorkout
                     ATHLTHHomeDashboardHero(
                         imageName: "HomeHero",
-                        workout: displayed?.workout,
-                        isStarting:
-                            homeDirectStartInProgress,
                         activeActionTitle: activeAction,
-                        onStart: {
-                            if activeAction != nil || universalRecordingOccupied {
-                                openExistingHomeWorkout()
-                                return
-                            }
-                            guard let selection = homeTodayPlanWorkout, selection.id == displayed?.id else {
-                                return
-                            }
-
-                            guard let planID = selection.planID else {
-                                selectedHomeStandaloneWorkout = selection.workout
-                                return
-                            }
-                            if homeCanStartDirectly(
-                                selection.workout
-                            ) {
-                                startHomeWorkout(
-                                    selection.workout
-                                )
-                            } else {
-                                onOpenTrain(
-                                    .workout(
-                                        planID: planID,
-                                        workoutID:
-                                            selection
-                                                .workout
-                                                .id
-                                    )
-                                )
-                            }
-                        },
-                        onOpenPlan: {
-                            onOpenTrain(.plan)
-                        }
+                        onOpenActiveWorkout: openExistingHomeWorkout
                     )
                     .overlay(alignment: .topLeading) {
                         Button(action: onOpenSideMenu) {
