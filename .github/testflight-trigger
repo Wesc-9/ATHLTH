@@ -544,3 +544,4 @@ ATHLTH 3.3.7 build 174 — same authorized internal-only upload, retried because
 ATHLTH 3.3.7 build 174 — same authorized internal-only upload, retried after the compiler error in run 51332913234; nothing was uploaded.
 ATHLTH 3.3.7 build 174 — one-time internal-only upload requested by owner 2026-12-23 without the last iPad test; all other required tests green on 8958370.
 ATHLTH 3.3.8 build 175 — one-time internal-only TestFlight requested by owner 2026-12-24 for his own testing; no full acceptance suite; privacy checks, archive, signing and Apple validation retained.
+ATHLTH 3.3.8 build 175 — one internal-only retry requested by owner 2026-12-24 after run 51505518998 never got a Mac runner; nothing was uploaded; same protections.
