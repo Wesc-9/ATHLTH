@@ -200,7 +200,7 @@ else
     for pair in "small|$SMALL" "mini|$MINI" "ipad|$PAD" "big|$PHONE"; do
       label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
       [ -n "$udid" ] || continue
-      if git -C "$HERE" log -1 --pretty=%s | grep -qF '[small]' && [ "$label" != small ]; then continue; fi
+      if git -C "$HERE" log -1 --pretty=%s | grep -qF '[iphones]' && { [ "$label" = mini ] || [ "$label" = ipad ]; }; then continue; fi
       echo "::notice::Sign-in, $label: ${device#*|}"
       bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
       bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
