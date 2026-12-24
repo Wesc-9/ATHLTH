@@ -770,7 +770,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private var planLifecycle: some View {
-        AnyView(planNavigation)
+        AnyView(planNavigation.sensoryFeedback(.success, trigger: showingCreatedPlan) { _, isReady in isReady })
         .onAppear {
             #if targetEnvironment(simulator)
             if let page = ATHLTHStoreScene.planPage {
@@ -2086,45 +2086,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         } else if let createdPlanID,
                    let savedPlan = session.trainingPlan(withID: createdPlanID) {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Your plan has been saved",
-                                    norwegian: "Treningsplanen er lagret"
-                                ),
-                                systemImage: "checkmark.seal.fill"
-                            )
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-
-                            Text(savedPlan.title)
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-
-                            HStack(spacing: 12) {
-                                Label("\(savedPlan.weeks.count) " +
-                                      ATHLTHLocalization.choose(english: "weeks", norwegian: "uker"),
-                                      systemImage: "calendar")
-                                Label("\(savedPlan.weeks.first?.days.flatMap(\.sessions).count ?? 0) " +
-                                      ATHLTHLocalization.choose(english: "sessions/week", norwegian: "økter/uke"),
-                                      systemImage: "figure.run")
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-
-                            Text(ATHLTHLocalization.choose(
-                                english: "You can review your workouts below. The entire plan is available under Train → Plan.",
-                                norwegian: "Se gjennom øktene nedenfor. Hele planen finner du under Tren → Plan."
-                            ))
-                            .font(.subheadline)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                        }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(ATHLTHPlanDesign.surface,
-                                    in: RoundedRectangle(cornerRadius: 22))
-                        .padding(.horizontal, 18)
-                        .padding(.top, 14)
+                        ATHLTHPlanReadyCard(plan: savedPlan)
+                            .padding(.horizontal, 18)
+                            .padding(.top, 14)
 
                         ATHLTHTrainPlanPremiumView(highlightedPlanID: createdPlanID)
                             .padding(.horizontal, 18)
@@ -2137,8 +2101,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     )
                     .navigationTitle(
                         ATHLTHLocalization.choose(
-                            english: "Review your plan",
-                            norwegian: "Se over planen din"
+                            english: "Training plan",
+                            norwegian: "Treningsplan"
                         )
                     )
                     .navigationBarTitleDisplayMode(.inline)
@@ -6620,11 +6584,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private func planReviewDuration(_ minutes: Int) -> String {
-        let hours = minutes / 60
-        let remaining = minutes % 60
-        if hours == 0 { return "\(remaining) min" }
-        let unit = ATHLTHLocalization.choose(english: "h", norwegian: "t")
-        return remaining == 0 ? "\(hours) \(unit)" : "\(hours) \(unit) \(remaining) min"
+        ATHLTHPlanFormat.duration(minutes)
     }
 
     private func planReviewMetric(_ value: String, label: String, symbol: String) -> some View {
@@ -6650,6 +6610,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let weeks = (0..<weekCount).map { advancedWeekItems(for: $0).sorted { $0.date < $1.date } }
         let validWorkouts = weeks.flatMap { $0 }.flatMap(\.workouts).filter(\.isValid)
         let totalMinutes = validWorkouts.reduce(0) { $0 + $1.durationMinutes }
+        let weekMinutes = weeks.map { days in
+            days.flatMap(\.workouts).filter(\.isValid).reduce(0) { $0 + max(0, $1.durationMinutes) }
+        }
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(resolvedPlanTitle)
@@ -6665,6 +6628,13 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     planReviewMetric("\(weekCount)", label: ATHLTHLocalization.choose(english: "Weeks", norwegian: "Uker"), symbol: "calendar")
                     planReviewMetric("\(validWorkouts.count)", label: ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"), symbol: "figure.mixed.cardio")
                     planReviewMetric(planReviewDuration(totalMinutes), label: ATHLTHLocalization.choose(english: "Training time", norwegian: "Treningstid"), symbol: "clock")
+                }
+                if ATHLTHPlanWeeksTrend.isUseful(weekMinutes) {
+                    Divider()
+                    Text(ATHLTHLocalization.choose(english: "Week by week", norwegian: "Uke for uke"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    ATHLTHPlanWeeksTrend(minutes: weekMinutes)
                 }
             }
             .padding(16)
