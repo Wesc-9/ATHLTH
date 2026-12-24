@@ -1266,34 +1266,63 @@ struct ATHLTHTrainTodayPremiumView: View {
         Button(action: onGhost) {
             HStack(spacing: 13) {
                 Image(systemName: "flag.checkered")
-                    .font(.title2.weight(.medium))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                    .frame(width: 44, height: 44)
-                    .background(ATHLTHTrainDesign.paleGold.opacity(0.4),
-                                in: RoundedRectangle(cornerRadius: 12))
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 32)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Ghost Race")
-                        .font(ATHLTHTrainDesign.cardTitle)
-                        .foregroundStyle(ink)
+                        .font(.system(size: 17, weight: .medium, design: .serif))
                     Text(tr("Race a route, time or previous run.", "Løp mot en rute, måltid eller tidligere økt."))
                         .font(.caption)
-                        .foregroundStyle(muted)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                        // Two short lines leave the runner and the ghost clear.
+                        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 150, alignment: .leading)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainDesign.bronze)
                     .accessibilityHidden(true)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 79, alignment: .leading)
-            .athlthTrainEditorialCard()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+            .background { ghostRaceArtwork }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("athlth-train-ghost-race-entry")
+    }
+
+    /// The runner and the ghost stand on the right and fade into the card.
+    private var ghostRaceArtwork: some View {
+        GeometryReader { card in
+            let width = min(card.size.width * 0.66, 300)
+            Image("GhostRaceHero")
+                .resizable()
+                .scaledToFit()
+                .frame(width: width)
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black.opacity(0.35), location: 0.22),
+                            .init(color: .black, location: 0.46)
+                        ],
+                        startPoint: .leading, endPoint: .trailing)
+                }
+                // Large text runs across the picture.
+                .opacity(dynamicTypeSize.isAccessibilitySize ? 0.3 : 1)
+                .offset(y: -width * 0.03)
+                .frame(width: card.size.width, height: card.size.height, alignment: .topTrailing)
+        }
+        .background(ATHLTHTheme.isMidnight
+            ? ATHLTHTrainDesign.bronze : Color(red: 0.11, green: 0.14, blue: 0.21))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     @inline(never)
