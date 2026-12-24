@@ -233,18 +233,25 @@ else
   test -n "$PHONE"; test -n "$PAD"
   # [ipad start] tries which panels an iPad opens with, with real taps.
   if titled "ipad start"; then
-    udid="${PAD%%|*}"
-    bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
-    bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
-    bounded 900 xcrun simctl install "$udid" "$APP"
-    speak "$udid" ipad nb nb_NO
-    (cd "$HERE/ipad-start-trial" && xcodegen generate --quiet &&
-      TEST_RUNNER_OUT="$OUT" TEST_RUNNER_APP="$BUNDLE" bounded 4500 xcodebuild test \
+    rm -f "$OUT"/ipad-start-* "$OUT"/ipad-start.txt "$OUT"/trial-*
+    MINI=$(pick iOS "iPad mini")
+    (cd "$HERE/ipad-start-trial" && xcodegen generate --quiet) || true
+    for pair in "ipad|$PAD" "mini|$MINI"; do
+      label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
+      [ -n "$udid" ] || continue
+      bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
+      bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
+      bounded 900 xcrun simctl install "$udid" "$APP"
+      speak "$udid" "$label" nb nb_NO
+      (cd "$HERE/ipad-start-trial" && TEST_RUNNER_OUT="$OUT" TEST_RUNNER_APP="$BUNDLE" TEST_RUNNER_DEVICE_LABEL="$label" \
+        bounded 2100 xcodebuild test \
         -project StartTrial.xcodeproj -scheme StartTrial -destination "id=$udid" -parallel-testing-enabled NO \
-        -derivedDataPath "${RUNNER_TEMP:-/tmp}/StartTrial" 2>&1 | tail -60) || true
-    bounded 60 xcrun simctl spawn "$udid" log show --last 60m --style compact \
-      --predicate 'category == "StartTrial"' 2>/dev/null | tail -200 > "$OUT/ipad-start-log.txt" || true
-    save "iPad start trial"
+        -derivedDataPath "${RUNNER_TEMP:-/tmp}/StartTrial" 2>&1 | grep -E "Test Case|error:|Executed|\*\*" | tail -60) || true
+      bounded 60 xcrun simctl spawn "$udid" log show --last 45m --style compact \
+        --predicate 'category == "StartTrial"' 2>/dev/null | tail -300 > "$OUT/trial-$label-log.txt" || true
+      save "iPad start trial, $label"
+      bounded 120 xcrun simctl shutdown "$udid" || true
+    done
     exit 0
   fi
   # A round with [only sign-in] in its title photographs just the first screen.

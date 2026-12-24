@@ -218,10 +218,25 @@ struct ATHLTHiPadStudioRootView: View {
         .map { String($0.dropFirst("--athlth-ipad-start=".count)) }
     private static var sidebarOpen: NavigationSplitViewVisibility {
         switch startTrial {
-        case "double": .doubleColumn
-        case "automatic": .automatic
+        case "detail", "own": .doubleColumn
+        case "detailauto": .automatic
         default: .all
         }
+    }
+    /// Every change the system itself asks for is written down with its caller.
+    private var messagesShown: Binding<Bool> {
+        Binding(
+            get: { showingInspector },
+            set: { shown in
+                let caller = Thread.callStackSymbols.dropFirst().prefix(14)
+                    .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst().joined(separator: " ").prefix(140) }
+                    .joined(separator: " <- ")
+                Logger(subsystem: "com.wesc9.athlth", category: "StartTrial")
+                    .notice("system sets messages \(shown ? "open" : "closed", privacy: .public) from \(caller, privacy: .public)")
+                if Self.startTrial == "closure", shown { return }
+                showingInspector = shown
+            }
+        )
     }
     @State private var focusedPlanningDate: Date?
     @AppStorage(ATHLTHShortcutNavigation.preferenceKey) private var shortcutNavigationToken = ""
@@ -328,32 +343,39 @@ struct ATHLTHiPadStudioRootView: View {
     // Preserve modifier order, bindings and dismissal handlers.
     @inline(never)
     private func studioInspectorPresentation(_ content: AnyView) -> AnyView {
-        AnyView(content
+        let shown: AnyView = switch Self.startTrial {
+        case "detail", "detailauto", "own": content
+        case nil, "today": AnyView(content.inspector(isPresented: $showingInspector) { messagesPanel() })
+        default: AnyView(content.inspector(isPresented: messagesShown) { messagesPanel() })
+        }
+        return AnyView(shown
         .athlthStablePresentationBoundary()
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         .background { GarminPersonalAccountBoundary().frame(width: 0, height: 0) }
         #endif
-        .inspector(isPresented: $showingInspector) {
-            // The message view now owns its back, search and compose controls.
-            // Removing the separate "Inbox panel" bar gives the messages
-            // their full height and prevents duplicate navigation chrome.
-            NavigationStack {
-                MessageInboxDestinationView(
-                    onBack: {
-                        withAnimation(messagePanelAnimation) {
-                            showingInspector = false
-                        }
-                    },
-                    isInspectorPanel: true
-                )
-            }
-            // Ensure a previous account's open thread cannot be reused.
-            .id(session.profile.userID)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(canvas)
-            .inspectorColumnWidth(min: 340, ideal: 420, max: 510)
-        }
         )
+    }
+
+    @ViewBuilder
+    private func messagesPanel() -> some View {
+        // The message view now owns its back, search and compose controls.
+        // Removing the separate "Inbox panel" bar gives the messages
+        // their full height and prevents duplicate navigation chrome.
+        NavigationStack {
+            MessageInboxDestinationView(
+                onBack: {
+                    withAnimation(messagePanelAnimation) {
+                        showingInspector = false
+                    }
+                },
+                isInspectorPanel: true
+            )
+        }
+        // Ensure a previous account's open thread cannot be reused.
+        .id(session.profile.userID)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(canvas)
+        .inspectorColumnWidth(min: 340, ideal: 420, max: 510)
     }
 
     @inline(never)
@@ -873,13 +895,32 @@ struct ATHLTHiPadStudioRootView: View {
                     max: ATHLTHStudioSidebarLayoutPolicy.fixedWidth
                 )
         } detail: {
-            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailStack() })
+            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailWithMessages() })
         })
     }
 
     @inline(never)
     private func makeStudioSidebar() -> AnyView {
         AnyView(sidebar)
+    }
+
+    @inline(never)
+    private func makeStudioDetailWithMessages() -> AnyView {
+        switch Self.startTrial {
+        case "detail", "detailauto":
+            AnyView(makeStudioDetailStack().inspector(isPresented: messagesShown) { messagesPanel() })
+        case "own":
+            AnyView(HStack(spacing: 0) {
+                makeStudioDetailStack().frame(maxWidth: .infinity, maxHeight: .infinity)
+                if showingInspector {
+                    messagesPanel()
+                        .frame(width: 380)
+                        .transition(.move(edge: .trailing))
+                }
+            })
+        default:
+            makeStudioDetailStack()
+        }
     }
 
     @inline(never)
