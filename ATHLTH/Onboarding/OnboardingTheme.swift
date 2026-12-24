@@ -18,6 +18,11 @@ enum OnboardingTheme {
     static var selectedFill: Color { accent.opacity(0.095) }
     static let border = Color.black.opacity(0.075)
     static let strongBorder = Color.black.opacity(0.12)
+
+    // The sign-in name takes its light from the strip in the photo's ceiling.
+    static let loginLight = Color(red: 1.00, green: 0.965, blue: 0.918)
+    static let loginGlow = Color(red: 1.00, green: 0.57, blue: 0.26)
+    static let loginTagline = Color(red: 1.00, green: 0.91, blue: 0.824)
 }
 
 struct OnboardingBackground: View {

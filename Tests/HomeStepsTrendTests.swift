@@ -49,7 +49,8 @@ final class HomeStepsTrendTests: XCTestCase {
 
     func testStepsHasSameHomeCardMetadataAsOtherMeasurements() {
         XCTAssertTrue(HomeHealthMetricKind.allCases.contains(.steps))
-        XCTAssertEqual(HomeHealthMetricKind.steps.title, "Skritt")
+        XCTAssertEqual(HomeHealthMetricKind.steps.title,
+                       ATHLTHLocalization.choose(english: "Steps", norwegian: "Skritt"))
         XCTAssertEqual(HomeHealthMetricKind.steps.icon, "figure.walk")
     }
 }

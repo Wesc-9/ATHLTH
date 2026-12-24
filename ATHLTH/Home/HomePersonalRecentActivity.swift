@@ -2033,9 +2033,12 @@ private struct HomeCompactActivityEngagementRow:
                                 ? "heart.fill"
                                 : "heart"
                     )
+                    // Same size as send and share on the other side.
+                    .font(.system(size: 16, weight: .medium))
 
                     if displayedLikeCount > 0 {
                         Text("\(displayedLikeCount)")
+                            .font(.system(size: 13, weight: .semibold))
                             .monospacedDigit()
                     }
                 }
@@ -2045,13 +2048,10 @@ private struct HomeCompactActivityEngagementRow:
                         : ATHLTHTheme
                             .mutedText
                 )
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(
-                minWidth: 44,
-                minHeight: 38
-            )
-            .contentShape(Rectangle())
             .disabled(current == nil || isSendingLike)
             .sensoryFeedback(.impact(weight: .light), trigger: pendingLiked) { _, new in new == true }
             .accessibilityLabel(displayedLiked
@@ -2071,22 +2071,21 @@ private struct HomeCompactActivityEngagementRow:
                         systemName:
                             "bubble.left"
                     )
+                    .font(.system(size: 16, weight: .medium))
 
                     if commentCount > 0 {
                         Text("\(commentCount)")
+                            .font(.system(size: 13, weight: .semibold))
                             .monospacedDigit()
                     }
                 }
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
                 )
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(
-                minWidth: 44,
-                minHeight: 38
-            )
-            .contentShape(Rectangle())
             .disabled(current == nil)
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Comments", norwegian: "Kommentarer"))
             .accessibilityValue("\(commentCount)")

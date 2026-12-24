@@ -56,7 +56,7 @@ required = [
 # Never use this internal-only policy for an external distribution.
 internal_314 = os.environ["GITHUB_REF_NAME"] == "release/v3.1.4"
 strict_315 = os.environ["GITHUB_REF_NAME"] in ("release/v3.1.5", "release/v3.1.6", "release/v3.1.8", "release/v3.1.9", "release/v3.2.0", "release/v3.2.1", "release/v3.2.2", "release/v3.2.3", "release/v3.2.4", "release/v3.3.0", "release/v3.3.1", "release/v3.3.2", "release/v3.3.3", "release/v3.3.4")
-modern_336 = os.environ["GITHUB_REF_NAME"] in ("release/v3.3.6", "release/v3.3.7", "release/v3.3.8")
+modern_336 = os.environ["GITHUB_REF_NAME"] in ("release/v3.3.6", "release/v3.3.7", "release/v3.3.8", "release/v3.3.9")
 if strict_315:
     required.append("ATHLTH Home and Library Scroll Performance")
 if internal_314:

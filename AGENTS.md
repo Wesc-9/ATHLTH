@@ -1,8 +1,17 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-23 — 3.3.8)
-- Current active development: `release/v3.3.8`, marketing version 3.3.8, build 175. All new code, fixes, tests and release workflow changes belong exclusively here.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-24 — 3.3.9)
+- Current active development: `release/v3.3.9`, marketing version 3.3.9, build 176. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.3.8 build 175 was uploaded to Apple (internal-only, TestFlight run 51560608708) with a user-authorized one-time exception without the acceptance tests. The full test suite has not passed on that code; run it on 3.3.9. It is frozen at `7854608076e059882de1b0db5490dc01288fe0f2` in `release/v3.3.8`, `locked/v3.3.8` and `backup/v3.3.8-locked`. Never move or modify these refs.
+- No inherited TestFlight exceptions. Do not upload 3.3.9 without new explicit user authorization and the ordinary release gates.
+
+---
+
+# FROZEN: ATHLTH 3.3.8 (2026-12-23)
+- Development of 3.3.8 took place in `release/v3.3.8`, marketing version 3.3.8, build 175. Frozen; no further changes here.
 - 3.3.7 build 174 was uploaded to Apple (internal-only, TestFlight run 51411583993). Build and unit tests, backend, hybrid and all iPhone smoke tests were green; the last iPad test (11-inch Release smoke) was skipped at the owner's request. It is frozen at `3a1189c37ab9faa9a0937019fb5f0a53a58006a3` in `release/v3.3.7`, `locked/v3.3.7` and `backup/v3.3.7-locked`. Never move or modify these refs.
 - No inherited TestFlight exceptions. Do not upload 3.3.8 without new explicit user authorization and the ordinary release gates.
 - 2026-12-24: The owner explicitly asked for one quick internal-only TestFlight upload of 3.3.8 build 175 without tests, because only he will test it. Exact parent b902ad7d7843876144640f3d4911eefaf8a51368, first attempt only. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. All later uploads need new authorization and the ordinary gates.
+- 2026-12-24: That attempt (run 51505518998) never got a Mac runner and uploaded nothing. The owner asked to fix the errors and start again: one retry of the same internal-only build 175, exact parent a35dc0630833a452e89c55f797f11c9685c7dcee, first attempt only, same protections.
+- 2026-12-24: The retry (run 51549976089) never got a Mac runner either and uploaded nothing, because the automatic tests took the runners. The owner then said to send it without tests as an exception: one second retry with exact parent d8849867ee421db8f3024888fc21f9be105dda6c, the same protections, and no Mac test workflows for that one push.
 
 ---
 

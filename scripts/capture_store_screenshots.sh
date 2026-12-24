@@ -173,6 +173,24 @@ else
   PHONE=$(pick iOS "iPhone 17 Pro Max" "iPhone 16 Pro Max" "Pro Max")
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
   test -n "$PHONE"; test -n "$PAD"
+  # A round with [only sign-in] in its title photographs just the first screen.
+  if git -C "$HERE" log -1 --pretty=%s | grep -qF '[only sign-in]'; then
+    SMALL=$(pick iOS "iPhone SE" "mini" "iPhone 17e" "iPhone 16e" "iPhone 17")
+    for pair in "big|$PHONE" "small|$SMALL" "ipad|$PAD"; do
+      label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
+      [ -n "$udid" ] || continue
+      echo "::notice::Sign-in, $label: ${device#*|}"
+      bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
+      bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
+      bounded 900 xcrun simctl install "$udid" "$APP"
+      speak "$udid" "$label" nb nb_NO
+      photograph "$udid" "signin-$label-nb" nb nb_NO --athlth-store-scene=welcome || true
+      [ "$label" = big ] && { photograph "$udid" "signin-$label-en" en en_US --athlth-store-scene=welcome || true; }
+      save "sign-in $label"
+      bounded 120 xcrun simctl shutdown "$udid" || true
+    done
+    exit 0
+  fi
   run iphone "$PHONE"
   bounded 300 xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
   stills "${PHONE%%|*}"

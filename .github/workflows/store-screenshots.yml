@@ -94,7 +94,7 @@ jobs:
     name: Apple Watch
     # One Mac at a time: two at once meant that the second never got one.
     needs: phone
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[only sign-in]') }}
     runs-on: xcode-27
     timeout-minutes: 120
     steps:
