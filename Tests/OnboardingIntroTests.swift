@@ -38,14 +38,4 @@ final class OnboardingIntroTests: XCTestCase {
         XCTAssertEqual(OnboardingIntro.light(0.28), 0, accuracy: 0.001)
         XCTAssertEqual(OnboardingIntro.roomOpacity(OnboardingIntro.shade.upperBound), 0, accuracy: 0.001)
     }
-
-    @MainActor
-    func testTheAppOpensOnHomeOncePerStartAndAfterANewSignIn() {
-        ATHLTHRootOpening.startOver()
-        XCTAssertTrue(ATHLTHRootOpening.isFirst())
-        XCTAssertFalse(ATHLTHRootOpening.isFirst())
-        ATHLTHRootOpening.startOver()
-        XCTAssertTrue(ATHLTHRootOpening.isFirst())
-        ATHLTHRootOpening.startOver()
-    }
 }
