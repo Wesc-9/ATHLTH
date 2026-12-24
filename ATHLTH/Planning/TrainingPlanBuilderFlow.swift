@@ -1654,6 +1654,13 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     )
                     advancedAddDestination = nil
                 }
+            } else if destination.kind == .workout {
+                // The same workout library as everywhere else in the app.
+                ATHLTHPlanWorkoutLibraryPicker { workout in
+                    insertGuidedLibraryWorkout(
+                        workout, day: destination.day, week: destination.week)
+                    advancedAddDestination = nil
+                }
             } else {
                 ATHLTHAdvancedPlanAddContentView(
                     initialKind: destination.kind,
