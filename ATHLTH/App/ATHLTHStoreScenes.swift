@@ -168,7 +168,7 @@ enum ATHLTHStoreDemoRoute {
                            altitude: location.altitude, elapsedTime: location.timestamp.timeIntervalSince(first.timestamp),
                            cumulativeMeters: Double(index) * 10)
         }
-        return GhostRaceReference(id: ATHLTHStoreDemo.id(8000), sourceWorkoutID: ATHLTHStoreDemo.id(8001), title: "Jonas",
+        return GhostRaceReference(id: ATHLTHStoreDemo.id(8000), sourceWorkoutID: ATHLTHStoreDemo.id(8001), title: "Andreas",
                                   startedAt: first.timestamp, durationSeconds: last.timestamp.timeIntervalSince(first.timestamp),
                                   distanceMeters: Double(points.count - 1) * 10, points: points)
     }

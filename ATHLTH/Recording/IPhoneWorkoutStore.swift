@@ -7318,8 +7318,8 @@ extension IPhoneWorkoutStore {
             ? ATHLTHLocalization.choose(english: "Bygdøy loop", norwegian: "Bygdøy rundt")
             : ATHLTHLocalization.choose(english: "Evening run", norwegian: "Kveldstur")
         if ghost {
-            workout.ghostRaceTitle = "Ghost Race · Jonas"
-            workout.ghostOpponentName = "Jonas"
+            workout.ghostRaceTitle = "Ghost Race · Andreas"
+            workout.ghostOpponentName = "Andreas"
         }
         Self.moveStoreDemo(&workout, along: route, from: first, to: Double(first), ghost: ghost)
         active = workout
