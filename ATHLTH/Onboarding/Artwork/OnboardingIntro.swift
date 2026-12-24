@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// The opening of the sign-in screen, as one timeline in seconds: a small logo
-/// on black lights up, glides to its place on the ceiling, the light in the room
+/// The opening of the sign-in screen, as one timeline in seconds: the white
+/// start image goes dark around its very small logo, the logo lights up, glides to its place on the ceiling, the light in the room
 /// follows, and the texts and buttons come last.
 ///
 /// Every part of the screen asks this timeline where it is, so the whole opening
 /// is one linear animation of a single number.
 enum OnboardingIntro {
-    static let start = 0.2
+    static let start = -0.5
     static let end = 2.6
 
     /// The opening plays once each time the app is started.
@@ -30,6 +30,11 @@ enum OnboardingIntro {
     static let frozenTime: Double? = nil
     #endif
 
+    /// 1 on the white start image, 0 when the screen has gone dark.
+    static func daylight(_ time: Double) -> Double {
+        1 - UnitCurve.easeInOut.value(at: progress(time, -0.45, 0.05))
+    }
+
     // MARK: The logo
 
     private static let glide = UnitCurve.bezier(
@@ -42,8 +47,9 @@ enum OnboardingIntro {
         glide.value(at: progress(time, 0.72, 1.72))
     }
 
-    static func logoScale(_ time: Double) -> Double {
-        (0.74 + 0.26 * travel(time)) * (1 + 0.05 * heartbeat(time))
+    /// From the size in the start image to full size.
+    static func logoScale(_ time: Double, from small: Double) -> Double {
+        (small + (1 - small) * travel(time)) * (1 + 0.05 * heartbeat(time))
     }
 
     /// One soft beat while the light runs through the logo.
@@ -81,6 +87,8 @@ enum OnboardingIntro {
 
     // MARK: The texts and the buttons
 
+    /// The shadow over the photo is in place before the photo can be seen.
+    static let shade = 0.60...1.00
     static let tagline = 1.85...2.35
     static let buttons = 1.80...2.45
     static let legal = 2.05...2.55

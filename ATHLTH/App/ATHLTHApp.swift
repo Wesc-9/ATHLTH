@@ -1074,71 +1074,36 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
 }
 
 private struct ATHLTHLaunchGateView: View {
+    @State private var isTakingLong = false
+
     var body: some View {
-        ZStack {
-            ATHLTHLegacyLaunchCanvas()
-            .ignoresSafeArea()
-
-            VStack(spacing: 16) {
-                ATHLTHBrandMark(
-                    size: .compact,
-                    showTagline: false
-                )
-
+        ATHLTHLaunchView()
+            .overlay {
+                // Only when the start takes unusually long.
                 ProgressView()
-                    .controlSize(.regular)
-                    .tint(
-                        ATHLTHTheme.accent
-                    )
-
+                    .tint(ATHLTHTheme.accent)
+                    .offset(y: 56)
+                    .opacity(isTakingLong ? 1 : 0)
             }
-            .padding(28)
-        }
-        .accessibilityElement(
-            children: .combine
-        )
-        .accessibilityLabel(
-            "Opening ATHLTH"
-        )
-    }
-}
-
-/// Launch-only copy of the 1.8.8 palette and gradient. Do not change the
-/// current premium canvas used throughout the rest of the application.
-private struct ATHLTHLegacyLaunchCanvas: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.986, green: 0.978, blue: 0.962),
-                    Color(red: 0.955, green: 0.958, blue: 0.950),
-                    Color(red: 0.938, green: 0.947, blue: 0.944)
-                ],
-                startPoint: .top,
-                endPoint: .bottomTrailing
+            .accessibilityElement(
+                children: .combine
             )
-
-            RadialGradient(
-                colors: [
-                    ATHLTHTheme.premiumGold.opacity(0.55).opacity(0.085),
-                    Color.clear
-                ],
-                center: .topLeading,
-                startRadius: 20,
-                endRadius: 420
+            .accessibilityLabel(
+                "Opening ATHLTH"
             )
-
-            RadialGradient(
-                colors: [
-                    ATHLTHTheme.premiumGold.opacity(0.070),
-                    Color.clear
-                ],
-                center: .bottomTrailing,
-                startRadius: 10,
-                endRadius: 460
-            )
-        }
-        .ignoresSafeArea()
+            .onAppear {
+                // This start belongs to someone who is signed in. The opening
+                // of the sign-in screen is not for them, not even after they
+                // sign out.
+                OnboardingIntro.hasPlayed = true
+            }
+            .task {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.3)) {
+                    isTakingLong = true
+                }
+            }
     }
 }
 

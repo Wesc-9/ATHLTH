@@ -638,6 +638,17 @@ struct ATHLTHiPadStudioRootView: View {
                     sidebarVisibility = .all
                     Logger(subsystem: "com.wesc9.athlth", category: "Startup")
                         .notice("Studio navigation reset after interrupted launches")
+                } else if !compatibilityLaunch, ATHLTHRootOpening.isFirst() {
+                    // The app opens on Home, not where it was closed last time.
+                    savedDestination = selection.rawValue
+                    savedLibraryPage = libraryPage?.rawValue ?? ""
+                    savedSidebarPage = sidebarPage?.rawValue ?? ""
+                    savedCommunityTab = communityTab.rawValue
+                    savedHomeDayEpoch = 0
+                    if detailNavigationPath.isEmpty {
+                        savedDetailPath = nil
+                        savedDetailPathAccount = ""
+                    }
                 } else if !compatibilityLaunch {
                     if let restored = ATHLTHStudioDestination(
                         rawValue: savedDestination
