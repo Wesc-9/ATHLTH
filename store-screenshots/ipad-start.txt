@@ -1,0 +1,5 @@
+portrait-today-1-start: menu true, messages true, handle false, window (1032.0, 1376.0)
+portrait-today-2-settled: menu true, messages true, handle false, window (1032.0, 1376.0)
+portrait-today-3-menu-tapped: menu false, messages true, handle false, window (1032.0, 1376.0)
+portrait-today-4-menu-tapped-again: menu true, messages true, handle false, window (1032.0, 1376.0)
+portrait-today: no message handle to tap
