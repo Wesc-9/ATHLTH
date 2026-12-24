@@ -1,17 +1,20 @@
 # athlth.com: the page behind the profile QR code
 
-Upload the contents of this folder to the root of athlth.com, next to the
-existing front page. It does not replace that page.
+athlth.com runs on Cloudflare. This folder is packed by
+`scripts/build_profile_link_worker.py` into the Worker `athlth-profile-link`,
+which has the routes `athlth.com/p/*` and
+`athlth.com/.well-known/apple-app-site-association`. The front page is a
+separate Worker, `athlth`, and is not touched. After changing `p/index.html`,
+run the script and deploy the new `web/dist/worker.js`.
 
 - `p/` is shown when ATHLTH is not installed, and sends the visitor to the App Store.
 - `.well-known/apple-app-site-association` lets iPhone open the app directly.
   It must be served at https://athlth.com/.well-known/apple-app-site-association
   without a redirect and without a file extension.
-- `_headers` (Netlify, Cloudflare Pages) and `.htaccess` (Apache) set its type.
 
 Order:
 
-1. Upload the files and check both addresses.
+1. Deploy the Worker and check both addresses.
 2. Set `APP_STORE_ID` in `p/index.html` when the app is in the App Store.
-3. Set `ATHLTHProfileLink.webPageIsLive` to `true` and release a new build.
-   Before that, the app keeps sharing `athlth://` links.
+3. `ATHLTHProfileLink.webPageIsLive` is `true` since 24 December 2026. Older
+   builds keep sharing `athlth://` links, and both kinds open in new builds.

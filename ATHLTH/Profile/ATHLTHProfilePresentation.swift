@@ -161,10 +161,10 @@ struct ATHLTHProfileActivityCard: View {
 struct ATHLTHProfileLink: Identifiable, Equatable {
     let id: UUID
 
-    /// Turn on when athlth.com/p/ and its apple-app-site-association file are
-    /// live (see web/README.md). Until then a shared code opens the app directly,
-    /// because a web address without the page would lead nowhere.
-    static let webPageIsLive = false
+    /// athlth.com/p/ and its apple-app-site-association file are live (see
+    /// web/README.md). Turn this off if they are ever taken down, because a
+    /// shared code would then lead nowhere.
+    static let webPageIsLive = true
     private static let webHosts: Set<String> = ["athlth.com", "www.athlth.com"]
 
     var url: URL { Self.webPageIsLive ? webURL : appURL }
