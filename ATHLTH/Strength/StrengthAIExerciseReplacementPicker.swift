@@ -99,11 +99,12 @@ struct StudioAlternativePicker: View {
     let original: String
     let choices: [ExerciseLibraryEntry]
     let reference: ExerciseLibraryEntry?
-    private var originalGear: [String] { reference?.exercise.equipment ?? [] }
 
     private func sharedMuscles(_ entry: ExerciseLibraryEntry) -> [String] {
-        let keys = Set((reference?.exercise.primaryMuscles ?? []).map(ATHLTHExerciseReferenceResolver.key))
-        return entry.exercise.primaryMuscles.filter { keys.contains(ATHLTHExerciseReferenceResolver.key($0)) }
+        reference.map { ATHLTHExerciseAlternativePolicy.sharedMuscles($0, entry) } ?? []
+    }
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
     let onPick: (ExerciseLibraryEntry) -> Bool
 
@@ -114,8 +115,10 @@ struct StudioAlternativePicker: View {
     @State private var request: UUID?
     @State private var stale = false
 
-    private func equipment(_ items: [String]) -> String {
-        items.map { item in
+    /// Uses the library's equipment, which fills in bodyweight when the
+    /// catalog leaves it out.
+    private func equipment(_ entry: ExerciseLibraryEntry) -> String {
+        ExerciseLibraryStore.browseEquipment(entry).map { item in
             switch item.lowercased() {
             case "dumbbell", "dumbbells", "dumbbell pair": return library.localizedEquipmentTitle("Dumbbells")
             default: return library.localizedEquipmentTitle(item)
@@ -123,13 +126,9 @@ struct StudioAlternativePicker: View {
         }.sorted().joined(separator: " + ")
     }
 
-    private var selectedGear: String {
-        gear.isEmpty ? equipment(originalGear) : gear
-    }
-
     private var candidates: [ExerciseLibraryEntry] {
         choices.filter {
-            equipment($0.exercise.equipment) == selectedGear &&
+            (gear.isEmpty || equipment($0) == gear) &&
             (search.isEmpty || library.localizedExerciseName($0).localizedCaseInsensitiveContains(search)
                 || $0.canonicalName.localizedCaseInsensitiveContains(search))
         }
@@ -145,7 +144,7 @@ struct StudioAlternativePicker: View {
         let matches = candidates.map { (entry: $0, overlap: sharedMuscles($0).count) }
         let pool = matches.sorted { $0.overlap > $1.overlap }.prefix(24).map({ $0.entry })
         let labels = pool.map { $0.canonicalName + " / " + $0.exercise.primaryMuscles.joined(separator: ", ") }
-        let context = "Replace \(original) using \(selectedGear). Preference: \(reason.prefix(400))"
+        let context = "Replace \(original) using \(gear.isEmpty ? "any equipment" : gear). Preference: \(reason.prefix(400))"
         let indices = try? await ATHLTHIntelligenceEngine.localPlanningOrder(options: labels, context: context)
         guard !Task.isCancelled, request == token else { return }
         let order = indices ?? []
@@ -161,7 +160,7 @@ struct StudioAlternativePicker: View {
                 ExerciseArtwork(entry: entry, size: 48).equatable()
                 VStack(alignment: .leading) {
                     Text(library.localizedExerciseName(entry)).foregroundStyle(.primary)
-                    Text(equipment(entry.exercise.equipment)).font(.caption).foregroundStyle(.secondary)
+                    Text(equipment(entry)).font(.caption).foregroundStyle(.secondary)
                     if let muscle = sharedMuscles(entry).first {
                         Text(ATHLTHLocalization.choose(english: "Shared main muscle · ", norwegian: "Felles hovedmuskel · ") + library.localizedBodyPartTitle(muscle))
                             .font(.caption).foregroundStyle(.secondary)
@@ -173,30 +172,36 @@ struct StudioAlternativePicker: View {
 
     var body: some View {
         let results = candidates
-        let options = Set(choices.map { equipment($0.exercise.equipment) } + [equipment(originalGear)])
+        let options = Set(choices.map(equipment)).subtracting([""])
         NavigationStack {
             List {
                 Section(original) {
-                    Picker("Tilgjengelig utstyr", selection: Binding(get: { selectedGear }, set: { gear = $0 })) {
+                    Picker(tr("Available equipment", "Tilgjengelig utstyr"), selection: $gear) {
+                        Text(tr("All equipment", "Alt utstyr")).tag("")
                         ForEach(options.sorted(), id: \.self) { Text($0).tag($0) }
                     }
-                    TextField("Hvorfor vil du bytte?", text: $reason, axis: .vertical)
-                    Button("Foreslå alternativer") { request = UUID() }
+                    TextField(tr("Why do you want to swap?", "Hvorfor vil du bytte?"), text: $reason, axis: .vertical)
+                    Button(tr("Suggest alternatives", "Foreslå alternativer")) { request = UUID() }
                         .disabled(results.isEmpty || request != nil)
                     if request != nil { ProgressView() }
-                    Text("Samme bevegelsesmønster og minst én felles hovedmuskel. Sett og repetisjoner beholdes. Velg vekt på nytt.")
+                    Text(tr("Same movement and at least one shared main muscle. Sets and reps are kept. Choose the weight again.",
+                            "Samme bevegelsesmønster og minst én felles hovedmuskel. Sett og repetisjoner beholdes. Velg vekt på nytt."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if stale { Text("Økten eller utvalget har endret seg. Åpne øvelsen på nytt.") }
+                if stale { Text(tr("The workout or selection has changed. Open the exercise again.", "Økten eller utvalget har endret seg. Åpne øvelsen på nytt.")) }
                 if !suggestions.isEmpty {
-                    Section("Coach foreslår") { ForEach(suggestions) { row($0) } }
+                    Section(tr("Coach suggests", "Coach foreslår")) { ForEach(suggestions) { row($0) } }
                 }
-                Section("Tilgjengelige øvelser") {
-                    if results.isEmpty { Text("Ingen treff. Prøv et annet utstyr eller søk.") }
+                Section(tr("Available exercises", "Tilgjengelige øvelser")) {
+                    if results.isEmpty {
+                        Text(choices.isEmpty
+                            ? tr("No similar exercises in the library yet.", "Ingen lignende øvelser i biblioteket ennå.")
+                            : tr("No matches. Try other equipment or another search.", "Ingen treff. Prøv et annet utstyr eller søk."))
+                    }
                     ForEach(results.filter { !suggestions.contains($0) }) { row($0) }
                 }
             }
-            .navigationTitle("Finn alternativ")
+            .navigationTitle(tr("Find alternative", "Finn alternativ"))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: ATHLTHLocalization.choose(english: "Search exercises", norwegian: "Søk etter øvelse"))
             .onChange(of: gear) { _, _ in invalidate() }
@@ -216,7 +221,7 @@ struct StudioAlternativePicker: View {
             }
             .onChange(of: search) { _, _ in invalidate() }
             .task(id: request) { await rank() }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { dismiss() } } }
         }
     }
 }

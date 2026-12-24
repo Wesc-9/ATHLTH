@@ -8719,7 +8719,7 @@ struct WorkoutTemplateBuilderView: View {
             .sheet(item: $selectedExerciseReplacement) { block in
                 StudioAlternativePicker(
                     original: block.title,
-                    choices: replacementOptions(for: block, sameEquipment: false),
+                    choices: replacementOptions(for: block),
                     reference: ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
                 ) { entry in
                     replaceCompatibleExercise(block, with: entry)
@@ -10520,28 +10520,19 @@ struct WorkoutTemplateBuilderView: View {
         (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset)
     }
 
-    private func replacementOptions(for block: WorkoutTemplateBlock, sameEquipment: Bool) -> [ExerciseLibraryEntry] {
+    private func replacementOptions(for block: WorkoutTemplateBlock) -> [ExerciseLibraryEntry] {
         guard supportsCompatibleReplacement(block),
               let source = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
         else { return [] }
-        let muscles = Set(source.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
-        let gear = Set(source.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
-        let movement = ATHLTHUniversalCoachPolicy.movementPattern(source)
-        guard !muscles.isEmpty, !gear.isEmpty, movement != "accessory" else { return [] }
-        return exerciseLibrary.selectableExercises.filter { entry in
-            entry.id != source.id && entry.source == .athlthCatalog &&
-            entry.exercise.snapshot.defaultStrengthTargetKind == .reps &&
-            !entry.exercise.equipment.isEmpty &&
-            (!sameEquipment || Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == gear) &&
-            !muscles.isDisjoint(with: Set(entry.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))) &&
-            ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
-        }.sorted { $0.canonicalName < $1.canonicalName }
+        return ATHLTHExerciseAlternativePolicy.options(
+            for: source, in: exerciseLibrary.selectableExercises,
+            excludedIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID))
     }
 
     private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) -> Bool {
         guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }),
               blocks[index] == original,
-              let current = replacementOptions(for: original, sameEquipment: false).first(where: { $0.id == entry.id }),
+              let current = replacementOptions(for: original).first(where: { $0.id == entry.id }),
               current == entry else { return false }
         blocks[index] = compatibleReplacement(original, current)
         if let issue = onValidateSave?(workoutSnapshot()) {
