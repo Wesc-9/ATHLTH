@@ -732,7 +732,7 @@ final class AppSessionStore: ObservableObject {
             let healthSyncConsentKey = AccountLocalStorage.key("healthProfileSyncConsent.v1", userID: deletedID)
             defaults.removeObject(forKey: healthSyncConsentKey)
             UserDefaults.standard.removeObject(forKey: healthSyncConsentKey)
-            for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets", "removedRouteIDs.v1"] {
+            for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets", "removedRouteIDs.v1", "accountLibraryAgreements", ATHLTHAccountLibraryDeletions.storageName, "athleteTools", "workoutMainSections.v1"] {
                 defaults.removeObject(forKey: AccountLocalStorage.key(name, userID: deletedID))
             }
             AccountLocalStorage.write([RunningWorkoutTemplate](), name: "runningLibrary", userID: deletedID, defaults: defaults)
@@ -1349,7 +1349,48 @@ final class AppSessionStore: ObservableObject {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    /// Routes deleted on another phone must not return from the public list.
+    func rememberRemovedRoutes(_ ids: [UUID]) {
+        let known = removedRouteIDs(for: profile.userID)
+        let gone = Set(ids).subtracting(savedRoutes.map(\.id)).subtracting(known)
+        guard signedIn, !gone.isEmpty else { return }
+        AccountLocalStorage.write(
+            known.union(gone), name: Self.removedRoutesName,
+            userID: profile.userID, defaults: defaults
+        )
+    }
+
+    /// Routes and workouts that came from the account, changed or made on
+    /// another phone. An existing item keeps its place in the list.
+    func storeAccountCopies(routes: [TrainingRoute], workouts: [PlannedSession]) {
+        guard signedIn, !trainingStorageRequiresRecovery else { return }
+        let ownRoutes = routes.filter { $0.ownerID == profile.userID }
+        if !ownRoutes.isEmpty {
+            var updated = savedRoutes
+            for route in ownRoutes {
+                if let index = updated.firstIndex(where: { $0.id == route.id }) {
+                    updated[index] = route
+                } else {
+                    updated.append(route)
+                }
+            }
+            savedRoutes = updated.sorted { $0.createdAt > $1.createdAt }
+        }
+        guard !workouts.isEmpty else { return }
+        for workout in workouts {
+            if let index = savedWorkoutTemplates.firstIndex(where: { $0.id == workout.id }) {
+                savedWorkoutTemplates[index] = workout
+            } else {
+                savedWorkoutTemplates.append(workout)
+            }
+        }
+        persistSavedWorkoutTemplates()
+    }
+
     func deleteSavedRoute(_ routeID: UUID) {
+        if savedRoutes.contains(where: { $0.id == routeID }) {
+            ATHLTHAccountLibraryDeletions.record(.route, routeID, userID: profile.userID, defaults: defaults)
+        }
         if savedRoutes.contains(where: {
             $0.id == routeID && $0.ownerID == profile.userID &&
                 $0.sharedSourceRouteID == nil
@@ -6020,6 +6061,9 @@ final class AppSessionStore: ObservableObject {
     }
 
     func deleteSavedWorkoutTemplate(_ workoutID: UUID) {
+        if savedWorkoutTemplates.contains(where: { $0.id == workoutID }) {
+            ATHLTHAccountLibraryDeletions.record(.savedWorkout, workoutID, userID: profile.userID, defaults: defaults)
+        }
         savedWorkoutTemplates.removeAll { $0.id == workoutID }
         persistSavedWorkoutTemplates()
     }

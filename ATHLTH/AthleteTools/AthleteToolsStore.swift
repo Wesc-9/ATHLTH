@@ -55,6 +55,17 @@ final class AthleteToolsStore: ObservableObject {
     private func persist() {
         guard !restoring, let userID else { return }
         AccountLocalStorage.write(data, name: "athleteTools", userID: userID)
+        NotificationCenter.default.post(name: ATHLTHAccountLibrarySyncStore.toolsDidChange, object: userID)
+    }
+
+    /// Races, fuel plan and gear service from the account.
+    func storeAccountCopy(_ document: ATHLTHAccountToolsDocument, userID owner: UUID) {
+        if userID == owner {
+            data = document.applied(to: data)
+        } else {
+            let stored = AccountLocalStorage.read(AthleteToolsData.self, name: "athleteTools", userID: owner)
+            AccountLocalStorage.write(document.applied(to: stored ?? AthleteToolsData()), name: "athleteTools", userID: owner)
+        }
     }
 
     private func cycleFile(for id: UUID) throws -> URL {

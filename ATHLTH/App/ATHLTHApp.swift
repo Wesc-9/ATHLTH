@@ -77,6 +77,7 @@ private struct ATHLTHSceneRootView: View {
     @StateObject private var studioPlanSync = ATHLTHStudioPlanSyncStore()
     @StateObject private var audioCoachAccountSync = ATHLTHAudioCoachAccountSyncStore()
     @StateObject private var accountPreferences = ATHLTHAccountPreferencesStore()
+    @StateObject private var accountLibrary = ATHLTHAccountLibrarySyncStore()
     @StateObject private var strengthAccountSync = ATHLTHStrengthAccountSyncStore()
     @StateObject private var automaticOfflineLibrary = ATHLTHAutomaticOfflineLibraryStore()
     @StateObject private var phoneWorkout = IPhoneWorkoutStore()
@@ -363,6 +364,7 @@ private struct ATHLTHSceneRootView: View {
             accountPreferences.switchAccount(
                 appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
             )
+            accountLibrary.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             strengthAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
@@ -373,6 +375,7 @@ private struct ATHLTHSceneRootView: View {
                 studioPlanSync.scheduleSync(session: appSession)
                 audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
                 accountPreferences.scheduleSync(session: appSession, settings: settings)
+                accountLibrary.scheduleSync(session: appSession, exercises: exerciseLibrary, running: runningWorkoutLibrary)
                 strengthAccountSync.scheduleSync(
                     session: appSession, strength: strengthWorkout
                 )
@@ -407,6 +410,7 @@ private struct ATHLTHSceneRootView: View {
                 studioPlanSync.scheduleSync(session: appSession)
                 audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
                 accountPreferences.scheduleSync(session: appSession, settings: settings)
+                accountLibrary.scheduleSync(session: appSession, exercises: exerciseLibrary, running: runningWorkoutLibrary)
                 strengthAccountSync.scheduleSync(
                     session: appSession, strength: strengthWorkout
                 )
@@ -487,6 +491,7 @@ private struct ATHLTHSceneRootView: View {
             accountPreferences.switchAccount(
                 signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
             )
+            accountLibrary.switchAccount(signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             strengthAccountSync.switchAccount(
                 signedIn ? appSession.profile.userID : nil
             )
@@ -501,6 +506,7 @@ private struct ATHLTHSceneRootView: View {
                 studioPlanSync.scheduleSync(session: appSession)
                 audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
                 accountPreferences.scheduleSync(session: appSession, settings: settings)
+                accountLibrary.scheduleSync(session: appSession, exercises: exerciseLibrary, running: runningWorkoutLibrary)
                 strengthAccountSync.scheduleSync(
                     session: appSession, strength: strengthWorkout
                 )
@@ -561,6 +567,10 @@ private struct ATHLTHSceneRootView: View {
                     audio: audioCoachAccountSync, history: strengthAccountSync
                 )
                 ATHLTHHealthProfileSyncStore.shared.schedule(session: appSession)
+                accountLibrary.scheduleSync(
+                    session: appSession, exercises: exerciseLibrary,
+                    running: runningWorkoutLibrary, minimumInterval: 120
+                )
                 await notifications.refreshAccountNotifications()
                 guard maySync() else { return }
                 await messaging.refreshPreferences()
@@ -581,6 +591,7 @@ private struct ATHLTHSceneRootView: View {
             studioPlanSync.scheduleSync(session: appSession)
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
             accountPreferences.scheduleSync(session: appSession, settings: settings)
+            accountLibrary.scheduleSync(session: appSession, exercises: exerciseLibrary, running: runningWorkoutLibrary)
             strengthAccountSync.scheduleSync(
                 session: appSession, strength: strengthWorkout
             )
@@ -609,12 +620,14 @@ private struct ATHLTHSceneRootView: View {
             accountPreferences.switchAccount(
                 appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
             )
+            accountLibrary.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             strengthAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
             studioPlanSync.scheduleSync(session: appSession)
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
             accountPreferences.scheduleSync(session: appSession, settings: settings)
+            accountLibrary.scheduleSync(session: appSession, exercises: exerciseLibrary, running: runningWorkoutLibrary)
             strengthAccountSync.scheduleSync(
                 session: appSession, strength: strengthWorkout
             )

@@ -211,8 +211,19 @@ final class RunningWorkoutLibraryStore: ObservableObject {
         return true
     }
 
+    var libraryOwnerID: UUID? { accountID }
+
+    /// Workouts that came from the account, changed or made on another phone.
+    func storeAccountCopies(_ templates: [RunningWorkoutTemplate]) {
+        guard accountID != nil, !templates.isEmpty else { return }
+        let ids = Set(templates.map(\.id))
+        customTemplates = customTemplates.filter { !ids.contains($0.id) } + templates
+        persist()
+    }
+
     func delete(_ id: UUID) {
         customTemplates.removeAll { $0.id == id }
+        if let accountID { ATHLTHAccountLibraryDeletions.record(.runningWorkout, id, userID: accountID) }
         persist()
     }
 
