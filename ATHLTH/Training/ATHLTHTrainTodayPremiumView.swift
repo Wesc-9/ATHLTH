@@ -1212,51 +1212,13 @@ struct ATHLTHTrainTodayPremiumView: View {
 
     private var competitionSection: some View {
         Button(action: onCompetition) {
-            ZStack(alignment: .leading) {
-                GeometryReader { imageGeometry in
-                    Image("ATHLTHTrackRace")
-                        .resizable()
-                        .scaledToFill()
-                        .saturation(0.25)
-                        .frame(
-                            width: imageGeometry.size.width,
-                            height: 79
-                        )
-                        .clipped()
-                        .allowsHitTesting(false)
-                }
-                .frame(height: 79)
-                .allowsHitTesting(false)
-                LinearGradient(
-                    colors: [
-                        ATHLTHTrainDesign.bronze.opacity(0.95),
-                        Color.black.opacity(0.35)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .allowsHitTesting(false)
-                HStack(spacing: 13) {
-                    Image(systemName: "trophy")
-                        .font(.system(size: 19, weight: .medium))
-                        .frame(width: 32)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("Competition", "Konkurranse"))
-                            .font(.system(size: 17, weight: .medium, design: .serif))
-                        Text(tr("Challenge friends. Compete together.", "Utfordre venner. Konkurrer sammen."))
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(15)
+            pictureCard(
+                icon: "trophy", title: tr("Competition", "Konkurranse"),
+                detail: tr("Challenge friends. Compete together.", "Utfordre venner. Konkurrer sammen."),
+                detailWidth: 124
+            ) {
+                ATHLTHCompetitionTrackArtwork()
             }
-            .frame(height: 79)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("athlth-train-competition-entry")
@@ -1264,44 +1226,70 @@ struct ATHLTHTrainTodayPremiumView: View {
 
     private var ghostRaceShortcut: some View {
         Button(action: onGhost) {
-            HStack(spacing: 13) {
-                Image(systemName: "flag.checkered")
-                    .font(.system(size: 19, weight: .medium))
-                    .frame(width: 32)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Ghost Race")
-                        .font(.system(size: 17, weight: .medium, design: .serif))
-                    Text(tr("Race a route, time or previous run.", "Løp mot en rute, måltid eller tidligere økt."))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        // Two short lines leave the runner and the ghost clear.
-                        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 150, alignment: .leading)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .accessibilityHidden(true)
+            pictureCard(
+                icon: "flag.checkered", title: "Ghost Race",
+                detail: tr("Race a route, time or previous run.", "Løp mot en rute, måltid eller tidligere økt."),
+                detailWidth: 150
+            ) {
+                cardArtwork("GhostRaceHero", share: 0.66, maximumWidth: 300, fadeEnd: 0.46, lift: 0.03)
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
-            .background { ghostRaceArtwork }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("athlth-train-ghost-race-entry")
     }
 
-    /// The runner and the ghost stand on the right and fade into the card.
-    private var ghostRaceArtwork: some View {
+    /// Competition and Ghost Race: text on the left, artwork clear on the right.
+    private func pictureCard<Artwork: View>(
+        icon: String, title: String, detail: String, detailWidth: CGFloat,
+        @ViewBuilder artwork: () -> Artwork
+    ) -> some View {
+        HStack(spacing: 13) {
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 17, weight: .medium, design: .serif))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Two short lines leave the faces clear.
+                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : detailWidth, alignment: .leading)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .shadow(color: .black.opacity(0.6), radius: 3)
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .background {
+            artwork()
+                // Large text runs across the picture.
+                .opacity(dynamicTypeSize.isAccessibilitySize ? 0.3 : 1)
+                .background(ATHLTHTheme.isMidnight
+                    ? ATHLTHTrainDesign.bronze : Color(red: 0.11, green: 0.14, blue: 0.21))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(Rectangle())
+    }
+
+    /// The picture stands on the right and fades into the card. `lift` moves
+    /// it up by a share of its width, so that the faces are in view.
+    private func cardArtwork(
+        _ name: String, share: CGFloat, maximumWidth: CGFloat, fadeEnd: CGFloat, lift: CGFloat
+    ) -> some View {
         GeometryReader { card in
-            let width = min(card.size.width * 0.66, 300)
-            Image("GhostRaceHero")
+            let width = min(card.size.width * share, maximumWidth)
+            Image(name)
                 .resizable()
                 .scaledToFit()
                 .frame(width: width)
@@ -1309,20 +1297,14 @@ struct ATHLTHTrainTodayPremiumView: View {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .black.opacity(0.35), location: 0.22),
-                            .init(color: .black, location: 0.46)
+                            .init(color: .black.opacity(0.35), location: fadeEnd * 0.48),
+                            .init(color: .black, location: fadeEnd)
                         ],
                         startPoint: .leading, endPoint: .trailing)
                 }
-                // Large text runs across the picture.
-                .opacity(dynamicTypeSize.isAccessibilitySize ? 0.3 : 1)
-                .offset(y: -width * 0.03)
+                .offset(y: -width * lift)
                 .frame(width: card.size.width, height: card.size.height, alignment: .topTrailing)
         }
-        .background(ATHLTHTheme.isMidnight
-            ? ATHLTHTrainDesign.bronze : Color(red: 0.11, green: 0.14, blue: 0.21))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     @inline(never)
