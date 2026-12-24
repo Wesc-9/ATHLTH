@@ -8574,9 +8574,9 @@ struct ATHLTHProfileView: View {
             pullDownFadeBridge: true,
             lightweightScrolling: true,
             warmHomePalette: true,
-            sheetOverlapOverride: 8,
+            sheetOverlapOverride: ATHLTHProfileHeroIdentityView.sheetOverlap,
             fullWidthSheet: true,
-            fadeBridgeIntensity: 0.58,
+            fadeBridgeIntensity: 0.18,
             performanceArea: .profile
         ) {
             profileHero
@@ -8961,9 +8961,7 @@ struct ATHLTHProfileView: View {
         ) {
             ATHLTHProfileHeaderPickerView(
                 currentArtwork:
-                    session.profile
-                        .headerArtworkName ??
-                    "ProfileHero",
+                    ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName),
                 hasCustomImage:
                     session.profile
                         .headerImageURL != nil,
@@ -9352,7 +9350,7 @@ struct ATHLTHProfileView: View {
                     heroStatRow
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 18)
+                .padding(.bottom, 10 + ATHLTHProfileHeroIdentityView.sheetOverlap)
                 .shadow(
                     color:
                         Color.black.opacity(0.28),
@@ -9361,7 +9359,7 @@ struct ATHLTHProfileView: View {
                 )
             }
         }
-        .frame(height: ATHLTHProfileHeroIdentityView.ownHeroHeight)
+        .frame(height: ATHLTHProfileHeroIdentityView.ownHeroHeight + ATHLTHProfileHeroIdentityView.sheetOverlap - 8)
         .clipped()
     }
 
@@ -9779,9 +9777,7 @@ struct ATHLTHProfileView: View {
                         .scaledToFill()
                 default:
                     Image(
-                        session.profile
-                            .headerArtworkName ??
-                        "ProfileHero"
+                        ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName)
                     )
                     .resizable()
                     .interpolation(.high)
@@ -9790,9 +9786,7 @@ struct ATHLTHProfileView: View {
             }
         } else {
             Image(
-                session.profile
-                    .headerArtworkName ??
-                "ProfileHero"
+                ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName)
             )
             .resizable()
             .interpolation(.high)
@@ -10138,7 +10132,7 @@ struct ATHLTHProfileView: View {
             let bootstrap =
                 try await accountService
                     .updateProfileHeader(
-                        artworkName: artwork,
+                        artworkName: ATHLTHProfileHeaderArtwork.stored(artwork),
                         imageURL: nil
                     )
 
@@ -10548,16 +10542,7 @@ private struct ATHLTHProfileHeaderPickerView:
     let onDimStrengthCommit:
         (Double) -> Void
 
-    private let artworkOptions = [
-        "ProfileHero",
-        "HomeHero",
-        "TrainHero",
-        "GoalRunning",
-        "GoalMountain",
-        "GoalStrength",
-        "GoalAdventure",
-        "GoalRecovery"
-    ]
+    private let artworkOptions = ATHLTHProfileHeaderArtwork.choices
 
     private let columns = [
         GridItem(

@@ -9,6 +9,7 @@ struct ATHLTHSocialStatusAvatar: View {
 
     let profile: SocialProfileCard
     let size: CGFloat
+    var onArtwork = false
 
     private var mutual: Bool {
         social.isMutualFollow(profile.userID)
@@ -23,7 +24,7 @@ struct ATHLTHSocialStatusAvatar: View {
     }
 
     var body: some View {
-        SocialAvatar(profile: profile, size: size)
+        SocialAvatar(profile: profile, size: size, onArtwork: onArtwork)
             .padding(training || online ? 4 : 0)
             .overlay {
                 if training {

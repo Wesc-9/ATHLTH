@@ -1813,6 +1813,7 @@ struct HomePersonalRecentActivitySection: View {
                                         Image(systemName: "xmark")
                                             .accessibilityLabel(ATHLTHLocalization.choose(english: "Close profile", norwegian: "Lukk profil"))
                                     }
+                                    .tint(.white)
                                 }
                             }
                     }
