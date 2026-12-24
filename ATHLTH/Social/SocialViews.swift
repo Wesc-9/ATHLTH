@@ -2304,16 +2304,18 @@ struct FriendProfileView: View {
             ? profile.trophies.prefix(4).map { ATHLTHShowcaseItem.award($0.trophyID) }
             : ATHLTHShowcaseItem.decode(shared.selection.joined(separator: ","))
         return VStack(alignment: .leading, spacing: 12) {
-            Label(ATHLTHProfileSharedSection.achievements.title, systemImage: "rosette").font(.headline)
+            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.achievements.title, icon: "rosette") { EmptyView() }
             HStack(alignment: .top, spacing: 6) {
                 ForEach(items) { item in
                     switch item {
                     case .record(let kind):
                         if let value = shared.records[kind.rawValue] {
                             VStack(spacing: 4) {
-                                Image(systemName: kind.icon).font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                Text(value).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
-                                Text(kind.shortTitle).font(.caption2).lineLimit(2)
+                                ATHLTHRecordMark(kind: kind).padding(.bottom, 2)
+                                Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                                Text(kind.showcaseTitle).font(.system(size: 10)).lineLimit(2).minimumScaleFactor(0.8)
+                                    .multilineTextAlignment(.center)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }.frame(maxWidth: .infinity)
                         }
                     case .award(let id):

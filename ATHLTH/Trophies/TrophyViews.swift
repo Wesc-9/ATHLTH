@@ -67,6 +67,7 @@ struct TrophyCollectionView: View {
     @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @State private var share: ATHLTHSharePayload?
+    @State private var opened: ATHLTHAwardSheet.Target?
     @State private var localRecordValues: [ProfileFeaturedRecordKind: String] = [:]
     private let stats: ProfilePerformanceStats?
     private let healthRecords: [HealthPersonalRecord]
@@ -179,7 +180,13 @@ struct TrophyCollectionView: View {
                 spacing: 18
             ) {
                 if canEdit {
-                    premiumHero
+                    if selectedTab == .shelf {
+                        ATHLTHShowcaseDisplayCase(items: selection, recordValues: recordValues, awards: trophies.trophies) { item in
+                            if let item { opened = .item(item) } else { opened = .add }
+                        }
+                    } else {
+                        premiumHero
+                    }
                     premiumTabControl
 
                     switch selectedTab {
@@ -210,8 +217,12 @@ struct TrophyCollectionView: View {
         .navigationTitle(ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $share) { payload in ATHLTHShareSheet(payload: payload) }
-        .task(id: owner) { localRecordValues = [:]; share = nil; await refreshRecords() }
-        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { share = nil; localRecordValues = [:] } }
+        .sheet(item: $opened) { target in
+            ATHLTHAwardSheet(target: target, knownValues: recordValues, stats: stats,
+                             healthRecords: healthRecords, performanceWorkouts: performanceWorkouts)
+        }
+        .task(id: owner) { localRecordValues = [:]; share = nil; opened = nil; await refreshRecords() }
+        .onChange(of: session.signedIn) { _, signedIn in if !signedIn { share = nil; opened = nil; localRecordValues = [:] } }
     }
 
     private var heroEyebrow:
@@ -579,63 +590,36 @@ struct TrophyCollectionView: View {
         }
     }
 
+    /// The chosen achievements themselves are in the display case above.
     private var shelfContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ATHLTHUnifiedCard(compact: true) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text(ATHLTHLocalization.choose(english: "On your profile", norwegian: "På profilen din"))
-                            .font(.headline)
-                        Spacer()
-                        Text("\(selection.count)/\(ATHLTHShowcaseItem.limit)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                    }
-                    ATHLTHShowcaseShelf(items: selection, recordValues: recordValues,
-                                       awards: trophies.trophies) { item in
-                        if let item { openShare(item) } else { selectedTab = .records }
-                    }
-                    Text(ATHLTHLocalization.choose(english: "Choose or remove awards in the tabs below. Selection follows your account.", norwegian: "Velg eller fjern utmerkelser i fanene. Valgene følger kontoen din."))
-                        .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
-                }
-            }
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(selection) { item in
-                HStack(spacing: 12) {
-                    switch item {
-                    case .record(let kind):
-                        Image(systemName: kind.icon).frame(width: 38)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(kind.title).font(.subheadline.weight(.semibold))
-                            Text(recordValues[kind] ?? "—").font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
-                        }
-                    case .award(let id):
-                        if let award = trophies.trophies.first(where: { $0.id == id && !$0.isPrivateGoalAward }) {
-                            ATHLTHTrophyCoreView(trophy: award, size: 36).frame(width: 38)
-                            Text(award.title).font(.subheadline.weight(.semibold))
-                        } else {
-                            Text(ATHLTHLocalization.choose(english: "Award not loaded", norwegian: "Utmerkelse ikke lastet"))
-                        }
-                    }
-                    Spacer()
-                    Button { openShare(item) } label: {
-                        Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
-                    }.disabled(!shareable(item))
-                    Button { toggle(item) } label: {
-                        Image(systemName: "minus.circle").frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Remove from showcase", norwegian: "Fjern fra utstilling"))
+                Button { opened = .item(item) } label: {
+                    ATHLTHAwardRow(item: item, value: value(of: item), award: award(of: item))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(ATHLTHTheme.primaryText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 17))
             }
-            if selection.count == ATHLTHShowcaseItem.limit {
-                Text(ATHLTHLocalization.choose(english: "Remove an item to add another.", norwegian: "Fjern én utmerkelse for å velge en ny."))
-                    .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+            if selection.count < ATHLTHShowcaseItem.limit {
+                Button { opened = .add } label: {
+                    Label(ATHLTHLocalization.choose(english: "Add achievement", norwegian: "Legg til utmerkelse"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
         }
+    }
+
+    private func value(of item: ATHLTHShowcaseItem) -> String? {
+        guard case .record(let kind) = item else { return nil }
+        return recordValues[kind]
+    }
+
+    private func award(of item: ATHLTHShowcaseItem) -> TrophyProgressItem? {
+        guard case .award(let id) = item else { return nil }
+        return trophies.trophies.first { $0.id == id && !$0.isPrivateGoalAward }
     }
 
     private func shareable(_ item: ATHLTHShowcaseItem) -> Bool {
@@ -677,6 +661,21 @@ struct TrophyCollectionView: View {
         }
     }
 
+    private func recordSummary(_ kind: ProfileFeaturedRecordKind) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ATHLTHRecordMark(kind: kind, size: 42)
+            Text(recordValues[kind] ?? "—").font(.title2.bold().monospacedDigit())
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .lineLimit(1).minimumScaleFactor(0.5)
+            Text(kind.showcaseTitle).font(.caption.weight(.medium)).lineLimit(2)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .frame(minHeight: 30, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
     private var recordsContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !recordValues.values.contains(where: { available($0) }) {
@@ -692,15 +691,8 @@ struct TrophyCollectionView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
                         ForEach(kinds) { kind in
                             VStack(alignment: .leading, spacing: 8) {
-                                Image(systemName: kind.icon).font(.title2)
-                                    .foregroundStyle(ATHLTHTheme.accent)
-                                    .frame(width: 42, height: 42)
-                                    .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 12))
-                                Text(recordValues[kind] ?? "—").font(.title2.bold().monospacedDigit())
-                                    .lineLimit(1).minimumScaleFactor(0.5)
-                                Text(kind.title).font(.caption.weight(.medium)).lineLimit(2)
-                                    .foregroundStyle(ATHLTHTheme.mutedText)
-                                    .frame(minHeight: 30, alignment: .topLeading)
+                                Button { opened = .item(.record(kind)) } label: { recordSummary(kind) }
+                                    .buttonStyle(.plain)
                                 selectionActions(.record(kind))
                             }
                             .padding(12).frame(maxWidth: .infinity, alignment: .leading)

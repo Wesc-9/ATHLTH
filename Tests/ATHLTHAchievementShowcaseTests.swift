@@ -33,6 +33,15 @@ final class ATHLTHAchievementShowcaseTests: XCTestCase {
         XCTAssertEqual(ATHLTHShowcaseItem.decode(ATHLTHShowcaseItem.encode(items + items)), items)
     }
 
+    func testSwappingKeepsThePlaceAndNeverShowsTheSameTwice() {
+        let items: [ATHLTHShowcaseItem] = [.record(.fastest1K), .award("a"), .record(.longestRun)]
+        XCTAssertEqual(ATHLTHShowcaseItem.replacing(.award("a"), with: .award("b"), in: items),
+                       [.record(.fastest1K), .award("b"), .record(.longestRun)])
+        XCTAssertEqual(ATHLTHShowcaseItem.replacing(.award("a"), with: .record(.fastest1K), in: items),
+                       [.award("a"), .record(.fastest1K), .record(.longestRun)])
+        XCTAssertEqual(ATHLTHShowcaseItem.replacing(.award("missing"), with: .award("b"), in: items), items)
+    }
+
     func testLegacyRecordEditorRetainsAwards() {
         let items: [ATHLTHShowcaseItem] = [.award("a"), .record(.fastest1K), .award("b")]
         let updated = ATHLTHShowcaseItem.replacingRecords([.fastest5K, .fastest10K, .longestRun], in: items)

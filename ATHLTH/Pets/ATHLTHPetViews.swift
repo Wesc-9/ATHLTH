@@ -57,26 +57,11 @@ struct ATHLTHPetProfileSection: View {
         let visiblePets = pets.visiblePets
         return Group {
             if !visiblePets.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "pawprint.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(ATHLTHPetStyle.bronze)
-                            .frame(width: 25, height: 25)
-                            .background(
-                                ATHLTHTheme.premiumGoldSoft.opacity(0.50),
-                                in: RoundedRectangle(cornerRadius: 9)
-                            )
-                        Text(ATHLTHLocalization.choose(
-                            english: "Training companions",
-                            norwegian: "Mine turkamerater"
-                        ))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(ATHLTHPetStyle.ink)
-                        Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 11) {
+                    ATHLTHProfileCardHeader(title: ATHLTHLocalization.choose(
+                        english: "Training companions", norwegian: "Mine turkamerater"
+                    ), icon: "pawprint.fill") {
                         Text("\(visiblePets.count)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPetStyle.muted)
                     }
 
                     ForEach(visiblePets) { pet in
@@ -110,20 +95,8 @@ struct ATHLTHPetProfileSection: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(9)
-                .background(
-                    LinearGradient(
-                        colors: [.white.opacity(0.97),
-                                 ATHLTHTheme.premiumGoldSoft.opacity(0.13)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    in: RoundedRectangle(cornerRadius: 21, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 21, style: .continuous)
-                        .strokeBorder(ATHLTHPetStyle.border.opacity(0.53), lineWidth: 0.8)
-                }
+                .padding(15)
+                .athlthTrainPaper()
             }
         }
         .task {

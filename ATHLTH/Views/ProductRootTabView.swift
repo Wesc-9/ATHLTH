@@ -8482,7 +8482,7 @@ struct ATHLTHProfileView: View {
     @State private var profileTool: ProfileTool?
     @State private var showingAchievements = false
     @State private var sharedSummaryTask: Task<Void, Never>?
-    @State private var selectedAwardShare: ATHLTHSharePayload?
+    @State private var openedAward: ATHLTHAwardSheet.Target?
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
     @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
@@ -8581,15 +8581,6 @@ struct ATHLTHProfileView: View {
             profileHero
         } content: {
             LazyVStack(spacing: 12) {
-                if session.signedIn {
-                    NavigationLink {
-                        ATHLTHCustomizeProfileView(onLayoutChanged: applyProfileLayout)
-                    } label: {
-                        ATHLTHCustomizeProfileRow()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-profile-customize")
-                }
                 ForEach(currentLayout.presentationSections) { section in
                     VStack(spacing: 0) { profileSectionContent(section) }
                 }
@@ -8613,16 +8604,24 @@ struct ATHLTHProfileView: View {
             for: .navigationBar
         )
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ATHLTHProfileHeroToolbarItem {
+                if session.signedIn {
+                    NavigationLink {
+                        ATHLTHCustomizeProfileView(onLayoutChanged: applyProfileLayout)
+                    } label: {
+                        ATHLTHProfileHeroToolbarIcon(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Customize profile", norwegian: "Tilpass profil"))
+                    .accessibilityIdentifier("athlth-profile-customize")
+                }
                 if social.privacy?.userID == session.profile.userID,
                    social.privacy?.profileVisibility == "public" {
                     Button {
                         profileTool = .share
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 13, weight: .medium))
-                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
+                        ATHLTHProfileHeroToolbarIcon(systemName: "square.and.arrow.up")
                     }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
                 }
             }
             if showsCloseButton {
@@ -8768,7 +8767,7 @@ struct ATHLTHProfileView: View {
         pendingProfileHeaderUploadData = nil
         showingProfileHeaderUploadPreview = false
         showingHeaderPicker = false
-        selectedAwardShare = nil; showingAchievements = false
+        openedAward = nil; showingAchievements = false
         profilePhotoError = nil
         cachedFeaturedRecordValues = [:]
         sharedSummaryTask?.cancel()
@@ -8822,8 +8821,9 @@ struct ATHLTHProfileView: View {
 
     private var profileToolPresentation: some View {
         profileLifecycle
-        .sheet(item: $selectedAwardShare) { payload in
-            ATHLTHShareSheet(payload: payload)
+        .sheet(item: $openedAward) { target in
+            ATHLTHAwardSheet(target: target, knownValues: showcaseRecordValues, stats: performanceStats,
+                             healthRecords: personalRecords, performanceWorkouts: profilePerformanceWorkoutHistory)
         }
         .sheet(isPresented: $showingAchievements) {
             NavigationStack {
@@ -9156,40 +9156,29 @@ struct ATHLTHProfileView: View {
     }
 
     private var profileAchievements: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 11) {
             Button { showingAchievements = true } label: {
-                HStack {
-                    Label(ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"), systemImage: "rosette")
-                        .font(.headline)
-                    Spacer()
-                    Label(ATHLTHLocalization.choose(english: "Show all", norwegian: "Se alle"), systemImage: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
+                ATHLTHProfileCardHeader(title: ATHLTHLocalization.choose(english: "Achievements", norwegian: "Utmerkelser"), icon: "rosette") {
+                    ATHLTHProfileCardAction(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
                 }
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             ATHLTHShowcaseShelf(items: visibleShowcase, recordValues: showcaseRecordValues,
                                awards: trophyStore.trophies) { item in
-                guard let item, session.signedIn, profileRecords.ownsSelection(for: session.profile.userID),
+                guard session.signedIn, profileRecords.ownsSelection(for: session.profile.userID),
                       trophyStore.ownsShowcase(for: session.profile.userID) else {
                     showingAchievements = true
                     return
                 }
-                switch item {
-                case .record(let kind):
-                    if let value = showcaseRecordValues[kind], !value.isEmpty, value != "—", value != "-" {
-                        selectedAwardShare = .record(owner: session.profile.userID, kind: kind, value: value)
-                    } else { showingAchievements = true }
-                case .award(let id):
-                    if let trophy = trophyStore.trophies.first(where: { $0.id == id && $0.isUnlocked && !$0.isPrivateGoalAward }) {
-                        selectedAwardShare = .award(owner: session.profile.userID, trophy: trophy)
-                    } else { showingAchievements = true }
+                if let item {
+                    openedAward = .item(item)
+                } else {
+                    openedAward = .add
                 }
             }
         }
-        .padding(14)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthTrainPaper()
     }
@@ -9349,7 +9338,9 @@ struct ATHLTHProfileView: View {
                                 ? ""
                                 : "@\(session.profile.username)",
                             trainingFocus: trainingIdentityFocus?.title,
-                            bio: session.profile.bio
+                            bio: session.profile.bio,
+                            // Room for the two small buttons at the top right.
+                            nameTrailingInset: 72
                         )
 
                     }
@@ -9662,8 +9653,7 @@ struct ATHLTHProfileView: View {
             destination:
                 AnyView(
                     ProfileGearManagerView()
-                ),
-            compact: true
+                )
         ) {
             if featuredGear.isEmpty {
                 NavigationLink {
@@ -9723,8 +9713,7 @@ struct ATHLTHProfileView: View {
             title: ATHLTHProfileSharedSection.photos.title,
             icon: "photo.on.rectangle.angled",
             actionTitle: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"),
-            destination: AnyView(ProfileHighlightsManagerView()),
-            compact: true
+            destination: AnyView(ProfileHighlightsManagerView())
         ) {
             ATHLTHProfilePhotoStrip(owner: session.profile.userID)
         }
@@ -9735,69 +9724,24 @@ struct ATHLTHProfileView: View {
         icon: String,
         actionTitle: String,
         destination: AnyView,
-        compact: Bool = false,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: compact ? 8 : 12
-        ) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(
-                        .system(
-                            size: 16,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme.accentDeep
-                    )
-
-                Text(title)
-                    .font(
-                        compact ? .headline : .title3.weight(.bold)
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme.primaryText
-                    )
-
-                Spacer()
-
+        VStack(alignment: .leading, spacing: 11) {
+            ATHLTHProfileCardHeader(title: title, icon: icon) {
                 NavigationLink {
                     destination
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(actionTitle)
-                        Image(
-                            systemName:
-                                "chevron.right"
-                        )
-                    }
-                    .font(
-                        .caption.weight(
-                            .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme.accentDeep
-                    )
+                    ATHLTHProfileCardAction(title: actionTitle)
                 }
                 .buttonStyle(.plain)
             }
 
             content()
         }
-        // Only the gear preview opts into smaller section insets.
-        .padding(compact ? 10 : 14)
-        .background {
-            // The shadow follows the plain shape, not the images inside it.
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.035), radius: 14, y: 6)
-        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainPaper()
     }
-
 
     private var featuredRecordKinds:
         [ProfileFeaturedRecordKind] {
