@@ -8378,37 +8378,6 @@ struct ATHLTHSwipeBackEnabler: UIViewControllerRepresentable {
     }
 }
 
-/// Live status changes often. Observe it only here, so the whole profile is
-/// not rebuilt each time a friend goes online or a workout is updated.
-/// The ring follows the owner's own status-sharing choices.
-private struct ATHLTHOwnPresenceRing: View {
-    @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
-    let userID: UUID
-
-    private var colors: [Color]? {
-        if social.privacy?.shareTrainingPresence == true, realtime.isTrainingNow(userID) {
-            return [Color(red: 0.96, green: 0.72, blue: 0.35), Color(red: 0.87, green: 0.46, blue: 0.16)]
-        }
-        if social.privacy?.showOnlineStatus == true, realtime.isOnline(userID) {
-            return [Color(red: 0.24, green: 0.68, blue: 0.37), Color(red: 0.24, green: 0.68, blue: 0.37)]
-        }
-        return nil
-    }
-
-    var body: some View {
-        if let colors {
-            Circle()
-                .strokeBorder(
-                    LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 3
-                )
-                .padding(-4)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
 /// Small thumbnails decoded at the size they are shown, never the full photo.
 private struct ATHLTHProfilePhotoStrip: View {
     @EnvironmentObject private var social: SocialStore
@@ -8960,11 +8929,11 @@ struct ATHLTHProfileView: View {
                 $showingHeaderPicker
         ) {
             ATHLTHProfileHeaderPickerView(
-                currentArtwork:
-                    ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName),
-                hasCustomImage:
-                    session.profile
-                        .headerImageURL != nil,
+                name: session.profile.displayName,
+                username: session.profile.username,
+                avatarURL: session.profile.avatarURL,
+                currentArtwork: ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName),
+                customImageURL: session.profile.headerImageURL,
                 selectedPhoto:
                     $selectedHeaderPhoto,
                 dimStrength:
@@ -8985,6 +8954,7 @@ struct ATHLTHProfileView: View {
                     ),
                 isUpdating:
                     updatingProfileHeader,
+                errorMessage: profilePhotoError,
                 onSelectArtwork: { artwork in
                     Task {
                         await setProfileHeaderArtwork(
@@ -9252,9 +9222,6 @@ struct ATHLTHProfileView: View {
                                 editProfileDestination
                             } label: {
                                 profileAvatar
-                                    .overlay {
-                                        ATHLTHOwnPresenceRing(userID: session.profile.userID)
-                                    }
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(
@@ -10140,7 +10107,6 @@ struct ATHLTHProfileView: View {
             session.applyBackendBootstrap(
                 bootstrap
             )
-            showingHeaderPicker = false
             await social.refresh()
         } catch {
             guard isCurrentProfileOwner(owner) else { return }
@@ -10517,379 +10483,6 @@ private struct ATHLTHProfileMediaUploadPreview:
                         )
                     ) {
                         onCancel()
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct ATHLTHProfileHeaderPickerView:
-    View
-{
-    @Environment(\.dismiss)
-    private var dismiss
-
-    let currentArtwork: String
-    let hasCustomImage: Bool
-    @Binding var selectedPhoto:
-        PhotosPickerItem?
-    @Binding var dimStrength: Double
-    let isUpdating: Bool
-    let onSelectArtwork:
-        (String) -> Void
-    let onDimStrengthCommit:
-        (Double) -> Void
-
-    private let artworkOptions = ATHLTHProfileHeaderArtwork.choices
-
-    private let columns = [
-        GridItem(
-            .flexible(),
-            spacing: 10
-        ),
-        GridItem(
-            .flexible(),
-            spacing: 10
-        )
-    ]
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(
-                    alignment: .leading,
-                    spacing: 18
-                ) {
-                    PhotosPicker(
-                        selection:
-                            $selectedPhoto,
-                        matching: .images
-                    ) {
-                        HStack(spacing: 12) {
-                            Image(
-                                systemName:
-                                    "photo.badge.plus"
-                            )
-                            .font(
-                                .system(
-                                    size: 18,
-                                    weight:
-                                        .semibold
-                                )
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .accentDeep
-                            )
-                            .frame(
-                                width: 42,
-                                height: 42
-                            )
-                            .background(
-                                ATHLTHTheme
-                                    .accentSoft,
-                                in:
-                                    RoundedRectangle(
-                                        cornerRadius:
-                                            13,
-                                        style:
-                                            .continuous
-                                    )
-                            )
-
-                            VStack(
-                                alignment:
-                                    .leading,
-                                spacing: 3
-                            ) {
-                                Text(
-                                    ATHLTHLocalization.choose(
-                                        english:
-                                            "Choose from Photos",
-                                        norwegian:
-                                            "Velg fra Bilder"
-                                    )
-                                )
-                                .font(
-                                    .headline
-                                )
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .primaryText
-                                )
-
-                                Text(
-                                    ATHLTHLocalization.choose(
-                                        english:
-                                            "Crop it to the profile header before it is safety checked and published.",
-                                        norwegian:
-                                            "Juster utsnittet før bildet sikkerhetskontrolleres og publiseres."
-                                    )
-                                )
-                                .font(.caption)
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .mutedText
-                                )
-                            }
-
-                            Spacer()
-
-                            if hasCustomImage {
-                                Image(
-                                    systemName:
-                                        "checkmark.circle.fill"
-                                )
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .vitality
-                                )
-                            }
-                        }
-                        .padding(14)
-                        .background(
-                            Color.white.opacity(
-                                0.90
-                            ),
-                            in:
-                                RoundedRectangle(
-                                    cornerRadius: 22,
-                                    style:
-                                        .continuous
-                                )
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isUpdating)
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 9
-                    ) {
-                        HStack {
-                            Label(
-                                ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "Dim header",
-                                        norwegian:
-                                            "Demp header"
-                                    ),
-                                systemImage:
-                                    "circle.lefthalf.filled"
-                            )
-                            .font(
-                                .subheadline
-                                    .weight(
-                                        .semibold
-                                    )
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .primaryText
-                            )
-
-                            Spacer()
-
-                            Text(
-                                "\(Int((dimStrength * 100).rounded()))%"
-                            )
-                            .font(
-                                .caption
-                                    .weight(
-                                        .semibold
-                                    )
-                                    .monospacedDigit()
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .mutedText
-                            )
-                        }
-
-                        Slider(
-                            value:
-                                Binding(
-                                    get: {
-                                        dimStrength
-                                    },
-                                    set: { value in
-                                        dimStrength =
-                                            min(
-                                                max(
-                                                    value,
-                                                    0
-                                                ),
-                                                0.45
-                                            )
-                                    }
-                                ),
-                            in: 0...0.45,
-                            step: 0.05,
-                            onEditingChanged: {
-                                editing in
-
-                                if !editing {
-                                    onDimStrengthCommit(
-                                        dimStrength
-                                    )
-                                }
-                            }
-                        )
-                        .tint(
-                            ATHLTHTheme
-                                .accentDeep
-                        )
-                        .disabled(isUpdating)
-                        .accessibilityLabel(
-                            ATHLTHLocalization
-                                .choose(
-                                    english:
-                                        "Dim profile header",
-                                    norwegian:
-                                        "Demp profilheader"
-                                )
-                        )
-                    }
-                    .padding(14)
-                    .background(
-                        Color.white.opacity(
-                            0.90
-                        ),
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 20,
-                                style:
-                                    .continuous
-                            )
-                    )
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 10
-                    ) {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "ATHLTH images",
-                                norwegian:
-                                    "ATHLTH-bilder"
-                            )
-                        )
-                        .font(
-                            .headline
-                        )
-
-                        LazyVGrid(
-                            columns: columns,
-                            spacing: 10
-                        ) {
-                            ForEach(
-                                artworkOptions,
-                                id: \.self
-                            ) { artwork in
-                                Button {
-                                    onSelectArtwork(
-                                        artwork
-                                    )
-                                } label: {
-                                    ZStack(
-                                        alignment:
-                                            .topTrailing
-                                    ) {
-                                        Image(
-                                            artwork
-                                        )
-                                        .resizable()
-                                        .scaledToFill()
-                                        .athlthBoundedFill()
-                                        .frame(
-                                            height: 92
-                                        )
-                                        .clipShape(
-                                            RoundedRectangle(
-                                                cornerRadius:
-                                                    16,
-                                                style:
-                                                    .continuous
-                                            )
-                                        )
-
-                                        if !hasCustomImage &&
-                                            currentArtwork ==
-                                            artwork {
-                                            Image(
-                                                systemName:
-                                                    "checkmark.circle.fill"
-                                            )
-                                            .font(
-                                                .system(
-                                                    size: 20,
-                                                    weight:
-                                                        .semibold
-                                                )
-                                            )
-                                            .foregroundStyle(
-                                                .white
-                                            )
-                                            .shadow(
-                                                color:
-                                                    .black
-                                                    .opacity(
-                                                        0.35
-                                                    ),
-                                                radius: 4
-                                            )
-                                            .padding(8)
-                                        }
-                                    }
-                                }
-                                .buttonStyle(
-                                    .plain
-                                )
-                                .disabled(
-                                    isUpdating
-                                )
-                            }
-                        }
-                    }
-                }
-                .padding(16)
-            }
-            .background(
-                ATHLTHPremiumCanvas(
-                    accent:
-                        ATHLTHTheme
-                            .premiumGold
-                            .opacity(0.18)
-                )
-            )
-            .navigationTitle(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Profile header",
-                    norwegian:
-                        "Profilheader"
-                )
-            )
-            .navigationBarTitleDisplayMode(
-                .inline
-            )
-            .toolbar {
-                ToolbarItem(
-                    placement:
-                        .cancellationAction
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Close",
-                            norwegian:
-                                "Lukk"
-                        )
-                    ) {
                         dismiss()
                     }
                 }

@@ -19,8 +19,10 @@ struct ATHLTHProfileHeroIdentityView: View {
     static let ownHeroHeight: CGFloat = 236 + (reservedHeight - 108)
     /// Covers the sheet's rounded corners, so the page never shows through them.
     static let sheetOverlap: CGFloat = 30
-    static let visitedToolbarClearance: CGFloat = 44
-    static let visitedHeroHeight = ownHeroHeight + visitedToolbarClearance
+    /// Every profile has the same header height. The name keeps clear of the
+    /// buttons at the top right instead of pushing the header down.
+    static let visitedHeroHeight = ownHeroHeight
+    static let toolbarNameInset: CGFloat = 72
 
     private var visibleFocus: String? {
         Self.visibleMetadata(trainingFocus)

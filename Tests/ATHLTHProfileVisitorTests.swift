@@ -16,6 +16,8 @@ final class ATHLTHProfileVisitorTests: XCTestCase {
         for name in ATHLTHProfileHeaderArtwork.choices {
             XCTAssertNotNil(UIImage(named: name), name)
         }
+        XCTAssertEqual(Set(ATHLTHProfileHeaderArtwork.choices.map(ATHLTHProfileHeaderArtwork.title)).count,
+                       ATHLTHProfileHeaderArtwork.choices.count)
         XCTAssertFalse(ATHLTHProfileHeaderArtwork.choices.contains("HomeHero"))
     }
 

@@ -57,11 +57,12 @@ final class ProfileHeroIdentityLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testIdentityBandMatchesAvatarAndMenuHasSeparateClearance() {
+    func testIdentityBandMatchesAvatarAndEveryHeaderHasTheSameHeight() {
         XCTAssertEqual(ATHLTHProfileHeroIdentityView.avatarHeight, 84)
         XCTAssertGreaterThan(ATHLTHProfileHeroIdentityView.reservedHeight,
                              ATHLTHProfileHeroIdentityView.avatarHeight)
-        XCTAssertGreaterThanOrEqual(ATHLTHProfileHeroIdentityView.visitedHeroHeight -
-                                    ATHLTHProfileHeroIdentityView.ownHeroHeight, 44)
+        XCTAssertEqual(ATHLTHProfileHeroIdentityView.visitedHeroHeight,
+                       ATHLTHProfileHeroIdentityView.ownHeroHeight)
+        XCTAssertGreaterThanOrEqual(ATHLTHProfileHeroIdentityView.toolbarNameInset, 44)
     }
 }

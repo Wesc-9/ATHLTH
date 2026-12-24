@@ -1814,7 +1814,8 @@ struct FriendProfileView: View {
                         alignment: .center,
                         spacing: 14
                     ) {
-                        ATHLTHSocialStatusAvatar(
+                        // Online and training colors belong to the friends row.
+                        SocialAvatar(
                             profile: profile.card,
                             size: ATHLTHProfileHeroIdentityView.avatarHeight,
                             onArtwork: true
@@ -1835,7 +1836,8 @@ struct FriendProfileView: View {
                             ),
                             bio: profile.card.bio,
                             memberSince: visitScope.isMutual ? nil : ATHLTHProfileVisitorText.memberSince(profile.card.createdAt),
-                            profileUserID: userID
+                            profileUserID: userID,
+                            nameTrailingInset: ATHLTHProfileHeroIdentityView.toolbarNameInset
                         )
 
                     }

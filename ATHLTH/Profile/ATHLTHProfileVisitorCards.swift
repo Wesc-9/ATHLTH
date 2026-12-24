@@ -17,9 +17,26 @@ enum ATHLTHProfileHeaderArtwork {
 
     /// `HomeHero` is reserved for Home, and the account service rejects it.
     static let choices = [
-        standard, "ProfileHero", "TrainHero", "GoalRunning",
-        "GoalMountain", "GoalStrength", "GoalAdventure", "GoalRecovery"
+        standard, "ConversationStadiumHero", "GoalRunning", "ConversationGymHeroUnbranded",
+        "ProfileHero", "GoalMountain", "TrainHero", "GoalAdventure",
+        "GoalRecovery", "StudioMountainSunrise"
     ]
+
+    static func title(_ choice: String) -> String {
+        switch choice {
+        case standard: return ATHLTHLocalization.choose(english: "Weight plate", norwegian: "Vektskive")
+        case "ConversationStadiumHero": return ATHLTHLocalization.choose(english: "Stadium", norwegian: "Stadion")
+        case "GoalRunning": return ATHLTHLocalization.choose(english: "Running track", norwegian: "Løpebane")
+        case "ConversationGymHeroUnbranded": return ATHLTHLocalization.choose(english: "Gym", norwegian: "Treningsrom")
+        case "ProfileHero": return ATHLTHLocalization.choose(english: "Sunrise", norwegian: "Soloppgang")
+        case "GoalMountain": return ATHLTHLocalization.choose(english: "Mountains", norwegian: "Fjelltopp")
+        case "TrainHero": return ATHLTHLocalization.choose(english: "Ready to train", norwegian: "Klar for trening")
+        case "GoalAdventure": return ATHLTHLocalization.choose(english: "Coast", norwegian: "Kyst")
+        case "GoalRecovery": return ATHLTHLocalization.choose(english: "Calm", norwegian: "Ro")
+        case "StudioMountainSunrise": return ATHLTHLocalization.choose(english: "Winter", norwegian: "Vinter")
+        default: return ATHLTHLocalization.choose(english: "Image", norwegian: "Bilde")
+        }
+    }
 }
 
 enum ATHLTHProfileVisitorText {
