@@ -343,7 +343,7 @@ struct WatchRunWorkoutExperienceView: View {
             let diameter = min(viewport.size.width - 22, max(60, viewport.size.height - 54))
             VStack(spacing: 3) {
                 HStack {
-                    ATHLTHMarkShape(strokeScale: 0.72)
+                    ATHLTHMarkShape()
                         .fill(gold).frame(width: 25, height: 19)
                         .accessibilityHidden(true)
                     Spacer()

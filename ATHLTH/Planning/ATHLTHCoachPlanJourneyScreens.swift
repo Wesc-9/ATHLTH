@@ -126,7 +126,7 @@ struct ATHLTHCoachPlanGeneratingScreen: View {
                 // Use the canonical ATHLTH identity instead of a generic AI
                 // sparkle. Shared mark artwork is also used by onboarding,
                 // headers and the Apple Watch, with a lighter stroke here.
-                ATHLTHMarkShape(strokeScale: 0.74)
+                ATHLTHMarkShape()
                     .fill(Color.white.opacity(0.97))
                     .frame(width: 91, height: 67)
                     .accessibilityLabel("ATHLTH")

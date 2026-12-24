@@ -2938,7 +2938,7 @@ struct AIProgramBuilderView: View {
         let missing = standaloneIntake.validationIssues.count
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                ATHLTHMarkShape(strokeScale: 0.74)
+                ATHLTHMarkShape()
                     .fill(ATHLTHTrainDesign.bronze)
                     .frame(width: 40, height: 28)
                 VStack(alignment: .leading, spacing: 3) {
