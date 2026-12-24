@@ -469,6 +469,17 @@ struct ATHLTHCompetitionCreationView: View {
             )
         }
         .presentationDetents([.large])
+        #if targetEnvironment(simulator)
+        .task {
+            // App Store video: choose each format in turn.
+            guard ATHLTHStoreScene.requested == .compete else { return }
+            try? await Task.sleep(for: .seconds(15))
+            for choice in [ATHLTHCompetitionFormat.single, .league, .cup, .duel] {
+                withAnimation(.easeInOut(duration: 0.3)) { format = choice }
+                try? await Task.sleep(for: .seconds(1.6))
+            }
+        }
+        #endif
         .onAppear {
             guard !didInitialize else { return }
             didInitialize = true

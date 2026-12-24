@@ -810,6 +810,9 @@ final class IPhoneWorkoutStore:
     }
 
     func freshWorkoutHeartRate(at now: Date = Date()) -> Double? {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive, active != nil { return (152 + 5 * sin(now.timeIntervalSinceReferenceDate / 9)).rounded() }
+        #endif
         guard #available(iOS 26.0, *), let active, active.resumedAt != nil,
               let capture = nativeCapture, capture.workoutID == active.id else { return nil }
         return capture.freshHeartRate(at: now)
@@ -7302,8 +7305,8 @@ final class IPhoneWorkoutStore:
 
 #if targetEnvironment(simulator)
 extension IPhoneWorkoutStore {
-    /// App Store video only: an invented run that moves twelve times as fast
-    /// as a real one. No GPS, sensor, sound or storage is used.
+    /// App Store video only: an invented run that moves six times as fast as
+    /// a real one. The clip is played twice as fast again. No GPS, sensor, sound or storage is used.
     func startStoreDemo(route: [CLLocation], ghost: Bool) {
         guard ATHLTHStoreDemo.isActive, route.count > 60, active == nil else { return }
         let pace = ATHLTHStoreDemoRoute.secondsPerKilometer
@@ -7327,7 +7330,7 @@ extension IPhoneWorkoutStore {
             while position < Double(route.count - 2) {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, var current = self.active else { return }
-                position += 0.2 * 12 * 1_000 / pace / 10
+                position += 0.2 * 6 * 1_000 / pace / 10
                 Self.moveStoreDemo(&current, along: route, from: first, to: position, ghost: ghost)
                 self.active = current
             }

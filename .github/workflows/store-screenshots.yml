@@ -92,6 +92,9 @@ jobs:
 
   watch:
     name: Apple Watch
+    # One Mac at a time: two at once meant that the second never got one.
+    needs: phone
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 120
     steps:
