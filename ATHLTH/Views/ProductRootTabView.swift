@@ -8483,6 +8483,7 @@ struct ATHLTHProfileView: View {
     @State private var showingAchievements = false
     @State private var sharedSummaryTask: Task<Void, Never>?
     @State private var openedAward: ATHLTHAwardSheet.Target?
+    @State private var openedGear: ProfileGearCategory?
     @State private var profileLayout = ATHLTHProfileLayout()
     @State private var layoutOwner: UUID?
     @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
@@ -8767,7 +8768,7 @@ struct ATHLTHProfileView: View {
         pendingProfileHeaderUploadData = nil
         showingProfileHeaderUploadPreview = false
         showingHeaderPicker = false
-        openedAward = nil; showingAchievements = false
+        openedAward = nil; openedGear = nil; showingAchievements = false
         profilePhotoError = nil
         cachedFeaturedRecordValues = [:]
         sharedSummaryTask?.cancel()
@@ -8821,6 +8822,9 @@ struct ATHLTHProfileView: View {
 
     private var profileToolPresentation: some View {
         profileLifecycle
+        .sheet(item: $openedGear) { category in
+            ATHLTHGearSheet(category: category)
+        }
         .sheet(item: $openedAward) { target in
             ATHLTHAwardSheet(target: target, knownValues: showcaseRecordValues, stats: performanceStats,
                              healthRecords: personalRecords, performanceWorkouts: profilePerformanceWorkoutHistory)
@@ -9655,56 +9659,22 @@ struct ATHLTHProfileView: View {
                     ProfileGearManagerView()
                 )
         ) {
-            if featuredGear.isEmpty {
-                NavigationLink {
-                    ProfileGearManagerView()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(
-                            systemName:
-                                "plus.circle.fill"
-                        )
-                        .font(.title3)
-                        .foregroundStyle(
-                            ATHLTHTheme.accentDeep
-                        )
-
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    gear.items.isEmpty ? "Add shoes, watch, headphones or other gear." : "Choose the gear you want to show on your profile.",
-                                norwegian:
-                                    gear.items.isEmpty ? "Legg til sko, klokke, hodetelefoner eller annet utstyr." : "Velg utstyret du vil vise på profilen."
-                            )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            ATHLTHTheme.mutedText
-                        )
-
-                        Spacer()
-                    }
-                    .padding(12)
-                    .background(
-                        Color.black.opacity(
-                            0.025
-                        ),
-                        in: RoundedRectangle(
-                            cornerRadius: 16,
-                            style: .continuous
-                        )
-                    )
-                }
-                .buttonStyle(.plain)
-            } else {
                 HStack(spacing: 8) {
                     ForEach(
                         featuredGear
                     ) { item in
-                        ProfileGearTile(item: item)
+                        Button { openedGear = item.category } label: {
+                            ProfileGearTile(item: item)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(ATHLTHLocalization.choose(english: "Swap or add new", norwegian: "Bytt eller legg til ny"))
+                    }
+                    ForEach(ATHLTHProfileGearVisibilityPolicy.emptyPlaces(beside: featuredGear, limit: 3)) { category in
+                        Button { openedGear = category } label: { ATHLTHGearEmptyTile(category: category) }
+                            .buttonStyle(.plain)
                     }
                 }
-            }
         }
     }
 
@@ -9754,7 +9724,7 @@ struct ATHLTHProfileView: View {
 
     private var featuredGear:
         [ProfileGearItem] {
-        ATHLTHProfileGearVisibilityPolicy.visibleItems(gear.items, limit: 3)
+        ATHLTHProfileGearVisibilityPolicy.ordered(ATHLTHProfileGearVisibilityPolicy.visibleItems(gear.items, limit: 3))
     }
 
     private var profileWorkoutCount: Int {
