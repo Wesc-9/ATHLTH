@@ -2673,11 +2673,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, minHeight: 55)
                 .background(
-                    LinearGradient(
-                        colors: [ATHLTHTrainDesign.bronze,
-                                 Color(red: 0.70, green: 0.52, blue: 0.30)],
-                        startPoint: .leading, endPoint: .trailing
-                    ),
+                    ATHLTHTrainDesign.bronze,
                     in: RoundedRectangle(cornerRadius: 22)
                 )
             }
@@ -2771,11 +2767,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 55)
             .background(
-                LinearGradient(
-                    colors: [ATHLTHTrainDesign.bronze,
-                             Color(red: 0.69, green: 0.51, blue: 0.31)],
-                    startPoint: .leading, endPoint: .trailing
-                ),
+                ATHLTHTrainDesign.bronze,
                 in: RoundedRectangle(cornerRadius: 19)
             )
         }
