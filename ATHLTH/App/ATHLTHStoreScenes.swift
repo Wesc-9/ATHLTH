@@ -6,7 +6,7 @@ import UIKit
 /// The real app screens used in the App Store video, opened one at a time in
 /// the simulator with `--athlth-store-scene=<name>`. See ATHLTHStoreDemo.
 enum ATHLTHStoreScene: String {
-    case run, ghost, share, compete, library, plan, exercise, strength
+    case run, ghost, share, compete, library, plan, exercise, strength, welcome
 
     /// The pages of the plan wizard, and the finished plan.
     enum PlanPage: String { case goal, chosen, basics, week, ready }
@@ -48,6 +48,8 @@ struct ATHLTHStoreSceneView: View {
                 if let entry = exercises.entry(matchingLiveCanonicalName: "Bench Press") {
                     NavigationStack { ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil) }
                 } else { ProgressView() }
+            case .welcome:
+                OnboardingFlowView()
             case .strength:
                 if strength.activeWorkout == nil { ProgressView() } else { ActiveStrengthWorkoutView() }
             case .plan:
