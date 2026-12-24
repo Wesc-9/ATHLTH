@@ -1290,43 +1290,15 @@ final class SocialStore: ObservableObject {
         guard let scope = workoutLobbyRefreshScope, !socialBlockedIDs.contains(userID) else { return .empty }
         let revision = socialRevision
         do {
-            async let followerRowsTask = service.loadFollowers(for: userID)
-            async let followingRowsTask = service.loadFollowing(for: userID)
-
-            let loadedFollowers = try await followerRowsTask
-            let loadedFollowing = try await followingRowsTask
+            let record = try await service.loadFollowOverview(for: userID)
+            // Only the people named by the server are looked up.
+            let known = Set(visibleProfiles.map(\.userID))
+            let missing = Set(record.followers + record.following).subtracting(known)
+            let extra = (try? await service.loadProfileCards(Array(missing.prefix(200)))) ?? []
 
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
                   revision == socialRevision, !socialBlockedIDs.contains(userID) else { return .empty }
-            let excluded = socialBlockedIDs
-            let followerRows = loadedFollowers.filter { !excluded.contains($0.followerID) }
-            let followingRows = loadedFollowing.filter { !excluded.contains($0.followingID) }
-            let cardByID = Dictionary(
-                visibleProfiles.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first }
-            )
-
-            let followerProfiles = followerRows
-                .compactMap { cardByID[$0.followerID] }
-                .sorted {
-                    $0.resolvedName.localizedCaseInsensitiveCompare(
-                        $1.resolvedName
-                    ) == .orderedAscending
-                }
-
-            let followingProfiles = followingRows
-                .compactMap { cardByID[$0.followingID] }
-                .sorted {
-                    $0.resolvedName.localizedCaseInsensitiveCompare(
-                        $1.resolvedName
-                    ) == .orderedAscending
-                }
-
-            return SocialFollowOverview(
-                followerCount: followerRows.count,
-                followingCount: followingRows.count,
-                followers: followerProfiles,
-                following: followingProfiles
-            )
+            return record.overview(cards: visibleProfiles + extra, excluding: socialBlockedIDs)
         } catch is CancellationError {
             return .empty
         } catch {

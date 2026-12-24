@@ -1,14 +1,7 @@
 import SwiftUI
 
-extension ATHLTHVisitedProfilePolicy {
-    /// Followers can be opened unless the profile is closed to this visitor.
-    /// People who follow each other can always open them.
-    static func canOpenFollowList(visibility: String?, isMutual: Bool, isBlocked: Bool) -> Bool {
-        !isBlocked && (isMutual || visibility == "public")
-    }
-}
-
-/// Who another athlete follows, or is followed by.
+/// Who another athlete follows, or is followed by. Supabase decides whether the
+/// list can be opened and who is named in it.
 struct ATHLTHVisitedFollowList: View {
     let mode: ProfileFollowListMode
     let name: String

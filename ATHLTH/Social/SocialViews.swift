@@ -1836,7 +1836,7 @@ struct FriendProfileView: View {
 
                     }
 
-                    if profile.canViewDetails || canOpenFollowList(profile) {
+                    if profile.canViewDetails || followOverview.canOpen {
                         remoteProfileStats(profile)
                     } else {
                         Label(ATHLTHLocalization.choose(english: "Restricted profile", norwegian: "Begrenset profil"), systemImage: "lock.fill")
@@ -1945,17 +1945,12 @@ struct FriendProfileView: View {
         }
     }
 
-    private func canOpenFollowList(_ profile: SocialFriendProfile) -> Bool {
-        ATHLTHVisitedProfilePolicy.canOpenFollowList(
-            visibility: profile.card.profileVisibility, isMutual: visitScope.isMutual, isBlocked: visitScope.isBlocked)
-    }
-
     @ViewBuilder
     private func followStat(
         _ mode: ProfileFollowListMode, profile: SocialFriendProfile, count: Int,
         profiles: [SocialProfileCard], title: String, icon: String
     ) -> some View {
-        if canOpenFollowList(profile) {
+        if followOverview.canOpen, preview == nil {
             NavigationLink {
                 ATHLTHVisitedFollowList(mode: mode, name: profile.card.resolvedName, profiles: profiles, count: count)
             } label: {

@@ -37,16 +37,23 @@ final class ATHLTHProfileVisitorTests: XCTestCase {
         XCTAssertLessThan(host.sizeThatFits(in: CGSize(width: 361, height: 900)).height, 110)
     }
 
-    func testFollowersOpenUnlessTheProfileIsClosedToTheVisitor() {
-        func opens(_ visibility: String?, mutual: Bool = false, blocked: Bool = false) -> Bool {
-            ATHLTHVisitedProfilePolicy.canOpenFollowList(visibility: visibility, isMutual: mutual, isBlocked: blocked)
+    func testFollowListShowsOnlyWhoTheServerNames() throws {
+        let ola = UUID(), kari = UUID(), blocked = UUID()
+        let json = """
+        {"can_open": true, "follower_count": 4, "following_count": 0,
+         "followers": ["\(ola.uuidString.lowercased())", "\(kari.uuidString.lowercased())", "\(blocked.uuidString.lowercased())"], "following": []}
+        """
+        let record = try JSONDecoder().decode(SocialFollowOverviewRecord.self, from: Data(json.utf8))
+        func card(_ id: UUID, _ name: String) -> SocialProfileCard {
+            SocialProfileCard(userID: id, username: nil, displayName: name, bio: nil, avatarURL: nil,
+                              profileVisibility: "public", createdAt: nil, updatedAt: nil)
         }
-        XCTAssertTrue(opens("public"))
-        XCTAssertFalse(opens("private"))
-        XCTAssertFalse(opens("friends"))
-        XCTAssertFalse(opens(nil))
-        XCTAssertTrue(opens("private", mutual: true))
-        XCTAssertFalse(opens("public", mutual: true, blocked: true))
+        let overview = record.overview(cards: [card(ola, "Ola"), card(kari, "Kari"), card(blocked, "X"), card(UUID(), "Ukjent")],
+                                       excluding: [blocked])
+        XCTAssertTrue(overview.canOpen)
+        XCTAssertEqual(overview.followerCount, 4)
+        XCTAssertEqual(overview.followers.map(\.resolvedName), ["Kari", "Ola"])
+        XCTAssertFalse(SocialFollowOverview.empty.canOpen)
     }
 
     func testAutomaticPostTitlesFollowTheReader() {
