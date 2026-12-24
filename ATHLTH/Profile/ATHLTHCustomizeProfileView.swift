@@ -169,6 +169,7 @@ struct ATHLTHCustomizeProfileView: View {
     @State private var hidden: Set<String>?
     @State private var savingSection = false
     @State private var sectionsFailed = false
+    @State private var showingPreview = false
 
     init(privacy: ATHLTHPrivacyDraft? = nil,
          audience: ATHLTHProfileAudience = .friend,
@@ -202,6 +203,22 @@ struct ATHLTHCustomizeProfileView: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                if audience != .owner {
+                    Button { showingPreview = true } label: {
+                        Label(tr("See preview", "Se forhåndsvisning"), systemImage: "eye")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.surface)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(ATHLTHPlanDesign.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    // Wait until a changed switch is saved, so the preview is right.
+                    .disabled(privacy.value == nil || privacy.saving || savingSection)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("athlth-profile-preview")
+                }
             }
 
             switch audience {
@@ -229,6 +246,7 @@ struct ATHLTHCustomizeProfileView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await loadSections() } }
         }
+        .sheet(isPresented: $showingPreview) { ATHLTHProfileAudiencePreview(audience: audience) }
         .accessibilityIdentifier("athlth-customize-profile")
     }
 

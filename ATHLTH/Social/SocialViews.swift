@@ -1499,6 +1499,8 @@ struct FriendProfileView: View {
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
 
     let userID: UUID
+    /// The owner looking at the page as friends or others see it.
+    var preview: ATHLTHProfileAudience? = nil
 
     @State private var loadedProfile: SocialFriendProfile?
     @State private var loadedScope: ATHLTHVisitedProfileScope?
@@ -1506,7 +1508,11 @@ struct FriendProfileView: View {
     @State private var loadingScope: ATHLTHVisitedProfileScope?
     @State private var profileLoadFailed = false
     private var visitScope: ATHLTHVisitedProfileScope {
-        .init(viewer: social.currentUserID, target: userID,
+        if let preview {
+            return .init(viewer: social.currentUserID, target: userID,
+                         isFollowing: preview == .friend, isMutual: preview == .friend, isBlocked: false)
+        }
+        return .init(viewer: social.currentUserID, target: userID,
               isFollowing: social.isFollowing(userID), isMutual: social.isMutualFollow(userID),
               isBlocked: social.isMarketplaceCreatorBlocked(userID))
     }
@@ -1553,7 +1559,7 @@ struct FriendProfileView: View {
                     ProgressView(ATHLTHLocalization.choose(english: "Loading profile…", norwegian: "Laster profil …"))
                         .padding(.top, 70)
                 } else if let profile {
-                    if visitScope.isMutual && profile.canViewDetails {
+                    if preview == nil && visitScope.isMutual && profile.canViewDetails {
                         if realtime.isTrainingNow(userID) {
                             NavigationLink {
                                 ATHLTHFriendLiveTrainingView(friend: userID, owner: session.profile.userID)
@@ -1566,7 +1572,7 @@ struct FriendProfileView: View {
                                 .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                     }
-                    actionBar(profile)
+                    if preview == nil { actionBar(profile) } else { previewActionBar(profile) }
 
                     if !profile.canViewDetails {
                         if profile.card.isPrivateProfile {
@@ -1641,7 +1647,7 @@ struct FriendProfileView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            if profile != nil {
+            if profile != nil, preview == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if profile?.card.isPublicProfile == true, profile?.canViewDetails == true {
@@ -2059,6 +2065,34 @@ struct FriendProfileView: View {
         .padding(.bottom, 1)
     }
 
+    /// The same row as visitors see, without any action on your own account.
+    private func previewActionBar(_ profile: SocialFriendProfile) -> some View {
+        let ink = ATHLTHTheme.accentDeep
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                profileActionLabel(
+                    title: visitScope.isFollowing
+                        ? ATHLTHLocalization.choose(english: "Following", norwegian: "Følger")
+                        : ATHLTHLocalization.choose(english: "Follow", norwegian: "Følg"),
+                    icon: visitScope.isFollowing ? "person.crop.circle.badge.checkmark" : "person.badge.plus",
+                    tint: ink, emphasized: true)
+                if visitScope.isMutual || profile.card.isPublicProfile {
+                    profileActionLabel(title: ATHLTHLocalization.choose(english: "Message", norwegian: "Melding"),
+                                       icon: "bubble.left", tint: ink, emphasized: false)
+                }
+                if visitScope.isMutual {
+                    profileActionLabel(title: ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordre"),
+                                       icon: "trophy.fill", tint: ink, emphasized: false)
+                    profileActionLabel(title: ATHLTHLocalization.choose(english: "Train Together", norwegian: "Tren sammen"),
+                                       icon: "figure.run", tint: ink, emphasized: false)
+                }
+            }
+            Rectangle().fill(ink.opacity(0.10)).frame(height: 0.5).padding(.horizontal, 6)
+        }
+        .padding(.vertical, 1)
+        .accessibilityHidden(true)
+    }
+
     /// A readable small caption sits below a restrained icon. The invisible
     /// hit region stays comfortable even on narrow phones and with VoiceOver.
     private func profileActionLabel(
@@ -2292,7 +2326,7 @@ struct FriendProfileView: View {
             if shared.permits(.mostTrained), !shared.topRows.isEmpty {
                 ATHLTHProfileWideTopCard(rows: shared.topRows)
             }
-            if visitScope.viewer != userID {
+            if visitScope.viewer != userID || preview != nil {
                 ATHLTHProfileFriendsOnlyCard(name: profile.card.resolvedName, isFollowing: visitScope.isFollowing)
             }
         }
@@ -2329,7 +2363,7 @@ struct FriendProfileView: View {
     @ViewBuilder
     private func remoteTraining(_ top: [ATHLTHProfileTopRow], clubs: [ATHLTHProfileClubRow]) -> some View {
         if top.isEmpty {
-            ATHLTHProfileClubsCard(rows: clubs)
+            ATHLTHProfileClubsCard(rows: clubs, isOwn: false)
         } else if clubs.isEmpty {
             // One card gets the full width at its natural height.
             ATHLTHProfileWideTopCard(rows: top)
@@ -2345,7 +2379,7 @@ struct FriendProfileView: View {
     @ViewBuilder
     private func remoteTrainingColumns(_ top: [ATHLTHProfileTopRow], clubs: [ATHLTHProfileClubRow]) -> some View {
         ATHLTHProfileTopFiveCard(rows: top).frame(maxWidth: .infinity)
-        ATHLTHProfileCompactClubsCard(rows: clubs).frame(maxWidth: .infinity)
+        ATHLTHProfileCompactClubsCard(rows: clubs, isOwn: false).frame(maxWidth: .infinity)
     }
 
     /// The same record plates and medals as on the athlete's own profile.
@@ -2367,7 +2401,7 @@ struct FriendProfileView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.gear.title, icon: "shoeprints.fill") { EmptyView() }
+            ATHLTHProfileCardHeader(title: ATHLTHLocalization.choose(english: "Gear", norwegian: "Utstyr"), icon: "shoeprints.fill") { EmptyView() }
 
             if items.isEmpty {
                 Text(
@@ -2982,7 +3016,16 @@ struct FriendProfileView: View {
         guard loadID == request, visitScope == scope else { return }
         guard !Task.isCancelled else { profileLoadFailed = true; return }
         switch result {
-        case .loaded(let newProfile):
+        case .loaded(let loaded):
+            var newProfile = loaded
+            if let preview {
+                // Without the current choices the preview could show too much.
+                guard let privacy = social.privacy, privacy.userID == userID, scope.viewer == userID else {
+                    profileLoadFailed = true
+                    return
+                }
+                newProfile = loaded.previewed(as: preview, privacy: privacy)
+            }
             loadedScope = scope
             loadedProfile = newProfile
             followOverview = overview
