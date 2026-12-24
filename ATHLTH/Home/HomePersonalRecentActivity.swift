@@ -1479,28 +1479,12 @@ struct HomePersonalRecentActivitySection: View {
                 .accessibilityIdentifier("athlth-home-recent-vertical-feed")
             }
             if !usesScrollFixture && social.homeFriendFeedLoading {
-                ProgressView().frame(maxWidth: .infinity).padding(8)
+                ProgressView().frame(maxWidth: .infinity, minHeight: 44)
             } else if authorized.count > visibleLimit ||
                         (!usesScrollFixture && accountID != nil &&
                          (social.homeFriendFeedHasMore || social.homeFriendFeedFailed)) {
                 Button {
-                    if authorized.count > visibleLimit {
-                        visibleLimit += 6
-                    } else if let owner = accountID {
-                        let hadActivities = !authorized.isEmpty
-                        Task { @MainActor in
-                            guard accountID == owner, !social.homeFriendFeedLoading else { return }
-                            if social.homeFriendFeedHasMore {
-                                await social.refreshHomeFriendFeed(loadMore: true)
-                            } else {
-                                await social.refreshHomeFriendFeed(force: true)
-                            }
-                            guard accountID == owner, !social.homeFriendFeedFailed else { return }
-                            // Keep the first successful page at six; reveal another
-                            // six only after a user-requested older-page load.
-                            if hadActivities { visibleLimit += 6 }
-                        }
-                    }
+                    showOlderActivities(authorizedCount: authorized.count)
                 } label: {
                     Label(tr("Load older activities", "Last inn eldre aktiviteter"),
                           systemImage: "chevron.down")
@@ -1510,6 +1494,17 @@ struct HomePersonalRecentActivitySection: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(ATHLTHTheme.accentDeep)
                 .accessibilityIdentifier("athlth-home-feed-show-more")
+                // Scrolling to the end continues the feed. The button stays
+                // for VoiceOver and for retrying after a failed page.
+                .onScrollVisibilityChange(threshold: 0.1) { visible in
+                    guard visible, ATHLTHHomeFeedPagingPolicy.continuesAutomatically(
+                        isActive: isActive, shownCount: authorized.count,
+                        failed: social.homeFriendFeedFailed) else { return }
+                    showOlderActivities(authorizedCount: authorized.count)
+                }
+                // A new page is a new end of the feed, also when it is short
+                // enough to leave this row on screen.
+                .id(visibleLimit)
             }
         }
         .task(id: "\(isActive)|\(accountID?.uuidString ?? "")") {
@@ -1540,6 +1535,25 @@ struct HomePersonalRecentActivitySection: View {
             scopeRefreshTask?.cancel()
             scopeRefreshTask = Task { @MainActor in
                 await social.refreshHomeFriendsAndFeed()
+            }
+        }
+    }
+
+    private func showOlderActivities(authorizedCount: Int) {
+        if authorizedCount > visibleLimit {
+            visibleLimit += 6
+        } else if let owner = accountID {
+            Task { @MainActor in
+                guard accountID == owner, !social.homeFriendFeedLoading else { return }
+                if social.homeFriendFeedHasMore {
+                    await social.refreshHomeFriendFeed(loadMore: true)
+                } else {
+                    await social.refreshHomeFriendFeed(force: true)
+                }
+                guard accountID == owner, !social.homeFriendFeedFailed else { return }
+                // Keep the first successful page at six; reveal another
+                // six only after an older page has been loaded.
+                if authorizedCount > 0 { visibleLimit += 6 }
             }
         }
     }
@@ -2744,10 +2758,21 @@ private enum HomeFollowingWorkoutPresentation {
 /// A single, already bundled ATHLTH running photo for feed workouts
 /// without a usable GPS map or attached media. No network fetch, bitmap
 /// resizing or additional image assets are needed.
+/// Reaching the end of Home's feed loads the next page. An empty feed never
+/// pages by itself, and a failed page waits for the athlete to tap.
+enum ATHLTHHomeFeedPagingPolicy {
+    static func continuesAutomatically(isActive: Bool, shownCount: Int, failed: Bool) -> Bool {
+        isActive && shownCount > 0 && !failed
+    }
+}
+
 enum ATHLTHHomeFeedFallbackPolicy {
+    /// One outdoor runner above a fjord. Training plans keep their own photos.
+    static let outdoorRunningImageName = "GoalSprint"
+
     static func imageName(for activity: WorkoutActivity) -> String? {
         guard activity == .running else { return nil }
-        return ATHLTHPlanWorkoutArtwork.asset(for: .easyRun)
+        return outdoorRunningImageName
     }
 
     /// A calm bundled photo for activities without their own artwork.
@@ -2900,7 +2925,7 @@ struct ATHLTHHomeRunningFeedPhoto: View {
 
     var body: some View {
         GeometryReader { geometry in
-            Image(ATHLTHPlanWorkoutArtwork.asset(for: .easyRun))
+            Image(ATHLTHHomeFeedFallbackPolicy.outdoorRunningImageName)
                 .resizable()
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)

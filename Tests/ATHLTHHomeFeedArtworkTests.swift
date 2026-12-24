@@ -26,9 +26,17 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
 
     func testRunningWithoutGPSUsesExistingOfflineArtwork() throws {
         let name = try XCTUnwrap(ATHLTHHomeFeedFallbackPolicy.imageName(for: .running))
-        XCTAssertEqual(name, ATHLTHPlanWorkoutArtwork.asset(for: .easyRun))
+        XCTAssertEqual(name, ATHLTHHomeFeedFallbackPolicy.outdoorRunningImageName)
+        XCTAssertNotEqual(name, HomeTreadmillRecentArtwork.backgroundAssetName)
         XCTAssertNotNil(UIImage(named: name),
                         "The running fallback must ship in Assets.xcassets")
+    }
+
+    func testFeedContinuesAtItsEndButNeverRetriesFailuresByItself() {
+        XCTAssertTrue(ATHLTHHomeFeedPagingPolicy.continuesAutomatically(isActive: true, shownCount: 6, failed: false))
+        XCTAssertFalse(ATHLTHHomeFeedPagingPolicy.continuesAutomatically(isActive: true, shownCount: 6, failed: true))
+        XCTAssertFalse(ATHLTHHomeFeedPagingPolicy.continuesAutomatically(isActive: true, shownCount: 0, failed: false))
+        XCTAssertFalse(ATHLTHHomeFeedPagingPolicy.continuesAutomatically(isActive: false, shownCount: 6, failed: false))
     }
 
     func testNonRunningActivitiesDoNotReplaceTheirExistingArtwork() {
