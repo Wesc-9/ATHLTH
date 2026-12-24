@@ -175,8 +175,17 @@ else
   test -n "$PHONE"; test -n "$PAD"
   # A round with [only sign-in] in its title photographs just the first screen.
   if git -C "$HERE" log -1 --pretty=%s | grep -qF '[only sign-in]'; then
-    SMALL=$(pick iOS "iPhone SE" "mini" "iPhone 17e" "iPhone 16e" "iPhone 17")
-    for pair in "big|$PHONE" "small|$SMALL" "ipad|$PAD"; do
+    # The shortest iPhone is made here when the machine does not have one.
+    SMALL=$(pick iOS "iPhone SE" "iPhone 13 mini")
+    if [ -z "$SMALL" ]; then
+      for kind in "iPhone SE (3rd generation)" "iPhone 13 mini"; do
+        made=$(bounded 120 xcrun simctl create "$kind" "$kind" 2>/dev/null | tail -1) || made=""
+        [ -n "$made" ] && { SMALL="$made|$kind"; break; }
+      done
+    fi
+    [ -n "$SMALL" ] || SMALL=$(pick iOS "iPhone 17e" "iPhone 16e" "iPhone 17")
+    MINI=$(pick iOS "iPad mini")
+    for pair in "small|$SMALL" "mini|$MINI" "ipad|$PAD" "big|$PHONE"; do
       label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
       [ -n "$udid" ] || continue
       echo "::notice::Sign-in, $label: ${device#*|}"
