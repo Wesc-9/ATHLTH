@@ -8791,6 +8791,10 @@ struct ATHLTHProfileView: View {
 
     private var profileToolPresentation: some View {
         profileLifecycle
+        .onReceive(NotificationCenter.default.publisher(for: ATHLTHAccountPreferencesStore.didDownload)) { message in
+            guard let owner = message.object as? UUID, owner == session.profile.userID else { return }
+            profileLayout = ATHLTHProfileLayout.load(owner: owner)
+        }
         .sheet(item: $openedGear) { category in
             ATHLTHGearSheet(category: category)
         }

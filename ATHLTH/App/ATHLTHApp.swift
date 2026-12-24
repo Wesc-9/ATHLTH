@@ -76,6 +76,7 @@ private struct ATHLTHSceneRootView: View {
     @StateObject private var trainingBackups = TrainingBackupStore()
     @StateObject private var studioPlanSync = ATHLTHStudioPlanSyncStore()
     @StateObject private var audioCoachAccountSync = ATHLTHAudioCoachAccountSyncStore()
+    @StateObject private var accountPreferences = ATHLTHAccountPreferencesStore()
     @StateObject private var strengthAccountSync = ATHLTHStrengthAccountSyncStore()
     @StateObject private var automaticOfflineLibrary = ATHLTHAutomaticOfflineLibraryStore()
     @StateObject private var phoneWorkout = IPhoneWorkoutStore()
@@ -359,6 +360,9 @@ private struct ATHLTHSceneRootView: View {
             audioCoachAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
+            accountPreferences.switchAccount(
+                appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
+            )
             strengthAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
@@ -368,6 +372,7 @@ private struct ATHLTHSceneRootView: View {
             if appSession.signedIn {
                 studioPlanSync.scheduleSync(session: appSession)
                 audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
+                accountPreferences.scheduleSync(session: appSession, settings: settings)
                 strengthAccountSync.scheduleSync(
                     session: appSession, strength: strengthWorkout
                 )
@@ -401,6 +406,7 @@ private struct ATHLTHSceneRootView: View {
                 appSession.checkpointTrainingContent()
                 studioPlanSync.scheduleSync(session: appSession)
                 audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
+                accountPreferences.scheduleSync(session: appSession, settings: settings)
                 strengthAccountSync.scheduleSync(
                     session: appSession, strength: strengthWorkout
                 )
@@ -478,6 +484,9 @@ private struct ATHLTHSceneRootView: View {
             audioCoachAccountSync.switchAccount(
                 signedIn ? appSession.profile.userID : nil
             )
+            accountPreferences.switchAccount(
+                signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
+            )
             strengthAccountSync.switchAccount(
                 signedIn ? appSession.profile.userID : nil
             )
@@ -491,6 +500,7 @@ private struct ATHLTHSceneRootView: View {
             if signedIn {
                 studioPlanSync.scheduleSync(session: appSession)
                 audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
+                accountPreferences.scheduleSync(session: appSession, settings: settings)
                 strengthAccountSync.scheduleSync(
                     session: appSession, strength: strengthWorkout
                 )
@@ -570,6 +580,7 @@ private struct ATHLTHSceneRootView: View {
             scheduleAutomaticOfflinePreparation()
             studioPlanSync.scheduleSync(session: appSession)
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
+            accountPreferences.scheduleSync(session: appSession, settings: settings)
             strengthAccountSync.scheduleSync(
                 session: appSession, strength: strengthWorkout
             )
@@ -595,11 +606,15 @@ private struct ATHLTHSceneRootView: View {
             audioCoachAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
+            accountPreferences.switchAccount(
+                appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
+            )
             strengthAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
             studioPlanSync.scheduleSync(session: appSession)
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
+            accountPreferences.scheduleSync(session: appSession, settings: settings)
             strengthAccountSync.scheduleSync(
                 session: appSession, strength: strengthWorkout
             )
