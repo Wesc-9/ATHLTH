@@ -895,6 +895,9 @@ final class SocialStore: ObservableObject {
     }
 
     func refreshOwnPublishedWorkouts(loadMore: Bool = false) async {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return }
+        #endif
         guard let owner = currentUserID else { return }
         if ownPublishedWorkoutsOwner != owner {
             ownPublishedWorkouts = []
@@ -4504,13 +4507,16 @@ enum SocialRelationshipState: Hashable {
 extension SocialStore {
     /// App Store pictures only. No request reaches the server.
     private func applyStoreDemo() {
-        followerIDs = ATHLTHStoreDemo.friendIDs
-        followingIDs = ATHLTHStoreDemo.friendIDs
         visibleProfiles = ATHLTHStoreDemo.profiles
         homeFriendFeedOwner = ATHLTHStoreDemo.ownerID
         homeFriendFeedScope = ATHLTHStoreDemo.friendIDs
         homeFriendFeed = ATHLTHStoreDemo.feed
         homeFriendFeedHasMore = false
+        followerIDs = ATHLTHStoreDemo.friendIDs.union((0..<122).map { ATHLTHStoreDemo.id(20_000 + $0) })
+        followingIDs = ATHLTHStoreDemo.friendIDs.union((0..<58).map { ATHLTHStoreDemo.id(20_000 + $0) })
+        ownPublishedWorkouts = ATHLTHStoreDemo.ownFeed
+        ownPublishedWorkoutsOwner = ATHLTHStoreDemo.ownerID
+        ownPublishedWorkoutsRefreshedAt = Date()
     }
 }
 #endif

@@ -770,6 +770,15 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     private var planLifecycle: some View {
         AnyView(planNavigation)
         .onAppear {
+            #if targetEnvironment(simulator)
+            if let page = ATHLTHStoreScene.planPage {
+                if !didApplySuggestedStartDate {
+                    didApplySuggestedStartDate = true
+                    showStoreDemo(page)
+                }
+                return
+            }
+            #endif
             if let editingPlan {
                 guard !didApplySuggestedStartDate else { return }
                 didApplySuggestedStartDate = true
@@ -8427,3 +8436,25 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 }
 
+#if targetEnvironment(simulator)
+extension ATHLTHTrainingPlanBuilderFlow {
+    /// App Store video only: opens one page of the wizard with example choices.
+    private func showStoreDemo(_ page: ATHLTHStoreScene.PlanPage) {
+        switch page {
+        case .goal, .ready:
+            step = .goal
+        case .chosen:
+            step = .goal
+            if let option = ATHLTHPlanGoalOption.options(for: .running).first(where: { $0.id == "speed" }) {
+                selectGoalOption(option)
+            }
+        case .basics:
+            hydrateExistingPlan(ATHLTHStoreDemo.nextPlan)
+            step = .basics
+        case .week:
+            hydrateExistingPlan(ATHLTHStoreDemo.nextPlan)
+            step = .week
+        }
+    }
+}
+#endif

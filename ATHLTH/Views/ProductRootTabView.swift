@@ -8724,6 +8724,16 @@ struct ATHLTHProfileView: View {
     @MainActor
     private func loadProfileForCurrentAccount() async {
         let owner = session.profile.userID
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive {
+            profileLayout = ATHLTHStoreDemo.profileLayout
+            layoutOwner = owner
+            performanceStats = ATHLTHStoreDemo.stats
+            digitalTrainingProfile = ATHLTHStoreDemo.trainingProfile
+            mostTrainedItems = ATHLTHStoreDemo.mostTrained
+            return
+        }
+        #endif
         profileLayout = ATHLTHProfileLayout.load(owner: owner)
         layoutOwner = owner
         // Keep the first frame free of disk decoding and full history
@@ -9095,7 +9105,10 @@ struct ATHLTHProfileView: View {
     }
 
     private var profileClubRows: [ATHLTHProfileClubRow] {
-        communityGroups.ownMemberships.filter {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.clubs }
+        #endif
+        return communityGroups.ownMemberships.filter {
             $0.userID == session.profile.userID
         }.compactMap { member in
             communityGroups.group(for: member.groupID).map { ATHLTHProfileClubRow(group: $0, role: member.role) }
@@ -9182,6 +9195,9 @@ struct ATHLTHProfileView: View {
     }
 
     private var visibleShowcase: [ATHLTHShowcaseItem] {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.showcase }
+        #endif
         let owner = session.profile.userID
         guard session.signedIn, profileRecords.ownsSelection(for: owner), trophyStore.ownsShowcase(for: owner) else { return [] }
         return profileRecords.showcaseSelection(legacyAwards: trophyStore.showcaseIDs).filter { item in
@@ -9193,6 +9209,9 @@ struct ATHLTHProfileView: View {
     }
 
     private var showcaseRecordValues: [ProfileFeaturedRecordKind: String] {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.recordValues }
+        #endif
         guard session.signedIn, profileRecords.ownsSelection(for: session.profile.userID) else { return [:] }
         return Dictionary(uniqueKeysWithValues: featuredRecordKinds.map { kind in
             (kind, profileRecords.value(for: kind, local: cachedFeaturedRecordValues[kind] ?? "—"))
@@ -9924,8 +9943,21 @@ struct ATHLTHProfileView: View {
         }
     }
 
+    @ViewBuilder
     private var avatarFallback:
         some View {
+        #if targetEnvironment(simulator)
+        if let demo = ATHLTHStoreDemo.avatar(for: session.profile.userID) {
+            Image(uiImage: demo).resizable().scaledToFill()
+        } else {
+            avatarSymbol
+        }
+        #else
+        avatarSymbol
+        #endif
+    }
+
+    private var avatarSymbol: some View {
         Circle()
             .fill(
                 ATHLTHTheme.accentSoft

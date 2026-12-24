@@ -216,6 +216,14 @@ enum ATHLTHStoreDemo {
                             endDate: date(week: firstPlanWeek + 9, day: 7, hour: 0))
     }
 
+    /// The same plan, starting next Monday, for the pages of the wizard.
+    static var nextPlan: TrainingPlan {
+        var value = plan
+        value.startDate = date(week: 1, day: 1, hour: 0)
+        value.endDate = date(week: 10, day: 7, hour: 0)
+        return value
+    }
+
     /// Every planned workout before today, with the recording that belongs to it.
     static var completedSessions: [(session: UUID, workout: UUID)] {
         var result: [(session: UUID, workout: UUID)] = []
@@ -347,32 +355,100 @@ enum ATHLTHStoreDemo {
                                          shareRoute: ATHLTHShareRoute(route), elevationGain: 64)
     }
 
+    // MARK: Profile
+
+    static var profileLayout: ATHLTHProfileLayout {
+        ATHLTHProfileLayout(
+            order: [.trophies, .records, .trainingProfile, .mostTrained, .clubs, .workouts, .competitions, .gear, .moments, .activity, .pets],
+            hidden: [.gear, .moments, .activity, .pets])
+    }
+
+    static var stats: ProfilePerformanceStats {
+        ProfilePerformanceStats(
+            fastestOneKilometer: nil, fastestFiveKilometers: nil, fastestMarathon: nil,
+            longestWorkoutDuration: 7_020, longestWorkoutDate: now, longestWorkoutActivity: .running,
+            longestWorkoutDistanceMeters: 21_100, longestWorkoutDistanceDate: now, longestWorkoutDistanceActivity: .running,
+            longestRunMeters: 21_100, longestRunDate: now,
+            totalWorkoutCount: 214, totalTrainingDuration: 186 * 3600, totalRunningDistanceMeters: 1_142_000)
+    }
+
+    static let showcase: [ATHLTHShowcaseItem] = [
+        .record(.fastest5K), .record(.fastest10K), .record(.longestRun), .record(.strengthBackSquat)
+    ]
+    static var recordValues: [ProfileFeaturedRecordKind: String] {
+        [.fastest5K: "22:41", .fastest10K: "47:18", .longestRun: ATHLTHMetricText.kilometers(21.1), .strengthBackSquat: "95 kg"]
+    }
+
+    static var trainingProfile: ATHLTHDigitalTrainingProfile.Snapshot {
+        let scores: [(ATHLTHDigitalTrainingProfile.Axis, Int)] = [
+            (.endurance, 78), (.speed, 64), (.strength, 71), (.recovery, 86), (.continuity, 92), (.balance, 69)
+        ]
+        return ATHLTHDigitalTrainingProfile.Snapshot(
+            metrics: scores.map { ATHLTHDigitalTrainingProfile.Metric(axis: $0.0, score: $0.1, evidence: "") },
+            activityShares: ATHLTHDigitalTrainingProfile.activityShares(workouts))
+    }
+
+    static var mostTrained: [ATHLTHProfileHighlights.TrainedItem] {
+        [(tr("Squat", "Knebøy"), 46), (tr("Bench press", "Benkpress"), 41), (tr("Intervals", "Intervaller"), 34),
+         (tr("Pull-ups", "Kroppsheving"), 28), (tr("Plank", "Planke"), 25)].enumerated().map { index, item in
+            ATHLTHProfileHighlights.TrainedItem(id: "demo-\(index)", title: item.0, kind: .exercise, count: item.1, lastCompleted: now)
+        }
+    }
+
+    static var clubs: [ATHLTHProfileClubRow] {
+        [("Fjordløperne", "owner"), ("Styrkelaget", "member"), ("Morgenløpet", "member")].enumerated().map { index, item in
+            ATHLTHProfileClubRow(group: CommunityGroupRecord(
+                id: id(9_100 + index), creatorID: ownerID, name: item.0, summary: "", locationName: "Oslo", visibility: "public",
+                imageURL: nil, headerImageURL: nil, featuredChallengeID: nil, joinMode: "open", membersCanCreateContent: true,
+                createdAt: now, updatedAt: now), role: item.1)
+        }
+    }
+
+    static let competitions = ATHLTHProfileHighlights.CompetitionSnapshot(wins: 7, draws: 1, losses: 2, uniqueOpponents: 6)
+
     // MARK: Feed
 
-    static var feed: [SocialFeedItem] {
-        func item(_ number: Int, by person: Int, daysAgo: Int, hour: Int, minute: Int, title: String, metadata: [String: String],
-                  likedBy: [Int]) -> SocialFeedItem? {
-            guard let actor = people.first(where: { $0.number == person }) else { return nil }
-            let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) ?? today
-            let created = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
-            let activity = SocialActivityRecord(id: id(7000 + number), actorID: id(person), kind: "workout", title: title,
-                                                subtitle: nil, metadata: metadata, visibility: "friends", eventKey: nil,
-                                                workoutSessionID: nil, createdAt: created)
-            let reactions = likedBy.map {
-                SocialActivityReactionRecord(id: id(7100 + number * 10 + $0), activityID: activity.id, userID: id($0),
-                                             reaction: .heart, createdAt: created)
-            }
-            return SocialFeedItem(activity: activity, actor: card(actor), reactions: reactions)
+    /// The athlete's own shared workouts, shown on the profile.
+    static var ownFeed: [SocialFeedItem] {
+        [
+            post(11, by: 1, daysAgo: 2, hour: 18, minute: 4, title: tr("Evening run", "Kveldstur"), metadata: [
+                "kind": "running", "duration_seconds": "2590", "distance_meters": "8140", "is_indoor": "false"
+            ], likedBy: [11, 12, 13, 15, 16]),
+            post(12, by: 1, daysAgo: 4, hour: 17, minute: 40, title: tr("Upper body", "Overkropp"), metadata: [
+                "kind": "strength", "duration_seconds": "3060", "muscle_groups": "chest|back|shoulders",
+                "exercise_count": "6", "volume_kg": "6120"
+            ], likedBy: [12, 14]),
+            post(13, by: 1, daysAgo: 6, hour: 10, minute: 15, title: tr("Long run", "Langtur"), metadata: [
+                "kind": "running", "duration_seconds": "5040", "distance_meters": "14200", "is_indoor": "false"
+            ], likedBy: [11, 13, 15])
+        ].compactMap { $0 }
+    }
+
+    private static func post(_ number: Int, by person: Int, daysAgo: Int, hour: Int, minute: Int, title: String, metadata: [String: String],
+              likedBy: [Int]) -> SocialFeedItem? {
+        guard let actor = people.first(where: { $0.number == person }) else { return nil }
+        let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) ?? today
+        let created = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+        let activity = SocialActivityRecord(id: id(7000 + number), actorID: id(person), kind: "workout", title: title,
+                                            subtitle: nil, metadata: metadata, visibility: "friends", eventKey: nil,
+                                            workoutSessionID: nil, createdAt: created)
+        let reactions = likedBy.map {
+            SocialActivityReactionRecord(id: id(70_000 + number * 100 + $0), activityID: activity.id, userID: id($0),
+                                         reaction: .heart, createdAt: created)
         }
+        return SocialFeedItem(activity: activity, actor: card(actor), reactions: reactions)
+    }
+
+    static var feed: [SocialFeedItem] {
         return [
-            item(1, by: 15, daysAgo: 1, hour: 19, minute: 12, title: tr("Track night", "Kveld på banen"), metadata: [
+            post(1, by: 15, daysAgo: 1, hour: 19, minute: 12, title: tr("Track night", "Kveld på banen"), metadata: [
                 "kind": "running", "duration_seconds": "2592", "distance_meters": "8210", "is_indoor": "false"
             ], likedBy: [1, 11, 13, 16]),
-            item(2, by: 12, daysAgo: 1, hour: 17, minute: 5, title: tr("Push day", "Bryst og triceps"), metadata: [
+            post(2, by: 12, daysAgo: 1, hour: 17, minute: 5, title: tr("Push day", "Bryst og triceps"), metadata: [
                 "kind": "strength", "duration_seconds": "3120", "muscle_groups": "chest|triceps|shoulders",
                 "exercise_count": "6", "volume_kg": "5840"
             ], likedBy: [1, 13, 15]),
-            item(3, by: 13, daysAgo: 1, hour: 8, minute: 20, title: tr("Morning walk", "Morgentur"), metadata: [
+            post(3, by: 13, daysAgo: 1, hour: 8, minute: 20, title: tr("Morning walk", "Morgentur"), metadata: [
                 "kind": "walking", "duration_seconds": "3480", "distance_meters": "5120", "is_indoor": "false"
             ], likedBy: [11, 12])
         ].compactMap { $0 }

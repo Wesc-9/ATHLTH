@@ -6445,7 +6445,7 @@ extension AppSessionStore {
         signedIn = true
         onboardingCompleted = true
         subscriptionAccess = SubscriptionAccess(state: .paid, source: .serverVerified)
-        activePlan = ATHLTHStoreDemo.plan
+        if !ATHLTHStoreScene.startsWithoutPlan { activePlan = ATHLTHStoreDemo.plan }
         for item in ATHLTHStoreDemo.completedSessions {
             let key = Self.manualCompletionKey(planID: ATHLTHStoreDemo.planID, sessionID: item.session)
             manuallyCompletedPlanSessions.insert(key)
