@@ -1,6 +1,7 @@
 import XCTest
 import AVFoundation
 import CoreImage
+import Vision
 import CoreLocation
 import MapKit
 import UIKit
@@ -424,19 +425,30 @@ extension ATHLTHWorkoutShareComposerTests {
             XCTAssertTrue(modules[row][column..<(column + 7)].allSatisfy { $0 })
         }
         XCTAssertNotNil(ATHLTHShareBrandMask.cropped(side: 200))
-        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
-                                                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
         // The mark covers other modules in every profile's code, so try several.
         for link in [text] + (0..<12).map({ _ in ATHLTHProfileLink(id: UUID()).url.absoluteString }) {
             let code = try XCTUnwrap(ATHLTHShareQRCode.image(link))
-            // As on the card: white space around it, at the size of a phone screen.
+            // As on the card: the plate on a dark background, at the size of a phone screen.
             let card = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { context in
-                UIColor.white.setFill()
+                UIColor(red: 0.07, green: 0.12, blue: 0.18, alpha: 1).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
-                code.draw(in: CGRect(x: 48, y: 48, width: 416, height: 416))
+                code.draw(in: CGRect(x: 6, y: 6, width: 500, height: 500))
             }
-            let found = detector.features(in: CIImage(cgImage: try XCTUnwrap(card.cgImage)))
-            XCTAssertEqual((found.first as? CIQRCodeFeature)?.messageString, link)
+            XCTAssertTrue(readCodes(in: try XCTUnwrap(card.cgImage)).contains(link), link)
         }
+    }
+
+    /// The code is white on black. Vision reads that directly; the older
+    /// detector, which also works in every simulator, needs it inverted.
+    private func readCodes(in image: CGImage) -> [String] {
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        let direct = (request.results ?? []).compactMap(\.payloadStringValue)
+        let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                  options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        let inverted = CIImage(cgImage: image).applyingFilter("CIColorInvert")
+        let older = (detector?.features(in: inverted) ?? []).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        return direct + older
     }
 }

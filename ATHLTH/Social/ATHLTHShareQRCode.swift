@@ -1,85 +1,100 @@
 import CoreImage.CIFilterBuiltins
 import UIKit
 
-/// The ATHLTH code: a QR code with the whole ATHLTH mark in gold at its center.
+/// The ATHLTH code: a black and gold weight plate with the profile's QR code in
+/// white on its dial. The plate, the gold ring and the gold mark are a finished
+/// picture; only the code is drawn for each profile.
+/// The real code is the square in the middle. The same pattern continues out to
+/// the gold ring as decoration, one empty module away from the code, which kept
+/// it as easy to read as without decoration.
 /// Modules under and right beside the mark are left out, and the highest error
-/// correction level restores them when the code is scanned. The mark must not
-/// grow past `markShare` without new scanning tests: at 0.72 reading got worse.
+/// correction level restores them when the code is scanned. Do not change these
+/// proportions, the corners or the color without new scanning tests.
 @MainActor
 enum ATHLTHShareQRCode {
-    /// The width of the mark as a share of the code.
+    /// Shares of the width of the plate. They match the picture of the plate.
+    private static let codeShare: CGFloat = 0.5
+    private static let dialRadiusShare: CGFloat = 121.0 / 344.0
+    /// The width of the mark in the picture as a share of the code.
     private static let markShare: CGFloat = 0.66
 
-    /// Without a quiet zone: the white card around it must leave at least four
-    /// modules of space on every side.
-    static func image(_ text: String, side: CGFloat = 984) -> UIImage? {
-        guard let modules = modules(for: text) else { return nil }
+    /// The finished plate with clear corners.
+    static func image(_ text: String, side: CGFloat = 1_032) -> UIImage? {
+        guard let modules = modules(for: text), let plate = UIImage(named: "ATHLTHShareWeightPlate") else { return nil }
         let count = modules.count
-        let unit = side / CGFloat(count)
-        let night = UIColor(red: 0.055, green: 0.095, blue: 0.15, alpha: 1)
-        let gold = UIColor(red: 0.79, green: 0.60, blue: 0.30, alpha: 1)
-        let bronze = UIColor(red: 0.55, green: 0.37, blue: 0.13, alpha: 1)
-        let mark = ATHLTHShareBrandMask.cropped(side: 1_000)
+        let codeSide = side * codeShare
+        let unit = codeSide / CGFloat(count)
         var markFrame = CGRect.zero
+        let mark = ATHLTHShareBrandMask.cropped(side: 1_000)
         if let mark {
-            let width = side * markShare
+            let width = codeSide * markShare
             let height = width * CGFloat(mark.height) / CGFloat(mark.width)
-            markFrame = CGRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height)
+            markFrame = CGRect(x: (codeSide - width) / 2, y: (codeSide - height) / 2, width: width, height: height)
         }
         let visible = visibleModules(modules, unit: unit, mark: mark, markFrame: markFrame)
+        let pattern = decoration(count: count, radius: side * dialRadiusShare / unit)
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        format.opaque = true
+        format.opaque = false
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { renderer in
             let context = renderer.cgContext
+            let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            context.saveGState()
+            UIBezierPath(ovalIn: bounds).addClip()
+            plate.draw(in: bounds)
+            context.restoreGState()
+
+            context.translateBy(x: (side - codeSide) / 2, y: (side - codeSide) / 2)
             UIColor.white.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            night.setFill()
-            for column in 0..<count {
-                var row = 0
-                while row < count {
-                    guard visible[row][column] else { row += 1; continue }
-                    let start = row
-                    while row < count, visible[row][column] { row += 1 }
-                    // Modules that touch vertically become one rounded line.
-                    let line = CGRect(x: (CGFloat(column) + 0.1) * unit, y: (CGFloat(start) + 0.1) * unit,
-                                      width: 0.8 * unit, height: (CGFloat(row - start) - 0.2) * unit)
-                    UIBezierPath(roundedRect: line, cornerRadius: 0.4 * unit).fill()
-                }
-            }
+            fillLines(visible, firstIndex: 0, unit: unit)
+            fillLines(pattern.modules, firstIndex: -pattern.margin, unit: unit)
             for corner in [(0, 0), (0, count - 7), (count - 7, 0)] {
                 let outer = CGRect(x: CGFloat(corner.1) * unit, y: CGFloat(corner.0) * unit, width: 7 * unit, height: 7 * unit)
-                night.setFill()
-                UIBezierPath(roundedRect: outer, cornerRadius: unit * 2).fill()
-                UIColor.white.setFill()
-                UIBezierPath(roundedRect: outer.insetBy(dx: unit, dy: unit), cornerRadius: unit * 1.2).fill()
-                bronze.setFill()
-                UIBezierPath(roundedRect: outer.insetBy(dx: 2 * unit, dy: 2 * unit), cornerRadius: unit * 0.9).fill()
-            }
-            if let mark {
-                goldMark(mark, size: markFrame.size, from: gold, to: bronze).draw(in: markFrame)
+                let frame = UIBezierPath(roundedRect: outer, cornerRadius: unit * 2.3)
+                frame.append(UIBezierPath(roundedRect: outer.insetBy(dx: unit, dy: unit), cornerRadius: unit * 1.45))
+                frame.usesEvenOddFillRule = true
+                frame.fill()
+                UIBezierPath(roundedRect: outer.insetBy(dx: 2 * unit, dy: 2 * unit), cornerRadius: unit).fill()
             }
         }
     }
 
-    /// The mark filled with a gradient from the top left to the bottom right.
-    private static func goldMark(_ mark: ATHLTHShareBrandMask.Cropped, size: CGSize,
-                                 from first: UIColor, to last: UIColor) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let bounds = CGRect(origin: .zero, size: size)
-        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            let context = renderer.cgContext
-            let colors = [first.cgColor, last.cgColor] as CFArray
-            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height),
-                                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    /// Modules that touch vertically become one rounded line.
+    private static func fillLines(_ modules: [[Bool]], firstIndex: Int, unit: CGFloat) {
+        let count = modules.count
+        for column in 0..<count {
+            var row = 0
+            while row < count {
+                guard modules[row][column] else { row += 1; continue }
+                let start = row
+                while row < count, modules[row][column] { row += 1 }
+                let line = CGRect(x: (CGFloat(column + firstIndex) + 0.1) * unit, y: (CGFloat(start + firstIndex) + 0.1) * unit,
+                                  width: 0.8 * unit, height: (CGFloat(row - start) - 0.2) * unit)
+                UIBezierPath(roundedRect: line, cornerRadius: 0.4 * unit).fill()
             }
-            // Keeps the gradient only where the mark is filled.
-            UIImage(cgImage: mark.image).draw(in: bounds, blendMode: .destinationIn, alpha: 1)
         }
+    }
+
+    /// The pattern between the code and the gold ring. It carries no data and
+    /// is the same for everyone. The radius is counted in modules.
+    private static func decoration(count: Int, radius: CGFloat) -> (modules: [[Bool]], margin: Int) {
+        let margin = max(0, Int((radius - CGFloat(count) / 2).rounded(.up)))
+        let size = count + 2 * margin
+        let center = CGFloat(size) / 2
+        var state: UInt64 = 21
+        var result = Array(repeating: Array(repeating: false, count: size), count: size)
+        for row in 0..<size {
+            for column in 0..<size {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                let filled = (state >> 40) & 1 == 1
+                let besideCode = row >= margin - 1 && row <= margin + count
+                    && column >= margin - 1 && column <= margin + count
+                let distance = hypot(CGFloat(column) + 0.5 - center, CGFloat(row) + 0.5 - center)
+                result[row][column] = filled && !besideCode && distance + 0.5 <= radius
+            }
+        }
+        return (result, margin)
     }
 
     /// Dark modules outside the finder patterns with clear air to the mark.

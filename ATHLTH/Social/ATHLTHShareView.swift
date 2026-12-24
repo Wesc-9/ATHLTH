@@ -149,22 +149,20 @@ private struct ATHLTHShareArtwork: View {
         .clipped()
     }
 
-    /// The code carries the mark itself, so only the name of the app is
-    /// written above it.
+    /// The plate carries the name of the app and the mark, so only the person
+    /// is written below it. The plate may use almost the whole width.
     private func profileCode(_ code: UIImage) -> some View {
         VStack(spacing: 0) {
-            Text("ATHLTH").font(.system(size: 16, weight: .semibold)).tracking(6)
-                .padding(.leading, 6)
             Image(uiImage: code).resizable().interpolation(.high).scaledToFit()
-                .frame(width: 208, height: 208)
-                // At least four modules of white, so every camera finds it.
-                .padding(24)
-                .background(.white, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-                .padding(.vertical, 18)
+                .frame(width: 340, height: 340)
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 12)
+                .padding(.bottom, 30)
             Text(payload.value).font(.system(size: 34, weight: .semibold)).tracking(-0.6)
                 .lineLimit(1).minimumScaleFactor(0.5)
+                .frame(maxWidth: 308)
             Text(payload.title).font(.system(size: 16, weight: .medium)).opacity(0.8)
                 .lineLimit(1).minimumScaleFactor(0.65)
+                .frame(maxWidth: 308)
                 .padding(.top, 5)
         }
     }
@@ -253,7 +251,10 @@ struct ATHLTHShareView: View {
     }
     private var busy: Bool { working != nil || photoLoading || exported != nil }
     /// A clear image is trimmed; the others fill a whole story.
-    private var exportHeight: CGFloat { background == .transparent ? 420 : 640 }
+    private var exportHeight: CGFloat {
+        guard background == .transparent else { return 640 }
+        return payload.link == nil ? 420 : 500
+    }
 
     private func artwork(height: CGFloat, photo: UIImage?) -> ATHLTHShareArtwork {
         .init(payload: payload, ink: ink, background: background, photo: photo, height: height, code: code)
