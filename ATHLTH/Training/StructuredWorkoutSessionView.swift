@@ -1189,7 +1189,7 @@ struct StructuredWorkoutSessionView: View {
                         )
                         .uppercased()
                     )
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                     .tracking(1.6)
                     .foregroundStyle(.orange)
 
@@ -1723,10 +1723,10 @@ struct StructuredWorkoutSessionView: View {
                             Text(ATHLTHLocalization.choose(english: "NOW", norwegian: "NÅ"))
                                 .font(
                                     .system(
-                                        size: 8,
+                                        size: 10,
                                         weight: .bold
                                     )
-                                )
+                                ).minimumScaleFactor(0.8)
                                 .tracking(1.1)
                                 .foregroundStyle(
                                     ATHLTHTheme.accentDeep

@@ -618,7 +618,7 @@ struct AdvancedPlannerView: View {
                             "Disse øktene holdes separat og vil aldri erstatte, flytte eller fullføre økter i treningsplanen."
                     )
                 )
-                .font(.system(size: 9.5))
+                .font(.system(size: 10)).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
                 )
@@ -1430,10 +1430,10 @@ struct AdvancedPlannerView: View {
                                     )
                                     .font(
                                         .system(
-                                            size: 9,
+                                            size: 10,
                                             weight: .semibold
                                         )
-                                    )
+                                    ).minimumScaleFactor(0.8)
                                     .opacity(0.78)
 
                                     if let phase = week.strengthPhase {
@@ -1448,7 +1448,7 @@ struct AdvancedPlannerView: View {
                                                     norwegian: "OPPBYGG"
                                                 )
                                         )
-                                        .font(.system(size: 8, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                         .tracking(0.2)
                                     }
                                 }
@@ -1548,7 +1548,7 @@ struct AdvancedPlannerView: View {
                                     plan: plan
                                 )
                             )
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .tracking(0.6)
 
                             Text(
@@ -1574,7 +1574,7 @@ struct AdvancedPlannerView: View {
                                         ? "Rest"
                                         : "\(day.sessions.count)"
                                 )
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                             }
                         }
                         .foregroundStyle(
@@ -1929,7 +1929,7 @@ struct AdvancedPlannerView: View {
 
                             if completed {
                                 Text("Completed")
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                     .foregroundStyle(ATHLTHTheme.vitality)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
@@ -2045,7 +2045,7 @@ struct AdvancedPlannerView: View {
                     .minimumScaleFactor(0.8)
 
                 Text(title)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -2678,7 +2678,7 @@ struct AllTrainingPlansView: View {
                             .lineLimit(1)
 
                         Text(statusTitle(status))
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .foregroundStyle(statusTint(status))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
@@ -3099,10 +3099,10 @@ struct TrainingPlanManagerView: View {
                         )
                         .font(
                             .system(
-                                size: 9,
+                                size: 10,
                                 weight: .bold
                             )
-                        )
+                        ).minimumScaleFactor(0.8)
                         .tracking(1.4)
                         .foregroundStyle(
                             ATHLTHTheme
@@ -10769,7 +10769,7 @@ struct PlannedExerciseEditorView: View {
                             "SETT \(index + 1)"
                     )
                 )
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                 .tracking(1.25)
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -11345,7 +11345,7 @@ struct PlannedExerciseEditorView: View {
             spacing: 5
         ) {
             Text(title.uppercased())
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                 .tracking(0.75)
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -11390,7 +11390,7 @@ struct PlannedExerciseEditorView: View {
             spacing: 5
         ) {
             Text(title)
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                 .tracking(0.75)
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -11444,7 +11444,7 @@ struct PlannedExerciseEditorView: View {
                     norwegian: "VEKT"
                 )
             )
-            .font(.system(size: 8, weight: .bold))
+            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
             .tracking(0.75)
             .foregroundStyle(
                 ATHLTHTheme.mutedText

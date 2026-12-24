@@ -562,7 +562,7 @@ struct SubscriptionOfferView: View {
                                 english: "BEST VALUE",
                                 norwegian: "BEST VERDI"
                             ))
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                 .tracking(0.8)
                                 .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                                 .padding(.horizontal, 8)

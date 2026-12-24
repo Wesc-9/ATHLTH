@@ -316,7 +316,7 @@ struct ATHLTHStudioPlannerHomeView: View {
                         Text(ATHLTHLocalization.choose(
                             english: "NEXT WORKOUT", norwegian: "NESTE ØKT"
                         ))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                         .tracking(1.3)
                         .foregroundStyle(muted)
 
@@ -424,7 +424,7 @@ struct ATHLTHStudioPlannerHomeView: View {
     private func metric(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .tracking(1)
                 .foregroundStyle(muted)
                 .lineLimit(1)

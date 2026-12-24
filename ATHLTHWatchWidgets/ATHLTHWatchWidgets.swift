@@ -157,7 +157,7 @@ private struct ATHLTHWatchShortcutView: View {
                         // monochrome and tinted complication rendering.
                         ATHLTHMarkShape()
                             .fill(.primary)
-                            .frame(width: 32, height: 26)
+                            .frame(width: 34, height: 27)
                     } else {
                         Image(systemName: shortcut.symbol)
                             .font(.system(size: 23, weight: .semibold))

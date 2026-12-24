@@ -9,14 +9,20 @@ struct ATHLTHProfileHeroIdentityView: View {
     let username: String
     let trainingFocus: String?
     let bio: String?
+    /// Shown to visitors who are not friends yet.
+    var memberSince: String? = nil
     var profileUserID: UUID? = nil
     var nameTrailingInset: CGFloat = 0
 
     static let avatarHeight: CGFloat = 84
     static let reservedHeight: CGFloat = 135
     static let ownHeroHeight: CGFloat = 236 + (reservedHeight - 108)
-    static let visitedToolbarClearance: CGFloat = 44
-    static let visitedHeroHeight = ownHeroHeight + visitedToolbarClearance
+    /// Covers the sheet's rounded corners, so the page never shows through them.
+    static let sheetOverlap: CGFloat = 30
+    /// Every profile has the same header height. The name keeps clear of the
+    /// buttons at the top right instead of pushing the header down.
+    static let visitedHeroHeight = ownHeroHeight
+    static let toolbarNameInset: CGFloat = 72
 
     private var visibleFocus: String? {
         Self.visibleMetadata(trainingFocus)
@@ -55,7 +61,7 @@ struct ATHLTHProfileHeroIdentityView: View {
                 }
             }
 
-            if visibleFocus != nil || visibleBio != nil {
+            if visibleFocus != nil || visibleBio != nil || memberSince != nil {
                 VStack(alignment: .leading, spacing: 3) {
                     if let visibleFocus {
                         Text(visibleFocus)
@@ -68,8 +74,15 @@ struct ATHLTHProfileHeroIdentityView: View {
                         Text(visibleBio)
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.94))
-                            .lineLimit(2)
+                            .lineLimit(memberSince == nil ? 2 : 1)
                             .truncationMode(.tail)
+                    }
+                    if let memberSince {
+                        Text(memberSince)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
             }

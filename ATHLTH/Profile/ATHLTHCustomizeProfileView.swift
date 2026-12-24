@@ -103,8 +103,8 @@ enum ATHLTHProfileVisibilityChoice {
                 norwegian: "Bare venner kan åpne profilen din. Andre ser navn og bilde.")
         default:
             return ATHLTHLocalization.choose(
-                english: "Nobody else can open your profile. Others see your name and photo.",
-                norwegian: "Ingen andre kan åpne profilen din. Andre ser navn og bilde.")
+                english: "Nobody else can open your profile. Others see your name and photo. Friends can also see who you follow and who follows you.",
+                norwegian: "Ingen andre kan åpne profilen din. Andre ser navn og bilde. Venner kan også se hvem du følger, og hvem som følger deg.")
         }
     }
 }
@@ -169,6 +169,7 @@ struct ATHLTHCustomizeProfileView: View {
     @State private var hidden: Set<String>?
     @State private var savingSection = false
     @State private var sectionsFailed = false
+    @State private var showingPreview = false
 
     init(privacy: ATHLTHPrivacyDraft? = nil,
          audience: ATHLTHProfileAudience = .friend,
@@ -202,6 +203,22 @@ struct ATHLTHCustomizeProfileView: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                if audience != .owner {
+                    Button { showingPreview = true } label: {
+                        Label(tr("See preview", "Se forhåndsvisning"), systemImage: "eye")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.surface)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(ATHLTHPlanDesign.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    // Wait until a changed switch is saved, so the preview is right.
+                    .disabled(privacy.value == nil || privacy.saving || savingSection)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("athlth-profile-preview")
+                }
             }
 
             switch audience {
@@ -229,6 +246,7 @@ struct ATHLTHCustomizeProfileView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await loadSections() } }
         }
+        .sheet(isPresented: $showingPreview) { ATHLTHProfileAudiencePreview(audience: audience) }
         .accessibilityIdentifier("athlth-customize-profile")
     }
 
@@ -364,6 +382,9 @@ struct ATHLTHCustomizeProfileView: View {
                 toggleRow("number", tr("Workouts and kilometres", "Økter og kilometer"),
                           tr("The totals below your name", "Tallene under navnet ditt"),
                           isOn: privacyBinding(\.shareWorkoutTotals))
+                toggleRow("target", tr("Training focus", "Treningsfokus"),
+                          tr("The line below your username", "Linjen under brukernavnet ditt"),
+                          isOn: focusBinding)
                 ForEach(friendCards) { section in
                     friendRow(section)
                     if section == .achievements, isShown(.achievements) { achievementRows }
@@ -564,6 +585,13 @@ struct ATHLTHCustomizeProfileView: View {
                 privacy.update(updated, social: social, settings: settings, realtime: realtime)
             }
         )
+    }
+
+    /// Training focus has an audience instead of a switch. Here it is for friends.
+    private var focusBinding: Binding<Bool> {
+        let audience = privacyBinding(\.trainingFocusVisibility, fallback: "private")
+        return Binding(get: { audience.wrappedValue != "private" },
+                       set: { audience.wrappedValue = $0 ? "friends" : "private" })
     }
 
     private func isShown(_ section: ATHLTHProfileSharedSection) -> Bool {

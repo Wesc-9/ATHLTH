@@ -2530,7 +2530,7 @@ struct RouteDetailView: View {
                     .minimumScaleFactor(0.75)
 
                 Text(title)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

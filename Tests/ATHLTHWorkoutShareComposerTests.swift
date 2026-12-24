@@ -426,7 +426,12 @@ extension ATHLTHWorkoutShareComposerTests {
         }
         XCTAssertNotNil(ATHLTHShareBrandMask.cropped(side: 200))
         // The mark covers other modules in every profile's code, so try several.
-        for link in [text] + (0..<12).map({ _ in ATHLTHProfileLink(id: UUID()).url.absoluteString }) {
+        // Both address forms are read, so the web link can be turned on safely.
+        let links = (0..<6).flatMap { _ -> [String] in
+            let link = ATHLTHProfileLink(id: UUID())
+            return [link.appURL.absoluteString, link.webURL.absoluteString]
+        }
+        for link in [text] + links {
             let code = try XCTUnwrap(ATHLTHShareQRCode.image(link))
             // As on the card: the plate on a dark background, at the size of a phone screen.
             let card = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { context in

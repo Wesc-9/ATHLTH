@@ -1945,10 +1945,10 @@ struct RecoveryCoachView: View {
                 Text(title)
                     .font(
                         .system(
-                            size: 8.5,
+                            size: 10,
                             weight: .medium
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         .secondary
                     )

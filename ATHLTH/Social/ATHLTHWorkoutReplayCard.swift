@@ -742,7 +742,7 @@ struct ATHLTHWorkoutReplayCard: View {
                                 english: "TODAY'S HIGHLIGHT",
                                 norwegian: "ØKTENS HØYDEPUNKT"
                             ))
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .tracking(0.9)
                             .foregroundStyle(ATHLTHTrainDesign.bronze)
 
@@ -932,7 +932,7 @@ struct ATHLTHWorkoutReplayCard: View {
             .font(.system(size: 12, weight: .bold))
 
             Text(title)
-                .font(.system(size: 9))
+                .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)

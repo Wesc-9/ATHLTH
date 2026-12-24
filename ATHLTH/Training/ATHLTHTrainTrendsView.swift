@@ -208,7 +208,7 @@ struct ATHLTHTrainTrendsView: View {
                 .monospacedDigit()
                 .foregroundStyle(ink)
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                 .tracking(0.4)
                 .foregroundStyle(muted)
                 .lineLimit(2)
@@ -274,7 +274,7 @@ struct ATHLTHTrainTrendsView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ink)
                         Text(tr("LATEST", "SIST"))
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                             .foregroundStyle(muted)
                     }
                 }
@@ -444,7 +444,7 @@ struct ATHLTHTrainTrendsView: View {
                 .scrollIndicators(.hidden)
                 HStack(spacing: 10) {
                     Text(tr("WEEK", "UKE"))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                     Spacer()
                     Text(tr("Actual load: kg × reps", "Faktisk volum: kg × reps"))
                         .font(.caption2)

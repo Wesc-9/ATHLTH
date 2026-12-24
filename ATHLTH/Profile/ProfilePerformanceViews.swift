@@ -1471,10 +1471,8 @@ enum ProfileFeaturedRecordKind:
             : "—"
     }
 
-    private func strengthExerciseDisplayValue(
-        strengthRecords: [StrengthPersonalRecord],
-        strengthRepRecords: [StrengthRepPersonalRecord]
-    ) -> String {
+    /// Whether a logged exercise counts for this lift, in both languages.
+    func matchesExercise(_ value: String) -> Bool {
         func normalized(_ value: String) -> String {
             value
                 .folding(
@@ -1483,52 +1481,54 @@ enum ProfileFeaturedRecordKind:
                 )
                 .lowercased()
         }
+        let value = normalized(value)
 
-        func matches(_ value: String) -> Bool {
-            let value = normalized(value)
-
-            switch self {
-            case .strengthBenchPress:
-                return value.contains("bench press") ||
-                    value.contains("benkpress")
-            case .strengthBackSquat:
-                let isSquat =
-                    value.contains("back squat") ||
-                    value.contains("knebøy") ||
-                    value.contains("kneboy") ||
-                    value == "squat"
-                return isSquat &&
-                    !value.contains("front")
-            case .strengthDeadlift:
-                return value.contains("deadlift") ||
-                    value.contains("markløft") ||
-                    value.contains("markloft")
-            case .strengthShoulderPress:
-                return value.contains("shoulder press") ||
-                    value.contains("overhead press") ||
-                    value.contains("military press") ||
-                    value.contains("skulderpress")
-            case .strengthPullUps:
-                return value.contains("pullup") ||
-                    value.contains("pull-up") ||
-                    value.contains("pull up")
-            case .strengthDips:
-                return value == "dip" ||
-                    value.contains("dips")
-            case .strengthChinUps:
-                return value.contains("chinup") ||
-                    value.contains("chin-up") ||
-                    value.contains("chin up") ||
-                    value == "chins"
-            case .strengthFrontSquat:
-                return value.contains("front squat") ||
-                    value.contains("frontbøy") ||
-                    value.contains("frontboy")
-            default:
-                return false
-            }
+        switch self {
+        case .strengthBenchPress:
+            return value.contains("bench press") ||
+                value.contains("benkpress")
+        case .strengthBackSquat:
+            let isSquat =
+                value.contains("back squat") ||
+                value.contains("knebøy") ||
+                value.contains("kneboy") ||
+                value == "squat"
+            return isSquat &&
+                !value.contains("front")
+        case .strengthDeadlift:
+            return value.contains("deadlift") ||
+                value.contains("markløft") ||
+                value.contains("markloft")
+        case .strengthShoulderPress:
+            return value.contains("shoulder press") ||
+                value.contains("overhead press") ||
+                value.contains("military press") ||
+                value.contains("skulderpress")
+        case .strengthPullUps:
+            return value.contains("pullup") ||
+                value.contains("pull-up") ||
+                value.contains("pull up")
+        case .strengthDips:
+            return value == "dip" ||
+                value.contains("dips")
+        case .strengthChinUps:
+            return value.contains("chinup") ||
+                value.contains("chin-up") ||
+                value.contains("chin up") ||
+                value == "chins"
+        case .strengthFrontSquat:
+            return value.contains("front squat") ||
+                value.contains("frontbøy") ||
+                value.contains("frontboy")
+        default:
+            return false
         }
+    }
 
+    private func strengthExerciseDisplayValue(
+        strengthRecords: [StrengthPersonalRecord],
+        strengthRepRecords: [StrengthRepPersonalRecord]
+    ) -> String {
         let isRepFirst =
             self == .strengthPullUps ||
             self == .strengthDips ||
@@ -1536,13 +1536,13 @@ enum ProfileFeaturedRecordKind:
 
         let matchingRepRecords =
             strengthRepRecords.filter { record in
-                matches(record.exerciseName)
+                matchesExercise(record.exerciseName)
             }
 
         let matchingStrengthRecords =
             strengthRecords.filter { record in
                 record.kind == .heaviestSet &&
-                    matches(record.title)
+                    matchesExercise(record.title)
             }
 
         if isRepFirst,
@@ -1687,7 +1687,7 @@ private struct ProfileRecordVisualTile: View {
                         .foregroundStyle(ATHLTHTheme.mutedText)
                 } else if let provenance {
                     Text(provenance)
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(ATHLTHTheme.mutedText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -1707,7 +1707,7 @@ private struct ProfileRecordVisualTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
             Text(detail)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                 .foregroundStyle(ATHLTHTheme.mutedText)
                 .lineLimit(1)
         }
@@ -2312,10 +2312,10 @@ struct PerformanceStatsView: View {
                 }
                 .font(
                     .system(
-                        size: 8,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .tracking(1.5)
                 .foregroundStyle(
                     .white.opacity(0.80)
@@ -2720,7 +2720,7 @@ struct PerformanceStatsView: View {
             Text(label)
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .medium
                     )
                 )
@@ -3349,10 +3349,10 @@ struct PerformanceStatsView: View {
         )
         .font(
             .system(
-                size: 8,
+                size: 10,
                 weight: .bold
             )
-        )
+        ).minimumScaleFactor(0.8)
         .tracking(0.45)
         .foregroundStyle(.white)
         .padding(
@@ -3411,11 +3411,11 @@ struct PerformanceStatsView: View {
                 Text(source)
                     .font(
                         .system(
-                            size: 7.5,
+                            size: 10,
                             weight:
                                 .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
                             .mutedText
@@ -3463,7 +3463,7 @@ struct PerformanceStatsView: View {
             )
             .font(
                 .system(
-                    size: 8.5,
+                    size: 10,
                     weight: .medium
                 )
             )
@@ -3850,10 +3850,10 @@ struct PerformanceStatsView: View {
             Text(label)
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .medium
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     ATHLTHTheme
                         .mutedText
@@ -3929,7 +3929,7 @@ struct PerformanceStatsView: View {
                     Text(point.label)
                         .font(
                             .system(
-                                size: 7.5,
+                                size: 10,
                                 weight:
                                     .medium
                             )
@@ -4559,7 +4559,7 @@ struct PerformanceStatsView: View {
             Text(title)
                 .font(
                     .system(
-                        size: 8.5,
+                        size: 10,
                         weight: .medium
                     )
                 )
@@ -5003,10 +5003,10 @@ struct PerformanceStatsView: View {
                 Text(detail)
                     .font(
                         .system(
-                            size: 8.5,
+                            size: 10,
                             weight: .medium
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
                             .mutedText
@@ -5359,10 +5359,10 @@ private struct PerformanceRecordCollectionView:
                 Text(source)
                     .font(
                         .system(
-                            size: 8,
+                            size: 10,
                             weight: .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
                             .mutedText
@@ -6751,10 +6751,10 @@ private struct PerformanceMilestonesDetailView:
                 }
                 .font(
                     .system(
-                        size: 9.5,
+                        size: 10,
                         weight: .medium
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     sourceRecord != nil
                         ? ATHLTHTheme
@@ -7236,7 +7236,7 @@ struct ProfileRecordShowcasePickerView:
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text("MOVE BETTER  ·  LIVE LONGER")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                     .tracking(2)
                     .foregroundStyle(ATHLTHTheme.mutedText)
 

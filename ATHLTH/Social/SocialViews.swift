@@ -1156,7 +1156,7 @@ struct SocialActivityCard: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.activity.title)
+                Text(ATHLTHFeedPostTitle.text(for: item.activity))
                     .font(communityStyle ? .system(.title3, design: .serif).weight(.medium) : .headline)
 
                 if let subtitle = item.activity.subtitle {
@@ -1499,6 +1499,8 @@ struct FriendProfileView: View {
     @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
 
     let userID: UUID
+    /// The owner looking at the page as friends or others see it.
+    var preview: ATHLTHProfileAudience? = nil
 
     @State private var loadedProfile: SocialFriendProfile?
     @State private var loadedScope: ATHLTHVisitedProfileScope?
@@ -1506,7 +1508,11 @@ struct FriendProfileView: View {
     @State private var loadingScope: ATHLTHVisitedProfileScope?
     @State private var profileLoadFailed = false
     private var visitScope: ATHLTHVisitedProfileScope {
-        .init(viewer: social.currentUserID, target: userID,
+        if let preview {
+            return .init(viewer: social.currentUserID, target: userID,
+                         isFollowing: preview == .friend, isMutual: preview == .friend, isBlocked: false)
+        }
+        return .init(viewer: social.currentUserID, target: userID,
               isFollowing: social.isFollowing(userID), isMutual: social.isMutualFollow(userID),
               isBlocked: social.isMarketplaceCreatorBlocked(userID))
     }
@@ -1522,6 +1528,7 @@ struct FriendProfileView: View {
     @State private var followOverview = SocialFollowOverview.empty
     @State private var sharedActivityDays: [ATHLTHProfileActivityDay] = []
     @State private var showingComparison = false
+    @State private var showingPhoto = false
     @State private var sharedProfile: ATHLTHSharePayload?
     @State private var followActionInProgress = false
     @State private var followActionError: String?
@@ -1536,9 +1543,9 @@ struct FriendProfileView: View {
             pullDownFadeBridge: true,
             lightweightScrolling: true,
             warmHomePalette: true,
-            sheetOverlapOverride: 8,
+            sheetOverlapOverride: ATHLTHProfileHeroIdentityView.sheetOverlap,
             fullWidthSheet: true,
-            fadeBridgeIntensity: 0.58
+            fadeBridgeIntensity: 0.18
         ) {
             if let profile {
                 remoteProfileHero(profile)
@@ -1552,7 +1559,7 @@ struct FriendProfileView: View {
                     ProgressView(ATHLTHLocalization.choose(english: "Loading profile…", norwegian: "Laster profil …"))
                         .padding(.top, 70)
                 } else if let profile {
-                    if visitScope.isMutual && profile.canViewDetails {
+                    if preview == nil && visitScope.isMutual && profile.canViewDetails {
                         if realtime.isTrainingNow(userID) {
                             NavigationLink {
                                 ATHLTHFriendLiveTrainingView(friend: userID, owner: session.profile.userID)
@@ -1565,34 +1572,17 @@ struct FriendProfileView: View {
                                 .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
                     }
-                    actionBar(profile)
+                    if preview == nil { actionBar(profile) } else { previewActionBar(profile) }
 
                     if !profile.canViewDetails {
-                        privateProfileNotice(profile.card)
+                        if profile.card.isPrivateProfile {
+                            privateProfileNotice(profile.card)
+                        } else {
+                            ATHLTHProfileFriendsOnlyCard(name: profile.card.resolvedName, isFollowing: visitScope.isFollowing)
+                        }
                     } else {
                         if let shared = profile.sharedProfile {
-                            if visitScope.isMutual {
-                                if shared.permits(.achievements) { remoteAchievementShelf(profile, shared: shared) }
-                                if shared.permits(.gear) { remoteGearCard(profile.gear) }
-                                if shared.permits(.competitions) {
-                                    ATHLTHProfileCompetitionCard(userID: profile.card.userID, limitedToVisibleCompetitions: true)
-                                }
-                            }
-                            if shared.permits(.mostTrained) || (visitScope.isMutual && shared.permits(.clubs)) {
-                                // Equal columns. Stack only for accessibility text sizes: long
-                                // titles must truncate, not push the cards onto separate rows.
-                                if dynamicTypeSize.isAccessibilitySize {
-                                    VStack(spacing: 10) { remoteTrainingColumns(profile, shared: shared) }
-                                } else {
-                                    HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(profile, shared: shared) }
-                                }
-                            }
-                            if visitScope.isMutual {
-                                if shared.permits(.workouts) {
-                                    workoutHistoryCard(profile.recentActivities.filter { $0.activity.kind == "workout" })
-                                }
-                                if shared.permits(.photos) { remoteHighlightsCard(profile.workoutMedia) }
-                            }
+                            sharedCards(profile, shared: shared)
                         } else {
                             // A failed projection is not an empty showcase and must
                             // never fall back to unverified cached privacy settings.
@@ -1639,6 +1629,11 @@ struct FriendProfileView: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(item: $sharedProfile) { ATHLTHShareSheet(payload: $0) }
+        .fullScreenCover(isPresented: $showingPhoto) {
+            if let profile, let url = profile.card.avatarURL.flatMap(URL.init(string:)) {
+                ATHLTHProfilePhotoView(url: url, name: profile.card.resolvedName)
+            }
+        }
         .sheet(isPresented: $showingComparison) {
             NavigationStack {
                 if let profile, let owner = visitScope.viewer, visitScope.isMutual {
@@ -1652,7 +1647,7 @@ struct FriendProfileView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            if profile != nil {
+            if profile != nil, preview == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if profile?.card.isPublicProfile == true, profile?.canViewDetails == true {
@@ -1663,10 +1658,16 @@ struct FriendProfileView: View {
                                 Label(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"), systemImage: "square.and.arrow.up")
                             }
                         }
+                        if visitScope.isMutual, profile?.canViewDetails == true {
+                            Button { showingComparison = true } label: {
+                                Label(ATHLTHLocalization.choose(english: "Compare with me", norwegian: "Sammenlign med meg"),
+                                      systemImage: "arrow.left.arrow.right")
+                            }
+                        }
                         Button(
                             social.isMuted(userID)
-                                ? "Unmute activity"
-                                : "Mute activity"
+                                ? ATHLTHLocalization.choose(english: "Unmute activity", norwegian: "Vis aktivitet igjen")
+                                : ATHLTHLocalization.choose(english: "Mute activity", norwegian: "Skjul aktivitet")
                         ) {
                             Task {
                                 await social.setMuted(
@@ -1690,9 +1691,11 @@ struct FriendProfileView: View {
                         // The native toolbar supplies the single glass surface.
                         Image(systemName: "ellipsis")
                             .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
                             .accessibilityLabel(ATHLTHLocalization.choose(
                                 english: "Profile options", norwegian: "Profilvalg"))
                     }
+                    .tint(.white)
                 }
             }
         }
@@ -1738,7 +1741,7 @@ struct FriendProfileView: View {
             }
         }
         .alert(
-            "Follow unavailable",
+            ATHLTHLocalization.choose(english: "Could not update", norwegian: "Kunne ikke oppdatere"),
             isPresented: Binding(
                 get: { followActionError != nil },
                 set: { visible in
@@ -1800,9 +1803,11 @@ struct FriendProfileView: View {
                         alignment: .center,
                         spacing: 14
                     ) {
-                        ATHLTHSocialStatusAvatar(
+                        // Online and training colors belong to the friends row.
+                        SocialAvatar(
                             profile: profile.card,
-                            size: ATHLTHProfileHeroIdentityView.avatarHeight
+                            size: ATHLTHProfileHeroIdentityView.avatarHeight,
+                            onArtwork: true
                         )
                         .shadow(
                             color:
@@ -1810,6 +1815,11 @@ struct FriendProfileView: View {
                             radius: 9,
                             y: 4
                         )
+                        .contentShape(Circle())
+                        .onTapGesture {
+                            if profile.card.avatarURL.flatMap(URL.init(string:)) != nil { showingPhoto = true }
+                        }
+                        .accessibilityAddTraits(profile.card.avatarURL == nil ? [] : .isButton)
 
                         ATHLTHProfileHeroIdentityView(
                             name: profile.card.resolvedName,
@@ -1819,12 +1829,14 @@ struct FriendProfileView: View {
                                 fallback: profile.trainingFocus
                             ),
                             bio: profile.card.bio,
-                            profileUserID: userID
+                            memberSince: visitScope.isMutual ? nil : ATHLTHProfileVisitorText.memberSince(profile.card.createdAt),
+                            profileUserID: userID,
+                            nameTrailingInset: ATHLTHProfileHeroIdentityView.toolbarNameInset
                         )
 
                     }
 
-                    if profile.canViewDetails {
+                    if profile.canViewDetails || followOverview.canOpen {
                         remoteProfileStats(profile)
                     } else {
                         Label(ATHLTHLocalization.choose(english: "Restricted profile", norwegian: "Begrenset profil"), systemImage: "lock.fill")
@@ -1833,7 +1845,7 @@ struct FriendProfileView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 18)
+                .padding(.bottom, 10 + ATHLTHProfileHeroIdentityView.sheetOverlap)
                 .shadow(
                     color:
                         Color.black.opacity(0.28),
@@ -1842,7 +1854,7 @@ struct FriendProfileView: View {
                 )
             }
         }
-        .frame(height: ATHLTHProfileHeroIdentityView.visitedHeroHeight)
+        .frame(height: ATHLTHProfileHeroIdentityView.visitedHeroHeight + ATHLTHProfileHeroIdentityView.sheetOverlap - 8)
         .clipped()
     }
 
@@ -1868,22 +1880,14 @@ struct FriendProfileView: View {
                         .interpolation(.high)
                         .scaledToFill()
                 default:
-                    Image(
-                        profile
-                            .headerArtworkName ??
-                        "ProfileHero"
-                    )
+                    Image(ATHLTHProfileHeaderArtwork.name(profile.headerArtworkName))
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
                 }
             }
         } else {
-            Image(
-                profile
-                    .headerArtworkName ??
-                "ProfileHero"
-            )
+            Image(ATHLTHProfileHeaderArtwork.name(profile.headerArtworkName))
             .resizable()
             .interpolation(.high)
             .scaledToFill()
@@ -1894,28 +1898,20 @@ struct FriendProfileView: View {
         _ profile: SocialFriendProfile
     ) -> some View {
         HStack(spacing: 6) {
-            remoteHeroStat(
-                value:
-                    followOverview
-                        .followerCount
-                        .formatted(),
-                title:
-                    ATHLTHLocalization.choose(
-                        english: "Followers",
-                        norwegian: "Følgere"
-                    ),
+            followStat(
+                .followers, profile: profile, count: followOverview.followerCount,
+                profiles: followOverview.followers,
+                title: ATHLTHProfileVisitorText.followers(followOverview.followerCount),
                 icon: "person.fill"
             )
 
-            remoteHeroStat(
-                value:
-                    followOverview
-                        .followingCount
-                        .formatted(),
+            followStat(
+                .following, profile: profile, count: followOverview.followingCount,
+                profiles: followOverview.following,
                 title:
                     ATHLTHLocalization.choose(
                         english: "Following",
-                        norwegian: "Følger"
+                        norwegian: "Følger andre"
                     ),
                 icon: "person.2.fill"
             )
@@ -1946,6 +1942,23 @@ struct FriendProfileView: View {
                 icon: "chart.bar.fill"
             )
             }
+        }
+    }
+
+    @ViewBuilder
+    private func followStat(
+        _ mode: ProfileFollowListMode, profile: SocialFriendProfile, count: Int,
+        profiles: [SocialProfileCard], title: String, icon: String
+    ) -> some View {
+        if followOverview.canOpen, preview == nil {
+            NavigationLink {
+                ATHLTHVisitedFollowList(mode: mode, name: profile.card.resolvedName, profiles: profiles, count: count)
+            } label: {
+                remoteHeroStat(value: count.formatted(), title: title, icon: icon)
+            }
+            .buttonStyle(.plain)
+        } else {
+            remoteHeroStat(value: count.formatted(), title: title, icon: icon)
         }
     }
 
@@ -2062,6 +2075,34 @@ struct FriendProfileView: View {
         }
         .padding(.top, 1)
         .padding(.bottom, 1)
+    }
+
+    /// The same row as visitors see, without any action on your own account.
+    private func previewActionBar(_ profile: SocialFriendProfile) -> some View {
+        let ink = ATHLTHTheme.accentDeep
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                profileActionLabel(
+                    title: visitScope.isFollowing
+                        ? ATHLTHLocalization.choose(english: "Following", norwegian: "Følger")
+                        : ATHLTHLocalization.choose(english: "Follow", norwegian: "Følg"),
+                    icon: visitScope.isFollowing ? "person.crop.circle.badge.checkmark" : "person.badge.plus",
+                    tint: ink, emphasized: true)
+                if visitScope.isMutual || profile.card.isPublicProfile {
+                    profileActionLabel(title: ATHLTHLocalization.choose(english: "Message", norwegian: "Melding"),
+                                       icon: "bubble.left", tint: ink, emphasized: false)
+                }
+                if visitScope.isMutual {
+                    profileActionLabel(title: ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordre"),
+                                       icon: "trophy.fill", tint: ink, emphasized: false)
+                    profileActionLabel(title: ATHLTHLocalization.choose(english: "Train Together", norwegian: "Tren sammen"),
+                                       icon: "figure.run", tint: ink, emphasized: false)
+                }
+            }
+            Rectangle().fill(ink.opacity(0.10)).frame(height: 0.5).padding(.horizontal, 6)
+        }
+        .padding(.vertical, 1)
+        .accessibilityHidden(true)
     }
 
     /// A readable small caption sits below a restrained icon. The invisible
@@ -2290,53 +2331,79 @@ struct FriendProfileView: View {
     }
 
     @ViewBuilder
-    private func remoteTrainingColumns(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
-        if shared.permits(.mostTrained) {
-            ATHLTHProfileTopFiveCard(rows: shared.topRows).frame(maxWidth: .infinity)
-        }
-        if visitScope.isMutual && shared.permits(.clubs) {
-            ATHLTHProfileCompactClubsCard(rows: profile.publicClubs).frame(maxWidth: .infinity)
+    private func sharedCards(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
+        if visitScope.isMutual {
+            friendCards(profile, shared: shared)
+        } else {
+            if shared.permits(.mostTrained), !shared.topRows.isEmpty {
+                ATHLTHProfileWideTopCard(rows: shared.topRows)
+            }
+            if visitScope.viewer != userID || preview != nil {
+                ATHLTHProfileFriendsOnlyCard(name: profile.card.resolvedName, isFollowing: visitScope.isFollowing)
+            }
         }
     }
 
-    private func remoteAchievementShelf(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
-        let items = shared.selection.isEmpty
-            ? profile.trophies.prefix(4).map { ATHLTHShowcaseItem.award($0.trophyID) }
-            : ATHLTHShowcaseItem.decode(shared.selection.joined(separator: ","))
-        return VStack(alignment: .leading, spacing: 12) {
-            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.achievements.title, icon: "rosette") { EmptyView() }
-            HStack(alignment: .top, spacing: 6) {
-                ForEach(items) { item in
-                    switch item {
-                    case .record(let kind):
-                        if let value = shared.records[kind.rawValue] {
-                            VStack(spacing: 4) {
-                                ATHLTHRecordMark(kind: kind).padding(.bottom, 2)
-                                Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                                Text(kind.showcaseTitle).font(.system(size: 10)).lineLimit(2).minimumScaleFactor(0.8)
-                                    .multilineTextAlignment(.center)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }.frame(maxWidth: .infinity)
-                        }
-                    case .award(let id):
-                        if let award = profile.trophies.first(where: { $0.trophyID == id }) {
-                            VStack(spacing: 4) {
-                                Image(systemName: award.systemImage).font(.title2.weight(.semibold))
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                    .frame(width: 44, height: 44)
-                                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
-                                Text(award.title).font(.caption2.weight(.medium)).lineLimit(2)
-                                Text(award.stageLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }.frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-            }
+    /// Only cards with something in them. An empty card tells a friend nothing.
+    @ViewBuilder
+    private func friendCards(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
+        let showcase = ATHLTHVisitedShowcase(
+            selection: shared.selection, records: shared.records, trophies: profile.trophies)
+        let achievements = shared.permits(.achievements) && !showcase.items.isEmpty
+        let gear = shared.permits(.gear) ? profile.gear : []
+        let competitions = shared.permits(.competitions) &&
+            ATHLTHProfileHighlights.competitions(challenges, athleteID: userID, since: nil).finished > 0
+        let top = shared.permits(.mostTrained) ? shared.topRows : []
+        let clubs = shared.permits(.clubs) ? profile.publicClubs : []
+        let workouts = shared.permits(.workouts) ? profile.recentActivities.filter { $0.activity.kind == "workout" } : []
+        let photos = shared.permits(.photos) ? profile.workoutMedia : []
+
+        if achievements { remoteAchievementShelf(showcase) }
+        if !gear.isEmpty { remoteGearCard(gear) }
+        if competitions {
+            ATHLTHProfileCompetitionCard(userID: profile.card.userID, limitedToVisibleCompetitions: true)
         }
-        .padding(14)
+        remoteTraining(top, clubs: clubs)
+        if !workouts.isEmpty { workoutHistoryCard(workouts) }
+        if !photos.isEmpty { remoteHighlightsCard(photos) }
+        if !achievements && !competitions && gear.isEmpty && top.isEmpty &&
+            clubs.isEmpty && workouts.isEmpty && photos.isEmpty {
+            ATHLTHProfileNothingSharedCard(name: profile.card.resolvedName)
+        }
+    }
+
+    @ViewBuilder
+    private func remoteTraining(_ top: [ATHLTHProfileTopRow], clubs: [ATHLTHProfileClubRow]) -> some View {
+        if top.isEmpty {
+            ATHLTHProfileClubsCard(rows: clubs, isOwn: false)
+        } else if clubs.isEmpty {
+            // One card gets the full width at its natural height.
+            ATHLTHProfileWideTopCard(rows: top)
+        } else if dynamicTypeSize.isAccessibilitySize {
+            // Stack only for accessibility text sizes: long titles must
+            // truncate, not push the cards onto separate rows.
+            VStack(spacing: 10) { remoteTrainingColumns(top, clubs: clubs) }
+        } else {
+            HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(top, clubs: clubs) }
+        }
+    }
+
+    @ViewBuilder
+    private func remoteTrainingColumns(_ top: [ATHLTHProfileTopRow], clubs: [ATHLTHProfileClubRow]) -> some View {
+        ATHLTHProfileTopFiveCard(rows: top).frame(maxWidth: .infinity)
+        ATHLTHProfileCompactClubsCard(rows: clubs, isOwn: false).frame(maxWidth: .infinity)
+    }
+
+    /// The same record plates and medals as on the athlete's own profile.
+    private func remoteAchievementShelf(_ showcase: ATHLTHVisitedShowcase) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.achievements.title, icon: "rosette") { EmptyView() }
+            ATHLTHShowcaseShelf(items: showcase.items, recordValues: showcase.values,
+                                awards: showcase.awards, editable: false) { _ in }
+        }
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthTrainPaper()
-        .foregroundStyle(ATHLTHPlanDesign.ink)
     }
 
     private func remoteGearCard(
@@ -2346,31 +2413,7 @@ struct FriendProfileView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            HStack {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: "My gear",
-                        norwegian: "Mitt utstyr"
-                    ),
-                    systemImage:
-                        "shoeprints.fill"
-                )
-                .font(
-                    .headline.weight(.bold)
-                )
-
-                Spacer()
-
-                Text(
-                    "\(items.count)"
-                )
-                .font(
-                    .caption.weight(.semibold)
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-            }
+            ATHLTHProfileCardHeader(title: ATHLTHLocalization.choose(english: "Gear", norwegian: "Utstyr"), icon: "shoeprints.fill") { EmptyView() }
 
             if items.isEmpty {
                 Text(
@@ -2453,9 +2496,9 @@ struct FriendProfileView: View {
                             )
                             .font(
                                 .system(
-                                    size: 8
+                                    size: 10
                                 )
-                            )
+                            ).minimumScaleFactor(0.8)
                             .foregroundStyle(
                                 ATHLTHTheme
                                     .mutedText
@@ -2519,25 +2562,8 @@ struct FriendProfileView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            HStack {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Published photos",
-                        norwegian:
-                            "Publiserte bilder"
-                    ),
-                    systemImage:
-                        "photo.on.rectangle.angled"
-                )
-                .font(
-                    .title3.weight(.bold)
-                )
-
-                Spacer()
+            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.photos.title, icon: "photo.on.rectangle.angled") {
                 Text("\(media.count)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
 
             if media.isEmpty {
@@ -2742,7 +2768,7 @@ struct FriendProfileView: View {
                 alignment: .leading,
                 spacing: 2
             ) {
-                Text(item.activity.title)
+                Text(ATHLTHFeedPostTitle.text(for: item.activity))
                     .font(
                         .subheadline
                             .weight(.semibold)
@@ -3002,7 +3028,16 @@ struct FriendProfileView: View {
         guard loadID == request, visitScope == scope else { return }
         guard !Task.isCancelled else { profileLoadFailed = true; return }
         switch result {
-        case .loaded(let newProfile):
+        case .loaded(let loaded):
+            var newProfile = loaded
+            if let preview {
+                // Without the current choices the preview could show too much.
+                guard let privacy = social.privacy, privacy.userID == userID, scope.viewer == userID else {
+                    profileLoadFailed = true
+                    return
+                }
+                newProfile = loaded.previewed(as: preview, privacy: privacy)
+            }
             loadedScope = scope
             loadedProfile = newProfile
             followOverview = overview
@@ -3213,6 +3248,8 @@ struct SocialAvatar: View {
     @Environment(\.displayScale) private var displayScale
     let profile: SocialProfileCard
     let size: CGFloat
+    /// On header artwork the usual pale initial disappears.
+    var onArtwork = false
 
     var body: some View {
         Group {
@@ -3255,11 +3292,16 @@ struct SocialAvatar: View {
 
     private var fallback: some View {
         Circle()
-            .fill(ATHLTHTheme.accent.opacity(0.12))
+            .fill(onArtwork ? Color(red: 0.06, green: 0.11, blue: 0.18) : ATHLTHTheme.accent.opacity(0.12))
             .overlay {
                 Text(profile.resolvedName.prefix(1).uppercased())
                     .font(.system(size: size * 0.34, weight: .bold))
-                    .foregroundStyle(ATHLTHTheme.accent)
+                    .foregroundStyle(onArtwork ? Color(red: 0.95, green: 0.82, blue: 0.54) : ATHLTHTheme.accent)
+            }
+            .overlay {
+                if onArtwork {
+                    Circle().strokeBorder(Color(red: 0.89, green: 0.73, blue: 0.37), lineWidth: 2)
+                }
             }
     }
 }

@@ -110,10 +110,10 @@ struct ATHLTHExerciseAlphabetIndex<ID: Hashable>: View {
                 } label: {
                     Text(letter)
                         .font(.system(
-                            size: 9,
+                            size: 10,
                             weight: target == nil ? .medium : .bold,
                             design: .rounded
-                        ))
+                        )).minimumScaleFactor(0.8)
                         .foregroundStyle(
                             target == nil
                                 ? ATHLTHTheme.mutedText.opacity(0.36)

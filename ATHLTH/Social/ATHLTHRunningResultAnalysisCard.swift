@@ -139,7 +139,7 @@ struct ATHLTHRunningResultAnalysisCard: View {
                             Text(tr("PULSE", "PULS"))
                                 .frame(width: 53, alignment: .trailing)
                         }
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .tracking(0.7)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
 

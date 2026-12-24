@@ -249,7 +249,7 @@ struct ATHLTHPlanSetupFields: View {
                             .font(.system(size: 11, weight: .medium))
                         Text(tr("Customize each week in the next step",
                                 "Tilpass dagene i hver uke i neste steg"))
-                            .font(.system(size: 9))
+                            .font(.system(size: 10)).minimumScaleFactor(0.8)
                             .foregroundStyle(muted)
                     }
                     Spacer()
@@ -365,7 +365,7 @@ struct ATHLTHPlanSetupFields: View {
                     Button { weekCount = value; customWeekCount = false } label: {
                         VStack(spacing: 2) {
                             Text("\(value)").font(.system(size: 12))
-                            Text(tr("weeks", "uker")).font(.system(size: 9))
+                            Text(tr("weeks", "uker")).font(.system(size: 10)).minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(weekCount == value ? .white : ink)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -385,7 +385,7 @@ struct ATHLTHPlanSetupFields: View {
                     Text(([4,8,12].contains(weekCount) && !customWeekCount)
                          ? tr("Custom", "Egendef.")
                          : "\(weekCount) " + tr("weeks", "uker"))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle((customWeekCount || ![4,8,12].contains(weekCount))
                                          ? .white : ink)
                         .lineLimit(1).minimumScaleFactor(0.75)

@@ -414,7 +414,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                     .foregroundStyle(graphite)
                     .lineLimit(1)
                 Text(detail)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10)).minimumScaleFactor(0.8)
                     .foregroundStyle(secondaryInk)
                     .lineLimit(1)
             }
@@ -1131,7 +1131,7 @@ struct ATHLTHTrainPlanPremiumView: View {
                         .frame(width: 12,
                                height: CGFloat(count > 0 ? 17 + count * 8 : 11))
                     Text(weekday(day.dayIndex, plan: plan).prefix(1))
-                        .font(.system(size: 9))
+                        .font(.system(size: 10)).minimumScaleFactor(0.8)
                         .foregroundStyle(secondaryInk)
                 }
                 .frame(width: 17, height: 57, alignment: .bottom)

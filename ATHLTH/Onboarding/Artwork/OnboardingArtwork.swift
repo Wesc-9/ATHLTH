@@ -7,8 +7,14 @@ struct OnboardingHeroPhoto: View {
     private static let image =
         UIImage(named: "OnboardingHeroTall") ?? UIImage(named: "OnboardingHero")
 
+    /// The photo made ready to draw, so it does not hold up the opening.
+    var preparedImage: UIImage?
     /// How far down the tagline reaches on this screen, in points.
     let captionBottom: @MainActor (CGSize) -> CGFloat
+
+    static func prepareImage() async -> UIImage? {
+        await image?.byPreparingForDisplay()
+    }
 
     /// The part of the photo that is cut away at the top. A full-height iPhone
     /// shows the whole height, so nothing is cut there.
@@ -28,7 +34,7 @@ struct OnboardingHeroPhoto: View {
     var body: some View {
         GeometryReader { proxy in
             Group {
-                if let image = Self.image,
+                if let image = preparedImage ?? Self.image,
                    image.size.width > 0,
                    image.size.height > 0 {
                     let scale = max(

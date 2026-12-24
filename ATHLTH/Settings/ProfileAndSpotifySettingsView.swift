@@ -498,8 +498,7 @@ struct ATHLTHEditProfileView: View {
 
     private var hasCustomHeader: Bool {
         session.profile.headerImageURL != nil ||
-            (session.profile.headerArtworkName != nil &&
-             session.profile.headerArtworkName != "ProfileHero")
+            session.profile.headerArtworkName != nil
     }
 
     private var visibilityLabel: String {
@@ -532,12 +531,12 @@ struct ATHLTHEditProfileView: View {
                         case .success(let image):
                             image.resizable().scaledToFill()
                         default:
-                            Image(session.profile.headerArtworkName ?? "ProfileHero")
+                            Image(ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName))
                                 .resizable().scaledToFill()
                         }
                     }
                 } else {
-                    Image(session.profile.headerArtworkName ?? "ProfileHero")
+                    Image(ATHLTHProfileHeaderArtwork.name(session.profile.headerArtworkName))
                         .resizable().scaledToFill()
                 }
             }
@@ -1129,7 +1128,7 @@ struct ATHLTHEditProfileView: View {
             // A missing image uses the built-in default header rather than
             // leaving an invalid remote image reference behind.
             let bootstrap = try await accountService.updateProfileHeader(
-                artworkName: "ProfileHero",
+                artworkName: nil,
                 imageURL: nil
             )
             session.applyBackendBootstrap(bootstrap)

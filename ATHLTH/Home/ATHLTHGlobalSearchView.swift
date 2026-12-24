@@ -249,7 +249,9 @@ struct ATHLTHGlobalSearchView: View {
                         NavigationStack {
                             hit.destination()
                                 .toolbar { ToolbarItem(placement: .topBarTrailing) {
+                                    // Profiles open on dark header artwork.
                                     Button(tr("Close", "Lukk")) { quickSelection = nil }
+                                        .tint(hit.id.hasPrefix("user-") ? Color.white : ATHLTHPlanDesign.accentInk)
                                 } }
                         }
                     }

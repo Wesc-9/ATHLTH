@@ -338,7 +338,7 @@ struct ATHLTHTournamentLobbyView: View {
                                     .lineLimit(1)
                                 if person.userID == tournament.ownerID {
                                     Text("Arrangør")
-                                        .font(.system(size: 9,weight: .semibold))
+                                        .font(.system(size: 10,weight: .semibold)).minimumScaleFactor(0.8)
                                         .foregroundStyle(ATHLTHArenaV3Style.gold)
                                 }
                             }

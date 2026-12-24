@@ -2996,7 +2996,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                             "STEG \(stepDisplayNumber) AV \(stepDisplayTotal)"
                     )
                 )
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                 .tracking(1.55)
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -5595,7 +5595,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                                     Text(ATHLTHLocalization.choose(
                                         english: "WEEK", norwegian: "UKE"
                                     ))
-                                        .font(.system(size: 9, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                         .tracking(0.7)
                                     Text("\(week + 1)")
                                         .font(.system(size: 19, weight: .bold, design: .rounded))

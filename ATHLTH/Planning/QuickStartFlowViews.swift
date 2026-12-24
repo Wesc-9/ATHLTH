@@ -1097,10 +1097,10 @@ struct QuickTrainingHeroCard: View {
                         ))
                         .font(
                             .system(
-                                size: 9,
+                                size: 10,
                                 weight: .bold
                             )
-                        )
+                        ).minimumScaleFactor(0.8)
                         .tracking(1.4)
                     }
                     .foregroundStyle(

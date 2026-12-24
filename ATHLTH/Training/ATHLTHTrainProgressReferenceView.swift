@@ -414,7 +414,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                     .background(.white.opacity(0.78), in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
                     Text(area.title.uppercased())
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                         .tracking(1.6).foregroundStyle(muted)
                     Text(area == .running ? tr("Stronger runner", "Sterkere løper")
                          : area == .strength ? tr("Growing stronger", "Sterkere for hver økt")
@@ -429,7 +429,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(tr("This week", "Denne uken"))
-                        .font(.system(size: 9)).foregroundStyle(muted)
+                        .font(.system(size: 10)).minimumScaleFactor(0.8).foregroundStyle(muted)
                     Text(isHistoryLoading && area != .strength ? "—" : weeklyValue)
                         .font(.system(size: 17, weight: .medium, design: .serif))
                         .foregroundStyle(ink)
@@ -438,7 +438,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                     Text(area == .general ? tr("sessions", "økter")
                          : (area == .running || area == .walking) ? tr("distance", "distanse")
                          : tr("volume", "volum"))
-                        .font(.system(size: 9))
+                        .font(.system(size: 10)).minimumScaleFactor(0.8)
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                 }
                 .frame(width: 75, alignment: .leading)
@@ -870,10 +870,10 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                         .lineLimit(1).minimumScaleFactor(0.65)
                     if !isHistoryLoading, let change = item.change, change.isFinite {
                         Text(String(format: "%+.0f%%", change))
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium)).minimumScaleFactor(0.8)
                             .foregroundStyle(change >= 0 ? Color.green : Color.orange)
                     } else {
-                        Text(" ").font(.system(size: 9))
+                        Text(" ").font(.system(size: 10)).minimumScaleFactor(0.8)
                     }
                     let values = sparkValues(item)
                     if values.contains(where: { $0 > 0 }) {
@@ -955,7 +955,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                       : tr("Sessions", "Økter"), systemImage: "square.fill")
                 }
             }
-            .font(.system(size: 9))
+            .font(.system(size: 10)).minimumScaleFactor(0.8)
             .foregroundStyle(ATHLTHTrainDesign.bronze)
             .frame(maxWidth: .infinity, alignment: .trailing)
 
@@ -996,7 +996,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                     .chartXAxis {
                         AxisMarks(values: .automatic(desiredCount: 4)) {
                             AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                                .font(.system(size: 9))
+                                .font(.system(size: 10))
                         }
                     }
                     .frame(height: 170)
@@ -1011,7 +1011,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                     .lineLimit(1).minimumScaleFactor(0.75)
                     Text(tr("Pace and distance use independent relative scales.",
                             "Fart og distanse vises på hver sin relative skala."))
-                        .font(.system(size: 9)).foregroundStyle(muted)
+                        .font(.system(size: 10)).minimumScaleFactor(0.8).foregroundStyle(muted)
                 }
             } else if area == .walking {
                 let calendar = Calendar.current
@@ -1074,13 +1074,13 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) {
                         AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                            .font(.system(size: 9))
+                            .font(.system(size: 10))
                     }
                 }
                 .frame(height: 153)
                 Text(tr("Hours and sessions · separate relative scales",
                         "Timer og økter · ulike relative skalaer"))
-                    .font(.system(size: 9)).foregroundStyle(muted)
+                    .font(.system(size: 10)).minimumScaleFactor(0.8).foregroundStyle(muted)
             } else {
                 emptyLine(tr("Recorded development appears here.",
                              "Registrert utvikling vises her."))

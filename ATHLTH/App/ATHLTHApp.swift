@@ -3775,6 +3775,7 @@ struct AppRootView: View {
                             Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
                                 incomingProfileLink = nil
                             }
+                            .tint(.white)
                         }
                     }
                 }

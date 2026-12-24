@@ -172,7 +172,7 @@ struct ATHLTHFeedArtworkOverlay<Artwork: View>: View {
                         }
                         if !metrics.secondary.isEmpty {
                             Text(metrics.secondary)
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }
                     }

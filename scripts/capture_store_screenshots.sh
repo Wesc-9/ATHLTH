@@ -131,6 +131,37 @@ films() { # udid
   done
 }
 
+# The real start of the app for someone who is signed out: no example content.
+# First single moments of the opening, then the whole start as a film.
+opening() { # udid, label
+  local udid="$1" label="$2" moment file raw log recorder wait_for
+  for moment in 0.2 0.55 1.3 1.5 1.8 2.1 3; do
+    file="opening-$label-$moment"
+    bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
+    bounded 240 xcrun simctl launch "$udid" "$BUNDLE" "--athlth-intro-time=$moment" \
+      -AppleLanguages "(nb)" -AppleLocale nb_NO -settings.language nb || true
+    sleep 14
+    bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png" || true
+  done
+  save "opening $label, single moments"
+  for file in "opening-$label-1" "opening-$label-2"; do
+    bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
+    raw="${RUNNER_TEMP:-/tmp}/$file.mov"; log="$raw.log"; rm -f "$raw"
+    xcrun simctl io "$udid" recordVideo --codec=h264 --force "$raw" > "$log" 2>&1 &
+    recorder=$!
+    for wait_for in $(seq 1 60); do grep -q "Recording started" "$log" && break; sleep 0.5; done
+    bounded 240 xcrun simctl launch "$udid" "$BUNDLE" -AppleLanguages "(nb)" -AppleLocale nb_NO -settings.language nb || true
+    sleep 14
+    kill -INT "$recorder" || true
+    for wait_for in $(seq 1 45); do kill -0 "$recorder" 2>/dev/null || break; sleep 1; done
+    kill -KILL "$recorder" 2>/dev/null || true
+    wait "$recorder" || true
+    ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "fps=60,scale=886:-2:flags=lanczos" \
+      -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$OUT/$file.mp4" || true
+  done
+  save "opening $label, film"
+}
+
 # The whole device follows the language, so menus and the clock match the app.
 speak() { # udid, label, language, locale
   local udid="$1" label="$2" language="$3" locale="$4" attempt
@@ -197,7 +228,7 @@ else
     fi
     [ -n "$SMALL" ] || SMALL=$(pick iOS "iPhone 17e" "iPhone 16e" "iPhone 17")
     MINI=$(pick iOS "iPad mini")
-    for pair in "small|$SMALL" "mini|$MINI" "ipad|$PAD" "big|$PHONE"; do
+    for pair in "big|$PHONE" "small|$SMALL" "mini|$MINI" "ipad|$PAD"; do
       label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
       [ -n "$udid" ] || continue
       if git -C "$HERE" log -1 --pretty=%s | grep -qF '[iphones]' && { [ "$label" = mini ] || [ "$label" = ipad ]; }; then continue; fi
@@ -206,6 +237,12 @@ else
       bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
       bounded 900 xcrun simctl install "$udid" "$APP"
       speak "$udid" "$label" nb nb_NO
+      # [opening] in the title follows the first seconds of the app instead.
+      if git -C "$HERE" log -1 --pretty=%s | grep -qF '[opening]'; then
+        opening "$udid" "$label"
+        bounded 120 xcrun simctl shutdown "$udid" || true
+        continue
+      fi
       photograph "$udid" "signin-$label-nb" nb nb_NO --athlth-store-scene=welcome || true
       [ "$label" = big ] && { photograph "$udid" "signin-$label-en" en en_US --athlth-store-scene=welcome || true; }
       save "sign-in $label"

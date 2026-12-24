@@ -119,10 +119,12 @@ struct ATHLTHShowcaseShelf: View {
             ForEach(0..<ATHLTHShowcaseItem.limit, id: \.self) { index in
                 if items.indices.contains(index) {
                     let item = items[index]
-                    Button { onSelect(item) } label: {
+                    if editable {
+                        Button { onSelect(item) } label: { tile(item) }
+                            .buttonStyle(.plain)
+                    } else {
                         tile(item)
                     }
-                    .buttonStyle(.plain)
                 } else if editable {
                     Button { onSelect(nil) } label: {
                         Image(systemName: "plus")

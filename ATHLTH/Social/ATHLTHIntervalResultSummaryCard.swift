@@ -603,7 +603,7 @@ struct ATHLTHIntervalResultSummaryCard: View {
     private func headline(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                 .tracking(0.8)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             Text(value)

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b111a">
+<meta name="robots" content="noindex">
+<title>ATHLTH</title>
+<meta property="og:title" content="ATHLTH">
+<meta property="og:description" content="Open this profile in ATHLTH.">
+<meta property="og:image" content="https://athlth.com/p/plate.jpg">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(120% 70% at 50% 22%,#1d2a3b 0,#0b111a 62%,#06090e 100%);color:#f7f2e8;font:400 17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom));text-align:center}
+main{width:100%;max-width:380px}
+.plate{width:min(66vw,250px);aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 34px;box-shadow:0 22px 44px #000a}
+h1{font:500 29px/1.2 "New York","Iowan Old Style",Georgia,serif;letter-spacing:-.2px}
+p{color:#f7f2e8b8;margin-top:10px}
+a{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:18px;text-decoration:none;font-weight:600;margin-top:14px}
+.main{background:linear-gradient(#f3d79a,#d5a552);color:#1b1409;margin-top:32px}
+.second{color:#f7f2e8;border:1px solid #f7f2e83d}
+a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<img class="plate" src="plate.jpg" alt="ATHLTH" width="250" height="250" onerror="this.hidden=true">
+<h1 id="title"></h1>
+<p id="text"></p>
+<a class="main" id="store" hidden></a>
+<a id="open" class="second" hidden></a>
+</main>
+<script>
+// The number in the App Store address, for example "6700000000". Leave it
+// empty until ATHLTH is released; the page then says that it is coming soon.
+const APP_STORE_ID = "";
+
+const no = /^(nb|nn|no)\b/i.test(navigator.language || "");
+const say = (en, nb) => no ? nb : en;
+const $ = id => document.getElementById(id);
+document.documentElement.lang = no ? "nb" : "en";
+
+function profileID() {
+  const token = location.search.slice(1).split("&")[0];
+  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
+  try {
+    const raw = atob(token.replace(/-/g, "+").replace(/_/g, "/") + "==");
+    const hex = Array.from(raw, c => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+    return hex.length === 32 ? hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") : null;
+  } catch { return null; }
+}
+
+const id = profileID();
+const released = /^\d+$/.test(APP_STORE_ID);
+const store = "https://apps.apple.com/app/id" + APP_STORE_ID;
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+
+$("title").textContent = id ? say("See this profile in ATHLTH", "Se profilen i ATHLTH") : "ATHLTH";
+$("text").textContent = !released
+  ? say("ATHLTH is coming soon to the App Store.", "ATHLTH kommer snart i App Store.")
+  : apple ? say("Get the app, then scan the code again.", "Hent appen, og skann koden på nytt.")
+          : say("ATHLTH is available for iPhone and Apple Watch.", "ATHLTH finnes for iPhone og Apple Watch.");
+
+if (released) {
+  $("store").textContent = say("Get it on the App Store", "Hent i App Store");
+  $("store").href = store;
+  $("store").hidden = false;
+}
+if (id && apple) {
+  $("open").textContent = say("I have ATHLTH: open profile", "Jeg har ATHLTH: åpne profilen");
+  $("open").href = "athlth://profile/" + id;
+  $("open").hidden = false;
+  if (!released) $("open").className = "main";
+}
+// With ATHLTH installed, the link opens the app before this page is shown.
+// So a visitor on iPhone or iPad who gets here goes on to the App Store.
+if (released && apple) location.href = store;
+</script>
+</body>
+</html>

@@ -6885,7 +6885,7 @@ final class StrengthWorkoutStore: ObservableObject {
             .appendingPathComponent("strength-workout-history.json", isDirectory: false)
     }
 
-    private static func repWeightEfforts(
+    static func repWeightEfforts(
         in set: StrengthSetLog,
         includeBodyweight: Bool
     ) -> [(reps: Int, weight: Double)] {

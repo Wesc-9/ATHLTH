@@ -1290,43 +1290,15 @@ final class SocialStore: ObservableObject {
         guard let scope = workoutLobbyRefreshScope, !socialBlockedIDs.contains(userID) else { return .empty }
         let revision = socialRevision
         do {
-            async let followerRowsTask = service.loadFollowers(for: userID)
-            async let followingRowsTask = service.loadFollowing(for: userID)
-
-            let loadedFollowers = try await followerRowsTask
-            let loadedFollowing = try await followingRowsTask
+            let record = try await service.loadFollowOverview(for: userID)
+            // Only the people named by the server are looked up.
+            let known = Set(visibleProfiles.map(\.userID))
+            let missing = Set(record.followers + record.following).subtracting(known)
+            let extra = (try? await service.loadProfileCards(Array(missing.prefix(200)))) ?? []
 
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
                   revision == socialRevision, !socialBlockedIDs.contains(userID) else { return .empty }
-            let excluded = socialBlockedIDs
-            let followerRows = loadedFollowers.filter { !excluded.contains($0.followerID) }
-            let followingRows = loadedFollowing.filter { !excluded.contains($0.followingID) }
-            let cardByID = Dictionary(
-                visibleProfiles.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first }
-            )
-
-            let followerProfiles = followerRows
-                .compactMap { cardByID[$0.followerID] }
-                .sorted {
-                    $0.resolvedName.localizedCaseInsensitiveCompare(
-                        $1.resolvedName
-                    ) == .orderedAscending
-                }
-
-            let followingProfiles = followingRows
-                .compactMap { cardByID[$0.followingID] }
-                .sorted {
-                    $0.resolvedName.localizedCaseInsensitiveCompare(
-                        $1.resolvedName
-                    ) == .orderedAscending
-                }
-
-            return SocialFollowOverview(
-                followerCount: followerRows.count,
-                followingCount: followingRows.count,
-                followers: followerProfiles,
-                following: followingProfiles
-            )
+            return record.overview(cards: visibleProfiles + extra, excluding: socialBlockedIDs)
         } catch is CancellationError {
             return .empty
         } catch {
@@ -1483,6 +1455,7 @@ final class SocialStore: ObservableObject {
         if updated.profileVisibility == "public" {
             updated.discoverable = true
         }
+        noteFeedSharingStart(from: privacy, to: updated, owner: owner)
         privacy = updated
         errorMessage = nil
 
@@ -3483,6 +3456,38 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    /// What goes to friends' feed once its sharing is on.
+    enum FeedSharing: String, CaseIterable {
+        case runningRecords, strengthRecords, trophies
+        var storageName: String { "feedSharingStart." + rawValue }
+        func isOn(in privacy: SocialPrivacySettings) -> Bool {
+            switch self {
+            case .runningRecords: return privacy.shareRunningPRs
+            case .strengthRecords: return privacy.shareStrengthPRs
+            case .trophies: return privacy.shareTrophyCabinet
+            }
+        }
+    }
+
+    /// Only what happens after sharing was turned on is posted. Without this,
+    /// every record since the app was installed would reach the feed at once.
+    private func feedSharingStart(_ kind: FeedSharing) -> Date {
+        guard let owner = currentUserID else { return .distantFuture }
+        if let saved = AccountLocalStorage.read(Date.self, name: kind.storageName, userID: owner) {
+            return max(saved, activationDate)
+        }
+        // Turned on from another device: start from now.
+        let now = Date()
+        AccountLocalStorage.write(now, name: kind.storageName, userID: owner)
+        return now
+    }
+
+    private func noteFeedSharingStart(from old: SocialPrivacySettings?, to new: SocialPrivacySettings, owner: UUID) {
+        for kind in FeedSharing.allCases where kind.isOn(in: new) && old.map(kind.isOn(in:)) != true {
+            AccountLocalStorage.write(Date(), name: kind.storageName, userID: owner)
+        }
+    }
+
     func publishRunningPersonalRecords(
         _ records: [HealthPersonalRecord],
         visibility: ProfileVisibility = .friends
@@ -3496,8 +3501,9 @@ final class SocialStore: ObservableObject {
             return
         }
 
+        let start = feedSharingStart(.runningRecords)
         for record in records
-        where record.date >= activationDate &&
+        where record.date >= start &&
               record.kind.isRunningRecord {
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
@@ -3542,7 +3548,8 @@ final class SocialStore: ObservableObject {
             return
         }
 
-        for record in records where record.date >= activationDate {
+        let start = feedSharingStart(.strengthRecords)
+        for record in records where record.date >= start {
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
                 try await service.publishActivity(
@@ -3588,7 +3595,8 @@ final class SocialStore: ObservableObject {
             return
         }
 
-        for unlock in unlocks where unlock.unlockedAt >= activationDate && !unlock.isPrivateGoalAward {
+        let start = feedSharingStart(.trophies)
+        for unlock in unlocks where unlock.unlockedAt >= start && !unlock.isPrivateGoalAward {
             do {
                 try await service.publishActivity(
                     eventKey: "trophy-\(unlock.stageKey)",

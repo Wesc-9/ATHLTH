@@ -3588,7 +3588,7 @@ private struct ThreadChallengeInvitationBubble: View {
                             english: "ATHLTH · CHALLENGE",
                             norwegian: "ATHLTH · UTFORDRING"
                         ))
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .tracking(1.4)
                         .foregroundStyle(ATHLTHTheme.accentDeep)
                         Text(challenge?.title ?? fallbackTitle)

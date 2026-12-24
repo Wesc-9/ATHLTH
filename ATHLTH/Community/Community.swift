@@ -2147,7 +2147,7 @@ private struct CommunityEventListRow: View {
                         )
                         .uppercased()
                 )
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                 .foregroundStyle(ATHLTHTheme.accent)
 
                 Text(

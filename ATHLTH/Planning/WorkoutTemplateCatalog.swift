@@ -4820,7 +4820,7 @@ struct MyWorkoutTemplatesView: View {
                             systemImage:
                                 block.kind.systemImage
                         )
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                         .lineLimit(1)
                         .padding(.horizontal, 8)
                         .frame(height: 26)
@@ -12006,7 +12006,7 @@ struct WorkoutTemplateBuilderView: View {
                             .lineLimit(2)
 
                         Text(block.resolvedPhase.title.uppercased())
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .tracking(0.7)
                             .foregroundStyle(studioAccent)
                         if let summary = block.targetText {

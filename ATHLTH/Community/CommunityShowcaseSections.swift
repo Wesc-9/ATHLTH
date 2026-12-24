@@ -1081,7 +1081,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     : ATHLTHLocalization.choose(
                         english: "ACTIVE DUEL", norwegian: "AKTIV DUELL")
                 )
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                 .tracking(1)
                 .foregroundStyle(ATHLTHTheme.accentDeep)
                 .padding(.horizontal, 10)
@@ -2530,9 +2530,9 @@ struct CommunityFriendsVsFriendsDetailView: View {
 
             Text(label)
                 .font(.system(
-                    size: 9,
+                    size: 10,
                     weight: .bold
-                ))
+                )).minimumScaleFactor(0.8)
                 .tracking(1.1)
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -2571,7 +2571,7 @@ struct CommunityFriendsVsFriendsDetailView: View {
                     Text(ATHLTHLocalization.choose(
                         english: "DUEL", norwegian: "DUELL"
                     ))
-                    .font(.system(size: 9, weight: .heavy))
+                    .font(.system(size: 10, weight: .heavy)).minimumScaleFactor(0.8)
                     .tracking(0.8)
                     .foregroundStyle(ATHLTHTheme.accentDeep)
                     .padding(.horizontal, 8)

@@ -117,11 +117,11 @@ struct AchievementProgressRing:
             )
             .font(
                 .system(
-                    size: 8,
+                    size: 10,
                     weight: .bold,
                     design: .rounded
                 )
-            )
+            ).minimumScaleFactor(0.8)
             .foregroundStyle(
                 .white
             )

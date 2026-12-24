@@ -362,6 +362,38 @@ PY
     echo "App Groups capability enabled or already present for $identifier."
   fi
 
+  # Only the iPhone app opens athlth.com links. The profile is issued below, so
+  # it already carries the capability when it is enabled here.
+  if [ "$identifier" = "com.wesc9.athlth" ] && ! grep -q '"ASSOCIATED_DOMAINS"' "$capabilities"; then
+    local domains_request="$RUNNER_TEMP/$env_prefix-domains-request.json"
+    local domains_response="$RUNNER_TEMP/$env_prefix-domains-response.json"
+    python - "$domains_request" "$bundle_id" <<'PY'
+import json, sys
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump({"data": {
+        "type": "bundleIdCapabilities",
+        "attributes": {"capabilityType": "ASSOCIATED_DOMAINS"},
+        "relationships": {
+            "bundleId": {"data": {"type": "bundleIds", "id": sys.argv[2]}}
+        }
+    }}, handle)
+PY
+    local domains_code
+    domains_code="$(curl --silent --show-error \
+      --output "$domains_response" --write-out '%{http_code}' \
+      --request POST \
+      --header "Authorization: Bearer $TOKEN" \
+      --header "Content-Type: application/json" \
+      --data-binary "@$domains_request" \
+      "https://api.appstoreconnect.apple.com/v1/bundleIdCapabilities")"
+    if [ "$domains_code" != "201" ] && [ "$domains_code" != "409" ]; then
+      echo "::error::Could not enable Associated Domains for $identifier (HTTP $domains_code)."
+      cat "$domains_response"
+      exit 1
+    fi
+    echo "Associated Domains capability enabled or already present for $identifier."
+  fi
+
   local profile_name="ATHLTH CI $label ${GITHUB_RUN_ID:-manual}"
   local request="$RUNNER_TEMP/profile-$env_prefix-request.json"
   local response="$RUNNER_TEMP/profile-$env_prefix-response.json"

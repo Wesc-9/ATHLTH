@@ -6582,10 +6582,10 @@ struct CommunityGroupDetailView: View {
                     )
                     .font(
                         .system(
-                            size: 9,
+                            size: 10,
                             weight: .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .tracking(0.8)
                     .foregroundStyle(
                         ATHLTHTheme
@@ -6816,10 +6816,10 @@ struct CommunityGroupDetailView: View {
                         )
                         .font(
                             .system(
-                                size: 9,
+                                size: 10,
                                 weight: .bold
                             )
-                        )
+                        ).minimumScaleFactor(0.8)
                         .tracking(0.7)
                         .foregroundStyle(
                             .white.opacity(0.94)
@@ -7187,10 +7187,10 @@ struct CommunityGroupDetailView: View {
                 )
                 .font(
                     .system(
-                        size: 9,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     clubForest
                 )
@@ -9212,11 +9212,11 @@ struct CommunityGroupDetailView: View {
                                             )
                                             .font(
                                                 .system(
-                                                    size: 9,
+                                                    size: 10,
                                                     weight:
                                                         .bold
                                                 )
-                                            )
+                                            ).minimumScaleFactor(0.8)
                                             .foregroundStyle(
                                                 groupContentStatusColor(
                                                     event
@@ -9837,10 +9837,10 @@ struct CommunityGroupDetailView: View {
                     )
                     .font(
                         .system(
-                            size: 8,
+                            size: 10,
                             weight: .bold
                         )
-                    )
+                    ).minimumScaleFactor(0.8)
                     .tracking(0.6)
                     .foregroundStyle(
                         clubForest
@@ -10106,7 +10106,7 @@ struct CommunityGroupDetailView: View {
                         time: .shortened
                     )
                 )
-                .font(.system(size: 9))
+                .font(.system(size: 10)).minimumScaleFactor(0.8)
                 .foregroundStyle(.tertiary)
                 if mine, let names = groupReadReceipts[message.id], !names.isEmpty {
                     Text(ATHLTHLocalization.choose(english: "Read by ", norwegian: "Lest av ") + names.joined(separator: ", "))

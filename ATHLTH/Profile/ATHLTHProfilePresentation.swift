@@ -157,18 +157,55 @@ struct ATHLTHProfileActivityCard: View {
     }
 }
 
+/// Only an identifier is shared; the visitor must authenticate and pass RLS.
 struct ATHLTHProfileLink: Identifiable, Equatable {
     let id: UUID
-    var url: URL {
-        // Only an identifier is shared; the visitor must authenticate and pass RLS.
-        URL(string: "athlth://profile/\(id.uuidString.lowercased())")!
+
+    /// athlth.com/p/ and its apple-app-site-association file are live (see
+    /// web/README.md). Turn this off if they are ever taken down, because a
+    /// shared code would then lead nowhere.
+    static let webPageIsLive = true
+    private static let webHosts: Set<String> = ["athlth.com", "www.athlth.com"]
+
+    var url: URL { Self.webPageIsLive ? webURL : appURL }
+
+    var appURL: URL { URL(string: "athlth://profile/\(id.uuidString.lowercased())")! }
+
+    /// Opens ATHLTH when it is installed and the App Store when it is not.
+    /// The identifier is packed to 22 characters to keep the QR code open.
+    var webURL: URL { URL(string: "https://athlth.com/p/?" + token)! }
+
+    private var token: String {
+        withUnsafeBytes(of: id.uuid) { Data($0) }.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
+
     static func parse(_ url: URL) -> Self? {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme?.lowercased() == "athlth", parts.host?.lowercased() == "profile",
-              parts.query == nil, parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
-              let id = UUID(uuidString: String(parts.path.dropFirst())), parts.path.first == "/" else { return nil }
-        return .init(id: id)
+              parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
+              let host = parts.host?.lowercased() else { return nil }
+        switch parts.scheme?.lowercased() {
+        case "athlth":
+            guard host == "profile", parts.query == nil, parts.path.first == "/",
+                  let id = UUID(uuidString: String(parts.path.dropFirst())) else { return nil }
+            return .init(id: id)
+        case "https":
+            guard webHosts.contains(host), parts.path == "/p" || parts.path == "/p/",
+                  let token = parts.query, let id = uuid(from: token) else { return nil }
+            return .init(id: id)
+        default:
+            return nil
+        }
+    }
+
+    private static func uuid(from token: String) -> UUID? {
+        guard token.count == 22 else { return nil }
+        let base64 = token.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "=="
+        guard let data = Data(base64Encoded: base64), data.count == 16 else { return nil }
+        let b = [UInt8](data)
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
     }
 }
 
@@ -203,132 +240,6 @@ struct ATHLTHProfileClubRow: Identifiable, Hashable {
     }
 }
 
-struct ATHLTHProfileClubsCard: View {
-    let rows: [ATHLTHProfileClubRow]
-    var commonIDs: Set<UUID> = []
-    var body: some View {
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"), systemImage: "shield").font(.headline)
-                ForEach(rows) { row in
-                    NavigationLink {
-                        CommunityGroupDetailView(group: row.group)
-                    } label: {
-                        HStack(spacing: 12) {
-                            ATHLTHProfileClubArtwork(row: row, size: 38)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(row.group.name).font(.subheadline.bold())
-                                Text(row.roleLabel).font(.caption).foregroundStyle(.secondary)
-                                if commonIDs.contains(row.id) {
-                                    Text(ATHLTHLocalization.choose(english: "Common club", norwegian: "Felles klubb")).font(.caption2)
-                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                }
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                        }
-                        .frame(minHeight: 44)
-                    }.buttonStyle(.plain)
-                }
-            }
-            .padding(15).frame(maxWidth: .infinity, alignment: .leading)
-            .athlthTrainPaper()
-            .foregroundStyle(ATHLTHPlanDesign.ink)
-        }
-    }
-
-}
-
-struct ATHLTHProfileClubArtwork: View {
-    let row: ATHLTHProfileClubRow
-    let size: CGFloat
-    var body: some View {
-        Group {
-            if let value = row.group.imageURL,
-               let url = URL(string: value) {
-                ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFill()
-                    default: placeholder
-                    }
-                }
-            } else { placeholder }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-        .accessibilityHidden(true)
-    }
-    private var placeholder: some View {
-        Image(systemName: "shield.fill")
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ATHLTHPlanDesign.selectedSurface)
-    }
-}
-
-struct ATHLTHProfileCompactClubsCard: View {
-    let rows: [ATHLTHProfileClubRow]
-    var body: some View {
-        NavigationLink {
-            ScrollView {
-                if rows.isEmpty {
-                    ContentUnavailableView(ATHLTHLocalization.choose(english: "No clubs", norwegian: "Ingen klubber"), systemImage: "shield")
-                } else {
-                    ATHLTHProfileClubsCard(rows: rows).padding(14)
-                }
-            }
-            .navigationTitle(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                ATHLTHProfileColumnHeader(
-                    title: ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"),
-                    icon: "shield.fill"
-                )
-                if let first = rows.first {
-                    VStack(spacing: 5) {
-                        ATHLTHProfileClubArtwork(row: first, size: 58)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 9)
-                                    .strokeBorder(ATHLTHPlanDesign.accentInk.opacity(0.45), lineWidth: 1)
-                            }
-                        Text(first.group.name)
-                            .font(.caption.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                        Text(first.roleLabel.uppercased())
-                            .font(.system(size: 9, weight: .semibold))
-                            .tracking(0.8)
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                } else {
-                    Text(ATHLTHLocalization.choose(english: "No clubs yet", norwegian: "Ingen klubber ennå"))
-                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Spacer(minLength: 0)
-                if rows.count > 1 {
-                    HStack(spacing: -6) {
-                        ForEach(Array(rows.dropFirst().prefix(3))) { row in
-                            ATHLTHProfileClubArtwork(row: row, size: 24)
-                                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.white, lineWidth: 1.5) }
-                        }
-                        Spacer(minLength: 8)
-                        Text("+\(rows.count - 1)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
-            }
-            .padding(10)
-            .athlthProfileColumnCard()
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(ATHLTHPlanDesign.ink)
-        .accessibilityLabel(ATHLTHLocalization.choose(english: "My clubs", norwegian: "Mine klubber"))
-    }
-}
-
 /// Fetch fresh consent-filtered data when explicitly opening comparison.
 struct ATHLTHProfileComparisonView: View {
     @EnvironmentObject private var social: SocialStore
@@ -343,63 +254,46 @@ struct ATHLTHProfileComparisonView: View {
         social.currentUserID == owner && social.isMutualFollow(friend.card.userID) &&
         !social.isMarketplaceCreatorBlocked(friend.card.userID) && social.privacy?.userID == owner
     }
-    private struct ComparisonRow: Identifiable {
-        let id: String
-        let title: String
-        let own: String
-        let other: String
-    }
-    private var rows: [ComparisonRow] {
+    private var rows: [ATHLTHComparisonRow] {
         guard allowed, let ownStats, let friendStats, let privacy = social.privacy,
               ATHLTHProfileAudience.friend.allows(privacy.profileVisibility) else { return [] }
-        var values: [ComparisonRow] = []
-        if ATHLTHProfileAudience.friend.permits(privacy.runningPRsVisibility, enabled: privacy.shareRunningPRs, settings: privacy),
-           let own = ownStats.fastest5KSeconds, let other = friendStats.fastest5KSeconds,
-           own.isFinite, other.isFinite, own > 0, other > 0 {
-            values.append(.init(id: "5k", title: "5 km", own: time(own), other: time(other)))
-        }
-        if ATHLTHProfileAudience.friend.permits(privacy.performanceStatsVisibility, enabled: privacy.shareWorkoutTotals, settings: privacy),
-           let own = ownStats.totalWorkoutCount, let other = friendStats.totalWorkoutCount {
-            values.append(.init(id: "workouts", title: ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"), own: own.formatted(), other: other.formatted()))
-        }
-        if ATHLTHProfileAudience.friend.permits(privacy.runningPRsVisibility, enabled: privacy.shareRunningPRs, settings: privacy) {
-            for (id, title, own, other) in [
-                ("1k", "1 km", ownStats.fastest1KSeconds, friendStats.fastest1KSeconds),
-                ("marathon", ATHLTHLocalization.choose(english: "Marathon", norwegian: "Maraton"), ownStats.fastestMarathonSeconds, friendStats.fastestMarathonSeconds)
-            ] {
-                if let own, let other, own.isFinite, other.isFinite, own > 0, other > 0 {
-                    values.append(.init(id: id, title: title, own: time(own), other: time(other)))
-                }
-            }
-        }
-        if ATHLTHProfileAudience.friend.permits(privacy.performanceStatsVisibility, enabled: privacy.shareWorkoutTotals, settings: privacy) {
-            if let own = ownStats.totalTrainingSeconds, let other = friendStats.totalTrainingSeconds,
-               own.isFinite, other.isFinite, own >= 0, other >= 0 {
-                values.append(.init(id: "duration", title: ATHLTHLocalization.choose(english: "Training time", norwegian: "Treningstid"),
-                                    own: ATHLTHWorkoutSummaryEngine.durationText(own), other: ATHLTHWorkoutSummaryEngine.durationText(other)))
-            }
-        }
-        return values
+        // Both sides must have shared a result before it is compared.
+        let running = ATHLTHProfileAudience.friend.permits(
+            privacy.runningPRsVisibility, enabled: privacy.shareRunningPRs, settings: privacy)
+        let totals = ATHLTHProfileAudience.friend.permits(
+            privacy.performanceStatsVisibility, enabled: privacy.shareWorkoutTotals, settings: privacy)
+        return ATHLTHComparisonRow.rows(own: ownStats, friend: friendStats, running: running, totals: totals)
     }
+
     var body: some View {
-        List {
-            if loading {
-                ProgressView()
-            } else if rows.isEmpty {
-                ContentUnavailableView(ATHLTHLocalization.choose(english: "No comparable shared data", norwegian: "Ingen sammenlignbare delte data"), systemImage: "lock")
-            } else {
-                ForEach(rows) { row in
-                    Section(row.title) {
-                        LabeledContent(ATHLTHLocalization.choose(english: "You", norwegian: "Deg"), value: row.own)
-                        LabeledContent(friend.card.resolvedName, value: row.other)
-                    }
+        ScrollView {
+            VStack(spacing: 12) {
+                if loading {
+                    ProgressView().padding(.top, 80)
+                } else if rows.isEmpty {
+                    ContentUnavailableView(
+                        ATHLTHLocalization.choose(english: "Nothing to compare yet", norwegian: "Ingenting å sammenligne ennå"),
+                        systemImage: "arrow.left.arrow.right",
+                        description: Text(ATHLTHLocalization.choose(
+                            english: "Both of you must share running records or workout totals with friends. Your choice is under Customize profile.",
+                            norwegian: "Begge må dele løperekorder eller økter og kilometer med venner. Ditt valg ligger under Tilpass profil.")))
+                    .padding(.top, 40)
+                } else {
+                    names
+                    ForEach(rows) { card($0) }
                 }
             }
+            .padding(16)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
-        .navigationTitle(ATHLTHLocalization.choose(english: "Shared results", norwegian: "Delte resultater"))
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .navigationTitle(ATHLTHLocalization.choose(english: "Compare", norwegian: "Sammenlign"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { dismiss() }
             }
         }
         .task(id: allowed) {
@@ -415,9 +309,90 @@ struct ATHLTHProfileComparisonView: View {
             loading = false
         }
     }
-    private func time(_ seconds: Double) -> String {
-        guard let rounded = Int(exactly: seconds.rounded()) else { return "—" }
-        return String(format: "%d:%02d", rounded / 60, rounded % 60)
+
+    private var names: some View {
+        HStack {
+            Text(ATHLTHLocalization.choose(english: "You", norwegian: "Deg"))
+                .frame(maxWidth: .infinity)
+            Text(ATHLTHProfileVisitorText.shortName(friend.card.resolvedName))
+                .frame(maxWidth: .infinity)
+        }
+        .font(.athlthProfileCardTitle)
+        .lineLimit(1)
+        .accessibilityHidden(true)
+    }
+
+    private func card(_ row: ATHLTHComparisonRow) -> some View {
+        VStack(spacing: 8) {
+            Text(row.title).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            HStack {
+                value(row.own, best: row.best == .own)
+                Rectangle().fill(ATHLTHPlanDesign.accentInk.opacity(0.14)).frame(width: 1, height: 30)
+                value(row.other, best: row.best == .friend)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .athlthTrainPaper()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.title)
+        .accessibilityValue(ATHLTHLocalization.choose(
+            english: "You \(row.own), \(friend.card.resolvedName) \(row.other)",
+            norwegian: "Deg \(row.own), \(friend.card.resolvedName) \(row.other)"))
+    }
+
+    private func value(_ text: String, best: Bool) -> some View {
+        VStack(spacing: 5) {
+            Text(text)
+                .font(.title3.weight(best ? .bold : .regular)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Capsule().fill(best ? ATHLTHTrainDesign.gold : .clear).frame(width: 26, height: 3)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// One result both people have shared, and who has the best one.
+struct ATHLTHComparisonRow: Identifiable, Equatable {
+    enum Side { case own, friend }
+    let id: String
+    let title: String
+    let own: String
+    let other: String
+    let best: Side?
+
+    static func rows(own: SocialPerformanceStats, friend: SocialPerformanceStats, running: Bool, totals: Bool) -> [Self] {
+        var rows: [Self] = []
+        func add(_ id: String, _ title: String, _ mine: Double?, _ theirs: Double?, lowerWins: Bool, _ text: (Double) -> String) {
+            guard let mine, let theirs, mine.isFinite, theirs.isFinite, mine > 0, theirs > 0 else { return }
+            let best: Side? = mine == theirs ? nil : (mine < theirs) == lowerWins ? .own : .friend
+            rows.append(.init(id: id, title: title, own: text(mine), other: text(theirs), best: best))
+        }
+        if running {
+            add("1k", "1 km", own.fastest1KSeconds, friend.fastest1KSeconds, lowerWins: true, time)
+            add("5k", "5 km", own.fastest5KSeconds, friend.fastest5KSeconds, lowerWins: true, time)
+            add("marathon", ATHLTHLocalization.choose(english: "Marathon", norwegian: "Maraton"),
+                own.fastestMarathonSeconds, friend.fastestMarathonSeconds, lowerWins: true, time)
+        }
+        if totals {
+            add("workouts", ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"),
+                own.totalWorkoutCount.map(Double.init), friend.totalWorkoutCount.map(Double.init), lowerWins: false) {
+                Int($0).formatted()
+            }
+            add("duration", ATHLTHLocalization.choose(english: "Training time", norwegian: "Treningstid"),
+                own.totalTrainingSeconds, friend.totalTrainingSeconds, lowerWins: false) {
+                ATHLTHRecordFormat.duration($0)
+            }
+        }
+        return rows
+    }
+
+    /// 4:06, and 3:45:10 from one hour.
+    static func time(_ seconds: Double) -> String {
+        guard let total = Int(exactly: seconds.rounded()) else { return "—" }
+        return total >= 3_600
+            ? String(format: "%d:%02d:%02d", total / 3_600, total % 3_600 / 60, total % 60)
+            : String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 

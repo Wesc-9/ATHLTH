@@ -883,7 +883,7 @@ struct TrainingPlanProgressDetailView: View {
                                     norwegian: "Logget / planlagte sett"
                                 )
                             )
-                            .font(.system(size: 9))
+                            .font(.system(size: 10)).minimumScaleFactor(0.8)
                             .foregroundStyle(.secondary)
                         }
                     }

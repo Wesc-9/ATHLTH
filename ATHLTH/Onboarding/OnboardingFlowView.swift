@@ -22,8 +22,12 @@ struct OnboardingFlowView: View {
     @EnvironmentObject private var accountService: SupabaseAccountService
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     @State private var step: OnboardingStep = .account
+    @State private var introTime = OnboardingIntro.openingTime
+    @State private var introPhoto: UIImage?
     @State private var username = ""
     @State private var selectedGoal: AchievementGoal?
     @State private var selectedGoalFocus: GoalFocusArea?
@@ -63,8 +67,15 @@ struct OnboardingFlowView: View {
                 // paint underneath every safe-area inset. Constraining the
                 // photo inside the account GeometryReader left the bottom
                 // safe area showing the fallback background on iPhone.
-                OnboardingHeroPhoto(captionBottom: accountCaptionBottom)
+                Color.black
                     .ignoresSafeArea()
+
+                OnboardingHeroPhoto(
+                    preparedImage: introPhoto,
+                    captionBottom: accountCaptionBottom
+                )
+                .modifier(OnboardingIntroRoom(time: introTime))
+                .ignoresSafeArea()
             } else {
                 OnboardingBackground()
                     .ignoresSafeArea()
@@ -104,6 +115,10 @@ struct OnboardingFlowView: View {
         }
         .foregroundStyle(step == .account ? Color.white : OnboardingTheme.primaryText)
         .preferredColorScheme(step == .account ? .dark : .light)
+        .onAppear(perform: skipIntroIfUnwanted)
+        .task(id: scenePhase) {
+            await playIntroIfNeeded()
+        }
         .task {
             if session.signedIn, !session.onboardingCompleted {
                 if let bootstrap = try? await accountService.loadCurrentUser() {
@@ -187,6 +202,43 @@ struct OnboardingFlowView: View {
         }
         .sheet(isPresented: $showingGarminSetup) {
             GarminOnboardingSetupView()
+        }
+    }
+
+    /// The opening belongs to people who are about to sign in. It is left out
+    /// for those who have asked for less motion or use VoiceOver.
+    private func skipIntroIfUnwanted() {
+        guard OnboardingIntro.frozenTime == nil else { return }
+        if session.signedIn || reduceMotion || voiceOverEnabled || step != .account {
+            introTime = OnboardingIntro.end
+        }
+    }
+
+    private func playIntroIfNeeded() async {
+        guard introTime < OnboardingIntro.end,
+              OnboardingIntro.frozenTime == nil,
+              scenePhase != .background
+        else {
+            return
+        }
+
+        // Wait until the app is really in front, but never stay on black.
+        if scenePhase == .inactive {
+            do {
+                try await Task.sleep(for: .seconds(1.5))
+            } catch {
+                return
+            }
+        }
+
+        OnboardingIntro.hasPlayed = true
+        introPhoto = await OnboardingHeroPhoto.prepareImage()
+        try? await Task.sleep(for: .milliseconds(200))
+
+        withAnimation(
+            .linear(duration: OnboardingIntro.end - OnboardingIntro.start)
+        ) {
+            introTime = OnboardingIntro.end
         }
     }
 
@@ -320,6 +372,7 @@ struct OnboardingFlowView: View {
                 )
         let spacerMinimum: CGFloat =
             compactHeight ? 36 : 150
+        let screenMiddle = accountScreenMiddle(in: proxy)
 
         ZStack {
             accountForegroundGradients(
@@ -334,7 +387,7 @@ struct OnboardingFlowView: View {
             // version instead of allowing the controls to be pushed offscreen.
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 0) {
-                    accountBrand()
+                    accountBrand(screenMiddle: screenMiddle)
                         .padding(
                             .top,
                             brandTopPadding
@@ -388,7 +441,7 @@ struct OnboardingFlowView: View {
 
                 ScrollView {
                     VStack(spacing: 18) {
-                        accountBrand()
+                        accountBrand(screenMiddle: screenMiddle)
 
                         accountSignInPanel
 
@@ -451,6 +504,7 @@ struct OnboardingFlowView: View {
             max(proxy.size.width * 0.48, 480),
             560
         )
+        let screenMiddle = accountScreenMiddle(in: proxy)
 
         ZStack {
             accountForegroundGradients(
@@ -462,7 +516,7 @@ struct OnboardingFlowView: View {
             // alter the iPhone login screen.
             ViewThatFits(in: .vertical) {
                 VStack(spacing: 0) {
-                    accountBrand(scale: 1.3)
+                    accountBrand(scale: 1.3, screenMiddle: screenMiddle)
                         .padding(.top, compactHeight ? 10 : 24)
 
                     Spacer(minLength: compactHeight ? 24 : 52)
@@ -490,7 +544,7 @@ struct OnboardingFlowView: View {
 
                 ScrollView {
                     VStack(spacing: 24) {
-                        accountBrand(scale: 1.3)
+                        accountBrand(scale: 1.3, screenMiddle: screenMiddle)
 
                         accountSignInPanel
 
@@ -516,6 +570,13 @@ struct OnboardingFlowView: View {
             width: proxy.size.width,
             height: proxy.size.height
         )
+    }
+
+    /// The middle of the whole screen, safe areas included.
+    private func accountScreenMiddle(in proxy: GeometryProxy) -> CGFloat {
+        let insets = proxy.safeAreaInsets
+        let frame = proxy.frame(in: .global)
+        return frame.midY + (insets.bottom - insets.top) / 2
     }
 
     /// How far down the tagline reaches, measured from the top of the screen.
@@ -573,31 +634,21 @@ struct OnboardingFlowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func accountBrand(scale: CGFloat = 1) -> some View {
+    private func accountBrand(
+        scale: CGFloat = 1,
+        screenMiddle: CGFloat
+    ) -> some View {
         let tagline = ATHLTHLocalization.choose(
             english: "Your body. Your data. Your progress.",
             norwegian: "Din kropp. Dine data. Din fremgang."
         )
 
         return VStack(spacing: 18 * scale) {
-            // Lit like the light strip in the ceiling of the photo: warm white
-            // with a faint amber glow close to the letters.
-            accountLockup(scale: scale)
-                .foregroundStyle(OnboardingTheme.loginLight)
-                .background {
-                    ZStack {
-                        accountLockup(scale: scale)
-                            .blur(radius: 24 * scale)
-                            .opacity(0.10)
-                        accountLockup(scale: scale)
-                            .blur(radius: 10 * scale)
-                            .opacity(0.31)
-                        accountLockup(scale: scale)
-                            .blur(radius: 3 * scale)
-                            .opacity(0.26)
-                    }
-                    .foregroundStyle(OnboardingTheme.loginGlow)
-                }
+            OnboardingLoginLockup(
+                time: introTime,
+                scale: scale,
+                screenMiddle: screenMiddle
+            )
 
             Text(verbatim: tagline)
                 .font(.system(size: 14 * scale, weight: .regular))
@@ -608,18 +659,15 @@ struct OnboardingFlowView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
+                .modifier(
+                    OnboardingIntroReveal(
+                        time: introTime,
+                        interval: OnboardingIntro.tagline
+                    )
+                )
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "ATHLTH. \(tagline)"))
-    }
-
-    /// The official logo with the name under it, as one vector drawing.
-    private func accountLockup(scale: CGFloat) -> some View {
-        Image("ATHLTHLoginLockup")
-            .renderingMode(.template)
-            .resizable()
-            .scaledToFit()
-            .frame(width: 160 * scale, height: 74.8 * scale)
     }
 
     private var accountSignInPanel: some View {
@@ -713,6 +761,13 @@ struct OnboardingFlowView: View {
                 )
         }
         .shadow(color: .black.opacity(0.30), radius: 28, x: 0, y: 16)
+        .modifier(
+            OnboardingIntroReveal(
+                time: introTime,
+                interval: OnboardingIntro.buttons,
+                rise: 14
+            )
+        )
     }
 
     private var accountLegal: some View {
@@ -737,6 +792,12 @@ struct OnboardingFlowView: View {
             .tint(.white)
         }
         .multilineTextAlignment(.center)
+        .modifier(
+            OnboardingIntroReveal(
+                time: introTime,
+                interval: OnboardingIntro.legal
+            )
+        )
     }
 
     private var usernameStep: some View {
@@ -1513,7 +1574,7 @@ struct OnboardingFlowView: View {
 
                             if let badge {
                                 Text(badge)
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                                     .tracking(0.7)
                                     .foregroundStyle(OnboardingTheme.faintText)
                                     .padding(.horizontal, 7)

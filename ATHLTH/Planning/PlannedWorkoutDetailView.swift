@@ -1058,10 +1058,10 @@ struct PlannedWorkoutDetailView: View {
             Text(subtitle)
                 .font(
                     .system(
-                        size: 9.5,
+                        size: 10,
                         weight: .medium
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .foregroundStyle(
                     ATHLTHTheme
                         .mutedText

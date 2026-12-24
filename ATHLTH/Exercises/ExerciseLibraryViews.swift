@@ -2392,7 +2392,7 @@ struct ExerciseLibraryView: View {
 
             if let attribution = entry.exercise.sharedAttributionText {
                 Text(attribution)
-                    .font(.system(size: 9, weight: .regular))
+                    .font(.system(size: 10, weight: .regular))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -2431,7 +2431,7 @@ struct ExerciseLibraryView: View {
                         Text(ATHLTHLocalization.choose(
                              english: "CUSTOM", norwegian: "EGEN"
                          ))
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .foregroundStyle(ATHLTHTheme.accent)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 3)

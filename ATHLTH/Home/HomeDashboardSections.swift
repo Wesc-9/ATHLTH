@@ -215,11 +215,11 @@ struct HomeGettingStartedPopupView: View {
                         Text(eyebrow)
                             .font(
                                 .system(
-                                    size: 9,
+                                    size: 10,
                                     weight:
                                         .bold
                                 )
-                            )
+                            ).minimumScaleFactor(0.8)
                             .tracking(1.2)
                             .foregroundStyle(
                                 ATHLTHTheme
@@ -622,7 +622,7 @@ struct HomeHealthMetricStrip: View {
                 HStack(spacing: 4) {
                     if let reading {
                         Text(reading.sourceLabel)
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                             .lineLimit(1)
                     } else if let change =
                             changePercent(
@@ -648,29 +648,29 @@ struct HomeHealthMetricStrip: View {
                         )
                         .font(
                             .system(
-                                size: 9,
+                                size: 10,
                                 weight: .semibold
                             )
-                        )
+                        ).minimumScaleFactor(0.8)
                     } else if let badge {
                         Text(badge)
                             .font(
                                 .system(
-                                    size: 8.5,
+                                    size: 10,
                                     weight:
                                         .semibold
                                 )
-                            )
+                            ).minimumScaleFactor(0.8)
                             .lineLimit(1)
                     } else {
                         Text(ATHLTHLocalization.choose(english: "7 days", norwegian: "7 dager"))
                             .font(
                                 .system(
-                                    size: 8.5,
+                                    size: 10,
                                     weight:
                                         .medium
                                 )
-                            )
+                            ).minimumScaleFactor(0.8)
                     }
                 }
                 .foregroundStyle(
@@ -1080,10 +1080,10 @@ struct HomeHealthMetricDetailView:
                             Text(selectedRange.title)
                                 .font(
                                     .system(
-                                        size: 9,
+                                        size: 10,
                                         weight: .bold
                                     )
-                                )
+                                ).minimumScaleFactor(0.8)
                                 .tracking(1.1)
                                 .foregroundStyle(
                                     ATHLTHTheme
@@ -2480,13 +2480,13 @@ struct HomeWeeklyProgressStrip:
             )
             .font(
                 .system(
-                    size: 9.5,
+                    size: 10,
                     weight:
                         isToday
                             ? .bold
                             : .medium
                 )
-            )
+            ).minimumScaleFactor(0.8)
             .foregroundStyle(
                 isToday
                     ? ATHLTHTheme
@@ -4534,7 +4534,7 @@ private struct HomeWeeklyProgressDaySheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(category)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                         .tracking(1.1)
                         .foregroundStyle(accent)
 
@@ -4983,10 +4983,10 @@ private struct HomeWeeklyProgressDaySheet: View {
         Text(title.uppercased())
             .font(
                 .system(
-                    size: 9,
+                    size: 10,
                     weight: .bold
                 )
-            )
+            ).minimumScaleFactor(0.8)
             .tracking(1.0)
             .foregroundStyle(
                 ATHLTHTheme.mutedText
@@ -5670,7 +5670,7 @@ private struct HomeWeeklyProgressDaySheet: View {
 
                     if let finishedAt {
                         Text(finishedAt)
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)

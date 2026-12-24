@@ -115,6 +115,23 @@ final class SupabaseSocialService: Sendable {
             .value
     }
 
+    func loadFollowOverview(for userID: UUID) async throws -> SocialFollowOverviewRecord {
+        try await client
+            .rpc("athlth_follow_overview", params: ["target_user_id": userID.uuidString])
+            .execute()
+            .value
+    }
+
+    func loadProfileCards(_ ids: [UUID]) async throws -> [SocialProfileCard] {
+        guard !ids.isEmpty else { return [] }
+        return try await client
+            .from("social_profile_cards")
+            .select()
+            .in("user_id", values: ids)
+            .execute()
+            .value
+    }
+
     func follow(_ userID: UUID) async throws {
         guard let followerID = currentUserID,
               followerID != userID

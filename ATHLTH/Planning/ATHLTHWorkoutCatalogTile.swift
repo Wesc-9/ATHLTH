@@ -117,7 +117,7 @@ struct ATHLTHWorkoutCatalogTile: View, Equatable {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(categoryLabel.uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                     .tracking(1.4)
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
 

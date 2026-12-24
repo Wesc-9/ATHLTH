@@ -1629,10 +1629,10 @@ struct ChallengeCreationView: View {
                 )
                 .font(
                     .system(
-                        size: 9,
+                        size: 10,
                         weight: .bold
                     )
-                )
+                ).minimumScaleFactor(0.8)
                 .tracking(1.2)
                 .foregroundStyle(
                     .white.opacity(0.78)
@@ -3481,10 +3481,10 @@ struct ChallengeCreationView: View {
                             )
                             .font(
                                 .system(
-                                    size: 9,
+                                    size: 10,
                                     weight: .medium
                                 )
-                            )
+                            ).minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(
                             heartRateZone ==

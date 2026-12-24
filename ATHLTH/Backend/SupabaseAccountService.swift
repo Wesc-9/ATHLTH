@@ -621,7 +621,7 @@ final class SupabaseAccountService: ObservableObject {
             )
 
         return try await updateProfileHeader(
-            artworkName: "ProfileHero",
+            artworkName: nil,
             imageURL: nil
         )
     }

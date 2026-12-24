@@ -516,7 +516,7 @@ struct ATHLTHTrainRecoveryAdviceView: View {
     private func comparison(_ label: String, _ before: String, _ after: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                 .tracking(0.6)
                 .foregroundStyle(muted)
             HStack(spacing: 7) {

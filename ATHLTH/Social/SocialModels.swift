@@ -78,6 +78,8 @@ struct ATHLTHVisitedProfileScope: Hashable {
 }
 
 struct SocialFollowOverview: Hashable {
+    /// Decided by the account service. The app never works this out itself.
+    var canOpen = false
     let followerCount: Int
     let followingCount: Int
     let followers: [SocialProfileCard]
@@ -89,6 +91,34 @@ struct SocialFollowOverview: Hashable {
         followers: [],
         following: []
     )
+}
+
+/// The answer from athlth_follow_overview. Closed profiles are counted by the
+/// server but never named.
+struct SocialFollowOverviewRecord: Decodable, Equatable {
+    let canOpen: Bool
+    let followerCount: Int
+    let followingCount: Int
+    let followers: [UUID]
+    let following: [UUID]
+
+    enum CodingKeys: String, CodingKey {
+        case canOpen = "can_open"
+        case followerCount = "follower_count"
+        case followingCount = "following_count"
+        case followers, following
+    }
+
+    func overview(cards: [SocialProfileCard], excluding blocked: Set<UUID>) -> SocialFollowOverview {
+        let cardByID = Dictionary(cards.map { ($0.userID, $0) }, uniquingKeysWith: { first, _ in first })
+        func people(_ ids: [UUID]) -> [SocialProfileCard] {
+            ids.filter { !blocked.contains($0) }.compactMap { cardByID[$0] }.sorted {
+                $0.resolvedName.localizedCaseInsensitiveCompare($1.resolvedName) == .orderedAscending
+            }
+        }
+        return SocialFollowOverview(canOpen: canOpen, followerCount: followerCount, followingCount: followingCount,
+                                    followers: people(followers), following: people(following))
+    }
 }
 
 struct SocialProfileDetailRecord: Codable, Hashable {
