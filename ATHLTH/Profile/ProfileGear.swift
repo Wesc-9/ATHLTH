@@ -112,6 +112,21 @@ enum ATHLTHProfileGearVisibilityPolicy {
     static func visibleItems(_ items: [ProfileGearItem], limit: Int) -> [ProfileGearItem] {
         Array(items.filter(\.isFeatured).prefix(max(0, limit)))
     }
+
+    /// A fixed order, so swapping gear never moves the other tiles.
+    static let profileOrder: [ProfileGearCategory] = [.shoes, .headphones, .watch, .other]
+
+    static func ordered(_ items: [ProfileGearItem]) -> [ProfileGearItem] {
+        profileOrder.flatMap { category in items.filter { $0.category == category } }
+    }
+
+    /// Places to offer beside the shown gear. "Other" is only added from the list.
+    static func emptyPlaces(beside items: [ProfileGearItem], limit: Int) -> [ProfileGearCategory] {
+        let missing = profileOrder.filter { category in
+            category != .other && !items.contains { $0.category == category }
+        }
+        return Array(missing.prefix(max(0, limit - items.count)))
+    }
 }
 
 enum ProfileGearStatus: String, Codable, CaseIterable, Identifiable {
@@ -1013,6 +1028,20 @@ final class ProfileGearStore: ObservableObject {
                 .execute()
             await refresh()
         } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Takes the gear off the profile. The gear and its history are kept.
+    func hideFromProfile(_ category: ProfileGearCategory) async {
+        guard let userID = currentUserID else { return }
+        errorMessage = nil
+        do {
+            try await clearFeatured(category)
+            guard currentUserID == userID, !Task.isCancelled else { return }
+            await refresh()
+        } catch {
+            guard currentUserID == userID else { return }
             errorMessage = error.localizedDescription
         }
     }

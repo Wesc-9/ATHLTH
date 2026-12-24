@@ -2978,7 +2978,7 @@ struct ATHLTHProfilePublishedWorkoutFeed: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(tr("Published workouts", "Publiserte økter"))
-                    .font(.headline)
+                    .font(.athlthProfileCardTitle)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer()
                 if !items.isEmpty {

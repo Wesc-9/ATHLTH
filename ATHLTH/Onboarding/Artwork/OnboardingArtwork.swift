@@ -2,29 +2,60 @@ import SwiftUI
 import UIKit
 
 struct OnboardingHeroPhoto: View {
-    private static let image = UIImage(named: "OnboardingHero")
-    // The same photo with a taller, darker ceiling: on a full-height iPhone the
-    // name and the tagline stand on the ceiling instead of on the bright sky.
-    private static let tallImage = UIImage(named: "OnboardingHeroTall")
+    // The photo has a tall, dark ceiling: the name and the tagline stand on it
+    // instead of on the bright sky, whatever the shape of the screen.
+    private static let image =
+        UIImage(named: "OnboardingHeroTall") ?? UIImage(named: "OnboardingHero")
 
-    static func usesTallArtwork(for size: CGSize) -> Bool {
-        size.width > 0 && size.height / size.width > 1.9
+    /// How far down the tagline reaches on this screen, in points.
+    let captionBottom: @MainActor (CGSize) -> CGFloat
+
+    /// The part of the photo that is cut away at the top. A full-height iPhone
+    /// shows the whole height, so nothing is cut there.
+    static func topCrop(
+        for size: CGSize,
+        photoHeight: CGFloat,
+        captionBottom: CGFloat
+    ) -> CGFloat {
+        // Here the ceiling still covers the width of the tagline. On a wide
+        // screen the photo sits a little higher, so the face stays between the
+        // tagline and the buttons.
+        let ceilingRow: CGFloat = size.width > size.height ? 0.24 : 0.20
+        let overflow = max(photoHeight - size.height, 0)
+        return min(max(photoHeight * ceilingRow - captionBottom, 0), overflow)
     }
 
     var body: some View {
         GeometryReader { proxy in
             Group {
-                if let image = Self.usesTallArtwork(for: proxy.size)
-                    ? (Self.tallImage ?? Self.image)
-                    : Self.image {
+                if let image = Self.image,
+                   image.size.width > 0,
+                   image.size.height > 0 {
+                    let scale = max(
+                        proxy.size.width / image.size.width,
+                        proxy.size.height / image.size.height
+                    )
+                    let photoHeight = image.size.height * scale
+
                     Image(uiImage: image)
                         .resizable()
                         .interpolation(.high)
                         .antialiased(true)
-                        .scaledToFill()
+                        .frame(
+                            width: image.size.width * scale,
+                            height: photoHeight
+                        )
+                        .offset(
+                            y: -Self.topCrop(
+                                for: proxy.size,
+                                photoHeight: photoHeight,
+                                captionBottom: captionBottom(proxy.size)
+                            )
+                        )
                         .frame(
                             width: proxy.size.width,
-                            height: proxy.size.height
+                            height: proxy.size.height,
+                            alignment: .top
                         )
                         .clipped()
                 } else {

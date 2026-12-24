@@ -3,7 +3,7 @@ import UIKit
 
 final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
     @MainActor
-    func testPhoneExploreSearchIsBelowCompactRouteDock() throws {
+    func testPhoneExploreSearchIsAboveRouteShortcuts() throws {
         guard UIDevice.current.userInterfaceIdiom != .pad else {
             throw XCTSkip("Studio keeps its existing top search controls")
         }
@@ -20,7 +20,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         XCTAssertTrue(discover.waitForExistence(timeout: 15),
                       "The discover-route button must remain independently accessible")
         XCTAssertTrue(search.isHittable && discover.isHittable)
-        XCTAssertLessThanOrEqual(discover.frame.maxY, search.frame.minY + 2)
+        XCTAssertLessThanOrEqual(search.frame.maxY, discover.frame.minY + 2)
         XCTAssertGreaterThanOrEqual(search.frame.height, 44)
         XCTAssertGreaterThanOrEqual(discover.frame.height, 44)
         search.tap()
@@ -360,7 +360,9 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         XCTAssertTrue(dock.waitForExistence(timeout: 15))
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         XCTAssertLessThan(filters.frame.midY, dock.frame.midY)
-        XCTAssertLessThan(dock.frame.midY, search.frame.midY)
+        // Search is the top row inside the one bottom card.
+        XCTAssertGreaterThanOrEqual(search.frame.minY, dock.frame.minY - 1)
+        XCTAssertLessThan(search.frame.midY, dock.frame.midY)
         let visibleSearch = app.buttons["athlth-explore-search-visible-area"].firstMatch
         if visibleSearch.exists {
             XCTAssertLessThan(filters.frame.midY, visibleSearch.frame.midY)

@@ -10,6 +10,7 @@ struct ATHLTHProfileHeroIdentityView: View {
     let trainingFocus: String?
     let bio: String?
     var profileUserID: UUID? = nil
+    var nameTrailingInset: CGFloat = 0
 
     static let avatarHeight: CGFloat = 84
     static let reservedHeight: CGFloat = 135
@@ -39,6 +40,7 @@ struct ATHLTHProfileHeroIdentityView: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.76)
                     .layoutPriority(1)
+                    .padding(.trailing, nameTrailingInset)
 
                 if !username.isEmpty {
                     HStack(spacing: 7) {

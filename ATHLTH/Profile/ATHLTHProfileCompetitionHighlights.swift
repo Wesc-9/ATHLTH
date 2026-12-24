@@ -231,16 +231,7 @@ struct ATHLTHProfileCompetitionCard: View {
     var body: some View {
         let snapshot = stats
         return VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: "trophy.fill")
-                    .foregroundStyle(gold)
-                    .font(.subheadline)
-                Text(tr("Competition statistics", "Konkurransestatistikk"))
-                    .font(.system(size: 18, weight: .medium, design: .serif))
-                    .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 5)
+            ATHLTHProfileCardHeader(title: tr("Competition statistics", "Konkurransestatistikk"), icon: "trophy.fill") {
                 Menu {
                     ForEach(Period.allCases) { p in
                         Button {
@@ -256,8 +247,7 @@ struct ATHLTHProfileCompetitionCard: View {
                         Text(period.title)
                         Image(systemName: "chevron.down").font(.caption2)
                     }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(dim)
+                    .contentShape(Rectangle().inset(by: -14))
                 }
                 .accessibilityIdentifier("athlth-profile-competition-period")
             }

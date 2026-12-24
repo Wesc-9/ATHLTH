@@ -195,6 +195,26 @@ final class ProfileRecordRegressionTests:
         )
     }
 
+    func testRecordStoryUsesTheEarlierBestAndTheNextRoundTarget() {
+        func record(_ kind: HealthPersonalRecordKind, _ value: Double, _ previous: Double?) -> HealthPersonalRecord {
+            .init(kind: kind, value: value, date: Date(timeIntervalSince1970: 1_000), previousValue: previous)
+        }
+        ATHLTHLocalization.inLanguage(norwegian: true) {
+            let kilometer = record(.fastest1K, 246, 255)
+            XCTAssertEqual(kilometer.improvementText, "9 sek raskere enn forrige rekord")
+            XCTAssertEqual(kilometer.nextTargetText, "Neste mål: under 4:00")
+            XCTAssertEqual(record(.fastest5K, 1_420, 1_492).improvementText, "1 min 12 sek raskere enn forrige rekord")
+            XCTAssertEqual(record(.longestStrengthWorkout, 5_220, 4_500).improvementText, "12 min lengre enn forrige rekord")
+        }
+        // An exact round time gets the next one, never the time already reached.
+        XCTAssertEqual(record(.fastest1K, 240, nil).nextTargetValue, 225)
+        XCTAssertEqual(record(.longestRun, 10_100, nil).nextTargetValue, 11_000)
+        XCTAssertEqual(record(.mostStepsInWorkout, 11_468, nil).nextTargetValue, 12_000)
+        // No earlier result, or a worse comparison, never claims progress.
+        XCTAssertNil(record(.fastest1K, 246, nil).improvementText)
+        XCTAssertNil(record(.fastest1K, 246, 240).improvementText)
+    }
+
     func testNewRecordValuesAreFormattedInMeaningfulUnits() {
         let date = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(
@@ -219,7 +239,7 @@ final class ProfileRecordRegressionTests:
                 value: 5_220,
                 date: date
             ).formattedValue,
-            "1h 27m"
+            ATHLTHLocalization.choose(english: "1h 27m", norwegian: "1 t 27 min")
         )
         XCTAssertEqual(
             HealthPersonalRecord(

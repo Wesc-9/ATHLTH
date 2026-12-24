@@ -240,8 +240,43 @@ enum ATHLTHWorkoutShareBackground: String, CaseIterable, Identifiable {
 /// The mask is made once: live image filters made every movement expensive.
 @MainActor
 enum ATHLTHShareBrandMask {
-    static let image: UIImage? = {
-        let side = 252
+    static let image: UIImage? = make(side: 252).map {
+        UIImage(cgImage: $0.image).withRenderingMode(.alwaysTemplate)
+    }
+
+    /// The mark without the empty space around it, and where it is filled.
+    struct Cropped {
+        let image: CGImage
+        let alpha: [UInt8]
+        var width: Int { image.width }
+        var height: Int { image.height }
+
+        /// A point from 0 to 1 in both directions, from the top left.
+        func contains(_ point: CGPoint) -> Bool {
+            guard point.x >= 0, point.x < 1, point.y >= 0, point.y < 1 else { return false }
+            return alpha[Int(point.y * CGFloat(height)) * width + Int(point.x * CGFloat(width))] > 127
+        }
+    }
+
+    static func cropped(side: Int) -> Cropped? {
+        guard let mask = make(side: side) else { return nil }
+        var minX = side, minY = side, maxX = -1, maxY = -1
+        for y in 0..<side {
+            for x in 0..<side where mask.alpha[y * side + x] > 127 {
+                minX = min(minX, x); maxX = max(maxX, x)
+                minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX, maxY >= minY,
+              let image = mask.image.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1))
+        else { return nil }
+        var alpha: [UInt8] = []
+        alpha.reserveCapacity(image.width * image.height)
+        for y in minY...maxY { alpha.append(contentsOf: mask.alpha[(y * side + minX)...(y * side + maxX)]) }
+        return Cropped(image: image, alpha: alpha)
+    }
+
+    private static func make(side: Int) -> (image: CGImage, alpha: [UInt8])? {
         guard let source = UIImage(named: "ATHLTHOfficialBrandMaster")?.cgImage else { return nil }
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let result = pixels.withUnsafeMutableBytes { bytes -> CGImage? in
@@ -262,8 +297,9 @@ enum ATHLTHShareBrandMask {
             }
             return context.makeImage()
         }
-        return result.map { UIImage(cgImage: $0).withRenderingMode(.alwaysTemplate) }
-    }()
+        guard let result else { return nil }
+        return (result, stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] })
+    }
 }
 
 struct ATHLTHShareOfficialBrand: View {
@@ -795,7 +831,6 @@ struct ATHLTHWorkoutShareComposer: View {
     @State private var work: Task<Void, Never>?
     @State private var notice: String?
     @State private var working: String?
-    @AppStorage("athlth.share.ink") private var savedInk = ATHLTHWorkoutShareInk.light.rawValue
     @AppStorage("athlth.share.routeStyle") private var savedRouteStyle = ATHLTHShareRouteStyle.line.rawValue
     @AppStorage("athlth.share.satellite") private var satellite = false
 
@@ -909,7 +944,9 @@ struct ATHLTHWorkoutShareComposer: View {
     private func initialize() {
         guard !initialized else { return }
         selected = payload.defaultFields
-        ink = ATHLTHWorkoutShareInk(rawValue: savedInk) ?? .light
+        // Always start with white text. A color chosen for one picture is not
+        // carried over to the next.
+        ink = .light
         let available = ATHLTHShareRouteStyle.available(for: routePoints)
         let saved = ATHLTHShareRouteStyle(rawValue: savedRouteStyle) ?? .line
         routeStyle = available.contains(saved) ? saved : .line
@@ -1065,7 +1102,7 @@ struct ATHLTHWorkoutShareComposer: View {
 
     private var textPanel: some View {
         VStack(spacing: 4) {
-            ATHLTHShareInkButtons(ink: Binding(get: { ink }, set: { ink = $0; savedInk = $0.rawValue }), background: background)
+            ATHLTHShareInkButtons(ink: $ink, background: background)
             Rectangle().fill(ATHLTHPlanDesign.outline.opacity(0.7)).frame(height: 0.7)
             statisticsMenu
         }

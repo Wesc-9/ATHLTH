@@ -63,7 +63,7 @@ struct OnboardingFlowView: View {
                 // paint underneath every safe-area inset. Constraining the
                 // photo inside the account GeometryReader left the bottom
                 // safe area showing the fallback background on iPhone.
-                OnboardingHeroPhoto()
+                OnboardingHeroPhoto(captionBottom: accountCaptionBottom)
                     .ignoresSafeArea()
             } else {
                 OnboardingBackground()
@@ -323,8 +323,8 @@ struct OnboardingFlowView: View {
 
         ZStack {
             accountForegroundGradients(
-                tallArtwork: OnboardingHeroPhoto.usesTallArtwork(
-                    for: CGSize(width: proxy.size.width, height: screenHeight)
+                captionBottom: accountCaptionBottom(
+                    in: CGSize(width: proxy.size.width, height: screenHeight)
                 )
             )
 
@@ -453,7 +453,9 @@ struct OnboardingFlowView: View {
         )
 
         ZStack {
-            accountForegroundGradients(tallArtwork: false)
+            accountForegroundGradients(
+                captionBottom: accountCaptionBottom(in: proxy.size)
+            )
 
             // iPad gets its own foreground layout. The iPhone path above is
             // intentionally left independent so future tablet fixes cannot
@@ -516,37 +518,32 @@ struct OnboardingFlowView: View {
         )
     }
 
+    /// How far down the tagline reaches, measured from the top of the screen.
+    private func accountCaptionBottom(in screen: CGSize) -> CGFloat {
+        if usesWideTabletLayout { return 196 }
+        return screen.height < 740 ? 138 : screen.height * 0.098 + 111
+    }
+
     @ViewBuilder
-    private func accountForegroundGradients(tallArtwork: Bool) -> some View {
+    private func accountForegroundGradients(captionBottom: CGFloat) -> some View {
         ZStack {
-            if tallArtwork {
-                // The ceiling stays dark all the way down to the tagline and
-                // then lets the sky through.
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.50), location: 0),
-                        .init(color: .black.opacity(0.50), location: 0.165),
-                        .init(color: .black.opacity(0.36), location: 0.20),
-                        .init(color: .black.opacity(0.22), location: 0.245),
-                        .init(color: .black.opacity(0.08), location: 0.295),
-                        .init(color: .clear, location: 0.335)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-            } else {
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0.44),
-                        Color.black.opacity(0.10),
-                        Color.clear
-                    ],
-                    startPoint: .top,
-                    endPoint: UnitPoint(x: 0.5, y: 0.38)
-                )
-                .ignoresSafeArea()
-            }
+            // The ceiling stays dark all the way down to the tagline and then
+            // lets the sky through.
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.50), location: 0),
+                    .init(color: .black.opacity(0.50), location: 0.49),
+                    .init(color: .black.opacity(0.36), location: 0.60),
+                    .init(color: .black.opacity(0.22), location: 0.73),
+                    .init(color: .black.opacity(0.08), location: 0.88),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: captionBottom * 1.57)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
 
             LinearGradient(
                 colors: [

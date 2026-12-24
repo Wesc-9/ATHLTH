@@ -66,6 +66,19 @@ enum ATHLTHShowcaseItem: Hashable, Identifiable {
         return items + [item]
     }
 
+    /// The new item takes the exact place of the old one. If it is already
+    /// shown, the two trade places instead of appearing twice.
+    static func replacing(_ old: Self, with new: Self, in items: [Self]) -> [Self] {
+        guard old != new, let index = items.firstIndex(of: old) else { return items }
+        var updated = items
+        if let existing = items.firstIndex(of: new) {
+            updated.swapAt(index, existing)
+        } else {
+            updated[index] = new
+        }
+        return updated
+    }
+
     /// Keep awards and their relative order when an older record-only
     /// editor is used. Fill only free positions; never evict an award.
     static func replacingRecords(_ records: [ProfileFeaturedRecordKind], in items: [Self]) -> [Self] {
@@ -85,7 +98,21 @@ struct ATHLTHShowcaseShelf: View {
     let recordValues: [ProfileFeaturedRecordKind: String]
     let awards: [TrophyProgressItem]
     var editable = true
+    var onDark = false
     let onSelect: (ATHLTHShowcaseItem?) -> Void
+
+    private var ink: Color { onDark ? .white : ATHLTHPlanDesign.ink }
+    private var dim: Color { onDark ? Color.white.opacity(0.66) : ATHLTHPlanDesign.secondaryInk }
+
+    /// The same sizes as the figures in the competition statistics.
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10))
+            .foregroundStyle(dim)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
@@ -100,10 +127,11 @@ struct ATHLTHShowcaseShelf: View {
                     Button { onSelect(nil) } label: {
                         Image(systemName: "plus")
                             .font(.title3.weight(.light))
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                            .frame(width: 45, height: 48)
-                            .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 14))
-                            .frame(maxWidth: .infinity, minHeight: 72)
+                            .foregroundStyle(dim)
+                            .frame(width: 44, height: 44)
+                            .background(onDark ? Color.white.opacity(0.08) : ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 14))
+                            .frame(maxWidth: .infinity, minHeight: 72, alignment: .top)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Choose achievement", norwegian: "Velg utmerkelse"))
@@ -116,35 +144,31 @@ struct ATHLTHShowcaseShelf: View {
         switch item {
         case .record(let kind):
             VStack(spacing: 4) {
-                Image(systemName: kind.icon)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 14))
+                ATHLTHRecordMark(kind: kind)
+                    .padding(.bottom, 2)
                 Text(recordValues[kind] ?? "—")
-                    .font(.caption.weight(.bold).monospacedDigit())
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                Text(kind.shortTitle)
-                    .font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
+                caption(kind.showcaseTitle)
             }
-            .foregroundStyle(ATHLTHTheme.primaryText)
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         case .award(let id):
             if let award = awards.first(where: { $0.id == id && $0.isUnlocked && !$0.isPrivateGoalAward }) {
                 VStack(spacing: 4) {
                     ATHLTHTrophyCoreView(trophy: award, size: 44)
                         .frame(height: 49)
-                    Text(award.title).font(.caption2.weight(.semibold))
-                        .lineLimit(2).minimumScaleFactor(0.7)
-                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    caption(award.title)
                 }
                 .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
                 .accessibilityElement(children: .combine)
             } else {
                 Image(systemName: "rosette")
-                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .foregroundStyle(dim)
                     .frame(maxWidth: .infinity, minHeight: 72)
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Achievement not loaded", norwegian: "Utmerkelse ikke lastet"))
             }
