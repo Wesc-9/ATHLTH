@@ -108,6 +108,11 @@ struct ATHLTHShowcaseSharingRow: View {
     private static let putAwayKey = "showcaseSharingPutAway"
     private var owner: UUID { session.profile.userID }
 
+    private var hidesEverything: Bool {
+        guard let privacy = social.privacy else { return true }
+        return !items.contains { ATHLTHShowcaseSharing.required(for: $0)?.isShared(in: privacy) == true }
+    }
+
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
@@ -120,7 +125,9 @@ struct ATHLTHShowcaseSharingRow: View {
                     HStack(spacing: 8) {
                         Image(systemName: failed ? "exclamationmark.triangle" : "eye.slash").accessibilityHidden(true)
                         Text(failed ? tr("Could not save. Try again.", "Kunne ikke lagre. Prøv igjen.")
-                                    : tr("Friends cannot see this yet", "Venner ser ikke dette ennå"))
+                                    : hidesEverything
+                                        ? tr("Friends cannot see this yet", "Venner ser ikke dette ennå")
+                                        : tr("Friends cannot see all of this", "Venner ser ikke alt dette"))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 6)
                         if saving {
