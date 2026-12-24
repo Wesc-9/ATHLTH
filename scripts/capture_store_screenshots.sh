@@ -47,13 +47,13 @@ photograph() { # udid, file, language, locale, extra arguments
 }
 
 # Records one real screen. The page is given time to load before it moves.
-film() { # udid, file, language, locale, seconds, extra arguments
-  local udid="$1" file="$2" language="$3" locale="$4" seconds="$5"; shift 5
+film() { # udid, file, language, locale, seconds, times faster, extra arguments
+  local udid="$1" file="$2" language="$3" locale="$4" seconds="$5" faster="$6"; shift 6
   bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
     -AppleLanguages "($language)" -AppleLocale "$locale"
-  sleep 11
+  sleep 13
   local raw="${RUNNER_TEMP:-/tmp}/$file.mov"
   rm -f "$raw"
   local log="$raw.log"
@@ -69,25 +69,30 @@ film() { # udid, file, language, locale, seconds, extra arguments
   fi
   wait "$recorder" || true
   [ -s "$raw" ] || { echo "::warning::No recording of $file"; return 1; }
-  ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "fps=60,scale=886:-2:flags=lanczos,crop=886:1920:0:0" \
+  ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "setpts=(PTS-STARTPTS)/$faster,fps=60,scale=886:-2:flags=lanczos,crop=886:1920:0:0" \
     -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$OUT/$file.mp4"
   ls -l "$OUT/$file.mp4"
   save "$file"
 }
 
 films() { # udid
-  local pair language locale
-  # Longer than needed: the finished clips are played twice as fast.
+  local pair language locale page
+  # Scrolling is filmed ten times slower than in the finished clip, so a hitch
+  # in the simulator is shorter than one picture and cannot be seen.
   # English is added when the Norwegian video is approved.
   for pair in ${FILM_LANGUAGES:-nb:nb_NO}; do
     language="${pair%%:*}"; locale="${pair#*:}"
     speak "$1" iphone "$language" "$locale"
-    film "$1" "video-home-$language" "$language" "$locale" 32 --athlth-compatibility-tab=0 --athlth-store-scroll=640 || true
-    film "$1" "video-run-$language" "$language" "$locale" 36 --athlth-store-scene=run --athlth-store-scroll=430 || true
-    film "$1" "video-ghost-$language" "$language" "$locale" 36 --athlth-store-scene=ghost || true
-    film "$1" "video-compete-$language" "$language" "$locale" 18 --athlth-store-scene=compete || true
-    film "$1" "video-insights-$language" "$language" "$locale" 32 --athlth-compatibility-tab=2 --athlth-store-scroll=900 || true
-    film "$1" "video-share-$language" "$language" "$locale" 24 --athlth-store-scene=share || true
+    for page in goal chosen basics week ready; do
+      photograph "$1" "plan-$page-$language" "$language" "$locale" --athlth-store-scene=plan "--athlth-store-plan=$page" || true
+    done
+    save "the plan pages"
+    film "$1" "video-home-$language" "$language" "$locale" 80 10 --athlth-compatibility-tab=0 --athlth-store-scroll=900 || true
+    film "$1" "video-library-$language" "$language" "$locale" 80 10 --athlth-store-scene=library --athlth-store-scroll=1300 || true
+    film "$1" "video-ghost-$language" "$language" "$locale" 66 10 --athlth-store-scene=ghost || true
+    film "$1" "video-profile-$language" "$language" "$locale" 80 10 --athlth-compatibility-tab=4 --athlth-store-scroll=800 || true
+    film "$1" "video-insights-$language" "$language" "$locale" 80 10 --athlth-compatibility-tab=2 --athlth-store-scroll=1000 || true
+    film "$1" "video-share-$language" "$language" "$locale" 24 1 --athlth-store-scene=share || true
   done
 }
 
@@ -139,10 +144,9 @@ else
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
   test -n "$PHONE"; test -n "$PAD"
   run iphone "$PHONE"
-  run ipad "$PAD"
   if command -v ffmpeg >/dev/null; then
-    bounded 300 xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
-    bounded 600 xcrun simctl bootstatus "${PHONE%%|*}" -b
     films "${PHONE%%|*}"
+    bounded 120 xcrun simctl shutdown "${PHONE%%|*}" || true
   fi
+  run ipad "$PAD"
 fi

@@ -537,6 +537,7 @@ enum ATHLTHFriendsStripLayout {
     static let spacing: CGFloat = 6
     // Home is a small preview, not a horizontally scrolling directory.
     static let compactMaximumCount = 5
+    /// The narrowest comfortable tile. Smaller iPhones show four friends.
     static let compactTileWidth: CGFloat = 60
     static let compactAvatarSize: CGFloat = 46
     static let compactTileMinHeight: CGFloat = 68
@@ -548,6 +549,14 @@ enum ATHLTHFriendsStripLayout {
         let fitting = min(CGFloat(compactMaximumCount),
                           (usable + spacing) / (compactTileWidth + spacing))
         return max(1, Int(fitting.rounded(.down)))
+    }
+
+    /// Five friends (four on smaller iPhones) fill the row. Fewer keep the same places from the left.
+    static func compactTileWidth(for availableWidth: CGFloat) -> CGFloat {
+        guard availableWidth.isFinite, availableWidth > 0 else { return compactTileWidth }
+        let count = CGFloat(compactVisibleCount(for: availableWidth))
+        let usable = availableWidth - 2 * compactHorizontalInset
+        return max(compactTileWidth, (usable - (count - 1) * spacing) / count)
     }
 
     static func tileWidth(for availableWidth: CGFloat) -> CGFloat {
@@ -769,7 +778,7 @@ struct HomeActiveFriendsStrip: View {
             } else {
                 HStack(alignment: .top, spacing: ATHLTHFriendsStripLayout.spacing) {
                     ForEach(preview) { friend in
-                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth)
+                        friendTile(friend, width: ATHLTHFriendsStripLayout.compactTileWidth(for: compactStripWidth))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1503,8 +1512,9 @@ struct HomePersonalRecentActivitySection: View {
                     showOlderActivities(authorizedCount: authorized.count)
                 }
                 // A new page is a new end of the feed, also when it is short
-                // enough to leave this row on screen.
-                .id(visibleLimit)
+                // enough to leave this row on screen. Only this button gets a
+                // new identity; no text field is inside it.
+                .id("feed-end-\(visibleLimit)")
             }
         }
         .task(id: "\(isActive)|\(accountID?.uuidString ?? "")") {

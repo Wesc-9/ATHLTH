@@ -7305,8 +7305,8 @@ final class IPhoneWorkoutStore:
 
 #if targetEnvironment(simulator)
 extension IPhoneWorkoutStore {
-    /// App Store video only: an invented run that moves six times as fast as
-    /// a real one. The clip is played twice as fast again. No GPS, sensor, sound or storage is used.
+    /// App Store video only: an invented run in real time. The finished clip
+    /// is played ten times as fast. No GPS, sensor, sound or storage is used.
     func startStoreDemo(route: [CLLocation], ghost: Bool) {
         guard ATHLTHStoreDemo.isActive, route.count > 60, active == nil else { return }
         let pace = ATHLTHStoreDemoRoute.secondsPerKilometer
@@ -7330,7 +7330,7 @@ extension IPhoneWorkoutStore {
             while position < Double(route.count - 2) {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, var current = self.active else { return }
-                position += 0.2 * 6 * 1_000 / pace / 10
+                position += 0.2 * 1_000 / pace / 10
                 Self.moveStoreDemo(&current, along: route, from: first, to: position, ghost: ghost)
                 self.active = current
             }
@@ -7352,7 +7352,7 @@ extension IPhoneWorkoutStore {
         workout.currentPaceSecondsPerKilometer = pace - 9 + 6 * sin(position / 5)
         guard ghost else { return }
         // Behind at first, then past the friend.
-        let gained = (position - Double(first)) * 0.55 - 6
+        let gained = (position - Double(first)) * 0.55 - 4
         workout.ghostTimeDeltaSeconds = gained
         workout.ghostDistanceDeltaMeters = gained * 1_000 / pace
         workout.routeProgressPercent = min(position / Double(route.count - 1) * 100, 100)

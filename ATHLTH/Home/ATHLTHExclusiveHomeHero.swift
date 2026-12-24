@@ -4,27 +4,22 @@ import UIKit
 
 /// Compact Home hero used by the 1.5.3 dashboard.
 ///
-/// The hero has only one primary job: expose today's next action. When no
-/// workout is planned it shows two compact Quick Train actions. When a workout
-/// exists it becomes the workout launcher. Utility shortcuts are overlaid
-/// by the Home screen instead of inside this hero.
+/// The artwork is the Home identity. Planned workouts live in the calendar
+/// below; the only action here returns to a workout already in progress.
 struct ATHLTHHomeDashboardHero: View {
     let imageName: String
-    let workout: PlannedSession?
-    let isStarting: Bool
     var activeActionTitle: String? = nil
-    let onStart: () -> Void
-    let onOpenPlan: () -> Void
+    let onOpenActiveWorkout: () -> Void
 
     private var resolvedHeight: CGFloat {
-        workout == nil && activeActionTitle == nil ? 218 : 248
+        activeActionTitle == nil ? 218 : 248
     }
 
     @State private var startTaps = 0
 
     private func start() {
         startTaps += 1
-        onStart()
+        onOpenActiveWorkout()
     }
 
     var body: some View {
@@ -46,8 +41,8 @@ struct ATHLTHHomeDashboardHero: View {
                     .accessibilityHidden(true)
 
                 // The artwork is the Home identity. Only dim its lower
-                // edge when a planned-workout action needs readable text.
-                if workout != nil || activeActionTitle != nil {
+                // edge when the active-workout action needs readable text.
+                if activeActionTitle != nil {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0.32),
@@ -62,7 +57,6 @@ struct ATHLTHHomeDashboardHero: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     // No promotional title or tagline over the image.
-                    // Keep the functional planned-workout launcher below.
                     Spacer(minLength: 0)
 
                     if let activeActionTitle {
@@ -82,10 +76,6 @@ struct ATHLTHHomeDashboardHero: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("home-open-existing-workout")
-                    } else if let workout {
-                        plannedWorkoutContent(
-                            workout
-                        )
                     }
                 }
                 .padding(.horizontal, 18)
@@ -101,259 +91,6 @@ struct ATHLTHHomeDashboardHero: View {
         .frame(height: resolvedHeight)
         .clipped()
         .sensoryFeedback(.impact(weight: .medium), trigger: startTaps)
-    }
-
-    private func plannedWorkoutContent(
-        _ workout: PlannedSession
-    ) -> some View {
-        VStack(
-            alignment: .leading,
-            spacing: 6
-        ) {
-            Text(ATHLTHLocalization.choose(english: "NEXT WORKOUT", norwegian: "NESTE ØKT"))
-                .font(
-                    .system(
-                        size: 10.5,
-                        weight: .bold
-                    )
-                )
-                .tracking(0.8)
-                .foregroundStyle(
-                    .white.opacity(0.88)
-                )
-
-            Text(workout.title)
-                .font(
-                    .system(
-                        size:
-                            UIDevice.current
-                                .userInterfaceIdiom == .pad
-                                ? 29
-                                : 25,
-                        weight: .bold,
-                        design: .rounded
-                    )
-                )
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-
-            HStack(spacing: 13) {
-                if let distance =
-                        workout.targetDistanceKilometers,
-                   distance > 0 {
-                    heroMetric(
-                        icon:
-                            workout.kind.systemImage,
-                        value:
-                            formatDistance(
-                                distance
-                            )
-                    )
-                }
-
-                if let pace =
-                        workout
-                            .targetPaceSecondsPerKilometer,
-                   pace > 0 {
-                    heroMetric(
-                        icon: "speedometer",
-                        value:
-                            formatPace(pace)
-                    )
-                }
-
-                if let minutes =
-                        workout.durationMinutes,
-                   minutes > 0 {
-                    heroMetric(
-                        icon: "stopwatch",
-                        value:
-                            formatDuration(
-                                minutes
-                            )
-                    )
-                }
-            }
-
-            HStack(spacing: 8) {
-                Button(action: start) {
-                    HStack(spacing: 7) {
-                        if isStarting {
-                            ProgressView()
-                                .controlSize(
-                                    .mini
-                                )
-                                .tint(
-                                    ATHLTHTheme
-                                        .primaryText
-                                )
-                        } else {
-                            Image(
-                                systemName:
-                                    "play.fill"
-                            )
-                            .font(
-                                .system(
-                                    size: 11,
-                                    weight: .bold
-                                )
-                            )
-                        }
-
-                        Text(
-                            isStarting
-                                ? ATHLTHLocalization.choose(english: "Starting…", norwegian: "Starter…")
-                                : ATHLTHLocalization.choose(english: "Start workout", norwegian: "Start økt")
-                        )
-                        .font(
-                            .system(
-                                size: 12.5,
-                                weight: .bold
-                            )
-                        )
-                    }
-                    .foregroundStyle(
-                        ATHLTHTheme.primaryText
-                    )
-                    .padding(
-                        .horizontal,
-                        15
-                    )
-                    .frame(height: 39)
-                    .background(
-                        Color.white.opacity(0.97),
-                        in: Capsule()
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(isStarting)
-
-                Button(
-                    action: onOpenPlan
-                ) {
-                    HStack(spacing: 5) {
-                        Image(
-                            systemName:
-                                "calendar"
-                        )
-                        .font(
-                            .system(
-                                size: 10.5,
-                                weight: .semibold
-                            )
-                        )
-
-                        Text(verbatim: "Plan")
-                            .font(
-                                .system(
-                                    size: 11.5,
-                                    weight: .semibold
-                                )
-                            )
-                    }
-                    .foregroundStyle(.white)
-                    .padding(
-                        .horizontal,
-                        12
-                    )
-                    .frame(height: 37)
-                    .background(
-                        Color.black
-                            .opacity(0.24),
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule()
-                            .stroke(
-                                Color.white
-                                    .opacity(0.35),
-                                lineWidth: 0.7
-                            )
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 1)
-        }
-        .shadow(
-            color: Color.black.opacity(0.22),
-            radius: 8,
-            y: 3
-        )
-    }
-
-    private func heroMetric(
-        icon: String,
-        value: String
-    ) -> some View {
-        Label {
-            Text(value)
-                .font(
-                    .system(
-                        size: 11.5,
-                        weight: .semibold
-                    )
-                )
-        } icon: {
-            Image(systemName: icon)
-                .font(
-                    .system(
-                        size: 12,
-                        weight: .semibold
-                    )
-                )
-        }
-        .foregroundStyle(.white)
-    }
-
-    private func formatDistance(
-        _ kilometers: Double
-    ) -> String {
-        if kilometers.rounded() ==
-            kilometers {
-            return
-                "\(Int(kilometers)) km"
-        }
-
-        return ATHLTHMetricText.kilometers(kilometers)
-    }
-
-    private func formatPace(
-        _ seconds: Double
-    ) -> String {
-        let rounded =
-            max(
-                Int(seconds.rounded()),
-                0
-            )
-        let minutes = rounded / 60
-        let remaining = rounded % 60
-
-        return String(
-            format: "%d:%02d/km",
-            minutes,
-            remaining
-        )
-    }
-
-    private func formatDuration(
-        _ minutes: Int
-    ) -> String {
-        if minutes < 60 {
-            return "\(minutes) min"
-        }
-
-        let hours = minutes / 60
-        let remainder =
-            minutes % 60
-
-        if remainder == 0 {
-            return "\(hours) \(ATHLTHMetricText.hourUnit)"
-        }
-
-        return
-            "\(hours)\(ATHLTHMetricText.hourUnit) \(remainder)m"
     }
 }
 

@@ -83,7 +83,7 @@ jobs:
           ditto "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app" "$RUNNER_TEMP/store-app/ATHLTH.app"
 
       - name: Photograph iPhone and iPad
-        timeout-minutes: 90
+        timeout-minutes: 130
         shell: bash
         run: |
           bash scripts/capture_store_screenshots.sh ios \

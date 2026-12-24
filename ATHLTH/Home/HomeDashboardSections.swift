@@ -1941,7 +1941,6 @@ struct HomeWeeklyProgressStrip:
     let workouts: [WorkoutSummary]
     let events:
         [HomeScheduledCommunityEvent]
-    var streakWeeks = 0
     var canStartWithWatch = false
     var onStartStandaloneWorkout:
         ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
@@ -1994,14 +1993,6 @@ struct HomeWeeklyProgressStrip:
             spacing: 6
         ) {
             ViewThatFits(in: .horizontal) {
-                if showsStreak {
-                    HStack(spacing: 7) {
-                        weeklyProgressHeading(progressText: progressText)
-                        streakLabel
-                        Spacer(minLength: 3)
-                        weekPicker
-                    }
-                }
                 HStack(spacing: 7) {
                     weeklyProgressHeading(progressText: progressText)
                     Spacer(minLength: 3)
@@ -2510,26 +2501,6 @@ struct HomeWeeklyProgressStrip:
         .contentShape(
             Rectangle()
         )
-    }
-
-    private var showsStreak: Bool { weekOffset == 0 && streakWeeks >= 2 }
-
-    private var streakLabel: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "flame.fill")
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .accessibilityHidden(true)
-            Text("\(streakWeeks) " + ATHLTHLocalization.choose(english: "wks", norwegian: "uker"))
-                .monospacedDigit()
-                .foregroundStyle(ATHLTHTheme.mutedText)
-        }
-        .font(.system(size: 11, weight: .semibold))
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ATHLTHLocalization.choose(
-            english: "Trained \(streakWeeks) weeks in a row",
-            norwegian: "Trent \(streakWeeks) uker på rad"))
-        .accessibilityIdentifier("athlth-home-weekly-streak")
     }
 
     private func weeklyProgressHeading(progressText: String) -> some View {
@@ -6022,6 +5993,8 @@ enum ATHLTHHomeQuickCaptureChoice: String {
 struct ATHLTHHomeQuickStartCard: View {
     typealias Category = ATHLTHTrainAllWorkoutCategoriesSheet.Category
     static let compactHeight: CGFloat = 108
+    /// Beside the wider calendar on iPhone.
+    static let compactWidth: CGFloat = 150
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let accountID: UUID
@@ -6066,6 +6039,7 @@ struct ATHLTHHomeQuickStartCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
+                // Same 44-point height, slightly narrower beside the calendar.
                 allModesButton
                 devicePicker
             }
@@ -6128,7 +6102,7 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: "square.grid.2x2")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -6148,7 +6122,7 @@ struct ATHLTHHomeQuickStartCard: View {
             Image(systemName: selectedDevice == .appleWatch ? "applewatch" : "iphone")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -6201,6 +6175,6 @@ struct ATHLTHHomeQuickStartCard: View {
             // A compact visual button still provides a 44-point tap target.
             .frame(minHeight: 44)
             .contentShape(Rectangle())
-            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 0 : 12)
+            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 0 : 2)
     }
 }

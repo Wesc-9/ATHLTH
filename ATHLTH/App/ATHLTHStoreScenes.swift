@@ -6,7 +6,15 @@ import UIKit
 /// The real app screens used in the App Store video, opened one at a time in
 /// the simulator with `--athlth-store-scene=<name>`. See ATHLTHStoreDemo.
 enum ATHLTHStoreScene: String {
-    case run, ghost, share, compete
+    case run, ghost, share, compete, library, plan
+
+    /// The pages of the plan wizard, and the finished plan.
+    enum PlanPage: String { case goal, chosen, basics, week, ready }
+
+    static let planPage: PlanPage? = requested == .plan
+        ? value("--athlth-store-plan=").flatMap(PlanPage.init(rawValue:)) : nil
+    /// A new plan is made in an account that has none.
+    static let startsWithoutPlan = planPage != nil && planPage != .ready
 
     static let requested: ATHLTHStoreScene? = ATHLTHStoreDemo.isActive
         ? value("--athlth-store-scene=").flatMap(ATHLTHStoreScene.init(rawValue:)) : nil
@@ -28,6 +36,14 @@ struct ATHLTHStoreSceneView: View {
     var body: some View {
         Group {
             switch scene {
+            case .library:
+                NavigationStack { ExerciseLibraryView(source: .library) }
+            case .plan:
+                if ATHLTHStoreScene.planPage == .ready {
+                    ATHLTHTrainView(navigationRequest: .constant(.plan), isActive: true)
+                } else {
+                    ATHLTHTrainProgramComposerView()
+                }
             case .compete:
                 ATHLTHCompetitionCreationView(initialActivity: .running, advanced: true, choosesActivityInRules: true)
             case .run, .ghost:
@@ -39,7 +55,7 @@ struct ATHLTHStoreSceneView: View {
             }
         }
         .task {
-            guard scene != .compete, route.isEmpty else { return }
+            guard [.run, .ghost, .share].contains(scene), route.isEmpty else { return }
             let found = await ATHLTHStoreDemoRoute.load()
             if scene != .share {
                 if scene == .ghost, let reference = ATHLTHStoreDemoRoute.reference(found) {
@@ -125,8 +141,9 @@ final class ATHLTHStoreDemoScroller: NSObject {
     private var started: CFTimeInterval = 0
     private var origin: CGFloat = 0
     private var distance: CGFloat = 0
-    /// Slow here and twice as fast in the finished clip, which hides hitches.
-    private let seconds: CFTimeInterval = 12
+    /// Ten times slower than in the finished clip. A hitch in the simulator
+    /// is then shorter than one picture and cannot be seen.
+    private let seconds: CFTimeInterval = 60
 
     /// The recording starts well before this, so the whole movement is caught.
     func run(_ distance: Double) async {

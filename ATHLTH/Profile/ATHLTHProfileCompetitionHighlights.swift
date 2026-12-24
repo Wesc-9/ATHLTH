@@ -54,6 +54,9 @@ enum ATHLTHProfileHighlights {
         athleteID: UUID,
         since: Date?
     ) -> CompetitionSnapshot {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.competitions }
+        #endif
         let signpost = ATHLTHPerformance.begin("ProfileCompetitionCompute")
         defer { ATHLTHPerformance.end("ProfileCompetitionCompute", id: signpost) }
         var won = 0, drawn = 0, lost = 0

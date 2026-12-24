@@ -1452,6 +1452,7 @@ struct ATHLTHHomeView: View {
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @Environment(\.homeLiveStores) private var homeLiveStores
     @Environment(\.dynamicTypeSize) private var homeDynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var homeHorizontalSizeClass
     @Environment(\.scenePhase) private var homeScenePhase
     @EnvironmentObject private var goalStore: GoalStore
     @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
@@ -1483,8 +1484,6 @@ struct ATHLTHHomeView: View {
         let translationRevision: Int
     }
     @State private var homeCalendarRecordingMemo = ATHLTHProjectionMemo<HomeCalendarRecordingsKey, [SocialPublishableWorkout]>()
-    @State private var homeStreakDays: [Date]?
-    @State private var homeStreakRefreshTask: Task<Void, Never>?
     @State private var homeWatchSyncTask: Task<Void, Never>?
     @State private var homeArenaLoadAccountID: UUID?
     @State private var lastHomeArenaLoadAt: Date?
@@ -1579,47 +1578,10 @@ struct ATHLTHHomeView: View {
             ATHLTHHomeScrollingLayout {
                 ZStack(alignment: .topTrailing) {
                     let activeAction = homeActiveActionTitle
-                    let displayed = universalRecordingOccupied ? nil : homeTodayPlanWorkout
                     ATHLTHHomeDashboardHero(
                         imageName: "HomeHero",
-                        workout: displayed?.workout,
-                        isStarting:
-                            homeDirectStartInProgress,
                         activeActionTitle: activeAction,
-                        onStart: {
-                            if activeAction != nil || universalRecordingOccupied {
-                                openExistingHomeWorkout()
-                                return
-                            }
-                            guard let selection = homeTodayPlanWorkout, selection.id == displayed?.id else {
-                                return
-                            }
-
-                            guard let planID = selection.planID else {
-                                selectedHomeStandaloneWorkout = selection.workout
-                                return
-                            }
-                            if homeCanStartDirectly(
-                                selection.workout
-                            ) {
-                                startHomeWorkout(
-                                    selection.workout
-                                )
-                            } else {
-                                onOpenTrain(
-                                    .workout(
-                                        planID: planID,
-                                        workoutID:
-                                            selection
-                                                .workout
-                                                .id
-                                    )
-                                )
-                            }
-                        },
-                        onOpenPlan: {
-                            onOpenTrain(.plan)
-                        }
+                        onOpenActiveWorkout: openExistingHomeWorkout
                     )
                     .overlay(alignment: .topLeading) {
                         Button(action: onOpenSideMenu) {
@@ -1691,7 +1653,6 @@ struct ATHLTHHomeView: View {
                         plan: session.activePlan,
                         workouts: homeRecordedWorkouts,
                         events: homeWeeklyCommunityEvents,
-                        streakWeeks: HomeTrainingStreakPolicy.weeks(activeDays: homeStreakDays ?? []),
                         canStartWithWatch: watchConnection.isReady,
                         onStartStandaloneWorkout: { workout, device in
                             startHomeStandaloneWorkout(workout, device: device)
@@ -2157,7 +2118,6 @@ struct ATHLTHHomeView: View {
                 #if targetEnvironment(simulator)
                 if ATHLTHStoreDemo.isActive {
                     homeRecoveryTrendSnapshot = ATHLTHStoreDemo.recoveryTrend
-                    homeStreakDays = ATHLTHStoreDemo.activeDays
                 }
                 #endif
 
@@ -2277,7 +2237,7 @@ struct ATHLTHHomeView: View {
                 }
 
                 // Switching rapidly between tabs should not relaunch every
-                // Home network, HealthKit, and streak query. Refreshable and
+                // Home network and HealthKit query. Refreshable and
                 // store notifications still update explicit/new data.
                 if homeInitialLoadAccountID == session.profile.userID,
                    let lastHomeInitialLoadAt,
@@ -2296,10 +2256,7 @@ struct ATHLTHHomeView: View {
                 }
                 // Independent secondary network work now owns its own
                 // cancellable task above, never this Health-critical path.
-                guard !health.shouldDeferAutomaticHealthWork else {
-                    await loadHomeStreak()
-                    return
-                }
+                guard !health.shouldDeferAutomaticHealthWork else { return }
 
                 // Give the four top Home cards their freshest HealthKit
                 // values first. Import inbox is secondary and cannot block
@@ -2310,25 +2267,19 @@ struct ATHLTHHomeView: View {
                 guard !Task.isCancelled else { return }
                 _ = await health.refreshWorkoutImportInbox()
 
-                async let streakRefresh: Void = loadHomeStreak()
-                async let goalsRefresh: Void =
-                    goalStore.refreshAutomaticMilestones(
-                        health: health,
-                        strength: strengthWorkout
-                    )
-
-                _ = await (streakRefresh, goalsRefresh)
+                await goalStore.refreshAutomaticMilestones(
+                    health: health,
+                    strength: strengthWorkout
+                )
                 guard !Task.isCancelled, isActive else { return }
                 homeInitialLoadAccountID = session.profile.userID
                 lastHomeInitialLoadAt = Date()
             }
             .onChange(of: strengthWorkout.workoutHistory.count) {
                 scheduleHomeWatchSync()
-                scheduleHomeStreakRefresh()
             }
             .onChange(of: health.workouts.count) {
                 scheduleHomeWatchSync()
-                scheduleHomeStreakRefresh()
             }
             .onChange(of: session.activePlan) {
                 scheduleHomeWatchSync()
@@ -2356,74 +2307,6 @@ struct ATHLTHHomeView: View {
         guard !Task.isCancelled else { return }
         await groups.refreshHomeCalendar(in: homeGroupCalendarInterval)
     }
-
-    @MainActor
-    private func scheduleHomeStreakRefresh() {
-        homeStreakRefreshTask?.cancel()
-        guard isActive, !session.previewModeEnabled else { return }
-        let owner = session.profile.userID
-        homeStreakRefreshTask = Task { @MainActor in
-            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-            guard !Task.isCancelled, isActive, session.profile.userID == owner else { return }
-            await loadHomeStreak()
-        }
-    }
-
-    @MainActor
-    private func loadHomeStreak() async {
-        let owner = session.profile.userID
-        let calendar = Calendar.current
-        let now = Date()
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.date(
-            byAdding: .day,
-            value: -371,
-            to: today
-        ) ?? now.addingTimeInterval(-32_054_400)
-
-        // Native ATHLTH sessions count even when the user has chosen not to
-        // grant Health write/read access. This keeps streak an ATHLTH training
-        // concept rather than making it dependent on a wearable.
-        var activeDays = Set(
-            strengthWorkout.workoutHistory
-                .filter {
-                    $0.isFinished &&
-                    $0.startedAt >= start &&
-                    $0.startedAt <= now
-                }
-                .map {
-                    calendar.startOfDay(for: $0.startedAt)
-                }
-        )
-
-        if health.healthDataAvailable,
-           health.hasRequestedAuthorization {
-            do {
-                let healthDays = try await health.activeWorkoutDays(
-                    startDate: start,
-                    endDate: now
-                )
-
-                activeDays.formUnion(
-                    healthDays.map {
-                        calendar.startOfDay(for: $0)
-                    }
-                )
-            } catch {
-                // Keep the ATHLTH-native days instead of turning a temporary
-                // Health query failure into a lost streak.
-            }
-        }
-
-        guard !Task.isCancelled, session.profile.userID == owner else { return }
-        let updated = Array(activeDays).sorted()
-        if homeStreakDays != updated { homeStreakDays = updated }
-    }
-
-
-
-
-
 
     private var homeSleepMetricText: String {
         guard health.sleep.totalAsleep > 0 else {
@@ -2775,7 +2658,9 @@ struct ATHLTHHomeView: View {
                 },
                 onAll: { onOpenTrain(.allWorkoutCategories) }
             )
-            .frame(maxWidth: .infinity)
+            // On iPhone the calendar gets the room its titles need.
+            .frame(maxWidth: homeDynamicTypeSize.isAccessibilitySize || homeHorizontalSizeClass == .regular
+                ? .infinity : ATHLTHHomeQuickStartCard.compactWidth)
             homeTodayCalendarCard
                 .frame(maxWidth: .infinity)
         }
@@ -2907,14 +2792,15 @@ struct ATHLTHHomeView: View {
     private func homeAgendaRow(_ entry: HomeAgendaEntry, compact: Bool) -> some View {
         switch entry.payload {
         case .planned(let workout):
-            let ended = session.recordedTimes(for: workout.id)?.endedAt
+            let recorded = session.recordedTimes(for: workout.id)
+            let ended = recorded?.endedAt
             let cancelled = ended == nil && homeCalendarIsCancelled(workout)
             Button {
                 if compact { selectedHomeStandaloneWorkout = workout }
                 else { selectedHomeAllStandaloneWorkout = workout }
             } label: {
                 if compact {
-                    homeCompactCalendarRow(time: workout.scheduledStart, endTime: ended,
+                    homeCompactCalendarRow(time: ended == nil ? workout.scheduledStart : recorded?.startedAt, endTime: ended,
                         title: workout.title, icon: ended == nil ? workout.kind.systemImage : "checkmark.circle.fill",
                         isTrainTogether: workout.trainTogetherMode != nil,
                         trainingPartner: homeTrainTogetherPartner(for: workout),
@@ -3051,6 +2937,19 @@ struct ATHLTHHomeView: View {
         return false // A declined invitation does not cancel the organizer's own planned workout.
     }
 
+    /// Start time, and below it the recorded finish of a completed workout.
+    @ViewBuilder
+    private func homeCalendarTimes(start: Date?, end: Date?) -> some View {
+        if start != nil || end == nil {
+            Text(start?.formatted(date: .omitted, time: .shortened) ?? "—")
+        }
+        if let end {
+            Text("–" + end.formatted(date: .omitted, time: .shortened))
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig")
+                    + " " + end.formatted(date: .omitted, time: .shortened))
+        }
+    }
+
     private func homeCompactCalendarRow(
         time: Date?,
         endTime: Date? = nil,
@@ -3064,7 +2963,7 @@ struct ATHLTHHomeView: View {
         let accessible = homeDynamicTypeSize.isAccessibilitySize
         return HStack(alignment: .center, spacing: 5) {
             VStack(alignment: .leading, spacing: 2) {
-                Text((endTime ?? time)?.formatted(date: .omitted, time: .shortened) ?? "—")
+                homeCalendarTimes(start: time, end: endTime)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
             }
             .monospacedDigit()
@@ -3449,10 +3348,11 @@ struct ATHLTHHomeView: View {
     private func homeCalendarPlanRow(
         _ workout: PlannedSession
     ) -> some View {
-        let ended = session.recordedTimes(for: workout.id)?.endedAt
+        let recorded = session.recordedTimes(for: workout.id)
+        let ended = recorded?.endedAt
         let cancelled = ended == nil && homeCalendarIsCancelled(workout)
         return homeCalendarEventRow(
-            time: workout.scheduledStart,
+            time: ended == nil ? workout.scheduledStart : recorded?.startedAt,
             endTime: ended,
             title:
                 workout.title,
@@ -3486,7 +3386,7 @@ struct ATHLTHHomeView: View {
     ) -> some View {
         HStack(spacing: 7) {
             VStack(alignment: .leading, spacing: 2) {
-                Text((endTime ?? time)?.formatted(date: .omitted, time: .shortened) ?? "—")
+                homeCalendarTimes(start: time, end: endTime)
                     .font(.system(size: 11, weight: .medium))
             }
             .monospacedDigit()
@@ -8824,6 +8724,16 @@ struct ATHLTHProfileView: View {
     @MainActor
     private func loadProfileForCurrentAccount() async {
         let owner = session.profile.userID
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive {
+            profileLayout = ATHLTHStoreDemo.profileLayout
+            layoutOwner = owner
+            performanceStats = ATHLTHStoreDemo.stats
+            digitalTrainingProfile = ATHLTHStoreDemo.trainingProfile
+            mostTrainedItems = ATHLTHStoreDemo.mostTrained
+            return
+        }
+        #endif
         profileLayout = ATHLTHProfileLayout.load(owner: owner)
         layoutOwner = owner
         // Keep the first frame free of disk decoding and full history
@@ -9195,7 +9105,10 @@ struct ATHLTHProfileView: View {
     }
 
     private var profileClubRows: [ATHLTHProfileClubRow] {
-        communityGroups.ownMemberships.filter {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.clubs }
+        #endif
+        return communityGroups.ownMemberships.filter {
             $0.userID == session.profile.userID
         }.compactMap { member in
             communityGroups.group(for: member.groupID).map { ATHLTHProfileClubRow(group: $0, role: member.role) }
@@ -9282,6 +9195,9 @@ struct ATHLTHProfileView: View {
     }
 
     private var visibleShowcase: [ATHLTHShowcaseItem] {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.showcase }
+        #endif
         let owner = session.profile.userID
         guard session.signedIn, profileRecords.ownsSelection(for: owner), trophyStore.ownsShowcase(for: owner) else { return [] }
         return profileRecords.showcaseSelection(legacyAwards: trophyStore.showcaseIDs).filter { item in
@@ -9293,6 +9209,9 @@ struct ATHLTHProfileView: View {
     }
 
     private var showcaseRecordValues: [ProfileFeaturedRecordKind: String] {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.recordValues }
+        #endif
         guard session.signedIn, profileRecords.ownsSelection(for: session.profile.userID) else { return [:] }
         return Dictionary(uniqueKeysWithValues: featuredRecordKinds.map { kind in
             (kind, profileRecords.value(for: kind, local: cachedFeaturedRecordValues[kind] ?? "—"))
@@ -10024,8 +9943,21 @@ struct ATHLTHProfileView: View {
         }
     }
 
+    @ViewBuilder
     private var avatarFallback:
         some View {
+        #if targetEnvironment(simulator)
+        if let demo = ATHLTHStoreDemo.avatar(for: session.profile.userID) {
+            Image(uiImage: demo).resizable().scaledToFill()
+        } else {
+            avatarSymbol
+        }
+        #else
+        avatarSymbol
+        #endif
+    }
+
+    private var avatarSymbol: some View {
         Circle()
             .fill(
                 ATHLTHTheme.accentSoft
