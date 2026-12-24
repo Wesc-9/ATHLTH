@@ -441,7 +441,7 @@ struct HomeWeeklyStandaloneWorkoutDetailView: View {
 
             if let distance = currentWorkout.targetDistanceKilometers {
                 Label(
-                    String(format: "%.1f km", distance),
+                    ATHLTHMetricText.kilometers(distance),
                     systemImage: "point.topleft.down.to.point.bottomright.curvepath"
                 )
                 .font(.subheadline.weight(.semibold))

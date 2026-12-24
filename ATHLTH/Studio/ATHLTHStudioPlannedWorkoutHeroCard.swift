@@ -56,7 +56,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
         if let km = workout.targetDistanceKilometers, km.isFinite, km > 0 {
             values.append(Fact(
                 id: "distance", icon: "point.topleft.down.to.point.bottomright.curvepath",
-                text: String(format: "%.1f km", km)
+                text: ATHLTHMetricText.kilometers(km)
             ))
         }
         if let pace = workout.targetPaceSecondsPerKilometer,

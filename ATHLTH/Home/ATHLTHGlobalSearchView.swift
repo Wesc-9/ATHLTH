@@ -1079,10 +1079,7 @@ struct ATHLTHGlobalRouteDetailView: View {
                     HStack(spacing: 18) {
                         routeMetric(
                             title: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
-                            value: String(
-                                format: "%.1f km",
-                                route.distanceKilometers
-                            )
+                            value: ATHLTHMetricText.kilometers(route.distanceKilometers)
                         )
 
                         if let elevation = route.elevationGainMeters {

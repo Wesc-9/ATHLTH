@@ -93,10 +93,10 @@ enum ATHLTHStudioReportRenderer {
             put("Recorded workouts", 36, 184, size: 11, color: muted)
             put("\(rows.count)", 195, 180, size: 16, bold: true)
             put("Training time", 36, 218, size: 11, color: muted)
-            put(String(format: "%.1f h", minutes / 60), 195, 214,
+            put((ATHLTHMetricText.decimal(minutes / 60, digits: 1) + " " + ATHLTHMetricText.hourUnit), 195, 214,
                 size: 16, bold: true)
             put("Distance", 36, 252, size: 11, color: muted)
-            put(String(format: "%.2f km", distance), 195, 248,
+            put(ATHLTHMetricText.kilometers(distance, digits: 2), 195, 248,
                 size: 16, bold: true)
             put("Running / strength", 36, 286, size: 11, color: muted)
             put("\(running.count) / \(strength.count)", 195, 282,
@@ -151,7 +151,7 @@ enum ATHLTHStudioReportRenderer {
                     put("\(Int(row.duration / 60)) min",
                         302, y, width: 70, size: 9)
                     put(row.distanceKilometers.map {
-                        String(format: "%.2f km", $0)
+                        ATHLTHMetricText.kilometers($0, digits: 2)
                     } ?? "—", 375, y, width: 86, size: 9)
                     if includeEnergy {
                         put(row.activeEnergyKilocalories.map {

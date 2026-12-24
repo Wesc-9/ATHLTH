@@ -1482,7 +1482,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 .foregroundStyle(.secondary)
             if data.sessions > 0 {
                 Text("\(data.sessions) " + tr("sessions", "økter") + "  ·  " +
-                     String(format: "%.1f t", data.minutes / 60))
+                     (ATHLTHMetricText.decimal(data.minutes / 60, digits: 1) + " " + ATHLTHMetricText.hourUnit))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ink)
                 Chart(data.days) { day in
@@ -1699,7 +1699,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 readinessSignal(
                     title: tr("Sleep", "Søvn"),
                     value: displayReading(.sleepDuration, fallback: hasHealth && health.sleep.totalAsleep > 0
-                        ? String(format: "%.1f t", health.sleep.totalAsleep / 3_600) : "—")
+                        ? ATHLTHMetricText.compactDuration(minutes: Int(health.sleep.totalAsleep / 60)) : "—")
                 )
                 readinessSignal(
                     title: "HRV",
@@ -1817,7 +1817,7 @@ private struct StudioHomeCalendarAndFriendsColumn: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("athlth-ipad-home-friends")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -1968,7 +1968,8 @@ private struct ATHLTHStudioHomeAgendaCard: View {
     private func line(_ title: String, time: Date?, symbol: String, cancelled: Bool = false) -> some View {
         HStack(spacing: 9) {
             Text(time?.formatted(date: .omitted, time: .shortened) ?? "—")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.75).frame(width: 50, alignment: .leading)
             Image(systemName: symbol).foregroundStyle(ATHLTHStudioStyle.gold).frame(width: 20)
             Text(title).font(.subheadline.weight(.medium)).strikethrough(cancelled).lineLimit(2)
             Spacer(minLength: 4)

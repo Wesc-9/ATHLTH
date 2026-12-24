@@ -179,7 +179,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                 summaryMetric(title: tr("Activity", "Aktivitet"), value: workout.kind.title, symbol: workout.kind.systemImage)
                 summaryMetric(title: tr("Duration", "Varighet"), value: ATHLTHPlannedWorkoutPresentation.duration(for: workout) ?? "—", symbol: "clock")
                 summaryMetric(title: tr("Distance / format", "Distanse / format"),
-                    value: workout.targetDistanceKilometers.map { String(format: "%.1f km", $0) }
+                    value: workout.targetDistanceKilometers.map { ATHLTHMetricText.kilometers($0) }
                         ?? (shared ? tr("Train together", "Tren sammen") : tr("Individual", "Egen økt")), symbol: "map")
                 if let start = workout.scheduledStart, Calendar.current.isDateInToday(start) {
                     Button { showingCheckIn = true } label: {
@@ -200,7 +200,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                     RouteMapSnapshotThumbnail(route: route, height: 250)
                         .clipShape(RoundedRectangle(cornerRadius: 15))
                     Text(route.title).font(.headline)
-                    Text(String(format: "%.1f km", route.distanceKilometers)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(ATHLTHMetricText.kilometers(route.distanceKilometers)).font(.subheadline).foregroundStyle(.secondary)
                 }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 20))
             }
             if !routeIDs.isEmpty && routes.isEmpty {

@@ -68,7 +68,7 @@ struct ATHLTHStudioWorkoutInspectionView: View {
                 if let distance = workout.distanceKilometers {
                     LabeledContent(
                         ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
-                        value: String(format: "%.2f km", distance)
+                        value: ATHLTHMetricText.kilometers(distance, digits: 2)
                     )
                 }
                 if let energy = measured(workout.activeEnergyKilocalories) {

@@ -91,7 +91,7 @@ struct ATHLTHStudioProgressExplorerView: View {
                     id: workout.id.uuidString,
                     date: workout.startDate,
                     value: pace,
-                    extra: String(format: "%.2f km", km)
+                    extra: ATHLTHMetricText.kilometers(km, digits: 2)
                 )
             }.sorted { $0.date < $1.date }
         case .strength:

@@ -3193,10 +3193,7 @@ struct AroundYouExploreView: View {
             return "\(Int(meters.rounded())) m"
         }
 
-        return String(
-            format: "%.1f km",
-            meters / 1_000
-        )
+        return ATHLTHMetricText.kilometers(meters / 1_000)
     }
 
     private func compactAthleteName(
@@ -6109,7 +6106,7 @@ private struct ExplorePersonalWorkoutMap: View {
                 HStack {
                     Label("\(items.count) økter", systemImage: "figure.run")
                     Spacer()
-                    Text(String(format: "%.1f km", items.reduce(0.0) { $0 + $1.distanceMeters } / 1000))
+                    Text(ATHLTHMetricText.kilometers(items.reduce(0.0) { $0 + $1.distanceMeters } / 1000))
                 }.font(.subheadline.weight(.semibold))
                 Picker("Periode", selection: $period) {
                     Text("Siste 50 økter").tag(0)
