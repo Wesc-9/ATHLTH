@@ -6,7 +6,7 @@ extension TimeInterval {
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
         return hours > 0
-            ? "\(hours)h \(minutes)m"
+            ? "\(hours)\(ATHLTHLocalization.isNorwegian ? "t" : "h") \(minutes)m"
             : "\(minutes)m"
     }
 }

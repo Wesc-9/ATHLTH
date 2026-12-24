@@ -289,15 +289,15 @@ enum HomeHealthMetricKind:
     var title: String {
         switch self {
         case .sleep:
-            return "Søvn"
+            return ATHLTHLocalization.choose(english: "Sleep", norwegian: "Søvn")
         case .steps:
-            return "Skritt"
+            return ATHLTHLocalization.choose(english: "Steps", norwegian: "Skritt")
         case .respiratoryRate:
-            return "Respirasjon"
+            return ATHLTHLocalization.choose(english: "Respiration", norwegian: "Respirasjon")
         case .hrv:
             return "HRV"
         case .load:
-            return "Belastning"
+            return ATHLTHLocalization.choose(english: "Load", norwegian: "Belastning")
         }
     }
 
