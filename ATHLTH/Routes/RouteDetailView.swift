@@ -236,34 +236,56 @@ struct RouteDetailView: View {
 
     private var ghostOpponentCard: some View {
         ATHLTHUnifiedCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Velg motstander").font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                ATHLTHGhostSectionTitle(title: ATHLTHLocalization.choose(english: "Choose your ghost", norwegian: "Velg ghost"))
+                    .padding(.bottom, 6)
                 NavigationLink {
                     TargetGhostSetupView(route: directedRoute)
                 } label: {
-                    Label("Digital motstander · sluttid eller tempo", systemImage: "timer")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 12) {
+                        Image(systemName: "timer")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(ATHLTHGhostPalette.gold)
+                            .frame(width: 44, height: 44)
+                            .background(.white.opacity(0.12), in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ATHLTHLocalization.choose(english: "Set your own target", norwegian: "Sett ditt eget mål"))
+                                .font(.headline)
+                            Text(ATHLTHLocalization.choose(english: "Choose a finish time or pace", norwegian: "Velg sluttid eller fart"))
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(14)
+                    .background(LinearGradient(colors: [ATHLTHGhostPalette.nightLift, ATHLTHGhostPalette.night],
+                                               startPoint: .topTrailing, endPoint: .bottomLeading),
+                                in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.plain)
                 let opponents = ATHLTHRouteAttemptDirectionPolicy.eligible(
                     results.history, direction: selectedAttemptDirection
                 ).filter { $0.activityType == "running" }
+                ghostGroupTitle(ATHLTHLocalization.choose(english: "Your own runs", norwegian: "Dine egne løp"))
                 ForEach(opponents) { attempt in
                     Button {
                         Task { await startGhostRace(attempt: attempt) }
                     } label: {
-                        HStack {
-                            Label(attempt.startedAt.formatted(date: .abbreviated, time: .omitted), systemImage: "person.crop.circle")
-                            Spacer()
-                            Text(clock(attempt.durationSeconds)).monospacedDigit()
-                        }
+                        ghostRunRow(attempt)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
                     .disabled(startingGhostAttemptID != nil || phoneWorkout.active != nil)
                 }
                 if opponents.isEmpty {
-                    Text("Ingen kvalifiserte egne ruteforsøk tilgjengelig ennå.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(ATHLTHLocalization.choose(english: "Run this course with GPS once, and you can race yourself.",
+                                                   norwegian: "Løp denne løypa med GPS én gang, så kan du løpe mot deg selv."))
+                        .font(.subheadline).foregroundStyle(ATHLTHTheme.mutedText)
                 }
                 if leaderboardAvailable {
                     let eligible = results.rankings.filter {
@@ -272,30 +294,57 @@ struct RouteDetailView: View {
                         $0.durationSeconds.isFinite && (60...86_400).contains($0.durationSeconds)
                     }
                     let friends = eligible.filter { social.isMutualFollow($0.userID) }
-                    Divider()
-                    Text("Synlige ruterekorder").font(.subheadline.weight(.semibold))
-                    Text("Bruk en synlig sluttid som digital fartsholder. Ingen GPS-spor eller private helsedata deles.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    let others = eligible.filter { !social.isMutualFollow($0.userID) }
                     if !friends.isEmpty {
-                        Text("Venner").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        ghostGroupTitle(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
                         ForEach(Array(friends.prefix(10))) { attempt in
                             ghostTimeOpponent(attempt)
                         }
                     }
-                    Text("Resultatliste").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    let others = eligible.filter { !social.isMutualFollow($0.userID) }
                     if let record = others.first {
+                        ghostGroupTitle(ATHLTHLocalization.choose(english: "Leaderboard", norwegian: "Resultatliste"))
                         ghostTimeOpponent(record, record: true)
                         ForEach(Array(others.dropFirst().prefix(9))) { attempt in
                             ghostTimeOpponent(attempt)
                         }
-                    } else if friends.isEmpty {
-                        Text("Ingen synlige, kvalifiserte rutetider ennå.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !eligible.isEmpty {
+                        Text(ATHLTHLocalization.choose(
+                            english: "The ghost gets their visible finish time. No GPS track or health data is shared.",
+                            norwegian: "Ghosten får den synlige sluttiden. Ingen GPS-spor eller helsedata deles."))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                            .padding(.top, 4)
                     }
                 }
             }
         }
+    }
+
+    private func ghostGroupTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ATHLTHTheme.mutedText)
+            .padding(.top, 12)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func ghostRunRow(_ attempt: RouteAttemptRecord) -> some View {
+        HStack(spacing: 12) {
+            Text(attempt.startedAt.formatted(date: .abbreviated, time: .omitted))
+            Spacer(minLength: 8)
+            if startingGhostAttemptID == attempt.id {
+                ProgressView()
+            } else {
+                Text(clock(attempt.durationSeconds)).font(.headline).monospacedDigit()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.mutedText).accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(ATHLTHTheme.primaryText)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private func ghostTimeOpponent(_ attempt: RouteAttemptRecord, record: Bool = false) -> some View {
@@ -306,19 +355,25 @@ struct RouteDetailView: View {
                 suggestedDurationSeconds: attempt.durationSeconds
             )
         } label: {
-            HStack {
+            HStack(spacing: 12) {
                 routeAttemptAvatar(attempt)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(attempt.athleteName)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(attempt.athleteName).font(.subheadline.weight(.semibold))
                     if record {
-                        Text("Raskeste øvrige synlige tid").font(.caption2).foregroundStyle(.secondary)
+                        Text(ATHLTHLocalization.choose(english: "Fastest visible time", norwegian: "Raskeste synlige tid"))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                     }
                 }
-                Spacer()
-                Text(clock(attempt.durationSeconds)).monospacedDigit()
-                Image(systemName: "chevron.right").font(.caption)
+                Spacer(minLength: 8)
+                Text(clock(attempt.durationSeconds)).font(.headline).monospacedDigit()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHTheme.mutedText).accessibilityHidden(true)
             }
-        }.buttonStyle(.plain)
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var routeCoverEditor: some View {

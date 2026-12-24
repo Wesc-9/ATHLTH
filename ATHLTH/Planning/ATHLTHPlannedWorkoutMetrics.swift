@@ -6,8 +6,11 @@ enum ATHLTHPlannedWorkoutMetrics {
     /// Select only the requested section. Never remove part of an interval or
     /// strength group to work around an exercise already in the workout.
     static func coachSupplement(
-        existing: [WorkoutTemplateBlock], proposed: [WorkoutTemplateBlock], phase: WorkoutPhaseKind
+        existing: [WorkoutTemplateBlock], proposed source: [WorkoutTemplateBlock], phase: WorkoutPhaseKind
     ) -> [WorkoutTemplateBlock] {
+        // A set and its rest belong together. Merge per-set steps into one
+        // exercise first, or the rest between sets would be lost below.
+        let proposed = ATHLTHWorkoutSetExpansion.collapsingLegacySets(in: source)
         let existingIDs = Set(existing.compactMap(\.exerciseID))
         let existingNames = Set(existing.filter { $0.kind == .exercise }.map {
             ATHLTHExerciseReferenceResolver.key($0.title)

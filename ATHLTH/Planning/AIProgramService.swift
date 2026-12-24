@@ -565,6 +565,57 @@ enum ATHLTHUniversalCoachPolicy {
         return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
     }
 
+    /// Standard working sets in a single Coach session. ACSM (2026) advises
+    /// 2–3 sets per exercise for strength and reviews favour multiple sets
+    /// over one, so three is the default and two is kept for easy days.
+    static let standardCoachSets = 3
+
+    /// Fit one conventional session to its time without thinning it out.
+    /// Fewer complete exercises come before fewer sets, and every exercise
+    /// keeps the same number of sets. At most 18 working sets in total.
+    static func fitCoachStrength(_ source: [WorkoutTemplateBlock], budgetSeconds: Double,
+                                 shortensRest: Bool, keeping required: Set<UUID> = []) -> [WorkoutTemplateBlock] {
+        func isWork(_ block: WorkoutTemplateBlock) -> Bool {
+            block.kind == .exercise && block.resolvedPhase == .main
+        }
+        func fits(_ blocks: [WorkoutTemplateBlock]) -> Bool {
+            let sets = blocks.filter(isWork).reduce(0) { $0 + ($1.setCount ?? 1) }
+            guard sets <= 18, let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: blocks) else { return false }
+            return seconds <= budgetSeconds
+        }
+        var result = source
+        if !fits(result) && shortensRest {
+            for index in result.indices {
+                if let rest = result[index].restBetweenSetsSeconds { result[index].restBetweenSetsSeconds = min(rest, 90) }
+                if result[index].kind == .rest, let rest = result[index].durationSeconds {
+                    result[index].durationSeconds = min(rest, 90)
+                }
+            }
+        }
+        while !fits(result), result.filter(isWork).count > 2,
+              let last = result.lastIndex(where: { block in
+                  isWork(block) && !(block.exerciseID.map { required.contains($0) } ?? false)
+              }) {
+            result.remove(at: last)
+            // Remove the recovery that belonged to it, never leaving a
+            // pause first, last or twice in a row.
+            if last < result.count, result[last].kind == .rest {
+                result.remove(at: last)
+            } else if last > 0, result[last - 1].kind == .rest {
+                result.remove(at: last - 1)
+            }
+        }
+        if !fits(result) {
+            for index in result.indices where isWork(result[index]) && (result[index].setCount ?? 1) > 2 {
+                result[index].setCount = 2
+                // A suggested load belonged to another number of sets.
+                result[index].targetWeightKilograms = nil
+            }
+        }
+        guard fits(result) else { return [] }
+        return result.enumerated().map { ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1) }
+    }
+
     /// Keep working-set rest and RPE intact. Allocate a real preparation and
     /// easy finish for longer workouts; do not manufacture extra heavy sets
     /// or fill the remaining time with arbitrary pauses.
@@ -972,10 +1023,12 @@ enum ATHLTHUniversalCoachPolicy {
     /// Prefer coverage of distinct known patterns without inventing exercises.
     /// Keep the original ranking within each pattern, and fill from the same
     /// eligible catalog when fewer patterns are available.
-    static func balancedIndices(patterns: [String], count: Int) -> [Int] {
+    /// Patterns the workout already trains come after the missing ones.
+    static func balancedIndices(patterns: [String], count: Int, covered: Set<String> = []) -> [Int] {
         guard count > 0 else { return [] }
         var seen = Set<String>()
-        let diverse = patterns.indices.filter { patterns[$0] != "accessory" && seen.insert(patterns[$0]).inserted }
+        let distinct = patterns.indices.filter { patterns[$0] != "accessory" && seen.insert(patterns[$0]).inserted }
+        let diverse = distinct.filter { !covered.contains(patterns[$0]) } + distinct.filter { covered.contains(patterns[$0]) }
         let used = Set(diverse)
         return Array((diverse + patterns.indices.filter { !used.contains($0) }).prefix(count))
     }

@@ -45,7 +45,7 @@ enum ATHLTHStoreDemo {
         Person(number: 12, name: "Malin", username: "malin", artwork: "ATHLTHStrengthTeam", crop: (0.18, 0.03, 0.26)),
         Person(number: 13, name: "Rita", username: "rita", artwork: "OnboardingHero", crop: (0.44, 0.19, 0.30)),
         Person(number: 14, name: "Oliver", username: "oliver", artwork: "ATHLTHStrengthTeam", crop: (0.70, 0.02, 0.25)),
-        Person(number: 15, name: "Jeppe", username: "jeppe", artwork: "ATHLTHHybridSled", crop: (.60, .02, .24))
+        Person(number: 15, name: "Jeppe", username: "jeppe", artwork: "ATHLTHHybridSled", crop: (0.60, 0.02, 0.24))
     ]
 
     static let friendIDs: Set<UUID> = Set(people.dropFirst().map { id($0.number) })

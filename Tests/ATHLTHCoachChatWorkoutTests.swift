@@ -680,13 +680,67 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
 
         intake.method = .traditional
         let traditional = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).first)
-        XCTAssertEqual(traditional.workout.resolvedWorkoutBlocks.filter {
+        // One row per exercise, three sets with their own rest.
+        let rows = traditional.workout.resolvedWorkoutBlocks.filter {
             $0.kind == .exercise && $0.resolvedPhase == .main
-        }.count, 4)
+        }
+        XCTAssertEqual(rows.map(\.setCount), [3, 3])
+        XCTAssertTrue(rows.allSatisfy { ($0.restBetweenSetsSeconds ?? 0) >= 90 })
         intake.method = .emom
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
         intake.method = .amrap
         XCTAssertTrue(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries).isEmpty)
+    }
+
+    /// Regression: suggestions arrived as loose sets without rest.
+    @MainActor func testImprovingAWorkoutAddsCompleteExercisesForMissingMovements() throws {
+        let entries = [("Bench press", "Chest"), ("Push up", "Chest"), ("Incline press", "Chest"),
+                       ("Cable row", "Back"), ("Goblet squat", "Quadriceps")].map { name, muscle -> ExerciseLibraryEntry in
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: name, instructions: [], primaryMuscles: [muscle], secondaryMuscles: [],
+                equipment: ["Dumbbell"], imageURL: nil, isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise, source: .athlthCatalog,
+                sourceIdentifier: nil, summary: nil, tips: [], category: "Strength", difficulty: "Beginner",
+                bodyPart: muscle, imageStartURL: nil, imagePeakURL: nil)
+        }
+        let pushUp = entries[1]
+        var existing = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: pushUp.canonicalName,
+            exerciseSlug: nil, distanceMeters: nil, repetitions: 10, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
+        existing.exerciseID = pushUp.id
+        existing.exerciseSnapshot = pushUp.exercise.snapshot
+        existing.setCount = 3
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .fullBody
+        intake.minutes = 20
+        let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: entries,
+            excludedExerciseIDs: [pushUp.id], complementing: [existing]).first)
+        let additions = ATHLTHPlannedWorkoutMetrics.coachSupplement(existing: [existing],
+            proposed: draft.workout.resolvedWorkoutBlocks, phase: .main)
+        XCTAssertEqual(Set(additions.map(\.title)), ["Cable row", "Goblet squat"])
+        XCTAssertEqual(additions.map(\.setCount), [3, 3])
+        XCTAssertTrue(additions.allSatisfy { ($0.restBetweenSetsSeconds ?? 0) >= 90 })
+        let seconds = try XCTUnwrap(ATHLTHWorkoutDurationEstimator.previewSeconds(for: additions))
+        XCTAssertLessThanOrEqual(seconds, 1_200)
+    }
+
+    @MainActor func testShortTimeDropsExercisesBeforeSetsAndKeepsRequiredOnes() {
+        let blocks = ATHLTHUniversalCoachPolicy.uniformStrengthBlocks((1...4).map { number in
+            let id = UUID()
+            let snapshot = Exercise(id: id, origin: .publicCatalog, ownerID: nil, name: "Movement \(number)",
+                instructions: [], primaryMuscles: ["Back"], secondaryMuscles: [], equipment: ["Dumbbell"],
+                imageURL: nil, isVisibleOutsideOwnerLibrary: true).snapshot
+            return PlannedExercise(id: UUID(), exerciseID: id, embeddedExercise: snapshot, sets: 3, reps: 10,
+                targetWeightKilograms: nil, targetRPE: 7, restSeconds: 120, notes: nil)
+        })
+        let last = blocks.last?.exerciseID
+        let fitted = ATHLTHUniversalCoachPolicy.fitCoachStrength(blocks, budgetSeconds: 840,
+            shortensRest: true, keeping: Set([last].compactMap { $0 }))
+        let work = fitted.filter { $0.kind == .exercise }
+        XCTAssertEqual(work.map(\.setCount), [3, 3])
+        XCTAssertEqual(work.last?.exerciseID, last)
+        XCTAssertEqual(fitted.map(\.kind), [.exercise, .rest, .exercise])
+        XCTAssertTrue(ATHLTHUniversalCoachPolicy.fitCoachStrength(blocks, budgetSeconds: 60, shortensRest: true).isEmpty)
     }
 
     func testSubmittedIntakePersists() throws {

@@ -7129,8 +7129,12 @@ struct WorkoutTemplateBuilderView: View {
             if workbenchCoachFocuses.contains(.fullBody),
                blocks.contains(where: { StudioTimeBudget.ordinaryStrength($0) }) {
                 intake.focus = .fullBody
+                // A focused day (three or more exercises of one kind) stays
+                // focused. Otherwise Coach fills in what the workout lacks.
+                let focusedDay = strengthEntries.count >= 3 &&
+                    Set(strengthEntries.map { ATHLTHUniversalCoachPolicy.movementPattern($0) }).count == 1
                 let groups = ATHLTHCoachChatWorkoutIntake.MuscleGroup.allCases.filter { group in
-                    strengthEntries.contains { group.matches($0) }
+                    focusedDay && strengthEntries.contains { group.matches($0) }
                 }
                 intake.muscleGroups = groups.isEmpty ? nil : Set(groups.prefix(4))
             } else if workbenchCoachFocuses.contains(.running),
@@ -7224,7 +7228,8 @@ struct WorkoutTemplateBuilderView: View {
                 aerobicEvidence: stillAllowed ? evidence : [:],
                 excludedExerciseIDs: (editorDestination.isShared ? Set<UUID>() : ATHLTHCoachPreferences.excludedIDs(for: owner))
                     .union(existingIDs).union(duplicateIDs),
-                recoveryMuscles: stillAllowed ? recovery : []
+                recoveryMuscles: stillAllowed ? recovery : [],
+                complementing: improving ? original : []
             )
             // Keep the selected location in the preview. Do not change the
             // shared draft itself until the athlete accepts this proposal.
@@ -7842,16 +7847,20 @@ struct WorkoutTemplateBuilderView: View {
                                 isRunning: draft.workout.kind == .running,
                                 showsExerciseArtwork: true, opensLibraryExerciseDetails: true,
                                 showsPhaseLabels: true, showsCoachWeightSuggestions: true)
-                            Button(workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
-                                (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt"))) {
+                            Button {
                                 if !workbenchCoachImproving && !workbenchCoachOriginal.isEmpty {
                                     workbenchCoachReplacement = draft
                                 } else {
                                     applyWorkbenchCoachDraft(draft)
                                 }
+                            } label: {
+                                Text(workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
+                                    (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt")))
+                                    .font(.headline)
+                                    .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 50)
+                                    .background(studioAccent, in: Capsule())
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(studioAccent)
+                            .buttonStyle(.plain)
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -8719,7 +8728,7 @@ struct WorkoutTemplateBuilderView: View {
             .sheet(item: $selectedExerciseReplacement) { block in
                 StudioAlternativePicker(
                     original: block.title,
-                    choices: replacementOptions(for: block, sameEquipment: false),
+                    choices: replacementOptions(for: block),
                     reference: ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
                 ) { entry in
                     replaceCompatibleExercise(block, with: entry)
@@ -10520,28 +10529,19 @@ struct WorkoutTemplateBuilderView: View {
         (block.groupKind == nil || block.groupKind == .circuit || block.groupKind == .superset)
     }
 
-    private func replacementOptions(for block: WorkoutTemplateBlock, sameEquipment: Bool) -> [ExerciseLibraryEntry] {
+    private func replacementOptions(for block: WorkoutTemplateBlock) -> [ExerciseLibraryEntry] {
         guard supportsCompatibleReplacement(block),
               let source = ATHLTHExerciseReferenceResolver.resolve(block, in: exerciseLibrary.selectableExercises)
         else { return [] }
-        let muscles = Set(source.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))
-        let gear = Set(source.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key))
-        let movement = ATHLTHUniversalCoachPolicy.movementPattern(source)
-        guard !muscles.isEmpty, !gear.isEmpty, movement != "accessory" else { return [] }
-        return exerciseLibrary.selectableExercises.filter { entry in
-            entry.id != source.id && entry.source == .athlthCatalog &&
-            entry.exercise.snapshot.defaultStrengthTargetKind == .reps &&
-            !entry.exercise.equipment.isEmpty &&
-            (!sameEquipment || Set(entry.exercise.equipment.map(ATHLTHExerciseReferenceResolver.key)) == gear) &&
-            !muscles.isDisjoint(with: Set(entry.exercise.primaryMuscles.map(ATHLTHExerciseReferenceResolver.key))) &&
-            ATHLTHUniversalCoachPolicy.movementPattern(entry) == movement
-        }.sorted { $0.canonicalName < $1.canonicalName }
+        return ATHLTHExerciseAlternativePolicy.options(
+            for: source, in: exerciseLibrary.selectableExercises,
+            excludedIDs: ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID))
     }
 
     private func replaceCompatibleExercise(_ original: WorkoutTemplateBlock, with entry: ExerciseLibraryEntry) -> Bool {
         guard let index = blocks.firstIndex(where: { $0.editorDragID == original.editorDragID }),
               blocks[index] == original,
-              let current = replacementOptions(for: original, sameEquipment: false).first(where: { $0.id == entry.id }),
+              let current = replacementOptions(for: original).first(where: { $0.id == entry.id }),
               current == entry else { return false }
         blocks[index] = compatibleReplacement(original, current)
         if let issue = onValidateSave?(workoutSnapshot()) {
