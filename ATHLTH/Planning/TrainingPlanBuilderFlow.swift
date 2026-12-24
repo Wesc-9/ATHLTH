@@ -147,7 +147,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let day: Int
         let week: Int
         let phase: WorkoutPhaseKind
-        let kind: ATHLTHAdvancedPlanAddContentView.Kind
+        let kind: ATHLTHAdvancedPlanAddKind
         var workoutIndex: Int = 0
     }
     @State private var guidedDayCursor = 0
@@ -821,7 +821,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                         case "library": selectingLibraryDay = selection
                         case "day": editingWeekDay = selection
                         case "exercise", "workout", "stretching":
-                            if let kind = ATHLTHAdvancedPlanAddContentView.Kind(
+                            if let kind = ATHLTHAdvancedPlanAddKind(
                                 rawValue: unfinished.editorKind ?? ""
                             ) {
                                 advancedAddDestination = AdvancedAddDestination(
@@ -1650,7 +1650,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 ) { blocks in
                     insertGuidedLibraryExercise(
                         blocks, day: destination.day, week: destination.week,
-                        workoutIndex: destination.workoutIndex
+                        workoutIndex: destination.workoutIndex, phase: destination.phase
                     )
                     advancedAddDestination = nil
                 }
@@ -1662,22 +1662,13 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     advancedAddDestination = nil
                 }
             } else {
-                ATHLTHAdvancedPlanAddContentView(
-                    initialKind: destination.kind,
-                    phase: destination.phase,
-                    onClose: { advancedAddDestination = nil },
-                    onExercise: { blocks in
-                        insertGuidedLibraryExercise(
-                            blocks, day: destination.day, week: destination.week,
-                            workoutIndex: destination.workoutIndex)
-                        advancedAddDestination = nil
-                    },
-                    onWorkout: { workout in
-                        insertGuidedLibraryWorkout(
-                            workout, day: destination.day, week: destination.week)
-                        advancedAddDestination = nil
-                    }
-                )
+                ATHLTHPlanExerciseLibraryPicker(phase: destination.phase) { blocks in
+                    insertGuidedLibraryExercise(
+                        blocks, day: destination.day, week: destination.week,
+                        workoutIndex: destination.workoutIndex, phase: destination.phase
+                    )
+                    advancedAddDestination = nil
+                }
             }
     }
 
@@ -4246,23 +4237,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
 
-    private func openPlanStudioExercise(
-        day: Int, week: Int, phase: WorkoutPhaseKind, workoutIndex: Int
-    ) {
-        // The advanced workout editor owns reps/sets, pauses, intervals,
-        // phase placement and exercise-library selection in both contexts.
-        selectedPlanWeekIndex = week
-        editingWorkoutIndex = workoutIndex
-        addingExtraWorkout = false
-        quickStudioOption = nil
-        studioInitialPhase = phase
-        studioInitialQuickAdd = "exercise"
-        composingAdvancedDay = WeekDayEditorSelection(id: day)
-    }
-
     private func insertGuidedLibraryExercise(
         _ blocks: [WorkoutTemplateBlock], day: Int, week: Int,
-        workoutIndex: Int
+        workoutIndex: Int, phase: WorkoutPhaseKind
     ) {
         guard !blocks.isEmpty else { return }
         let key = weekDayKey(day, weekIndex: week)
@@ -4270,40 +4247,25 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         let extras = edit.additionalDetailedWorkouts ?? []
         let editingExtra = workoutIndex > 0 && extras.indices.contains(workoutIndex - 1)
         let stretchingOnly = blocks.allSatisfy { $0.wellnessKind == .stretching }
+        let newKind: WorkoutKind = stretchingOnly ? .mobility : workoutKind(for: blocks)
+        let newTitle: String
+        if stretchingOnly {
+            newTitle = ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøyning")
+        } else if newKind == .strength {
+            newTitle = ATHLTHLocalization.choose(english: "Strength workout", norwegian: "Styrkeøkt")
+        } else {
+            newTitle = blocks.count == 1 ? blocks[0].title : newKind.title
+        }
         let selectedPrimary = edit.detailedWorkout ??
             (edit.removeTemplateDetail ? nil : structuredWorkoutsByDay[day])
         var workout = (editingExtra ? extras[workoutIndex - 1] : selectedPrimary) ??
             ATHLTHPlanStructuredWorkoutBlueprint(
-                title: stretchingOnly
-                    ? ATHLTHLocalization.choose(english: "Stretching", norwegian: "Uttøyning")
-                    : ATHLTHLocalization.choose(
-                        english: "Strength workout", norwegian: "Styrkeøkt"),
-                kind: stretchingOnly ? .mobility : .strength,
+                title: newTitle, kind: newKind,
                 durationMinutes: 30, routeID: nil, blocks: [])
-        for block in blocks {
-            var next = WorkoutTemplateBlock(
-                sequence: (workout.blocks.map(\.sequence).max() ?? 0) + 1,
-                kind: block.kind, title: block.title,
-                exerciseSlug: block.exerciseSlug,
-                distanceMeters: block.distanceMeters,
-                repetitions: block.repetitions,
-                durationSeconds: block.durationSeconds,
-                targetWeightKilograms: block.targetWeightKilograms,
-                loadNote: block.loadNote, notes: block.notes,
-                phase: block.phase
-            )
-            next.setCount = block.setCount
-            next.restBetweenSetsSeconds = block.restBetweenSetsSeconds
-            next.exerciseID = block.exerciseID
-            next.exerciseSnapshot = block.exerciseSnapshot
-            // Preserve the shared Studio block taxonomy; wellness is not
-            // a strength exercise and must remain runnable after saving.
-            next.wellnessKind = block.wellnessKind
-            next.activityTag = block.activityTag
-            next.cardioActivity = block.cardioActivity
-            next.routeID = block.routeID
-            workout.blocks.append(next)
-        }
+        // The whole recipe goes in as one piece, with intervals and rest intact.
+        workout.blocks = ATHLTHWorkoutPhasePlacement.insertingRecipe(
+            blocks, into: workout.blocks, destination: phase
+        )
         workout.kind = workoutKind(for: workout.blocks)
         if let estimate = ATHLTHWorkoutDurationEstimator.minutes(for: workout.blocks) {
             workout.durationMinutes = estimate
@@ -5373,10 +5335,9 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 return true
             },
             onAddExercise: { day, workoutIndex, phase in
-                openPlanStudioExercise(
+                advancedAddDestination = AdvancedAddDestination(
                     day: day, week: selectedPlanWeekIndex,
-                    phase: phase, workoutIndex: workoutIndex
-                )
+                    phase: phase, kind: .exercise, workoutIndex: workoutIndex)
             },
             onAddWorkout: { day in
                 advancedAddDestination = AdvancedAddDestination(
