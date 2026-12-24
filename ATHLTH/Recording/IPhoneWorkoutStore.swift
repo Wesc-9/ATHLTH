@@ -7352,7 +7352,7 @@ extension IPhoneWorkoutStore {
         workout.currentPaceSecondsPerKilometer = pace - 9 + 6 * sin(position / 5)
         guard ghost else { return }
         // Behind at first, then past the friend.
-        let gained = (position - Double(first)) * 0.55 - 4
+        let gained = (position - Double(first)) * 0.55 + (ATHLTHStoreScene.leadsGhost ? 2 : -4)
         workout.ghostTimeDeltaSeconds = gained
         workout.ghostDistanceDeltaMeters = gained * 1_000 / pace
         workout.routeProgressPercent = min(position / Double(route.count - 1) * 100, 100)

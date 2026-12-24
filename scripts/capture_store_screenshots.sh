@@ -75,6 +75,27 @@ film() { # udid, file, language, locale, seconds, times faster, extra arguments
   save "$file"
 }
 
+# More real screens for the App Store pictures.
+stills() { # udid
+  local pair language locale
+  for pair in ${STILL_LANGUAGES:-nb:nb_NO}; do
+    language="${pair%%:*}"; locale="${pair#*:}"
+    speak "$1" iphone "$language" "$locale"
+    photograph "$1" "shot-strength-$language" "$language" "$locale" --athlth-store-scene=strength || true
+    photograph "$1" "shot-ghost-$language" "$language" "$locale" --athlth-store-scene=ghost --athlth-store-lead || true
+    photograph "$1" "shot-run-$language" "$language" "$locale" --athlth-store-scene=run || true
+    photograph "$1" "shot-library-$language" "$language" "$locale" --athlth-store-scene=library --athlth-store-muscle=Chest || true
+    photograph "$1" "shot-exercise-$language" "$language" "$locale" --athlth-store-scene=exercise || true
+    save "strength, running and the library"
+    photograph "$1" "shot-explore-$language" "$language" "$locale" --athlth-compatibility-tab=3 || true
+    photograph "$1" "shot-insights-$language" "$language" "$locale" --athlth-compatibility-tab=2 || true
+    photograph "$1" "shot-profile-$language" "$language" "$locale" --athlth-compatibility-tab=4 || true
+    photograph "$1" "shot-compete-$language" "$language" "$locale" --athlth-store-scene=compete || true
+    photograph "$1" "shot-share-$language" "$language" "$locale" --athlth-store-scene=share || true
+    save "Explore, Insights, profile, competition and sharing"
+  done
+}
+
 films() { # udid
   local pair language locale page
   # Scrolling is filmed ten times slower than in the finished clip, so a hitch
@@ -119,6 +140,7 @@ run() { # label, udid|name, kinds of picture
   bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
   bounded 900 xcrun simctl install "$udid" "$APP"
   bounded 60 xcrun simctl privacy "$udid" grant location "$BUNDLE" || true
+  bounded 60 xcrun simctl location "$udid" set 59.9105,10.6846 || true
   # The first launch is slow; it is thrown away.
   photograph "$udid" "warmup" nb nb_NO --athlth-compatibility-tab=0 || true
   rm -f "$OUT/warmup.png"
@@ -144,7 +166,10 @@ else
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
   test -n "$PHONE"; test -n "$PAD"
   run iphone "$PHONE"
-  if command -v ffmpeg >/dev/null; then
+  bounded 300 xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
+  stills "${PHONE%%|*}"
+  # A round with [stills] in its title leaves the video alone.
+  if command -v ffmpeg >/dev/null && ! git -C "$HERE" log -1 --pretty=%s | grep -qF '[stills]'; then
     films "${PHONE%%|*}"
     bounded 120 xcrun simctl shutdown "${PHONE%%|*}" || true
   fi

@@ -6438,6 +6438,13 @@ final class AppSessionStore: ObservableObject {
 
 #if targetEnvironment(simulator)
 extension AppSessionStore {
+    /// Example routes for the Explore map in App Store pictures.
+    func showStoreDemoRoutes(_ routes: [TrainingRoute]) {
+        guard ATHLTHStoreDemo.isActive else { return }
+        loadingAccountContent = true
+        savedRoutes = routes
+    }
+
     /// App Store pictures only. Nothing is written to storage.
     private func applyStoreDemo() {
         loadingAccountContent = true

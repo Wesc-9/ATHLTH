@@ -6,7 +6,7 @@ import UIKit
 /// The real app screens used in the App Store video, opened one at a time in
 /// the simulator with `--athlth-store-scene=<name>`. See ATHLTHStoreDemo.
 enum ATHLTHStoreScene: String {
-    case run, ghost, share, compete, library, plan
+    case run, ghost, share, compete, library, plan, exercise, strength
 
     /// The pages of the plan wizard, and the finished plan.
     enum PlanPage: String { case goal, chosen, basics, week, ready }
@@ -18,6 +18,10 @@ enum ATHLTHStoreScene: String {
 
     static let requested: ATHLTHStoreScene? = ATHLTHStoreDemo.isActive
         ? value("--athlth-store-scene=").flatMap(ATHLTHStoreScene.init(rawValue:)) : nil
+    /// Opens the library on one muscle group, for example Chest.
+    static let muscle = value("--athlth-store-muscle=") ?? "All"
+    /// The athlete is ahead of the friend from the start.
+    static let leadsGhost = ProcessInfo.processInfo.arguments.contains("--athlth-store-lead")
     /// How far the page glides, in points. Nil keeps the page still.
     static let scrollDistance: Double? = ATHLTHStoreDemo.isActive
         ? value("--athlth-store-scroll=").flatMap(Double.init) : nil
@@ -31,13 +35,21 @@ struct ATHLTHStoreSceneView: View {
     let scene: ATHLTHStoreScene
     @EnvironmentObject private var phone: IPhoneWorkoutStore
     @EnvironmentObject private var ghostRace: GhostRaceStore
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var exercises: ExerciseLibraryStore
     @State private var route: [CLLocation] = []
 
     var body: some View {
         Group {
             switch scene {
             case .library:
-                NavigationStack { ExerciseLibraryView(source: .library) }
+                NavigationStack { ExerciseLibraryView(source: .library, initialBodyPart: ATHLTHStoreScene.muscle) }
+            case .exercise:
+                if let entry = exercises.entry(matchingLiveCanonicalName: "Bench Press") {
+                    NavigationStack { ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil) }
+                } else { ProgressView() }
+            case .strength:
+                if strength.activeWorkout == nil { ProgressView() } else { ActiveStrengthWorkoutView() }
             case .plan:
                 if ATHLTHStoreScene.planPage == .ready {
                     ATHLTHTrainView(navigationRequest: .constant(.plan), isActive: true)
@@ -55,6 +67,7 @@ struct ATHLTHStoreSceneView: View {
             }
         }
         .task {
+            if scene == .strength { strength.startStoreDemo() }
             guard [.run, .ghost, .share].contains(scene), route.isEmpty else { return }
             let found = await ATHLTHStoreDemoRoute.load()
             if scene != .share {
@@ -75,7 +88,36 @@ enum ATHLTHStoreDemoRoute {
         .map { CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1) }
     static let secondsPerKilometer = 318.0
 
-    static func load() async -> [CLLocation] {
+    /// More loops for the Explore map.
+    static func exploreRoutes() async -> [TrainingRoute] {
+        let loops: [(String, Int, Double, [(Double, Double)])] = [
+            (ATHLTHStoreDemo.tr("Bygdøy loop", "Bygdøy rundt"), 1, 62, []),
+            (ATHLTHStoreDemo.tr("Frogner Park", "Frognerparken"), 13, 48,
+             [(59.9215, 10.7090), (59.9275, 10.6985), (59.9300, 10.7075), (59.9215, 10.7090)]),
+            (ATHLTHStoreDemo.tr("Along the fjord", "Langs fjorden"), 15, 21,
+             [(59.9105, 10.7270), (59.9165, 10.6900), (59.9190, 10.7130), (59.9105, 10.7270)])
+        ]
+        var result: [TrainingRoute] = []
+        for (index, loop) in loops.enumerated() {
+            let path = await load(loop.3.map { CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1) })
+            guard path.count > 20 else { continue }
+            var route = TrainingRoute(
+                id: ATHLTHStoreDemo.id(8_100 + index), ownerID: ATHLTHStoreDemo.id(loop.1), title: loop.0,
+                visibility: .publicProfile,
+                coordinates: path.enumerated().map {
+                    RouteCoordinate(latitude: $1.coordinate.latitude, longitude: $1.coordinate.longitude,
+                                    altitude: $1.altitude, sequence: $0)
+                },
+                distanceKilometers: Double(path.count - 1) / 100, elevationGainMeters: loop.2,
+                importedFilename: nil, createdAt: Date())
+            route.expectedTravelTimeSeconds = Double(path.count - 1) / 100 * secondsPerKilometer
+            result.append(route)
+        }
+        return result
+    }
+
+    static func load(_ wanted: [CLLocationCoordinate2D] = []) async -> [CLLocation] {
+        let stops = wanted.isEmpty ? Self.stops : wanted
         var path: [CLLocationCoordinate2D] = []
         for (from, to) in zip(stops, stops.dropFirst()) {
             let request = MKDirections.Request()

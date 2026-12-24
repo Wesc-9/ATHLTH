@@ -17,7 +17,7 @@ enum ATHLTHStoreDemo {
     nonisolated static let startsAtFeed = isActive &&
         ProcessInfo.processInfo.arguments.contains("--athlth-store-demo-feed")
 
-    private static func tr(_ english: String, _ norwegian: String) -> String {
+    static func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
@@ -127,6 +127,16 @@ enum ATHLTHStoreDemo {
                                                            equipment: [], imageURL: nil),
                         sets: sets, reps: reps, targetWeightKilograms: weight, targetRPE: nil,
                         restSeconds: 90, notes: nil)
+    }
+
+    /// The strength workout shown while it is being recorded.
+    static var strengthSession: PlannedSession {
+        planned(id(8_200), tr("Chest and triceps", "Bryst og triceps"), .strength, start: now, minutes: 55, exercises: [
+            exercise(11, "Bench Press", ["chest"], sets: 4, reps: 8, weight: 80),
+            exercise(12, "Incline Dumbbell Bench Press", ["chest"], sets: 3, reps: 10, weight: 26),
+            exercise(13, "Shoulder Press", ["shoulders"], sets: 3, reps: 10, weight: 18),
+            exercise(14, "Plank", ["abdominals"], sets: 3, reps: 12, weight: 0)
+        ])
     }
 
     private static var intervalBlocks: [WorkoutTemplateBlock] {
