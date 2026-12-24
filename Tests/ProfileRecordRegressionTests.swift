@@ -215,6 +215,25 @@ final class ProfileRecordRegressionTests:
         XCTAssertNil(record(.fastest1K, 246, 240).improvementText)
     }
 
+    func testStrengthRecordTrailFindsTheFirstTimeAndWhatItBeat() {
+        typealias Trail = ATHLTHRecordTrail
+        func day(_ value: Double) -> Date { Date(timeIntervalSince1970: value * 86_400) }
+        ATHLTHLocalization.inLanguage(norwegian: true) {
+            // Repeating the same best later must not move the date or erase the gain.
+            let points: [Trail.Point] = [.init(date: day(3), score: 100, tie: 5), .init(date: day(1), score: 97.5, tie: 8),
+                                         .init(date: day(9), score: 100, tie: 5)]
+            let trail = Trail.make(points: points, unit: .weight, tieUnit: .reps)
+            XCTAssertEqual(trail?.improvementText, "2,5 kg mer enn forrige rekord")
+            XCTAssertEqual(trail?.nextTargetText, "Neste mål: 102,5 kg")
+            let reps: [Trail.Point] = [.init(date: day(1), score: 80, tie: 5), .init(date: day(2), score: 80, tie: 8)]
+            XCTAssertEqual(Trail.make(points: reps, unit: .weight, tieUnit: .reps)?.improvementText, "3 reps mer på samme vekt")
+        }
+        XCTAssertNil(Trail.make(points: [], unit: .weight))
+        XCTAssertNil(Trail.make(points: [.init(date: day(1), score: 60)], unit: .weight)?.improvementText)
+        XCTAssertEqual(Trail.Unit.weight.next(after: 100), 102.5)
+        XCTAssertEqual(Trail.Unit.reps.next(after: 12), 13)
+    }
+
     func testNewRecordValuesAreFormattedInMeaningfulUnits() {
         let date = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(

@@ -1471,10 +1471,8 @@ enum ProfileFeaturedRecordKind:
             : "—"
     }
 
-    private func strengthExerciseDisplayValue(
-        strengthRecords: [StrengthPersonalRecord],
-        strengthRepRecords: [StrengthRepPersonalRecord]
-    ) -> String {
+    /// Whether a logged exercise counts for this lift, in both languages.
+    func matchesExercise(_ value: String) -> Bool {
         func normalized(_ value: String) -> String {
             value
                 .folding(
@@ -1483,52 +1481,54 @@ enum ProfileFeaturedRecordKind:
                 )
                 .lowercased()
         }
+        let value = normalized(value)
 
-        func matches(_ value: String) -> Bool {
-            let value = normalized(value)
-
-            switch self {
-            case .strengthBenchPress:
-                return value.contains("bench press") ||
-                    value.contains("benkpress")
-            case .strengthBackSquat:
-                let isSquat =
-                    value.contains("back squat") ||
-                    value.contains("knebøy") ||
-                    value.contains("kneboy") ||
-                    value == "squat"
-                return isSquat &&
-                    !value.contains("front")
-            case .strengthDeadlift:
-                return value.contains("deadlift") ||
-                    value.contains("markløft") ||
-                    value.contains("markloft")
-            case .strengthShoulderPress:
-                return value.contains("shoulder press") ||
-                    value.contains("overhead press") ||
-                    value.contains("military press") ||
-                    value.contains("skulderpress")
-            case .strengthPullUps:
-                return value.contains("pullup") ||
-                    value.contains("pull-up") ||
-                    value.contains("pull up")
-            case .strengthDips:
-                return value == "dip" ||
-                    value.contains("dips")
-            case .strengthChinUps:
-                return value.contains("chinup") ||
-                    value.contains("chin-up") ||
-                    value.contains("chin up") ||
-                    value == "chins"
-            case .strengthFrontSquat:
-                return value.contains("front squat") ||
-                    value.contains("frontbøy") ||
-                    value.contains("frontboy")
-            default:
-                return false
-            }
+        switch self {
+        case .strengthBenchPress:
+            return value.contains("bench press") ||
+                value.contains("benkpress")
+        case .strengthBackSquat:
+            let isSquat =
+                value.contains("back squat") ||
+                value.contains("knebøy") ||
+                value.contains("kneboy") ||
+                value == "squat"
+            return isSquat &&
+                !value.contains("front")
+        case .strengthDeadlift:
+            return value.contains("deadlift") ||
+                value.contains("markløft") ||
+                value.contains("markloft")
+        case .strengthShoulderPress:
+            return value.contains("shoulder press") ||
+                value.contains("overhead press") ||
+                value.contains("military press") ||
+                value.contains("skulderpress")
+        case .strengthPullUps:
+            return value.contains("pullup") ||
+                value.contains("pull-up") ||
+                value.contains("pull up")
+        case .strengthDips:
+            return value == "dip" ||
+                value.contains("dips")
+        case .strengthChinUps:
+            return value.contains("chinup") ||
+                value.contains("chin-up") ||
+                value.contains("chin up") ||
+                value == "chins"
+        case .strengthFrontSquat:
+            return value.contains("front squat") ||
+                value.contains("frontbøy") ||
+                value.contains("frontboy")
+        default:
+            return false
         }
+    }
 
+    private func strengthExerciseDisplayValue(
+        strengthRecords: [StrengthPersonalRecord],
+        strengthRepRecords: [StrengthRepPersonalRecord]
+    ) -> String {
         let isRepFirst =
             self == .strengthPullUps ||
             self == .strengthDips ||
@@ -1536,13 +1536,13 @@ enum ProfileFeaturedRecordKind:
 
         let matchingRepRecords =
             strengthRepRecords.filter { record in
-                matches(record.exerciseName)
+                matchesExercise(record.exerciseName)
             }
 
         let matchingStrengthRecords =
             strengthRecords.filter { record in
                 record.kind == .heaviestSet &&
-                    matches(record.title)
+                    matchesExercise(record.title)
             }
 
         if isRepFirst,

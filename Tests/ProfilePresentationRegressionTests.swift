@@ -11,6 +11,21 @@ final class ProfilePresentationRegressionTests: XCTestCase {
         XCTAssertNil(ATHLTHProfileLink.parse(try XCTUnwrap(URL(string: "athlth://auth/confirm"))))
     }
 
+    func testWebProfileLinkIsShortAndOnlyOpensOurOwnAddress() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "3F2A9C1E-7B4D-4E58-9A61-2C8D5F7E0B13"))
+        let link = ATHLTHProfileLink(id: id)
+        XCTAssertEqual(link.webURL.absoluteString, "https://athlth.com/p/?PyqcHntNTliaYSyNX34LEw")
+        for _ in 0..<50 {
+            let other = ATHLTHProfileLink(id: UUID())
+            XCTAssertEqual(ATHLTHProfileLink.parse(other.webURL), other)
+            XCTAssertEqual(ATHLTHProfileLink.parse(other.appURL), other)
+        }
+        for text in ["https://athlth.com.evil.com/p/?PyqcHntNTliaYSyNX34LEw", "http://athlth.com/p/?PyqcHntNTliaYSyNX34LEw",
+                     "https://athlth.com/x/?PyqcHntNTliaYSyNX34LEw", "https://athlth.com/p/?short", "https://athlth.com/p/"] {
+            XCTAssertNil(ATHLTHProfileLink.parse(try XCTUnwrap(URL(string: text))), text)
+        }
+    }
+
     func testProfileLayoutDeduplicatesAndRestoresMissingSections() {
         var layout = ATHLTHProfileLayout(order: [.gear, .gear, .records], hidden: [.records])
         XCTAssertEqual(layout.visible.first, .gear)

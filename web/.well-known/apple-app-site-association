@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["D3AX7B6RMW.com.wesc9.athlth"],
+        "components": [{ "/": "/p" }, { "/": "/p/*" }]
+      }
+    ]
+  }
+}

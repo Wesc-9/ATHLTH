@@ -7,7 +7,6 @@ struct ATHLTHTrophyCoreView: View {
     let trophy: TrophyProgressItem
     var size: CGFloat = 112
     var showLabel = false
-    var showActivityIconInside = true
     var revealRarity: TrophyRarity? = nil
     var inscription: TrophyInscription? = nil
     var athleteName: String? = nil
@@ -25,7 +24,6 @@ struct ATHLTHTrophyCoreView: View {
                     ATHLTHMetalMedalArtwork(
                         trophy: trophy,
                         size: size,
-                        showActivityIcon: showActivityIconInside,
                         rarityOverride: revealRarity
                     )
                     .frame(width: size, height: size * 1.10)
@@ -772,8 +770,6 @@ struct TrophyCollectionView: View {
                             trophy:
                                 trophy,
                             size: 86,
-                            showActivityIconInside:
-                                false,
                             inscription:
                                 trophies
                                     .inscription(
@@ -785,10 +781,6 @@ struct TrophyCollectionView: View {
                     .frame(
                         width: 112,
                         height: 112
-                    )
-
-                    collectionActivityBadge(
-                        trophy
                     )
                 }
             }
@@ -1007,72 +999,7 @@ struct TrophyCollectionView: View {
             y: 7
         )
     }
-    private func collectionActivityBadge(
-        _ trophy:
-            TrophyProgressItem
-    ) -> some View {
-        Image(
-            systemName:
-                trophy.systemImage
-        )
-        .font(
-            .system(
-                size: 13,
-                weight: .bold
-            )
-        )
-        .foregroundStyle(
-            trophy.isUnlocked
-                ? Color.white
-                : Color.white
-                    .opacity(0.46)
-        )
-        .frame(
-            width: 30,
-            height: 30
-        )
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(
-                        red: 0.20,
-                        green: 0.22,
-                        blue: 0.24
-                    ),
-                    Color(
-                        red: 0.08,
-                        green: 0.09,
-                        blue: 0.10
-                    )
-                ],
-                startPoint:
-                    .topLeading,
-                endPoint:
-                    .bottomTrailing
-            ),
-            in: Circle()
-        )
-        .overlay {
-            Circle()
-                .stroke(
-                    trophy.isUnlocked
-                        ? ATHLTHTheme
-                            .premiumGold
-                            .opacity(0.56)
-                        : Color.white
-                            .opacity(0.18),
-                    lineWidth: 1
-                )
-        }
-        .shadow(
-            color:
-                Color.black
-                    .opacity(0.10),
-            radius: 5,
-            y: 2
-        )
-        .accessibilityHidden(true)
-    }
+
 
 }
 

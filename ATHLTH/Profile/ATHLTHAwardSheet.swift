@@ -80,6 +80,14 @@ struct ATHLTHRecordMark: View {
                     .font(.system(size: size * (mark.unit.count > 2 ? 0.11 : 0.15), weight: .bold, design: .rounded))
             }
             .lineLimit(1)
+        } else if let lift = kind.lift {
+            ATHLTHLiftFigure(lift: lift)
+                .frame(width: size * (isLarge ? 0.40 : 0.55), height: size * (isLarge ? 0.40 : 0.55))
+        } else if kind == .strengthEstimatedOneRM {
+            VStack(spacing: isLarge ? 0 : -size * 0.03) {
+                Text("1").font(.system(size: numberSize("1"), weight: .bold, design: .rounded))
+                Text("RM").font(.system(size: size * 0.15, weight: .bold, design: .rounded))
+            }
         } else {
             Image(systemName: kind.icon).font(.system(size: size * (isLarge ? 0.27 : 0.38), weight: .semibold))
         }
@@ -131,6 +139,7 @@ struct ATHLTHAwardSheet: View {
     @State private var share: ATHLTHSharePayload?
     @State private var detent: PresentationDetent
     @State private var changes = 0
+    @State private var trail: ATHLTHRecordTrail?
 
     private static let compact = PresentationDetent.height(640)
 
@@ -201,7 +210,8 @@ struct ATHLTHAwardSheet: View {
         .presentationDragIndicator(.visible)
         .sensoryFeedback(.success, trigger: changes)
         .sheet(item: $share) { payload in ATHLTHShareSheet(payload: payload) }
-        .task(id: owner) { loadValues() }
+        .task(id: owner) { loadValues(); loadTrail() }
+        .onChange(of: item) { _, _ in loadTrail() }
         .onChange(of: canEdit) { _, allowed in
             if !allowed { share = nil; dismiss() }
         }
@@ -283,7 +293,20 @@ struct ATHLTHAwardSheet: View {
                 if let text = record.nextTargetText { storyRow("flag.checkered", text) }
             }
             .storyCard()
+        } else if let trail {
+            VStack(alignment: .leading, spacing: 11) {
+                if let text = trail.dateText { storyRow("calendar", text) }
+                if let text = trail.improvementText { storyRow("arrow.up.right", text) }
+                if let text = trail.nextTargetText { storyRow("flag.checkered", text) }
+            }
+            .storyCard()
         }
+    }
+
+    private func loadTrail() {
+        trail = nil
+        guard canEdit, strength.isLoaded(for: owner), case .record(let kind)? = item, healthRecord(kind) == nil else { return }
+        trail = ATHLTHRecordTrail.make(for: kind, strength: strength.workoutHistory, workouts: performanceWorkouts)
     }
 
     private func awardStory(_ trophy: TrophyProgressItem) -> some View {
@@ -510,7 +533,7 @@ struct ATHLTHAwardSheet: View {
         switch item {
         case .record(let kind):
             guard let value = values[kind] else { return }
-            share = .record(owner: owner, kind: kind, value: value, details: healthRecord(kind)?.improvementText)
+            share = .record(owner: owner, kind: kind, value: value, details: healthRecord(kind)?.improvementText ?? trail?.improvementText)
         case .award(let id):
             guard let trophy = award(id) else { return }
             share = .award(owner: owner, trophy: trophy)

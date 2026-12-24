@@ -157,18 +157,55 @@ struct ATHLTHProfileActivityCard: View {
     }
 }
 
+/// Only an identifier is shared; the visitor must authenticate and pass RLS.
 struct ATHLTHProfileLink: Identifiable, Equatable {
     let id: UUID
-    var url: URL {
-        // Only an identifier is shared; the visitor must authenticate and pass RLS.
-        URL(string: "athlth://profile/\(id.uuidString.lowercased())")!
+
+    /// Turn on when athlth.com/p/ and its apple-app-site-association file are
+    /// live (see web/README.md). Until then a shared code opens the app directly,
+    /// because a web address without the page would lead nowhere.
+    static let webPageIsLive = false
+    private static let webHosts: Set<String> = ["athlth.com", "www.athlth.com"]
+
+    var url: URL { Self.webPageIsLive ? webURL : appURL }
+
+    var appURL: URL { URL(string: "athlth://profile/\(id.uuidString.lowercased())")! }
+
+    /// Opens ATHLTH when it is installed and the App Store when it is not.
+    /// The identifier is packed to 22 characters to keep the QR code open.
+    var webURL: URL { URL(string: "https://athlth.com/p/?" + token)! }
+
+    private var token: String {
+        withUnsafeBytes(of: id.uuid) { Data($0) }.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
+
     static func parse(_ url: URL) -> Self? {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme?.lowercased() == "athlth", parts.host?.lowercased() == "profile",
-              parts.query == nil, parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
-              let id = UUID(uuidString: String(parts.path.dropFirst())), parts.path.first == "/" else { return nil }
-        return .init(id: id)
+              parts.fragment == nil, parts.user == nil, parts.password == nil, parts.port == nil,
+              let host = parts.host?.lowercased() else { return nil }
+        switch parts.scheme?.lowercased() {
+        case "athlth":
+            guard host == "profile", parts.query == nil, parts.path.first == "/",
+                  let id = UUID(uuidString: String(parts.path.dropFirst())) else { return nil }
+            return .init(id: id)
+        case "https":
+            guard webHosts.contains(host), parts.path == "/p" || parts.path == "/p/",
+                  let token = parts.query, let id = uuid(from: token) else { return nil }
+            return .init(id: id)
+        default:
+            return nil
+        }
+    }
+
+    private static func uuid(from token: String) -> UUID? {
+        guard token.count == 22 else { return nil }
+        let base64 = token.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "=="
+        guard let data = Data(base64Encoded: base64), data.count == 16 else { return nil }
+        let b = [UInt8](data)
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
     }
 }
 
