@@ -14,12 +14,21 @@ permissions:
   contents: write
 
 jobs:
-  pictures:
-    name: Photograph the app with example content
+  phone:
+    name: iPhone and iPad
     runs-on: xcode-27
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+
+      # The same source gives the same app, so a new round of pictures alone
+      # does not have to build it again.
+      - name: Reuse the built app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/store-app
+          key: store-app-ios-${{ hashFiles('ATHLTH/**', 'ATHLTHWidgets/**', 'Shared/**', 'project.yml') }}
 
       - name: Select Xcode 27
         run: |
@@ -30,13 +39,16 @@ jobs:
         run: brew install xcodegen ffmpeg
 
       - name: Optimize hero assets
+        if: steps.app.outputs.cache-hit != 'true'
         run: bash scripts/optimize_hero_assets.sh
 
       - name: Embed RepDB offline exercise assets
+        if: steps.app.outputs.cache-hit != 'true'
         continue-on-error: true
         run: python3 scripts/prepare_repdb_offline.py
 
       - name: Cache public SwiftPM repository objects
+        if: steps.app.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ATHLTHSourcePackages/repositories
@@ -45,6 +57,7 @@ jobs:
             swiftpm-repos-xcode27-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build the iPhone and iPad app for the simulator
+        if: steps.app.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -66,21 +79,31 @@ jobs:
             grep -nE '(^|[[:space:]])(fatal )?error:' "$LOG" | sort -u | head -60 || tail -60 "$LOG"
             exit 1
           fi
+          mkdir -p "$RUNNER_TEMP/store-app"
+          ditto "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app" "$RUNNER_TEMP/store-app/ATHLTH.app"
 
       - name: Photograph iPhone and iPad
+        timeout-minutes: 90
         shell: bash
         run: |
           bash scripts/capture_store_screenshots.sh ios \
-            "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/ATHLTH.app" \
+            "$RUNNER_TEMP/store-app/ATHLTH.app" \
             "$GITHUB_WORKSPACE/store-screenshots"
 
-      - name: Save the iPhone and iPad pictures on this branch
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: bash scripts/save_store_screenshots.sh "iPhone and iPad"
+  watch:
+    name: Apple Watch
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27
+        run: sudo xcode-select -s /Applications/Xcode_27.0.app/Contents/Developer
+
+      - name: Install tools
+        run: brew install xcodegen
 
       - name: Build the Watch app for the simulator
-        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -95,15 +118,10 @@ jobs:
           fi
 
       - name: Photograph Apple Watch
-        if: ${{ !cancelled() }}
+        timeout-minutes: 45
         shell: bash
         run: |
           set -euo pipefail
           APP=$(find "$RUNNER_TEMP/WatchBuild/Debug-watchsimulator" -maxdepth 1 -name '*.app' | head -1)
           test -n "$APP"
           bash scripts/capture_store_screenshots.sh watch "$APP" "$GITHUB_WORKSPACE/store-screenshots"
-
-      - name: Save the Watch pictures on this branch
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: bash scripts/save_store_screenshots.sh "Apple Watch"

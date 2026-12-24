@@ -4,6 +4,16 @@
 set -euo pipefail
 PLATFORM="$1"; APP="$2"; OUT="$3"
 mkdir -p "$OUT"
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+# The simulator tools can hang forever. No command may stop the whole job.
+bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+
+# Finished pictures are saved at once, so a later failure cannot lose them.
+save() {
+  [ "${GITHUB_REF_NAME:-}" = store-screenshots ] || return 0
+  bash "$HERE/save_store_screenshots.sh" "$1" || echo "::warning::Could not save $1"
+}
 BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
 
 # Newest installed runtime that has one of the wanted models.
@@ -26,32 +36,42 @@ if found: print(found[0][2] + "|" + found[0][3])
 
 photograph() { # udid, file, language, locale, extra arguments
   local udid="$1" file="$2" language="$3" locale="$4"; shift 4
-  xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
-  SIMCTL_CHILD_TZ=Europe/Oslo xcrun simctl launch "$udid" "$BUNDLE" \
+  bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
+  SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
     -AppleLanguages "($language)" -AppleLocale "$locale"
   sleep "${SETTLE:-40}"
-  xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png"
+  bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png"
   sips -g pixelWidth -g pixelHeight "$OUT/$file.png" | tail -2
 }
 
 # Records one real screen. The page is given time to load before it moves.
 film() { # udid, file, language, locale, seconds, extra arguments
   local udid="$1" file="$2" language="$3" locale="$4" seconds="$5"; shift 5
-  xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
-  SIMCTL_CHILD_TZ=Europe/Oslo xcrun simctl launch "$udid" "$BUNDLE" \
+  bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
+  SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
     -AppleLanguages "($language)" -AppleLocale "$locale"
   sleep 11
   local raw="${RUNNER_TEMP:-/tmp}/$file.mov"
   rm -f "$raw"
-  xcrun simctl io "$udid" recordVideo --codec=h264 --force "$raw" &
-  local recorder=$!
+  local log="$raw.log"
+  xcrun simctl io "$udid" recordVideo --codec=h264 --force "$raw" > "$log" 2>&1 &
+  local recorder=$! wait_for
+  for wait_for in $(seq 1 60); do grep -q "Recording started" "$log" && break; sleep 0.5; done
   sleep "$seconds"
-  kill -INT "$recorder"; wait "$recorder" || true
+  kill -INT "$recorder" || true
+  for wait_for in $(seq 1 45); do kill -0 "$recorder" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$recorder" 2>/dev/null; then
+    echo "::warning::The recording of $file did not stop and was ended."
+    kill -KILL "$recorder" || true
+  fi
+  wait "$recorder" || true
+  [ -s "$raw" ] || { echo "::warning::No recording of $file"; return 1; }
   ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "fps=30,scale=886:-2:flags=lanczos,crop=886:1920:0:0" \
     -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$OUT/$file.mp4"
   ls -l "$OUT/$file.mp4"
+  save "$file"
 }
 
 films() { # udid
@@ -71,15 +91,15 @@ films() { # udid
 run() { # label, udid|name, kinds of picture
   local label="$1" udid="${2%%|*}" name="${2#*|}"
   echo "::notice::$label pictures on $name"
-  xcrun simctl boot "$udid" 2>/dev/null || true
-  xcrun simctl bootstatus "$udid" -b
+  bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
+  bounded 600 xcrun simctl bootstatus "$udid" -b
   if [ "$label" != watch ]; then
-    xcrun simctl ui "$udid" appearance light || true
-    xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
+    bounded 60 xcrun simctl ui "$udid" appearance light || true
+    bounded 60 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
       --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
   fi
-  xcrun simctl install "$udid" "$APP"
-  xcrun simctl privacy "$udid" grant location "$BUNDLE" || true
+  bounded 900 xcrun simctl install "$udid" "$APP"
+  bounded 60 xcrun simctl privacy "$udid" grant location "$BUNDLE" || true
   # The first launch is slow; it is thrown away.
   photograph "$udid" "warmup" nb nb_NO --athlth-compatibility-tab=0 || true
   rm -f "$OUT/warmup.png"
@@ -91,7 +111,8 @@ run() { # label, udid|name, kinds of picture
       photograph "$udid" "$label-feed-$language" "$language" "$locale" --athlth-compatibility-tab=0 --athlth-store-demo-feed
     fi
   done
-  xcrun simctl shutdown "$udid" || true
+  save "$label"
+  bounded 120 xcrun simctl shutdown "$udid" || true
 }
 
 if [ "$PLATFORM" = watch ]; then
@@ -105,8 +126,8 @@ else
   run iphone "$PHONE"
   run ipad "$PAD"
   if command -v ffmpeg >/dev/null; then
-    xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
-    xcrun simctl bootstatus "${PHONE%%|*}" -b
+    bounded 300 xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
+    bounded 600 xcrun simctl bootstatus "${PHONE%%|*}" -b
     films "${PHONE%%|*}"
   fi
 fi
