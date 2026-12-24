@@ -1522,6 +1522,7 @@ struct FriendProfileView: View {
     @State private var followOverview = SocialFollowOverview.empty
     @State private var sharedActivityDays: [ATHLTHProfileActivityDay] = []
     @State private var showingComparison = false
+    @State private var showingPhoto = false
     @State private var sharedProfile: ATHLTHSharePayload?
     @State private var followActionInProgress = false
     @State private var followActionError: String?
@@ -1575,36 +1576,7 @@ struct FriendProfileView: View {
                         }
                     } else {
                         if let shared = profile.sharedProfile {
-                            if visitScope.isMutual {
-                                if shared.permits(.achievements) { remoteAchievementShelf(profile, shared: shared) }
-                                if shared.permits(.gear) { remoteGearCard(profile.gear) }
-                                if shared.permits(.competitions) {
-                                    ATHLTHProfileCompetitionCard(userID: profile.card.userID, limitedToVisibleCompetitions: true)
-                                }
-                            }
-                            if !(visitScope.isMutual && shared.permits(.clubs)) {
-                                // One card gets the full width at its natural height.
-                                // Visitors who are not friends never see it empty.
-                                if shared.permits(.mostTrained), visitScope.isMutual || !shared.topRows.isEmpty {
-                                    ATHLTHProfileWideTopCard(rows: shared.topRows)
-                                }
-                            } else {
-                                // Equal columns. Stack only for accessibility text sizes: long
-                                // titles must truncate, not push the cards onto separate rows.
-                                if dynamicTypeSize.isAccessibilitySize {
-                                    VStack(spacing: 10) { remoteTrainingColumns(profile, shared: shared) }
-                                } else {
-                                    HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(profile, shared: shared) }
-                                }
-                            }
-                            if visitScope.isMutual {
-                                if shared.permits(.workouts) {
-                                    workoutHistoryCard(profile.recentActivities.filter { $0.activity.kind == "workout" })
-                                }
-                                if shared.permits(.photos) { remoteHighlightsCard(profile.workoutMedia) }
-                            } else if visitScope.viewer != userID {
-                                ATHLTHProfileFriendsOnlyCard(name: profile.card.resolvedName, isFollowing: visitScope.isFollowing)
-                            }
+                            sharedCards(profile, shared: shared)
                         } else {
                             // A failed projection is not an empty showcase and must
                             // never fall back to unverified cached privacy settings.
@@ -1651,6 +1623,11 @@ struct FriendProfileView: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(item: $sharedProfile) { ATHLTHShareSheet(payload: $0) }
+        .fullScreenCover(isPresented: $showingPhoto) {
+            if let profile, let url = profile.card.avatarURL.flatMap(URL.init(string:)) {
+                ATHLTHProfilePhotoView(url: url, name: profile.card.resolvedName)
+            }
+        }
         .sheet(isPresented: $showingComparison) {
             NavigationStack {
                 if let profile, let owner = visitScope.viewer, visitScope.isMutual {
@@ -1675,10 +1652,16 @@ struct FriendProfileView: View {
                                 Label(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"), systemImage: "square.and.arrow.up")
                             }
                         }
+                        if visitScope.isMutual, profile?.canViewDetails == true {
+                            Button { showingComparison = true } label: {
+                                Label(ATHLTHLocalization.choose(english: "Compare with me", norwegian: "Sammenlign med meg"),
+                                      systemImage: "arrow.left.arrow.right")
+                            }
+                        }
                         Button(
                             social.isMuted(userID)
-                                ? "Unmute activity"
-                                : "Mute activity"
+                                ? ATHLTHLocalization.choose(english: "Unmute activity", norwegian: "Vis aktivitet igjen")
+                                : ATHLTHLocalization.choose(english: "Mute activity", norwegian: "Skjul aktivitet")
                         ) {
                             Task {
                                 await social.setMuted(
@@ -1752,7 +1735,7 @@ struct FriendProfileView: View {
             }
         }
         .alert(
-            "Follow unavailable",
+            ATHLTHLocalization.choose(english: "Could not update", norwegian: "Kunne ikke oppdatere"),
             isPresented: Binding(
                 get: { followActionError != nil },
                 set: { visible in
@@ -1826,6 +1809,11 @@ struct FriendProfileView: View {
                             radius: 9,
                             y: 4
                         )
+                        .contentShape(Circle())
+                        .onTapGesture {
+                            if profile.card.avatarURL.flatMap(URL.init(string:)) != nil { showingPhoto = true }
+                        }
+                        .accessibilityAddTraits(profile.card.avatarURL == nil ? [] : .isButton)
 
                         ATHLTHProfileHeroIdentityView(
                             name: profile.card.resolvedName,
@@ -2297,53 +2285,79 @@ struct FriendProfileView: View {
     }
 
     @ViewBuilder
-    private func remoteTrainingColumns(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
-        if shared.permits(.mostTrained) {
-            ATHLTHProfileTopFiveCard(rows: shared.topRows).frame(maxWidth: .infinity)
-        }
-        if visitScope.isMutual && shared.permits(.clubs) {
-            ATHLTHProfileCompactClubsCard(rows: profile.publicClubs).frame(maxWidth: .infinity)
+    private func sharedCards(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
+        if visitScope.isMutual {
+            friendCards(profile, shared: shared)
+        } else {
+            if shared.permits(.mostTrained), !shared.topRows.isEmpty {
+                ATHLTHProfileWideTopCard(rows: shared.topRows)
+            }
+            if visitScope.viewer != userID {
+                ATHLTHProfileFriendsOnlyCard(name: profile.card.resolvedName, isFollowing: visitScope.isFollowing)
+            }
         }
     }
 
-    private func remoteAchievementShelf(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
-        let items = shared.selection.isEmpty
-            ? profile.trophies.prefix(4).map { ATHLTHShowcaseItem.award($0.trophyID) }
-            : ATHLTHShowcaseItem.decode(shared.selection.joined(separator: ","))
-        return VStack(alignment: .leading, spacing: 12) {
-            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.achievements.title, icon: "rosette") { EmptyView() }
-            HStack(alignment: .top, spacing: 6) {
-                ForEach(items) { item in
-                    switch item {
-                    case .record(let kind):
-                        if let value = shared.records[kind.rawValue] {
-                            VStack(spacing: 4) {
-                                ATHLTHRecordMark(kind: kind).padding(.bottom, 2)
-                                Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                                Text(kind.showcaseTitle).font(.system(size: 10)).lineLimit(2).minimumScaleFactor(0.8)
-                                    .multilineTextAlignment(.center)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }.frame(maxWidth: .infinity)
-                        }
-                    case .award(let id):
-                        if let award = profile.trophies.first(where: { $0.trophyID == id }) {
-                            VStack(spacing: 4) {
-                                Image(systemName: award.systemImage).font(.title2.weight(.semibold))
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                    .frame(width: 44, height: 44)
-                                    .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
-                                Text(award.title).font(.caption2.weight(.medium)).lineLimit(2)
-                                Text(award.stageLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }.frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-            }
+    /// Only cards with something in them. An empty card tells a friend nothing.
+    @ViewBuilder
+    private func friendCards(_ profile: SocialFriendProfile, shared: ATHLTHSharedProfileProjection) -> some View {
+        let showcase = ATHLTHVisitedShowcase(
+            selection: shared.selection, records: shared.records, trophies: profile.trophies)
+        let achievements = shared.permits(.achievements) && !showcase.items.isEmpty
+        let gear = shared.permits(.gear) ? profile.gear : []
+        let competitions = shared.permits(.competitions) &&
+            ATHLTHProfileHighlights.competitions(challenges, athleteID: userID, since: nil).finished > 0
+        let top = shared.permits(.mostTrained) ? shared.topRows : []
+        let clubs = shared.permits(.clubs) ? profile.publicClubs : []
+        let workouts = shared.permits(.workouts) ? profile.recentActivities.filter { $0.activity.kind == "workout" } : []
+        let photos = shared.permits(.photos) ? profile.workoutMedia : []
+
+        if achievements { remoteAchievementShelf(showcase) }
+        if !gear.isEmpty { remoteGearCard(gear) }
+        if competitions {
+            ATHLTHProfileCompetitionCard(userID: profile.card.userID, limitedToVisibleCompetitions: true)
         }
-        .padding(14)
+        remoteTraining(top, clubs: clubs)
+        if !workouts.isEmpty { workoutHistoryCard(workouts) }
+        if !photos.isEmpty { remoteHighlightsCard(photos) }
+        if !achievements && !competitions && gear.isEmpty && top.isEmpty &&
+            clubs.isEmpty && workouts.isEmpty && photos.isEmpty {
+            ATHLTHProfileNothingSharedCard(name: profile.card.resolvedName)
+        }
+    }
+
+    @ViewBuilder
+    private func remoteTraining(_ top: [ATHLTHProfileTopRow], clubs: [ATHLTHProfileClubRow]) -> some View {
+        if top.isEmpty {
+            ATHLTHProfileClubsCard(rows: clubs)
+        } else if clubs.isEmpty {
+            // One card gets the full width at its natural height.
+            ATHLTHProfileWideTopCard(rows: top)
+        } else if dynamicTypeSize.isAccessibilitySize {
+            // Stack only for accessibility text sizes: long titles must
+            // truncate, not push the cards onto separate rows.
+            VStack(spacing: 10) { remoteTrainingColumns(top, clubs: clubs) }
+        } else {
+            HStack(alignment: .top, spacing: 7) { remoteTrainingColumns(top, clubs: clubs) }
+        }
+    }
+
+    @ViewBuilder
+    private func remoteTrainingColumns(_ top: [ATHLTHProfileTopRow], clubs: [ATHLTHProfileClubRow]) -> some View {
+        ATHLTHProfileTopFiveCard(rows: top).frame(maxWidth: .infinity)
+        ATHLTHProfileCompactClubsCard(rows: clubs).frame(maxWidth: .infinity)
+    }
+
+    /// The same record plates and medals as on the athlete's own profile.
+    private func remoteAchievementShelf(_ showcase: ATHLTHVisitedShowcase) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.achievements.title, icon: "rosette") { EmptyView() }
+            ATHLTHShowcaseShelf(items: showcase.items, recordValues: showcase.values,
+                                awards: showcase.awards, editable: false) { _ in }
+        }
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .athlthTrainPaper()
-        .foregroundStyle(ATHLTHPlanDesign.ink)
     }
 
     private func remoteGearCard(
@@ -2353,31 +2367,7 @@ struct FriendProfileView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            HStack {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: "My gear",
-                        norwegian: "Mitt utstyr"
-                    ),
-                    systemImage:
-                        "shoeprints.fill"
-                )
-                .font(
-                    .headline.weight(.bold)
-                )
-
-                Spacer()
-
-                Text(
-                    "\(items.count)"
-                )
-                .font(
-                    .caption.weight(.semibold)
-                )
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-            }
+            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.gear.title, icon: "shoeprints.fill") { EmptyView() }
 
             if items.isEmpty {
                 Text(
@@ -2526,25 +2516,8 @@ struct FriendProfileView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            HStack {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Published photos",
-                        norwegian:
-                            "Publiserte bilder"
-                    ),
-                    systemImage:
-                        "photo.on.rectangle.angled"
-                )
-                .font(
-                    .title3.weight(.bold)
-                )
-
-                Spacer()
+            ATHLTHProfileCardHeader(title: ATHLTHProfileSharedSection.photos.title, icon: "photo.on.rectangle.angled") {
                 Text("\(media.count)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
 
             if media.isEmpty {

@@ -1483,6 +1483,7 @@ final class SocialStore: ObservableObject {
         if updated.profileVisibility == "public" {
             updated.discoverable = true
         }
+        noteFeedSharingStart(from: privacy, to: updated, owner: owner)
         privacy = updated
         errorMessage = nil
 
@@ -3483,6 +3484,38 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    /// What goes to friends' feed once its sharing is on.
+    enum FeedSharing: String, CaseIterable {
+        case runningRecords, strengthRecords, trophies
+        var storageName: String { "feedSharingStart." + rawValue }
+        func isOn(in privacy: SocialPrivacySettings) -> Bool {
+            switch self {
+            case .runningRecords: return privacy.shareRunningPRs
+            case .strengthRecords: return privacy.shareStrengthPRs
+            case .trophies: return privacy.shareTrophyCabinet
+            }
+        }
+    }
+
+    /// Only what happens after sharing was turned on is posted. Without this,
+    /// every record since the app was installed would reach the feed at once.
+    private func feedSharingStart(_ kind: FeedSharing) -> Date {
+        guard let owner = currentUserID else { return .distantFuture }
+        if let saved = AccountLocalStorage.read(Date.self, name: kind.storageName, userID: owner) {
+            return max(saved, activationDate)
+        }
+        // Turned on from another device: start from now.
+        let now = Date()
+        AccountLocalStorage.write(now, name: kind.storageName, userID: owner)
+        return now
+    }
+
+    private func noteFeedSharingStart(from old: SocialPrivacySettings?, to new: SocialPrivacySettings, owner: UUID) {
+        for kind in FeedSharing.allCases where kind.isOn(in: new) && old.map(kind.isOn(in:)) != true {
+            AccountLocalStorage.write(Date(), name: kind.storageName, userID: owner)
+        }
+    }
+
     func publishRunningPersonalRecords(
         _ records: [HealthPersonalRecord],
         visibility: ProfileVisibility = .friends
@@ -3496,8 +3529,9 @@ final class SocialStore: ObservableObject {
             return
         }
 
+        let start = feedSharingStart(.runningRecords)
         for record in records
-        where record.date >= activationDate &&
+        where record.date >= start &&
               record.kind.isRunningRecord {
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
@@ -3542,7 +3576,8 @@ final class SocialStore: ObservableObject {
             return
         }
 
-        for record in records where record.date >= activationDate {
+        let start = feedSharingStart(.strengthRecords)
+        for record in records where record.date >= start {
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
                 try await service.publishActivity(
@@ -3588,7 +3623,8 @@ final class SocialStore: ObservableObject {
             return
         }
 
-        for unlock in unlocks where unlock.unlockedAt >= activationDate && !unlock.isPrivateGoalAward {
+        let start = feedSharingStart(.trophies)
+        for unlock in unlocks where unlock.unlockedAt >= start && !unlock.isPrivateGoalAward {
             do {
                 try await service.publishActivity(
                     eventKey: "trophy-\(unlock.stageKey)",

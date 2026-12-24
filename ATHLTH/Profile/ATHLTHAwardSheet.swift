@@ -132,6 +132,7 @@ struct ATHLTHAwardSheet: View {
     @EnvironmentObject private var trophies: TrophyStore
     @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
     @EnvironmentObject private var strength: StrengthWorkoutStore
+    @EnvironmentObject private var social: SocialStore
     @Environment(\.dismiss) private var dismiss
     @State private var item: ATHLTHShowcaseItem?
     @State private var step: Step
@@ -358,7 +359,33 @@ struct ATHLTHAwardSheet: View {
         }
     }
 
+    @ViewBuilder private func friendsStatus(_ item: ATHLTHShowcaseItem) -> some View {
+        if isShown {
+            if ATHLTHShowcaseSharing.required(for: item) == nil {
+                Text(tr("Only you see this record. It is not shown to friends.",
+                        "Bare du ser denne rekorden. Den vises ikke for venner."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 10)
+            } else {
+                ATHLTHShowcaseSharingRow(items: [item], bottomSpacing: 10)
+            }
+        }
+    }
+
     private func actions(_ item: ATHLTHShowcaseItem) -> some View {
+        VStack(spacing: 0) {
+            friendsStatus(item)
+            buttons(item)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(ATHLTHPlanDesign.canvas)
+    }
+
+    private func buttons(_ item: ATHLTHShowcaseItem) -> some View {
         VStack(spacing: 10) {
             Button { openShare(item) } label: {
                 Label(tr("Share", "Del"), systemImage: "square.and.arrow.up")
@@ -398,10 +425,6 @@ struct ATHLTHAwardSheet: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        .background(ATHLTHPlanDesign.canvas)
     }
 
     // MARK: - Choosing another
@@ -474,7 +497,13 @@ struct ATHLTHAwardSheet: View {
             show(.detail)
         case .add:
             save(ATHLTHShowcaseItem.toggled(choice, in: showcase))
-            dismiss()
+            if ATHLTHShowcaseSharing.missing(for: [choice], privacy: social.privacy).isEmpty {
+                dismiss()
+            } else {
+                // Stay open, so the question about friends is seen.
+                item = choice
+                show(.detail)
+            }
         }
     }
 
@@ -492,6 +521,11 @@ struct ATHLTHAwardSheet: View {
         profileRecords.setShowcase(next)
         trophies.setShowcaseAwards(next.compactMap { if case .award(let id) = $0 { return id }; return nil }, owner: owner)
         changes += 1
+        // Friends see the new choice at once, not after the next refresh.
+        if social.privacy?.userID == owner, social.privacy?.shareTrophyCabinet == true {
+            let shown = trophies.showcaseTrophies
+            Task { await social.syncOwnTrophies(shown) }
+        }
     }
 
     private func award(_ id: String) -> TrophyProgressItem? {

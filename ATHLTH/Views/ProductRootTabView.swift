@@ -9136,18 +9136,21 @@ struct ATHLTHProfileView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            ATHLTHShowcaseShelf(items: visibleShowcase, recordValues: showcaseRecordValues,
-                               awards: trophyStore.trophies) { item in
-                guard session.signedIn, profileRecords.ownsSelection(for: session.profile.userID),
-                      trophyStore.ownsShowcase(for: session.profile.userID) else {
-                    showingAchievements = true
-                    return
+            VStack(spacing: 0) {
+                ATHLTHShowcaseShelf(items: visibleShowcase, recordValues: showcaseRecordValues,
+                                   awards: trophyStore.trophies) { item in
+                    guard session.signedIn, profileRecords.ownsSelection(for: session.profile.userID),
+                          trophyStore.ownsShowcase(for: session.profile.userID) else {
+                        showingAchievements = true
+                        return
+                    }
+                    if let item {
+                        openedAward = .item(item)
+                    } else {
+                        openedAward = .add
+                    }
                 }
-                if let item {
-                    openedAward = .item(item)
-                } else {
-                    openedAward = .add
-                }
+                ATHLTHShowcaseSharingRow(items: visibleShowcase, canBePutAway: true, topSpacing: 12)
             }
         }
         .padding(15)
