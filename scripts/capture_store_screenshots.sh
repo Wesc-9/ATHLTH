@@ -40,7 +40,7 @@ photograph() { # udid, file, language, locale, extra arguments
   bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
-    -AppleLanguages "($language)" -AppleLocale "$locale"
+    -AppleLanguages "($language)" -AppleLocale "$locale" -settings.language "$language"
   sleep "${SETTLE:-40}"
   bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png"
   sips -g pixelWidth -g pixelHeight "$OUT/$file.png" | tail -2
@@ -52,7 +52,7 @@ film() { # udid, file, language, locale, seconds, times faster, extra arguments
   bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
-    -AppleLanguages "($language)" -AppleLocale "$locale"
+    -AppleLanguages "($language)" -AppleLocale "$locale" -settings.language "$language"
   sleep 13
   local raw="${RUNNER_TEMP:-/tmp}/$file.mov"
   rm -f "$raw"
@@ -105,12 +105,13 @@ films() { # udid
   for pair in ${FILM_LANGUAGES:-nb:nb_NO}; do
     language="${pair%%:*}"; locale="${pair#*:}"
     speak "$1" iphone "$language" "$locale"
-    for page in goal chosen basics week ready; do
+    # The finished plan comes first: the other pages leave an unfinished draft.
+    for page in ready goal chosen basics week; do
       photograph "$1" "plan-$page-$language" "$language" "$locale" --athlth-store-scene=plan "--athlth-store-plan=$page" || true
     done
     save "the plan pages"
     film "$1" "video-home-$language" "$language" "$locale" 80 10 --athlth-compatibility-tab=0 --athlth-store-scroll=900 || true
-    film "$1" "video-library-$language" "$language" "$locale" 80 10 --athlth-store-scene=library --athlth-store-scroll=1300 || true
+    film "$1" "video-library-$language" "$language" "$locale" 80 10 --athlth-store-scene=library --athlth-store-muscle=Chest --athlth-store-scroll=1300 || true
     film "$1" "video-ghost-$language" "$language" "$locale" 66 10 --athlth-store-scene=ghost || true
     film "$1" "video-profile-$language" "$language" "$locale" 80 10 --athlth-compatibility-tab=4 --athlth-store-scroll=800 || true
     film "$1" "video-insights-$language" "$language" "$locale" 80 10 --athlth-compatibility-tab=2 --athlth-store-scroll=1000 || true
@@ -127,6 +128,9 @@ speak() { # udid, label, language, locale
   bounded 300 xcrun simctl boot "$udid" || true
   bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
   [ "$label" = watch ] && return 0
+  # The first start after a reboot is slow, so that picture is thrown away.
+  SETTLE=60 photograph "$udid" warmup "$language" "$locale" --athlth-compatibility-tab=0 || true
+  rm -f "$OUT/warmup.png"
   for attempt in 1 2 3; do
     bounded 240 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
       --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 && return 0

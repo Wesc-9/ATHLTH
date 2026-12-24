@@ -166,7 +166,7 @@ struct ATHLTHStudioHistoryView: View {
                             Text(workout.studioDurationText)
                                 .foregroundStyle(.secondary)
                             if let km = workout.distanceKilometers {
-                                Text(String(format: "%.1f km", km))
+                                Text(ATHLTHMetricText.kilometers(km))
                                     .foregroundStyle(.secondary)
                                     .frame(width: 85, alignment: .trailing)
                             }
@@ -381,7 +381,7 @@ struct ATHLTHStudioHistoryView: View {
             )
             metric(
                 ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
-                value: km.map { String(format: "%.2f km", $0) } ?? "—"
+                value: km.map { ATHLTHMetricText.kilometers($0, digits: 2) } ?? "—"
             )
             metric(
                 ATHLTHLocalization.choose(english: "Average pace", norwegian: "Snittempo"),

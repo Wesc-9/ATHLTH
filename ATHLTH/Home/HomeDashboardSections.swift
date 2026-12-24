@@ -6037,7 +6037,8 @@ struct ATHLTHHomeQuickStartCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.7)
+                    .layoutPriority(1)
                 Spacer(minLength: 0)
                 // Same 44-point height, slightly narrower beside the calendar.
                 allModesButton

@@ -303,7 +303,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                            value: workout.studioDurationText)
             LabeledContent(tr("Distance", "Distanse"),
                 value: workout.distanceKilometers.map {
-                    String(format: "%.2f km", $0)
+                    ATHLTHMetricText.kilometers($0, digits: 2)
                 } ?? "—"
             )
             LabeledContent(tr("Average pace", "Snittempo"),

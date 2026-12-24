@@ -226,7 +226,7 @@ struct ATHLTHStudioPlanDayEditorView: View {
                             Text("\(duration) min")
                         }
                         if let distance = workout.targetDistanceKilometers {
-                            Text(String(format: "%.1f km", distance))
+                            Text(ATHLTHMetricText.kilometers(distance))
                         }
                     }
                     .font(.caption)

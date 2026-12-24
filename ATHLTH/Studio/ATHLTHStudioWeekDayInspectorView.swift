@@ -223,7 +223,7 @@ struct ATHLTHStudioWeekDayInspectorView: View {
                    distance > 0 {
                     metric(
                         tr("Distance", "Distanse"),
-                        String(format: "%.1f km", distance),
+                        ATHLTHMetricText.kilometers(distance),
                         "point.bottomleft.forward.to.point.topright.scurvepath"
                     )
                 }

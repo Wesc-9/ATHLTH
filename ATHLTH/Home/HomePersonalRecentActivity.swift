@@ -786,7 +786,9 @@ struct HomeActiveFriendsStrip: View {
         }
         .padding(.horizontal, ATHLTHFriendsStripLayout.compactHorizontalInset)
         .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The width on offer, never the width of the friends themselves. The
+        // row otherwise measures its own size and stays wider than its place.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.width
         } action: { width in

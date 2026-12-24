@@ -1,0 +1,193 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCalendarsFullAccessUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH creates a dedicated training calendar and keeps your planned workouts synchronized with Calendar."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH lager en egen treningskalender og holder de planlagte øktene dine oppdatert i Kalender."
+          }
+        }
+      }
+    },
+    "NSCalendarsUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH uses calendar access to show your planned workouts in a dedicated ATHLTH calendar."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH bruker kalenderen til å vise de planlagte øktene dine i en egen ATHLTH-kalender."
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH uses the camera only when you choose to photograph gym equipment to suggest compatible exercises. The photo is sent for AI analysis only after you confirm."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH bruker kameraet bare når du velger å ta bilde av treningsutstyr for å få forslag til øvelser. Bildet sendes til AI-analyse først når du bekrefter."
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH uses Face ID only to unlock the app when you enable the optional local app lock."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH bruker Face ID bare til å låse opp appen når du har slått på applås."
+          }
+        }
+      }
+    },
+    "NSHealthShareUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH reads only the Apple Health measurements you allow, including activity, sleep, vital signs, nutrition, and additional health metrics, to show private history and personalized training insights."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH leser bare målingene i Apple Helse som du tillater, blant annet aktivitet, søvn, vitale tegn, ernæring og andre helsedata, for å vise din private historikk og gi personlig innsikt i treningen."
+          }
+        }
+      }
+    },
+    "NSHealthUpdateUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH saves workouts and related training data to Apple Health so workouts recorded with ATHLTH and Apple Watch stay in sync."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH lagrer økter og tilhørende treningsdata i Apple Helse, slik at økter fra ATHLTH og Apple Watch holdes like."
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH uses your local network to discover and connect securely to your Home Assistant instance."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH bruker det lokale nettverket til å finne og koble seg sikkert til Home Assistant hjemme hos deg."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH uses location to show local weather on Home, center nearby routes and events, and support location-based workout features you choose to use."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH bruker posisjonen din til å vise lokalt vær på Hjem, finne ruter og arrangementer i nærheten og støtte treningsfunksjoner med posisjon som du velger å bruke."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH uses the microphone only when you explicitly start an AI Coach conversation during a workout. Audio is sent to the selected AI voice provider while the conversation is active, and stops when you end it."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH bruker mikrofonen bare når du selv starter en samtale med AI Coach under en økt. Lyden sendes til valgt AI-taleleverandør mens samtalen pågår, og stopper når du avslutter den."
+          }
+        }
+      }
+    },
+    "NSMotionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH reads movement for optional cadence coaching during walking and running, or when you explicitly test headphone sensors. No raw motion samples are saved or uploaded."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH leser bevegelse for valgfri veiledning om stegfrekvens når du går og løper, eller når du selv tester sensorene i hodetelefonene. Rådata om bevegelse lagres ikke og lastes ikke opp."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH saves a workout share image to Photos only when you explicitly choose Save image."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH lagrer et treningsbilde i Bilder bare når du selv velger å lagre det."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

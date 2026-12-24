@@ -69,6 +69,14 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
         ]
     }
 
+    /// A new athlete starts in the language of the phone: Norwegian on a
+    /// Norwegian phone, otherwise English. A saved choice is always kept.
+    static func initial(stored: AppLanguage?, preferredLanguages: [String]) -> AppLanguage {
+        if let stored, stored != .system { return stored }
+        let phone = preferredLanguages.first?.lowercased() ?? ""
+        return ["nb", "nn", "no"].contains { phone.hasPrefix($0) } ? .norwegian : .english
+    }
+
     var title: String {
         switch self {
         case .system: return "System"
@@ -818,26 +826,13 @@ final class AppSettingsStore: ObservableObject {
                     ) ?? ""
             )
 
-        if storedLanguage == .system {
-            let preferredLanguage =
-                Locale.preferredLanguages
-                    .first?
-                    .lowercased() ?? ""
-
-            let migratedLanguage: AppLanguage =
-                preferredLanguage.hasPrefix("nb") ||
-                preferredLanguage.hasPrefix("no") ||
-                preferredLanguage.hasPrefix("nn")
-                    ? .norwegian
-                    : .english
-
-            language = migratedLanguage
-            defaults.set(
-                migratedLanguage.rawValue,
-                forKey: "settings.language"
-            )
-        } else {
-            language = storedLanguage ?? .english
+        let resolvedLanguage = AppLanguage.initial(
+            stored: storedLanguage, preferredLanguages: Locale.preferredLanguages)
+        language = resolvedLanguage
+        if storedLanguage != resolvedLanguage {
+            // Every text reads this value. Without it a first start mixed the
+            // phone's language with English.
+            defaults.set(resolvedLanguage.rawValue, forKey: "settings.language")
         }
 
         let resolvedMeasurementPreference =

@@ -231,7 +231,7 @@ struct ATHLTHStudioPrivateGhostSpectatorCard: View {
             Spacer(minLength: 0)
             Divider()
             Label(
-                String(format: "%.1f km", snapshot.routeDistanceMeters / 1_000),
+                ATHLTHMetricText.kilometers(snapshot.routeDistanceMeters / 1_000),
                 systemImage: "point.topleft.down.to.point.bottomright.curvepath"
             )
             .font(.subheadline.weight(.semibold))

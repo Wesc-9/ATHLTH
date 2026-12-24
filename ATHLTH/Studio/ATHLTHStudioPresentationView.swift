@@ -88,13 +88,12 @@ struct ATHLTHStudioPresentationView: View {
                         )
                         ATHLTHStudioMetricCard(
                             title: tr("Training time", "Treningstid"),
-                            value: String(format: "%.1f h", data.minutes / 60),
+                            value: (ATHLTHMetricText.decimal(data.minutes / 60, digits: 1) + " " + ATHLTHMetricText.hourUnit),
                             note: tr("Recorded duration", "Registrert varighet")
                         )
                         ATHLTHStudioMetricCard(
                             title: tr("Recorded distance", "Registrert distanse"),
-                            value: String(format: "%.1f km",
-                                          data.distanceKilometers),
+                            value: ATHLTHMetricText.kilometers(data.distanceKilometers),
                             note: tr("Available workout data", "Tilgjengelige øktdata")
                         )
                         ATHLTHStudioMetricCard(

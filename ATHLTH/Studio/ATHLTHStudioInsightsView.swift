@@ -127,12 +127,12 @@ struct ATHLTHStudioInsightsView: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                     ATHLTHStudioMetricCard(
                         title: ATHLTHLocalization.choose(english: "Current duration", norwegian: "Nåværende varighet"),
-                        value: String(format: "%.1f h", result.minutes / 60),
+                        value: (ATHLTHMetricText.decimal(result.minutes / 60, digits: 1) + " " + ATHLTHMetricText.hourUnit),
                         note: ATHLTHLocalization.choose(english: "Selected period", norwegian: "Valgt periode")
                     )
                     ATHLTHStudioMetricCard(
                         title: ATHLTHLocalization.choose(english: "Previous duration", norwegian: "Forrige varighet"),
-                        value: String(format: "%.1f h", previousPeriod.minutes / 60),
+                        value: (ATHLTHMetricText.decimal(previousPeriod.minutes / 60, digits: 1) + " " + ATHLTHMetricText.hourUnit),
                         note: ATHLTHLocalization.choose(english: "Prior equal-length period", norwegian: "Foregående like lange periode")
                     )
                     ATHLTHStudioMetricCard(
