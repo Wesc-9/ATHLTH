@@ -533,8 +533,8 @@ struct RouteLibraryListView: View {
     private var createRouteLink: some View {
         NavigationLink {
             RunRouteBuilderView(onRouteSaved: {
-                didSaveRouteInBuilder = true
-            })
+                didSaveRouteInBuilder = onSelect == nil
+            }, onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil)
             .onDisappear {
                 guard didSaveRouteInBuilder else { return }
                 didSaveRouteInBuilder = false

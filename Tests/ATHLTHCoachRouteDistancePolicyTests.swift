@@ -16,7 +16,10 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
         XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(
             actualMeters: 7_350, targetMeters: target
         ))
-        for meters in [7_500.0, 12_200, 15_600, 15_900] {
+        XCTAssertTrue(ATHLTHCoachRouteGenerator.matchesRequestedDistance(
+            actualMeters: 7_500, targetMeters: target
+        ), "The distance is an estimate")
+        for meters in [5_000.0, 9_000, 12_200, 15_600, 15_900] {
             XCTAssertFalse(ATHLTHCoachRouteGenerator.matchesRequestedDistance(
                 actualMeters: meters, targetMeters: target
             ), "A 7 km preference must never display \\(meters / 1000) km")
@@ -40,13 +43,17 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
     }
 
     @MainActor
-    func testAutomaticPrefersABWithOutAndBackFallback() {
+    func testAutomaticOffersEveryRouteType() {
         var brief = ATHLTHCoachRouteBrief()
         XCTAssertEqual(brief.routeShape, .automatic)
         XCTAssertEqual(
             ATHLTHCoachRouteGenerator.preferredShapes(for: brief.routeShape),
-            [.oneWay, .outAndBack]
+            [.outAndBack, .loop, .oneWay]
         )
+        for shape in ATHLTHCoachRouteGenerator.preferredShapes(for: .automatic) {
+            XCTAssertLessThan(ATHLTHCoachRouteGenerator.suggestionLimit(for: shape, preference: .automatic), 3)
+            XCTAssertEqual(ATHLTHCoachRouteGenerator.suggestionLimit(for: shape, preference: shape), 3)
+        }
         brief.routeShape = .oneWay
         XCTAssertEqual(
             ATHLTHCoachRouteGenerator.preferredShapes(for: brief.routeShape),
@@ -57,6 +64,16 @@ final class ATHLTHCoachRouteDistancePolicyTests: XCTestCase {
             ATHLTHCoachRouteGenerator.preferredShapes(for: brief.routeShape),
             [.outAndBack]
         )
+    }
+
+    @MainActor
+    func testOutAndBackTurnsAtHalfTheWantedDistance() throws {
+        let path = (0...10).map { CLLocationCoordinate2D(latitude: 59 + Double($0) * 0.001, longitude: 9) }
+        let half = ATHLTHCoachRouteGenerator.turnaroundPath(path, fraction: 0.55)
+        XCTAssertEqual(half.count, 7)
+        XCTAssertEqual(try XCTUnwrap(half.last).latitude, 59.0055, accuracy: 0.00001)
+        XCTAssertEqual(ATHLTHCoachRouteGenerator.turnaroundPath(path, fraction: 1).count, path.count)
+        XCTAssertEqual(ATHLTHCoachRouteGenerator.turnaroundPath(path, fraction: .nan).count, path.count)
     }
 
     @MainActor

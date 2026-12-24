@@ -2014,19 +2014,7 @@ struct RunQuickStartSheet: View {
             .sheet(isPresented: $showingRoutes) {
                 NavigationStack {
                     RouteLibraryListView(source: .mine, onSelect: { route in
-                        let changedType = mode != .route
-                        selectedRoute = route
-                        if changedType {
-                            selectedWorkout = nil
-                            advancedWorkout = nil
-                            basicGoalSelected = false
-                            basicGhostSelected = false
-                            selectedExerciseSource = false
-                            builtOwnWorkout = false
-                            routeWarmup = .disabled
-                        }
-                        mode = .route
-                        showingAllRunTypes = false
+                        useRouteInRun(route)
                         showingRoutes = false
                     })
                 }
@@ -3257,7 +3245,7 @@ struct RunQuickStartSheet: View {
                         .savedRoutes
                         .isEmpty {
                         NavigationLink {
-                            RunRouteBuilderView()
+                            RunRouteBuilderView(onSavedRoute: useRouteInRun, selectsRouteForWorkout: true)
                         } label: {
                             Label(
                                 ATHLTHLocalization.choose(
@@ -3365,6 +3353,22 @@ struct RunQuickStartSheet: View {
                 }
             }
         }
+    }
+
+    private func useRouteInRun(_ route: TrainingRoute) {
+        let changedType = mode != .route
+        selectedRoute = route
+        if changedType {
+            selectedWorkout = nil
+            advancedWorkout = nil
+            basicGoalSelected = false
+            basicGhostSelected = false
+            selectedExerciseSource = false
+            builtOwnWorkout = false
+            routeWarmup = .disabled
+        }
+        mode = .route
+        showingAllRunTypes = false
     }
 
     private var runStickyStartBar: some View {

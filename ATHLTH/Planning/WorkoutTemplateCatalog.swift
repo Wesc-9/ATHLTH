@@ -8345,7 +8345,7 @@ struct WorkoutTemplateBuilderView: View {
                         $0.createdAt < $1.createdAt
                     }) else { return }
                     useRoute(route, in: studioRoutePhase)
-                })
+                }, selectsRouteForWorkout: true)
             }
             .sheet(item: $selectedWorkoutExtra.keepingPresentedItemWhenInactive(scenePhase)) { destination in
                 switch destination {
@@ -12795,7 +12795,7 @@ struct WorkoutTemplateBuilderView: View {
                     .foregroundStyle(.secondary)
 
                 NavigationLink {
-                    RunRouteBuilderView()
+                    RunRouteBuilderView(onSavedRoute: { selectedRouteID = $0.id }, selectsRouteForWorkout: true)
                 } label: {
                     Label(tr("Create a new route", "Opprett ny rute"),
                           systemImage: "map.fill")

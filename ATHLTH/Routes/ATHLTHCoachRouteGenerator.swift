@@ -49,7 +49,7 @@ struct ATHLTHCoachRouteBrief: Equatable {
         var title: String {
             switch self {
             case .automatic: return ATHLTHLocalization.choose(
-                english: "Automatic (A–B first)", norwegian: "Automatisk (A–B først)")
+                english: "Automatic (several route types)", norwegian: "Automatisk (flere rutetyper)")
             case .oneWay: return ATHLTHLocalization.choose(
                 english: "One way (A–B)", norwegian: "Én vei (A–B)")
             case .outAndBack: return ATHLTHLocalization.choose(
@@ -156,8 +156,7 @@ struct ATHLTHCoachRouteBrief: Equatable {
     var setting: Setting = .any
     var startMode: StartMode = .current
     var startRadiusKilometers = 2.0
-    /// Automatic attempts point-to-point first, then retraces a safe,
-    /// MapKit-verified path if no sufficiently accurate one-way route exists.
+    /// Automatic offers out-and-back, loop and point-to-point side by side.
     var routeShape: RouteShape = .automatic
     /// Compatibility with existing sources that explicitly select a loop.
     var isLoop: Bool {
@@ -245,7 +244,7 @@ struct ATHLTHCoachRouteSuggestion: Identifiable {
 @MainActor
 enum ATHLTHCoachRouteGenerator {
     enum GeneratorError: LocalizedError {
-        case invalidLocation, noNearbyStart, noWalkingRoute, noDistanceMatch, noNatureMatch
+        case invalidLocation, noNearbyStart, noWalkingRoute, noDistanceMatch, noNatureMatch, tooManyRequests
 
         var errorDescription: String? {
             switch self {
@@ -269,6 +268,11 @@ enum ATHLTHCoachRouteGenerator {
                     english: "No mapped nature or trail route matched these choices. Try a wider start area or different distance or route type.",
                     norwegian: "Fant ingen kartlagt natur- eller stirute som passer valgene. Prøv større startområde, en annen distanse eller rutetype."
                 )
+            case .tooManyRequests:
+                return ATHLTHLocalization.choose(
+                    english: "Apple Maps needs a short break after many searches. Try again in a minute.",
+                    norwegian: "Apple Kart trenger en liten pause etter mange søk. Prøv igjen om et minutt."
+                )
             case .noDistanceMatch:
                 return ATHLTHLocalization.choose(
                     english: "No walking route matched your requested distance or range. Try another start, route type or distance.",
@@ -278,18 +282,28 @@ enum ATHLTHCoachRouteGenerator {
         }
     }
 
-    /// Only MapKit's measured, actual route length is eligible. This hard
+    /// A single distance is an estimate: the search aims for it, ranks the
+    /// closest first and accepts routes this far off. The measured length is
+    /// always the one shown and saved.
+    static let acceptedDistanceError = 0.25
+    /// Close enough to stop adjusting the waypoints.
+    private static let aimedDistanceError = 0.05
+    /// Apple Maps limits directions to about 50 a minute.
+    private static let maximumLegRequests = 40
+    private static let maximumLoopLegRequests = 24
+
+    /// Only MapKit's measured, actual route length is eligible. This
     /// filter is applied before display and again when the route is saved.
     static func matchesRequestedDistance(
         actualMeters: Double, targetMeters: Double
     ) -> Bool {
         guard actualMeters.isFinite, targetMeters.isFinite,
               actualMeters > 0, targetMeters > 0 else { return false }
-        return abs(actualMeters - targetMeters) <= targetMeters * 0.05
+        return abs(actualMeters - targetMeters) <= targetMeters * acceptedDistanceError
     }
 
     /// A user-supplied range is strict: never apply the exact-distance tolerance
-    /// to its endpoints. Plan requests with a single target retain ±5%.
+    /// to its endpoints.
     static func matchesRequestedDistance(actualMeters: Double, brief: ATHLTHCoachRouteBrief) -> Bool {
         guard brief.validationMessage == nil, actualMeters.isFinite, actualMeters > 0 else { return false }
         if let range = brief.distanceRangeMeters { return range.contains(actualMeters) }
@@ -313,11 +327,44 @@ enum ATHLTHCoachRouteGenerator {
         for preference: ATHLTHCoachRouteBrief.RouteShape
     ) -> [ATHLTHCoachRouteBrief.RouteShape] {
         switch preference {
-        case .automatic: return [.oneWay, .outAndBack]
+        case .automatic: return [.outAndBack, .loop, .oneWay]
         case .oneWay: return [.oneWay]
         case .outAndBack: return [.outAndBack]
         case .loop: return [.loop]
         }
+    }
+
+    /// Automatic keeps room for every route type instead of filling the list
+    /// with the first one that works.
+    static func suggestionLimit(
+        for shape: ATHLTHCoachRouteBrief.RouteShape,
+        preference: ATHLTHCoachRouteBrief.RouteShape
+    ) -> Int {
+        guard preference == .automatic else { return 3 }
+        return shape == .oneWay ? 1 : 2
+    }
+
+    /// The first part of a walked path, ending exactly at `fraction` of its
+    /// length. An out-and-back route may turn around anywhere on its path.
+    static func turnaroundPath(
+        _ coordinates: [CLLocationCoordinate2D], fraction: Double
+    ) -> [CLLocationCoordinate2D] {
+        guard fraction.isFinite, fraction > 0, fraction < 1, coordinates.count >= 2 else { return coordinates }
+        let points = coordinates.map { MKMapPoint($0) }
+        let lengths = zip(points, points.dropFirst()).map { $0.distance(to: $1) }
+        let target = lengths.reduce(0, +) * fraction
+        guard target.isFinite, target > 0 else { return coordinates }
+        var travelled = 0.0
+        for (index, length) in lengths.enumerated() {
+            if travelled + length >= target, length > 0 {
+                let ratio = (target - travelled) / length
+                let a = points[index], b = points[index + 1]
+                let turn = MKMapPoint(x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio)
+                return Array(coordinates[...index]) + [turn.coordinate]
+            }
+            travelled += length
+        }
+        return coordinates
     }
 
     /// A bounded ranking penalty based only on supplied evidence. Missing
@@ -419,7 +466,7 @@ enum ATHLTHCoachRouteGenerator {
         // A nature-oriented request must have a real POI seed; do not
         // silently substitute an arbitrary city street for a cabin or forest.
         let fallback: [DestinationSeed] = brief.hikePreference == nil && !brief.prefersNatureRoute
-            ? [20.0, 105, 190, 275, 335].map { DestinationSeed(bearing: $0, point: nil) }
+            ? [20.0, 105, 190, 275, 335, 60, 150, 235].map { DestinationSeed(bearing: $0, point: nil) }
             : []
         let baseSeeds = localSeeds + fallback
         let offset = baseSeeds.isEmpty ? 0 : max(0, seedRotation) % baseSeeds.count
@@ -427,15 +474,22 @@ enum ATHLTHCoachRouteGenerator {
         var suggestions: [ATHLTHCoachRouteSuggestion] = []
         var obtainedWalkingDirections = false
 
-        // One-way A–B is preferred. Automatic mode only tries A–B–A when
-        // fewer than three A–B proposals satisfy the requested length.
+        let requests = LegCounter()
+        var throttled = false
+
         for shape in preferredShapes(for: brief.routeShape) {
+            let limit = suggestionLimit(for: shape, preference: brief.routeShape)
+            let requestsBefore = requests.total
+            var found = 0
             for (index, seed) in seeds.enumerated() {
-                if suggestions.count >= 3 { break }
+                if found >= limit || throttled || requests.total >= maximumLegRequests { break }
+                if shape == .loop, requests.total - requestsBefore >= maximumLoopLegRequests { break }
                 let divisor: Double
                 switch shape {
                 case .oneWay, .automatic: divisor = 1.3
-                case .outAndBack: divisor = 2.6
+                // A walked path is never shorter than the straight line, so
+                // the route reaches half the distance and turns there.
+                case .outAndBack: divisor = 2
                 case .loop: divisor = 4.25
                 }
                 // Cover different feasible lengths rather than repeatedly
@@ -443,7 +497,7 @@ enum ATHLTHCoachRouteGenerator {
                 let seedTarget: Double
                 if let range = brief.distanceRangeMeters {
                     let fractions = [0.5, 0.25, 0.75, 0.1, 0.9]
-                    seedTarget = range.lowerBound + (range.upperBound - range.lowerBound) * fractions[index % fractions.count]
+                    seedTarget = max(300, range.lowerBound + (range.upperBound - range.lowerBound) * fractions[index % fractions.count])
                 } else {
                     seedTarget = target
                 }
@@ -458,47 +512,44 @@ enum ATHLTHCoachRouteGenerator {
                 if seed.point != nil && !useSeed { continue }
                 var radius = useSeed ? (localRadius ?? idealRadius) : idealRadius
                 var lastMeasured = Double.infinity
+                var best: (coordinates: [CLLocationCoordinate2D], meters: Double)?
 
-                // Adjust waypoints based on real pedestrian directions. A
-                // distance outside the requested range (or exact-target tolerance) is rejected.
+                // Adjust waypoints based on real pedestrian directions and
+                // keep the closest route inside the accepted distance.
                 for attempt in 0..<(brief.hikePreference == nil && !brief.prefersNatureRoute ? 4 : 1) {
                     if Task.isCancelled { throw CancellationError() }
+                    if requests.total >= maximumLegRequests { break }
+                    let aimsAtPlace = attempt == 0 && useSeed
                     let points = routeWaypoints(
                         from: start, radius: radius, bearing: seed.bearing, shape: shape,
-                        destinationOverride: attempt == 0 && useSeed ? seed.point : nil
+                        destinationOverride: aimsAtPlace ? seed.point : nil
                     )
                     do {
-                        let traced = try await tracedRoute(waypoints: points, shape: shape)
+                        let traced = try await tracedRoute(waypoints: points, shape: shape, requests: requests)
                         obtainedWalkingDirections = true
-                        let meters = traced.distance
-                        guard meters.isFinite, meters > 0,
-                              traced.coordinates.count >= 2 else { break }
-                        if matchesRequestedDistance(
-                            actualMeters: meters, brief: brief
-                        ) {
-                            let duplicatesExisting = suggestions.contains { current in
-                                ATHLTHCoachRouteDiversity.isNearDuplicate(current.coordinates, traced.coordinates)
+                        var coordinates = traced.coordinates
+                        var meters = traced.distance
+                        if shape == .outAndBack {
+                            // Turn at half the wanted distance, unless a real
+                            // place at the end already fits.
+                            let half = seedTarget / 2
+                            let reachesPlace = aimsAtPlace && (brief.hikePreference != nil ||
+                                matchesRequestedDistance(actualMeters: meters * 2, brief: brief))
+                            if meters > half && !reachesPlace {
+                                coordinates = turnaroundPath(coordinates, fraction: half / meters)
+                                meters = half
                             }
-                            if !duplicatesExisting {
-                                let minutes = meters / 1000 * brief.paceMinutesPerKilometer
-                                let distanceError = distancePreferencePenalty(actualMeters: meters, brief: brief)
-                                let timeError = brief.useDuration
-                                    ? abs(minutes - Double(brief.durationMinutes)) /
-                                        max(Double(brief.durationMinutes), 1) : 0
-                                suggestions.append(ATHLTHCoachRouteSuggestion(
-                                    coordinates: traced.coordinates, start: start,
-                                    distanceMeters: meters,
-                                    predictedRunMinutes: minutes,
-                                    distanceFromUserMeters: userDistance,
-                                    score: distanceError + timeError * 0.15 +
-                                        (shape == .oneWay ? 0 : 0.1) +
-                                        (shape == .loop ? ATHLTHCoachRouteDiversity.loopRetraceRatio(traced.coordinates) * 0.30 : 0) +
-                                        Double(index) * 0.0001,
-                                    variation: index + 1,
-                                    shape: shape
-                                ))
+                            // The way back follows the same verified path.
+                            coordinates += Array(coordinates.dropLast().reversed())
+                            meters *= 2
+                        }
+                        guard meters.isFinite, meters > 0, coordinates.count >= 2 else { break }
+                        let difference = abs(meters - seedTarget)
+                        if matchesRequestedDistance(actualMeters: meters, brief: brief) {
+                            if best.map({ difference < abs($0.meters - seedTarget) }) ?? true {
+                                best = (coordinates, meters)
                             }
-                            break
+                            if brief.distanceRangeMeters != nil || difference <= seedTarget * aimedDistanceError { break }
                         }
                         // Stop if the destination is disconnected or correcting
                         // the waypoint no longer changes the measured length.
@@ -513,15 +564,43 @@ enum ATHLTHCoachRouteGenerator {
                         radius = updated
                     } catch is CancellationError {
                         throw CancellationError()
+                    } catch let error as MKError where error.code == .loadingThrottled {
+                        // More requests now would only fail as well.
+                        throttled = true
+                        break
                     } catch {
                         // This bearing may have no pedestrian connectivity.
                         // Try a different direction, never a straight-line route.
                         break
                     }
                 }
+
+                guard let best, !suggestions.contains(where: {
+                    ATHLTHCoachRouteDiversity.isNearDuplicate($0.coordinates, best.coordinates)
+                }) else { continue }
+                let minutes = best.meters / 1000 * brief.paceMinutesPerKilometer
+                let distanceError = distancePreferencePenalty(actualMeters: best.meters, brief: brief)
+                let timeError = brief.useDuration
+                    ? abs(minutes - Double(brief.durationMinutes)) /
+                        max(Double(brief.durationMinutes), 1) : 0
+                suggestions.append(ATHLTHCoachRouteSuggestion(
+                    coordinates: best.coordinates, start: start,
+                    distanceMeters: best.meters,
+                    predictedRunMinutes: minutes,
+                    distanceFromUserMeters: userDistance,
+                    // Without a chosen type, prefer ending where the run began.
+                    score: distanceError + timeError * 0.15 +
+                        (shape == .oneWay ? 0.1 : 0) +
+                        (shape == .loop ? ATHLTHCoachRouteDiversity.loopRetraceRatio(best.coordinates) * 0.30 : 0) +
+                        Double(index) * 0.0001,
+                    variation: index + 1,
+                    shape: shape
+                ))
+                found += 1
             }
         }
         guard !suggestions.isEmpty else {
+            if throttled { throw GeneratorError.tooManyRequests }
             if brief.prefersNatureRoute { throw GeneratorError.noNatureMatch }
             throw obtainedWalkingDirections
                 ? GeneratorError.noDistanceMatch : GeneratorError.noWalkingRoute
@@ -645,12 +724,19 @@ enum ATHLTHCoachRouteGenerator {
 
     private static func tracedRoute(
         waypoints: [CLLocationCoordinate2D],
-        shape: ATHLTHCoachRouteBrief.RouteShape
+        shape: ATHLTHCoachRouteBrief.RouteShape,
+        requests: LegCounter
     ) async throws -> (coordinates: [CLLocationCoordinate2D], distance: Double) {
         var coordinates: [CLLocationCoordinate2D] = []
         var meters = 0.0
-        for (from, to) in zip(waypoints, waypoints.dropFirst()) {
-            let leg = try await walkingLeg(from: from, to: to)
+        for index in waypoints.indices.dropFirst() {
+            // Continue where the previous leg really ended, and close a loop
+            // where it really began. Waypoints in between are only directions.
+            let closesLoop = shape == .loop && index == waypoints.count - 1
+            let from = coordinates.last ?? waypoints[index - 1]
+            let to = closesLoop ? (coordinates.first ?? waypoints[index]) : waypoints[index]
+            requests.total += 1
+            let leg = try await walkingLeg(from: from, to: to, endTolerance: closesLoop ? 100 : 400)
             // Never bridge disconnected walking legs with a fabricated line.
             if let previous = coordinates.last, let next = leg.coordinates.first,
                MKMapPoint(previous).distance(to: MKMapPoint(next)) > 25 {
@@ -660,14 +746,6 @@ enum ATHLTHCoachRouteGenerator {
                 coordinates.isEmpty ? leg.coordinates : Array(leg.coordinates.dropFirst())
             )
             meters += leg.distance
-        }
-
-        if shape == .outAndBack {
-            // Only this explicit fallback returns over the *same verified*
-            // geometry. One-way A–B must remain a genuine one-way route.
-            let returnPath = Array(coordinates.dropLast().reversed())
-            coordinates.append(contentsOf: returnPath)
-            meters *= 2
         }
         return (coordinates, meters)
     }
@@ -722,6 +800,11 @@ enum ATHLTHCoachRouteGenerator {
             }
         }
         return results
+    }
+
+    @MainActor
+    private final class LegCounter {
+        var total = 0
     }
 
     private struct DestinationSeed {
@@ -795,7 +878,8 @@ enum ATHLTHCoachRouteGenerator {
 
     private static func walkingLeg(
         from start: CLLocationCoordinate2D,
-        to end: CLLocationCoordinate2D
+        to end: CLLocationCoordinate2D,
+        endTolerance: Double
     ) async throws -> (coordinates: [CLLocationCoordinate2D], distance: Double) {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
@@ -813,8 +897,8 @@ enum ATHLTHCoachRouteGenerator {
             &points, range: NSRange(location: 0, length: route.polyline.pointCount)
         )
         guard let first = points.first, let last = points.last,
-              MKMapPoint(first).distance(to: MKMapPoint(start)) <= 100,
-              MKMapPoint(last).distance(to: MKMapPoint(end)) <= 100 else {
+              MKMapPoint(first).distance(to: MKMapPoint(start)) <= 200,
+              MKMapPoint(last).distance(to: MKMapPoint(end)) <= endTolerance else {
             throw GeneratorError.noWalkingRoute
         }
         return (points, route.distance)

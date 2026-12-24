@@ -17,6 +17,9 @@ struct RunRouteBuilderView: View {
     /// Existing builder entry points may omit the callback.
     var onRouteSaved: (() -> Void)? = nil
     var onSavedRoute: ((TrainingRoute) -> Void)? = nil
+    /// Opened from a workout: saving also hands the route to that workout.
+    var selectsRouteForWorkout = false
+    @State private var coachRouteForWorkout: TrainingRoute?
     @StateObject private var searchLocation = HomeLocationStore()
     /// Precise one-shot position for the location button in Start and Finish.
     /// `searchLocation` is deliberately coarse and only biases search results.
@@ -215,10 +218,22 @@ struct RunRouteBuilderView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingCoachRouteGenerator) {
+        .sheet(isPresented: $showingCoachRouteGenerator, onDismiss: {
+            // Close this screen only after Coach has closed.
+            guard let route = coachRouteForWorkout else { return }
+            coachRouteForWorkout = nil
+            onRouteSaved?()
+            onSavedRoute?(route)
+            dismiss()
+        }) {
             ATHLTHCoachRouteGeneratorView(
                 initialSearchCenter: searchMapCenter ?? initialSearchCenter,
+                selectsRouteForWorkout: selectsRouteForWorkout,
                 onRouteSaved: { route in
+                    if selectsRouteForWorkout {
+                        coachRouteForWorkout = route
+                        return
+                    }
                     onRouteSaved?()
                     onSavedRoute?(route)
                 }
@@ -1228,8 +1243,10 @@ struct RunRouteBuilderView: View {
                 Label(
                     isSavingRoute
                         ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
-                        : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
-                    systemImage: "square.and.arrow.down.fill"
+                        : selectsRouteForWorkout
+                            ? ATHLTHLocalization.choose(english: "Use in workout", norwegian: "Bruk i økten")
+                            : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
+                    systemImage: selectsRouteForWorkout ? "checkmark.circle.fill" : "square.and.arrow.down.fill"
                 )
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)

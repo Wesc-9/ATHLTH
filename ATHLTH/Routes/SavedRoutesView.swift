@@ -711,7 +711,7 @@ struct SavedRoutesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
-                    RunRouteBuilderView()
+                    RunRouteBuilderView(onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil)
                 } label: {
                     Image(systemName: "plus")
                         .frame(minWidth: 44, minHeight: 44)
@@ -1184,7 +1184,7 @@ struct SavedRoutesView: View {
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .multilineTextAlignment(.center)
             NavigationLink {
-                RunRouteBuilderView()
+                RunRouteBuilderView(onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil)
             } label: {
                 Label(tr("Create route", "Opprett rute"), systemImage: "plus")
                     .font(.subheadline.weight(.semibold))
