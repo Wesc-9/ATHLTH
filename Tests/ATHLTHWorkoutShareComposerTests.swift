@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import CoreImage
 import CoreLocation
 import MapKit
 import UIKit
@@ -414,7 +415,25 @@ extension ATHLTHWorkoutShareComposerTests {
         XCTAssertEqual(event.message, "Run\nMonday")
     }
 
-    func testProfileCodeIsMade() {
-        XCTAssertNotNil(ATHLTHShareQRCode.image(ATHLTHProfileLink(id: UUID()).url.absoluteString))
+    @MainActor func testProfileCodeWithTheMarkInsideCanStillBeRead() throws {
+        let text = ATHLTHProfileLink(id: UUID()).url.absoluteString
+        let modules = try XCTUnwrap(ATHLTHShareQRCode.modules(for: text))
+        XCTAssertTrue(modules.allSatisfy { $0.count == modules.count })
+        // The three finder patterns sit in their corners.
+        for (row, column) in [(0, 0), (0, modules.count - 7), (modules.count - 7, 0)] {
+            XCTAssertTrue(modules[row][column..<(column + 7)].allSatisfy { $0 })
+        }
+        XCTAssertNotNil(ATHLTHShareBrandMask.cropped(side: 200))
+        let code = try XCTUnwrap(ATHLTHShareQRCode.image(text))
+        // As on the card: white space around it, at the size of a phone screen.
+        let card = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+            code.draw(in: CGRect(x: 48, y: 48, width: 416, height: 416))
+        }
+        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let found = detector.features(in: CIImage(cgImage: try XCTUnwrap(card.cgImage)))
+        XCTAssertEqual((found.first as? CIQRCodeFeature)?.messageString, text)
     }
 }

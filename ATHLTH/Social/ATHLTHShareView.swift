@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -115,29 +114,30 @@ private struct ATHLTHShareArtwork: View {
                 }
                 (ink == .light ? Color.black : .white).opacity(0.30)
             }
-            VStack(spacing: 14) {
-                ATHLTHShareOfficialBrand(ink: ink.color)
-                if let trophy = payload.trophy {
-                    ATHLTHTrophyCoreView(trophy: trophy, size: 124)
-                } else if let code {
-                    Image(uiImage: code).interpolation(.none).resizable().scaledToFit()
-                        .frame(width: 150, height: 150)
-                        .padding(14)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Group {
+                if let code {
+                    profileCode(code)
                 } else {
-                    Image(systemName: payload.icon)
-                        .font(.system(size: 40, weight: .medium))
-                        .frame(width: 84, height: 84)
-                        .background(ink.color.opacity(0.13), in: Circle())
-                        .overlay { Circle().strokeBorder(ink.color.opacity(0.42), lineWidth: 1) }
-                }
-                Text(payload.kindLabel.uppercased())
-                    .font(.system(size: 12, weight: .semibold)).tracking(2).opacity(0.85)
-                Text(payload.value).font(.system(size: 46, weight: .semibold)).tracking(-1)
-                    .monospacedDigit().lineLimit(2).minimumScaleFactor(0.4)
-                if !payload.title.isEmpty {
-                    Text(payload.title).font(.system(size: 19, weight: .medium))
-                        .lineLimit(2).minimumScaleFactor(0.65)
+                    VStack(spacing: 14) {
+                        ATHLTHShareOfficialBrand(ink: ink.color)
+                        if let trophy = payload.trophy {
+                            ATHLTHTrophyCoreView(trophy: trophy, size: 124)
+                        } else {
+                            Image(systemName: payload.icon)
+                                .font(.system(size: 40, weight: .medium))
+                                .frame(width: 84, height: 84)
+                                .background(ink.color.opacity(0.13), in: Circle())
+                                .overlay { Circle().strokeBorder(ink.color.opacity(0.42), lineWidth: 1) }
+                        }
+                        Text(payload.kindLabel.uppercased())
+                            .font(.system(size: 12, weight: .semibold)).tracking(2).opacity(0.85)
+                        Text(payload.value).font(.system(size: 46, weight: .semibold)).tracking(-1)
+                            .monospacedDigit().lineLimit(2).minimumScaleFactor(0.4)
+                        if !payload.title.isEmpty {
+                            Text(payload.title).font(.system(size: 19, weight: .medium))
+                                .lineLimit(2).minimumScaleFactor(0.65)
+                        }
+                    }
                 }
             }
             .multilineTextAlignment(.center)
@@ -148,16 +148,25 @@ private struct ATHLTHShareArtwork: View {
         .frame(width: 360, height: height)
         .clipped()
     }
-}
 
-enum ATHLTHShareQRCode {
-    static func image(_ text: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage,
-              let code = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return UIImage(cgImage: code)
+    /// The code carries the mark itself, so only the name of the app is
+    /// written above it.
+    private func profileCode(_ code: UIImage) -> some View {
+        VStack(spacing: 0) {
+            Text("ATHLTH").font(.system(size: 16, weight: .semibold)).tracking(6)
+                .padding(.leading, 6)
+            Image(uiImage: code).resizable().interpolation(.high).scaledToFit()
+                .frame(width: 208, height: 208)
+                // At least four modules of white, so every camera finds it.
+                .padding(24)
+                .background(.white, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+                .padding(.vertical, 18)
+            Text(payload.value).font(.system(size: 34, weight: .semibold)).tracking(-0.6)
+                .lineLimit(1).minimumScaleFactor(0.5)
+            Text(payload.title).font(.system(size: 16, weight: .medium)).opacity(0.8)
+                .lineLimit(1).minimumScaleFactor(0.65)
+                .padding(.top, 5)
+        }
     }
 }
 
@@ -213,7 +222,7 @@ struct ATHLTHShareView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var social: SocialStore
     @Environment(\.dismiss) private var dismiss
-    @State private var background: ATHLTHWorkoutShareBackground = .transparent
+    @State private var background: ATHLTHWorkoutShareBackground
     @State private var ink: ATHLTHWorkoutShareInk = .light
     @State private var photo: ATHLTHSharePhoto?
     @State private var photoSelection: PhotosPickerItem?
@@ -224,6 +233,13 @@ struct ATHLTHShareView: View {
     @State private var code: UIImage?
     @State private var working: String?
     @State private var notice: String?
+
+    init(payload: ATHLTHSharePayload, showsDone: Bool = true) {
+        self.payload = payload
+        self.showsDone = showsDone
+        // A profile card is a finished picture; results start as a clear layer.
+        _background = State(initialValue: payload.link == nil ? .transparent : .midnight)
+    }
 
     private struct FriendTarget: Identifiable {
         let id = UUID()
