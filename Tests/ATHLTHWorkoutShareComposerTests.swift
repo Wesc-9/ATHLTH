@@ -424,16 +424,19 @@ extension ATHLTHWorkoutShareComposerTests {
             XCTAssertTrue(modules[row][column..<(column + 7)].allSatisfy { $0 })
         }
         XCTAssertNotNil(ATHLTHShareBrandMask.cropped(side: 200))
-        let code = try XCTUnwrap(ATHLTHShareQRCode.image(text))
-        // As on the card: white space around it, at the size of a phone screen.
-        let card = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
-            code.draw(in: CGRect(x: 48, y: 48, width: 416, height: 416))
-        }
         let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
                                                 options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
-        let found = detector.features(in: CIImage(cgImage: try XCTUnwrap(card.cgImage)))
-        XCTAssertEqual((found.first as? CIQRCodeFeature)?.messageString, text)
+        // The mark covers other modules in every profile's code, so try several.
+        for link in [text] + (0..<12).map({ _ in ATHLTHProfileLink(id: UUID()).url.absoluteString }) {
+            let code = try XCTUnwrap(ATHLTHShareQRCode.image(link))
+            // As on the card: white space around it, at the size of a phone screen.
+            let card = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512)).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+                code.draw(in: CGRect(x: 48, y: 48, width: 416, height: 416))
+            }
+            let found = detector.features(in: CIImage(cgImage: try XCTUnwrap(card.cgImage)))
+            XCTAssertEqual((found.first as? CIQRCodeFeature)?.messageString, link)
+        }
     }
 }
