@@ -382,6 +382,9 @@ struct ATHLTHCustomizeProfileView: View {
                 toggleRow("number", tr("Workouts and kilometres", "Økter og kilometer"),
                           tr("The totals below your name", "Tallene under navnet ditt"),
                           isOn: privacyBinding(\.shareWorkoutTotals))
+                toggleRow("target", tr("Training focus", "Treningsfokus"),
+                          tr("The line below your username", "Linjen under brukernavnet ditt"),
+                          isOn: focusBinding)
                 ForEach(friendCards) { section in
                     friendRow(section)
                     if section == .achievements, isShown(.achievements) { achievementRows }
@@ -582,6 +585,13 @@ struct ATHLTHCustomizeProfileView: View {
                 privacy.update(updated, social: social, settings: settings, realtime: realtime)
             }
         )
+    }
+
+    /// Training focus has an audience instead of a switch. Here it is for friends.
+    private var focusBinding: Binding<Bool> {
+        let audience = privacyBinding(\.trainingFocusVisibility, fallback: "private")
+        return Binding(get: { audience.wrappedValue != "private" },
+                       set: { audience.wrappedValue = $0 ? "friends" : "private" })
     }
 
     private func isShown(_ section: ATHLTHProfileSharedSection) -> Bool {

@@ -11,7 +11,7 @@ final class ATHLTHProfileAudiencePreviewTests: XCTestCase {
             card: SocialProfileCard(userID: owner, username: "ola", displayName: "Ola", bio: "Bio", avatarURL: nil,
                                     profileVisibility: "public", createdAt: .now, updatedAt: nil),
             canViewDetails: true, trainingFocus: nil, presence: nil, performance: stats, trophies: [], gear: [],
-            workoutMedia: [], recentActivities: [],
+            workoutMedia: [], recentActivities: [], trainingFocuses: ["running"],
             sharedProfile: ATHLTHSharedProfileProjection(
                 allowed: ATHLTHProfileSharedSection.allCases.map(\.rawValue), durations: [:], counts: ["running": 4],
                 selection: ["record:fastest1K", "record:mostStepsInWorkout"],
@@ -27,6 +27,14 @@ final class ATHLTHProfileAudiencePreviewTests: XCTestCase {
         XCTAssertTrue(shared.permits(.gear))
         XCTAssertFalse(shared.permits(.photos))
         XCTAssertNil(friend.performance?.totalWorkoutCount)
+    }
+
+    func testTrainingFocusFollowsItsOwnChoice() {
+        var privacy = SocialPrivacySettings.fallback(userID: owner)
+        XCTAssertTrue(profile().previewed(as: .friend, privacy: privacy).trainingFocuses.isEmpty)
+        privacy.trainingFocusVisibility = "friends"
+        XCTAssertEqual(profile().previewed(as: .friend, privacy: privacy).trainingFocuses, ["running"])
+        XCTAssertTrue(profile().previewed(as: .publicViewer, privacy: privacy).trainingFocuses.isEmpty)
     }
 
     func testNothingSharedLeavesNoAchievements() throws {

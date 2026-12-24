@@ -5,8 +5,9 @@ import SwiftUI
 enum ATHLTHShowcaseSharing: CaseIterable {
     case trophies, running, strength, performance
 
-    /// Nil when the account service never shows this record to others.
-    static func required(for item: ATHLTHShowcaseItem) -> Self? {
+    /// The same groups as in athlth_read_profile_sections on the server. No
+    /// default, so a new record kind must be placed in one of them.
+    static func required(for item: ATHLTHShowcaseItem) -> Self {
         guard case .record(let kind) = item else { return .trophies }
         switch kind {
         case .fastest400M, .fastest800M, .fastest1K, .fastestMile, .fastest3K, .fastest5K, .fastest10K,
@@ -16,21 +17,22 @@ enum ATHLTHShowcaseSharing: CaseIterable {
             return .running
         case .strengthBenchPress, .strengthBackSquat, .strengthDeadlift, .strengthShoulderPress,
              .strengthPullUps, .strengthDips, .strengthChinUps, .strengthFrontSquat, .strengthWorkoutCount,
-             .longestStrengthWorkout, .strengthMostSets, .strengthMostReps, .strengthMostExercises:
+             .longestStrengthWorkout, .strengthMostSets, .strengthMostReps, .strengthMostExercises,
+             .strengthHeaviestSet, .strengthEstimatedOneRM, .strengthWorkoutVolume, .strengthBestRepPR,
+             .strengthLifetimeVolume, .strengthBestWeeklyVolume, .strengthMostCalories, .strengthBestSingleSetVolume,
+             .strengthBestExerciseVolume, .strengthMostRepsInSet, .strengthLongestTimedSet, .strengthMostWorkoutsInWeek:
             return .strength
         case .longestRide, .longestWalkOrHike, .bestWalkingAveragePace, .longestSwim, .longestWorkout,
              .longestHIITWorkout, .longestRowingWorkout, .longestEllipticalWorkout, .longestStairClimbingWorkout,
-             .longestYogaWorkout, .longestCoreWorkout, .mostStepsInWorkout:
+             .longestYogaWorkout, .longestCoreWorkout, .mostStepsInWorkout, .mostActiveCalories:
             return .performance
-        default:
-            return nil
         }
     }
 
     /// What friends cannot see yet. A private profile is a choice, not a gap.
     static func missing(for items: [ATHLTHShowcaseItem], privacy: SocialPrivacySettings?) -> [Self] {
         guard let privacy, privacy.profileVisibility != "private" else { return [] }
-        let needed = Set(items.compactMap(required))
+        let needed = Set(items.map(required))
         return allCases.filter { needed.contains($0) && !$0.isShared(in: privacy) }
     }
 
@@ -110,7 +112,7 @@ struct ATHLTHShowcaseSharingRow: View {
 
     private var hidesEverything: Bool {
         guard let privacy = social.privacy else { return true }
-        return !items.contains { ATHLTHShowcaseSharing.required(for: $0)?.isShared(in: privacy) == true }
+        return !items.contains { ATHLTHShowcaseSharing.required(for: $0).isShared(in: privacy) }
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {

@@ -25,9 +25,11 @@ final class ATHLTHShowcaseSharingTests: XCTestCase {
         XCTAssertTrue(ATHLTHShowcaseSharing.missing(for: items, privacy: nil).isEmpty)
     }
 
-    func testARecordTheServerNeverSharesIsNotOffered() {
-        XCTAssertNil(ATHLTHShowcaseSharing.required(for: .record(.strengthLifetimeVolume)))
-        XCTAssertNil(ATHLTHShowcaseSharing.required(for: .record(.mostActiveCalories)))
+    func testEveryRecordKindHasItsOwnSharingChoice() {
+        XCTAssertEqual(ATHLTHShowcaseSharing.required(for: .record(.strengthHeaviestSet)), .strength)
+        XCTAssertEqual(ATHLTHShowcaseSharing.required(for: .record(.strengthLifetimeVolume)), .strength)
+        XCTAssertEqual(ATHLTHShowcaseSharing.required(for: .record(.mostActiveCalories)), .performance)
+        XCTAssertEqual(ATHLTHShowcaseSharing.required(for: .record(.fastest5K)), .running)
     }
 
     func testFriendsSeeOnlyFilledPlacesWithTheOwnersMetal() throws {

@@ -361,16 +361,7 @@ struct ATHLTHAwardSheet: View {
 
     @ViewBuilder private func friendsStatus(_ item: ATHLTHShowcaseItem) -> some View {
         if isShown {
-            if ATHLTHShowcaseSharing.required(for: item) == nil {
-                Text(tr("Only you see this record. It is not shown to friends.",
-                        "Bare du ser denne rekorden. Den vises ikke for venner."))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .multilineTextAlignment(.center)
-                    .padding(.bottom, 10)
-            } else {
-                ATHLTHShowcaseSharingRow(items: [item], bottomSpacing: 10)
-            }
+            ATHLTHShowcaseSharingRow(items: [item], bottomSpacing: 10)
         }
     }
 

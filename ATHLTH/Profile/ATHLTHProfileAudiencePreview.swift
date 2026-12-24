@@ -23,6 +23,7 @@ extension SocialFriendProfile {
         }
         let trophiesShown = permits(privacy.trophyCabinetVisibility, privacy.shareTrophyCabinet)
         let activityShown = permits(privacy.recentActivityVisibility, privacy.shareRecentActivity)
+        let focusShown = permits(privacy.trainingFocusVisibility, true)
         let gearShown = permits(privacy.gearVisibility, privacy.shareGear)
 
         var shown = performance
@@ -48,7 +49,6 @@ extension SocialFriendProfile {
                     case .running: return permits(privacy.runningPRsVisibility, privacy.shareRunningPRs)
                     case .strength: return permits(privacy.strengthPRsVisibility, privacy.shareStrengthPRs)
                     case .performance: return permits(privacy.performanceStatsVisibility, privacy.sharePerformanceStats)
-                    case nil: return false
                     }
                 }
             }
@@ -56,10 +56,11 @@ extension SocialFriendProfile {
         }
 
         return SocialFriendProfile(
-            card: shownCard, canViewDetails: true, trainingFocus: nil, presence: nil, performance: shown,
+            card: shownCard, canViewDetails: true, trainingFocus: focusShown ? trainingFocus : nil, presence: nil, performance: shown,
             trophies: trophiesShown ? trophies : [], gear: gearShown ? gear : [],
             workoutMedia: activityShown ? workoutMedia : [],
             recentActivities: activityShown ? recentActivities.filter { audience.allows($0.activity.visibility) } : [],
+            trainingFocuses: focusShown ? trainingFocuses : [],
             publicClubs: publicClubs, sharedProfile: projection)
     }
 }
