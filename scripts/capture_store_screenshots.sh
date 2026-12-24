@@ -43,6 +43,18 @@ photograph() { # udid, file, language, locale, extra arguments
     -AppleLanguages "($language)" -AppleLocale "$locale" -settings.language "$language"
   sleep "${SETTLE:-40}"
   bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png"
+  # An empty page is a tiny file: the app has not drawn anything yet.
+  local again
+  for again in 1 2 3 4 5; do
+    [ "$(stat -f%z "$OUT/$file.png" 2>/dev/null || echo 0)" -lt 150000 ] || break
+    echo "::notice::$file is empty, waiting ($again). Running: $(bounded 30 xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -F "$BUNDLE" || echo no)"
+    sleep 45
+    bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png" || true
+  done
+  if [ "$(stat -f%z "$OUT/$file.png" 2>/dev/null || echo 0)" -lt 150000 ]; then
+    echo "::warning::$file stayed empty"
+    find ~/Library/Logs/DiagnosticReports -name 'ATHLTH*' -mmin -20 -exec head -c 6000 {} \; 2>/dev/null || true
+  fi
   sips -g pixelWidth -g pixelHeight "$OUT/$file.png" | tail -2
 }
 
@@ -188,6 +200,7 @@ else
     for pair in "small|$SMALL" "mini|$MINI" "ipad|$PAD" "big|$PHONE"; do
       label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
       [ -n "$udid" ] || continue
+      if git -C "$HERE" log -1 --pretty=%s | grep -qF '[small]' && [ "$label" != small ]; then continue; fi
       echo "::notice::Sign-in, $label: ${device#*|}"
       bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
       bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
