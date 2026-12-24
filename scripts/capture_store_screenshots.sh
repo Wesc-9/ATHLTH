@@ -81,6 +81,7 @@ stills() { # udid
   for pair in ${STILL_LANGUAGES:-nb:nb_NO}; do
     language="${pair%%:*}"; locale="${pair#*:}"
     speak "$1" iphone "$language" "$locale"
+    photograph "$1" "shot-welcome-$language" "$language" "$locale" --athlth-store-scene=welcome || true
     photograph "$1" "shot-strength-$language" "$language" "$locale" --athlth-store-scene=strength || true
     photograph "$1" "shot-ghost-$language" "$language" "$locale" --athlth-store-scene=ghost --athlth-store-lead || true
     photograph "$1" "shot-run-$language" "$language" "$locale" --athlth-store-scene=run || true
@@ -149,6 +150,9 @@ run() { # label, udid|name, kinds of picture
     language="${pair%%:*}"; locale="${pair#*:}"
     speak "$udid" "$label" "$language" "$locale"
     photograph "$udid" "$label-home-$language" "$language" "$locale" --athlth-compatibility-tab=0
+    if [ "$label" = ipad ]; then
+      photograph "$udid" "$label-welcome-$language" "$language" "$locale" --athlth-store-scene=welcome || true
+    fi
     if [ "$label" = iphone ]; then
       photograph "$udid" "$label-feed-$language" "$language" "$locale" --athlth-compatibility-tab=0 --athlth-store-demo-feed
     fi
