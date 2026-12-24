@@ -5,6 +5,9 @@ set -euo pipefail
 PLATFORM="$1"; APP="$2"; OUT="$3"
 mkdir -p "$OUT"
 HERE=$(cd "$(dirname "$0")" && pwd)
+# The title steers the round. It is read once, because every save makes a new commit.
+TITLE=$(git -C "$HERE" log -1 --pretty=%s)
+titled() { [[ "$TITLE" == *"[$1]"* ]]; }
 
 # The simulator tools can hang forever. No command may stop the whole job.
 bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
@@ -134,8 +137,11 @@ films() { # udid
 # The real start of the app for someone who is signed out: no example content.
 # First single moments of the opening, then the whole start as a film.
 opening() { # udid, label
-  local udid="$1" label="$2" moment file raw log recorder wait_for
-  for moment in -0.5 -0.2 0.2 0.55 1.3 1.5 1.8 2.1 3; do
+  local udid="$1" label="$2" moment file raw log recorder wait_for seconds
+  local moments=(-0.5 -0.2 0.2 0.55 1.3 1.5 1.8 2.1 3) films=("opening-$label-1" "opening-$label-2" "start-$label")
+  # [big start] in the title: the big iPhone gets only the film of the start when signed in.
+  if titled "big start" && [ "$label" = big ]; then moments=(); films=("start-$label"); fi
+  for moment in ${moments[@]+"${moments[@]}"}; do
     file="opening-$label-$moment"
     bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
     bounded 240 xcrun simctl launch "$udid" "$BUNDLE" "--athlth-intro-time=$moment" \
@@ -143,12 +149,16 @@ opening() { # udid, label
     sleep 14
     bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png" || true
   done
-  save "opening $label, single moments"
+  [ "${#moments[@]}" -eq 0 ] || save "opening $label, single moments"
   # The first film is thrown away: the first start after an install is slow.
   # The last one is the start for someone who is signed in.
-  for file in "opening-$label-1" "opening-$label-2" "start-$label"; do
+  for file in "${films[@]}"; do
     local kind=()
-    [ "$file" = "start-$label" ] && kind=(--athlth-compatibility-preview --athlth-store-demo --athlth-iphone-production-root-smoke)
+    seconds=14
+    if [ "$file" = "start-$label" ]; then
+      kind=(--athlth-compatibility-preview --athlth-store-demo --athlth-iphone-production-root-smoke)
+      seconds=50 # Home takes long to draw in the simulator.
+    fi
     bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
     raw="${RUNNER_TEMP:-/tmp}/$file.mov"; log="$raw.log"; rm -f "$raw"
     xcrun simctl io "$udid" recordVideo --codec=h264 --force "$raw" > "$log" 2>&1 &
@@ -156,7 +166,7 @@ opening() { # udid, label
     for wait_for in $(seq 1 60); do grep -q "Recording started" "$log" && break; sleep 0.5; done
     bounded 240 xcrun simctl launch "$udid" "$BUNDLE" ${kind[@]+"${kind[@]}"} \
       -AppleLanguages "(nb)" -AppleLocale nb_NO -settings.language nb || true
-    sleep 14
+    sleep "$seconds"
     kill -INT "$recorder" || true
     for wait_for in $(seq 1 45); do kill -0 "$recorder" 2>/dev/null || break; sleep 1; done
     kill -KILL "$recorder" 2>/dev/null || true
@@ -222,7 +232,7 @@ else
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
   test -n "$PHONE"; test -n "$PAD"
   # A round with [only sign-in] in its title photographs just the first screen.
-  if git -C "$HERE" log -1 --pretty=%s | grep -qF '[only sign-in]'; then
+  if titled "only sign-in"; then
     # The shortest iPhone is made here when the machine does not have one.
     SMALL=$(pick iOS "iPhone SE" "iPhone 13 mini")
     if [ -z "$SMALL" ]; then
@@ -236,14 +246,14 @@ else
     for pair in "big|$PHONE" "small|$SMALL" "mini|$MINI" "ipad|$PAD"; do
       label="${pair%%|*}"; device="${pair#*|}"; udid="${device%%|*}"
       [ -n "$udid" ] || continue
-      if git -C "$HERE" log -1 --pretty=%s | grep -qF '[iphones]' && { [ "$label" = mini ] || [ "$label" = ipad ]; }; then continue; fi
+      if titled "iphones" && { [ "$label" = mini ] || [ "$label" = ipad ]; }; then continue; fi
       echo "::notice::Sign-in, $label: ${device#*|}"
       bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
       bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
       bounded 900 xcrun simctl install "$udid" "$APP"
       speak "$udid" "$label" nb nb_NO
       # [opening] in the title follows the first seconds of the app instead.
-      if git -C "$HERE" log -1 --pretty=%s | grep -qF '[opening]'; then
+      if titled "opening"; then
         opening "$udid" "$label"
         bounded 120 xcrun simctl shutdown "$udid" || true
         continue
@@ -259,7 +269,7 @@ else
   bounded 300 xcrun simctl boot "${PHONE%%|*}" 2>/dev/null || true
   stills "${PHONE%%|*}"
   # A round with [stills] in its title leaves the video alone.
-  if command -v ffmpeg >/dev/null && ! git -C "$HERE" log -1 --pretty=%s | grep -qF '[stills]'; then
+  if command -v ffmpeg >/dev/null && ! titled "stills"; then
     films "${PHONE%%|*}"
     bounded 120 xcrun simctl shutdown "${PHONE%%|*}" || true
   fi
