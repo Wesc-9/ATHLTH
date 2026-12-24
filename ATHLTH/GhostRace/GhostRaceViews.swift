@@ -4045,123 +4045,24 @@ struct ATHLTHSoloGhostSetupView: View {
     @State private var createdRoute: TrainingRoute?
     @State private var openCreatedRoute = false
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                ATHLTHGhostRaceHero(
-                    title: tr("Beat your ghost", "Slå ghosten din"),
-                    subtitle: tr("Race a route, a target pace or an earlier GPS workout.", "Løp mot en rute, en målfart eller en tidligere GPS-økt."),
-                    height: 380
-                )
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionTitle(tr("New race", "Nytt løp"))
-                    NavigationLink {
-                        ATHLTHSoloGhostRoutePicker(onCreate: {
-                            createdRoute = nil
-                            showingBuilder = true
-                        })
-                    } label: {
-                        ATHLTHGhostRaceTile(title: tr("Route", "Rute"), detail: tr("Race a course against a target time", "Løp en løype mot en måltid"),
-                                            icon: "map", image: "ProfileHero", height: 150)
-                    }.buttonStyle(.plain)
-                    let pair = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-                    pair {
-                        NavigationLink {
-                            ATHLTHSoloGhostPaceSetupView(fixedDistance: true, onStarted: onStarted)
-                        } label: {
-                            ATHLTHGhostRaceTile(title: tr("Fixed distance", "Fast distanse"), detail: tr("Distance and target pace", "Distanse og målfart"),
-                                                icon: "flag.checkered", image: "ATHLTHTrackIntervals", height: 190)
-                        }.buttonStyle(.plain)
-                        NavigationLink {
-                            ATHLTHSoloGhostPaceSetupView(fixedDistance: false, onStarted: onStarted)
-                        } label: {
-                            ATHLTHGhostRaceTile(title: tr("Free run", "Fri løping"), detail: tr("Follow a digital pacer", "Følg en digital fartsholder"),
-                                                icon: "figure.run", image: "ATHLTHHillRun", height: 190)
-                        }.buttonStyle(.plain)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle(tr("Race a previous workout", "Løp mot en tidligere økt"))
-                    ATHLTHUnifiedCard {
-                        VStack(spacing: 0) {
-                            NavigationLink {
-                                GhostRaceHubView(personalCompetitionOnly: true, replayOnly: true, onStarted: onStarted)
-                            } label: {
-                                choice(tr("My GPS workouts", "Mine GPS-økter"), detail: tr("Race your own recording", "Løp mot din egen tid"), icon: "clock.arrow.circlepath")
-                            }.buttonStyle(.plain)
-                            Divider().padding(.leading, 50)
-                            NavigationLink {
-                                ATHLTHSharedSoloGhostView(onStarted: onStarted)
-                            } label: {
-                                choice(tr("Shared GPS workouts", "Delte GPS-økter"), detail: tr("Race a friend's shared recording", "Løp mot en økt delt av en venn"), icon: "person.2")
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                }
-                if !results.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        sectionTitle(tr("Your results", "Dine resultater"))
-                        ATHLTHGhostRaceResultsCard(entries: results)
-                    }
-                }
-                if !ATHLTHGhostProgressCard.distances(in: progressRaces).isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        sectionTitle(tr("Your development", "Din utvikling"))
-                        ATHLTHGhostProgressCard(races: progressRaces)
-                    }
-                }
-                if !templates.isEmpty || !routeTemplates.isEmpty {
-                    ATHLTHUnifiedCard {
-                        DisclosureGroup(tr("Saved races", "Lagrede løp")) {
-                            VStack(spacing: 0) {
-                                ForEach(routeTemplates) { template in
-                                    HStack(spacing: 8) {
-                                        if let route = template.resolve(in: session.savedRoutes) {
-                                            NavigationLink {
-                                                TargetGhostSetupView(route: route, suggestedDurationSeconds: template.durationSeconds,
-                                                                     preferredStrategy: template.strategy)
-                                            } label: {
-                                                choice(template.name, detail: route.title + " · " +
-                                                       GhostTargetTimeFormatter.string(template.durationSeconds), icon: "map.fill")
-                                            }.buttonStyle(.plain)
-                                        } else {
-                                            choice(template.name, detail: ATHLTHLocalization.choose(english: "The route is no longer in your library.", norwegian: "Ruten er ikke lenger i biblioteket."), icon: "map")
-                                                .opacity(0.6)
-                                        }
-                                        Button(role: .destructive) {
-                                            ATHLTHRouteGhostTemplateStore.remove(template.id, userID: session.profile.userID)
-                                            reloadTemplates()
-                                        } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
-                                            .buttonStyle(.plain).accessibilityLabel("Slett rutemal")
-                                    }
-                                }
-                                ForEach(templates) { template in
-                                    HStack(spacing: 8) {
-                                        NavigationLink {
-                                            ATHLTHSoloGhostPaceSetupView(
-                                                fixedDistance: template.distanceMeters != nil,
-                                                onStarted: onStarted, initialTemplate: template)
-                                        } label: {
-                                            choice(template.name,
-                                                   detail: GhostTargetPaceFormatter.text(secondsPerKilometer: template.paceSeconds) + " /km",
-                                                   icon: "bookmark.fill")
-                                        }.buttonStyle(.plain)
-                                        Button(role: .destructive) {
-                                            ATHLTHSoloGhostTemplateStore.remove(template.id, userID: session.profile.userID)
-                                            reloadTemplates()
-                                        } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
-                                            .buttonStyle(.plain).accessibilityLabel("Slett mal")
-                                    }
-                                }
+    @State private var headerVisible = true
 
-                            }
-                        }
-                        .tint(ATHLTHTrainDesign.ink)
-                    }
+    var body: some View {
+        GeometryReader { proxy in
+            // Wide iPad layouts keep the card; there the runners would be cropped.
+            let fullWidth = proxy.size.width < 600
+            ScrollView {
+                VStack(spacing: 0) {
+                    hero(width: proxy.size.width, topInset: proxy.safeAreaInsets.top, fullWidth: fullWidth)
+                    choices
                 }
             }
-            .padding(18).frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .ignoresSafeArea(edges: fullWidth ? .top : [])
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y < 300 } action: { _, visible in
+                headerVisible = visible
+            }
+            .toolbarBackground(fullWidth && headerVisible ? .hidden : .automatic, for: .navigationBar)
+            .toolbarColorScheme(fullWidth && headerVisible ? .dark : nil, for: .navigationBar)
         }
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
@@ -4184,6 +4085,132 @@ struct ATHLTHSoloGhostSetupView: View {
                 RouteDetailView(route: createdRoute, ghostCompetitionSetup: true)
             }
         }
+    }
+
+    /// The artwork starts just below the status bar, so the faces stay clear of
+    /// the clock. The sky continues above it.
+    private func hero(width: CGFloat, topInset: CGFloat, fullWidth: Bool) -> some View {
+        ATHLTHGhostRaceHero(
+            title: tr("Beat your ghost", "Slå ghosten din"),
+            subtitle: tr("Race a route, a target pace or an earlier GPS workout.", "Løp mot en rute, en målfart eller en tidligere GPS-økt."),
+            height: fullWidth ? min(width * 0.96, 420) : 380,
+            bleed: fullWidth ? max(0, topInset - 54) : nil
+        )
+        .padding(fullWidth ? 0 : 18)
+        .frame(maxWidth: fullWidth ? .infinity : 760)
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle(tr("New race", "Nytt løp"))
+                NavigationLink {
+                    ATHLTHSoloGhostRoutePicker(onCreate: {
+                        createdRoute = nil
+                        showingBuilder = true
+                    })
+                } label: {
+                    ATHLTHGhostRaceTile(title: tr("Route", "Rute"), detail: tr("Race a course against a target time", "Løp en løype mot en måltid"),
+                                        icon: "map", image: "ProfileHero", height: 150)
+                }.buttonStyle(.plain)
+                let pair = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                pair {
+                    NavigationLink {
+                        ATHLTHSoloGhostPaceSetupView(fixedDistance: true, onStarted: onStarted)
+                    } label: {
+                        ATHLTHGhostRaceTile(title: tr("Fixed distance", "Fast distanse"), detail: tr("Distance and target pace", "Distanse og målfart"),
+                                            icon: "flag.checkered", image: "ATHLTHTrackIntervals", height: 190)
+                    }.buttonStyle(.plain)
+                    NavigationLink {
+                        ATHLTHSoloGhostPaceSetupView(fixedDistance: false, onStarted: onStarted)
+                    } label: {
+                        ATHLTHGhostRaceTile(title: tr("Free run", "Fri løping"), detail: tr("Follow a digital pacer", "Følg en digital fartsholder"),
+                                            icon: "figure.run", image: "ATHLTHHillRun", height: 190)
+                    }.buttonStyle(.plain)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(tr("Race a previous workout", "Løp mot en tidligere økt"))
+                ATHLTHUnifiedCard {
+                    VStack(spacing: 0) {
+                        NavigationLink {
+                            GhostRaceHubView(personalCompetitionOnly: true, replayOnly: true, onStarted: onStarted)
+                        } label: {
+                            choice(tr("My GPS workouts", "Mine GPS-økter"), detail: tr("Race your own recording", "Løp mot din egen tid"), icon: "clock.arrow.circlepath")
+                        }.buttonStyle(.plain)
+                        Divider().padding(.leading, 50)
+                        NavigationLink {
+                            ATHLTHSharedSoloGhostView(onStarted: onStarted)
+                        } label: {
+                            choice(tr("Shared GPS workouts", "Delte GPS-økter"), detail: tr("Race a friend's shared recording", "Løp mot en økt delt av en venn"), icon: "person.2")
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if !results.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle(tr("Your results", "Dine resultater"))
+                    ATHLTHGhostRaceResultsCard(entries: results)
+                }
+            }
+            if !ATHLTHGhostProgressCard.distances(in: progressRaces).isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle(tr("Your development", "Din utvikling"))
+                    ATHLTHGhostProgressCard(races: progressRaces)
+                }
+            }
+            if !templates.isEmpty || !routeTemplates.isEmpty {
+                ATHLTHUnifiedCard {
+                    DisclosureGroup(tr("Saved races", "Lagrede løp")) {
+                        VStack(spacing: 0) {
+                            ForEach(routeTemplates) { template in
+                                HStack(spacing: 8) {
+                                    if let route = template.resolve(in: session.savedRoutes) {
+                                        NavigationLink {
+                                            TargetGhostSetupView(route: route, suggestedDurationSeconds: template.durationSeconds,
+                                                                 preferredStrategy: template.strategy)
+                                        } label: {
+                                            choice(template.name, detail: route.title + " · " +
+                                                   GhostTargetTimeFormatter.string(template.durationSeconds), icon: "map.fill")
+                                        }.buttonStyle(.plain)
+                                    } else {
+                                        choice(template.name, detail: ATHLTHLocalization.choose(english: "The route is no longer in your library.", norwegian: "Ruten er ikke lenger i biblioteket."), icon: "map")
+                                            .opacity(0.6)
+                                    }
+                                    Button(role: .destructive) {
+                                        ATHLTHRouteGhostTemplateStore.remove(template.id, userID: session.profile.userID)
+                                        reloadTemplates()
+                                    } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
+                                        .buttonStyle(.plain).accessibilityLabel("Slett rutemal")
+                                }
+                            }
+                            ForEach(templates) { template in
+                                HStack(spacing: 8) {
+                                    NavigationLink {
+                                        ATHLTHSoloGhostPaceSetupView(
+                                            fixedDistance: template.distanceMeters != nil,
+                                            onStarted: onStarted, initialTemplate: template)
+                                    } label: {
+                                        choice(template.name,
+                                               detail: GhostTargetPaceFormatter.text(secondsPerKilometer: template.paceSeconds) + " /km",
+                                               icon: "bookmark.fill")
+                                    }.buttonStyle(.plain)
+                                    Button(role: .destructive) {
+                                        ATHLTHSoloGhostTemplateStore.remove(template.id, userID: session.profile.userID)
+                                        reloadTemplates()
+                                    } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
+                                        .buttonStyle(.plain).accessibilityLabel("Slett mal")
+                                }
+                            }
+
+                        }
+                    }
+                    .tint(ATHLTHTrainDesign.ink)
+                }
+            }
+        }
+        .padding(18).frame(maxWidth: 760).frame(maxWidth: .infinity)
     }
 
     private func reloadTemplates() {
