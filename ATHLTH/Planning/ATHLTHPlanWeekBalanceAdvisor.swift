@@ -88,6 +88,15 @@ enum ATHLTHPlanWeekBalanceAdvisor {
         }
     }
 
+    /// The one finding to mention without being asked. A combined day is
+    /// normal in ATHLTH and is left to the full review.
+    static func mostUseful(in findings: [Finding]) -> Finding? {
+        for kind in [Finding.Kind.longDay, .consecutiveRuns, .consecutiveStrength, .crowdedWeek] {
+            if let finding = findings.first(where: { $0.kind == kind }) { return finding }
+        }
+        return nil
+    }
+
     static func inspect(_ week: TrainingPlanWeek) -> Report {
         let ordered = week.days.sorted { $0.dayIndex < $1.dayIndex }
         let allSessions = ordered.flatMap(\.sessions)

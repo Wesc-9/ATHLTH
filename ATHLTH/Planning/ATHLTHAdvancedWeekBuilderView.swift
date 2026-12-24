@@ -71,6 +71,8 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     @State private var showingWeekReview = false
     @State private var showingWeekInsights = false
     @State private var showingStructure = false
+    @State private var openAdvice: String?
+    @State private var dismissedAdvice: Set<String> = []
     @State private var pendingRestReplacementDay: Int?
     @State private var confirmingRestReplacement = false
     @State private var showingCopy = false
@@ -220,7 +222,11 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                     dayRow(day)
                 }
             }
-            if showingWeekInsights { weekInsights }
+            if showingWeekInsights {
+                weekInsights
+            } else if let weekAdvice {
+                adviceRow(weekAdvice)
+            }
         }
     }
 
@@ -279,10 +285,89 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                 summaryMetric("\(minutes)", tr("Planned min", "Planlagte min"))
                 summaryMetric("\(orderedDays.count - trainingDays.count)", tr("Free days", "Fridager"))
             }
+            ATHLTHPlanBars(bars: weekBars)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: PlannedCount(week: selectedWeek, workouts: workouts.count)) { old, new in
+            // A small tap when a workout is added, not when the week changes.
+            old.week == new.week && new.workouts > old.workouts
         }
         .padding(12)
         .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(divider, lineWidth: 0.7).allowsHitTesting(false) }
+    }
+
+    private struct PlannedCount: Equatable {
+        let week: Int
+        let workouts: Int
+    }
+
+    private var weekBars: [ATHLTHPlanBars.Bar] {
+        orderedDays.map { day in
+            let minutes = day.workouts.reduce(0) { $0 + max(0, $1.durationMinutes) }
+            let state: ATHLTHPlanBars.Bar.State = day.isRestDay ? .rest
+                : !day.workouts.isEmpty ? .filled : day.isTrainingDay ? .toFill : .free
+            return ATHLTHPlanBars.Bar(
+                id: day.weekday,
+                label: day.date.formatted(.dateTime.weekday(.narrow)),
+                spoken: day.date.formatted(.dateTime.weekday(.wide)) + ", " +
+                    (state == .filled ? ATHLTHPlanFormat.duration(minutes) : day.title),
+                minutes: minutes, state: state)
+        }
+    }
+
+    /// One thing worth a look in this week, or nothing at all. Running and
+    /// strength on the same day is ordinary, so it is only in the full review.
+    private var weekAdvice: ATHLTHPlanWeekBalanceAdvisor.Finding? {
+        let week = TrainingPlanWeek(id: UUID(), weekNumber: selectedWeek + 1, title: "", days:
+            orderedDays.enumerated().map { offset, day in
+                TrainingPlanDay(id: UUID(), dayIndex: offset + 1, title: "", sessions: day.workouts.map { workout in
+                    PlannedSession(
+                        id: UUID(), title: workout.title, kind: workout.kind, scheduledStart: nil,
+                        durationMinutes: workout.durationMinutes, targetDistanceKilometers: nil,
+                        targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+                })
+            })
+        return ATHLTHPlanWeekBalanceAdvisor.mostUseful(in: ATHLTHPlanWeekBalanceAdvisor.inspect(week).findings
+            .filter { !dismissedAdvice.contains(adviceKey($0)) })
+    }
+
+    private func adviceKey(_ finding: ATHLTHPlanWeekBalanceAdvisor.Finding) -> String {
+        "\(selectedWeek)-\(finding.id)"
+    }
+
+    private func adviceRow(_ finding: ATHLTHPlanWeekBalanceAdvisor.Finding) -> some View {
+        let isOpen = openAdvice == adviceKey(finding)
+        return HStack(alignment: .top, spacing: 0) {
+            Button {
+                openAdvice = isOpen ? nil : adviceKey(finding)
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lightbulb").font(.subheadline).foregroundStyle(gold).frame(width: 24)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(finding.title).font(.subheadline.weight(.medium)).foregroundStyle(ink)
+                        if isOpen {
+                            Text(finding.detail).font(.caption).foregroundStyle(secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint(isOpen ? "" : tr("Shows why", "Viser hvorfor"))
+            Button { dismissedAdvice.insert(adviceKey(finding)) } label: {
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(tr("Hide advice", "Skjul rådet"))
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 12)
+        .background(ATHLTHTrainDesign.paleGold.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
     }
 
     @ViewBuilder private var historyButtons: some View {
@@ -450,6 +535,13 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    @ViewBuilder
+    private func workoutShape(_ workout: ATHLTHPlanStructuredWorkoutBlueprint) -> some View {
+        if let segments = ATHLTHPlanWorkoutShape.segments(for: workout.blocks, kind: workout.kind) {
+            ATHLTHPlanWorkoutShapeView(segments: segments).padding(.top, 2)
+        }
+    }
+
     private func dayRow(_ day: Day) -> some View {
         HStack(alignment: .top, spacing: 9) {
             VStack(spacing: 4) {
@@ -499,6 +591,7 @@ struct ATHLTHAdvancedWeekBuilderView: View {
                                         Text(ATHLTHPlanWorkoutRowMetrics.text(for: workout))
                                             .font(.caption2)
                                             .foregroundStyle(secondary)
+                                        workoutShape(workout)
                                     }
                                     .multilineTextAlignment(.leading)
                                     Spacer(minLength: 0)
