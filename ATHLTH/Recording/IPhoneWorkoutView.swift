@@ -274,7 +274,7 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
                           ),
                     value: hierarchy.primary == .pace
                         ? paceValue(displayedPace)
-                        : String(format: "%.2f", distance),
+                        : ATHLTHMetricText.decimal(distance, digits: 2),
                     unit: hierarchy.primary == .pace
                         ? (isMetric ? "/km" : "/mi")
                         : (isMetric ? "km" : "mi")
@@ -289,7 +289,7 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
                         title: ATHLTHLocalization.choose(
                             english: "DISTANCE", norwegian: "DISTANSE"
                         ),
-                        value: String(format: "%.2f", distance),
+                        value: ATHLTHMetricText.decimal(distance, digits: 2),
                         unit: isMetric ? "km" : "mi"
                     )
 
@@ -492,7 +492,7 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
             Text(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"))
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Text(String(format: "%.2f", distance) + (isMetric ? " km" : " mi"))
+            Text(ATHLTHMetricText.decimal(distance, digits: 2) + (isMetric ? " km" : " mi"))
                 .font(.title.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -563,7 +563,7 @@ private struct IPhoneWorkoutLiveMetricsPanel: View {
                     ))
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.secondary)
-                    Text(String(format: "%.2f", distance))
+                    Text(ATHLTHMetricText.decimal(distance, digits: 2))
                         .font(.system(size: 44, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -1016,9 +1016,14 @@ struct IPhoneWorkoutView: View {
                 now: now,
                 usesFemaleEstimate: session.onboardingProfile?.healthSex == .female
             )
+        #if targetEnvironment(simulator)
+        let shownMaximum: Double? = ATHLTHStoreDemo.isActive ? 190 : maximum
+        #else
+        let shownMaximum = maximum
+        #endif
         return ATHLTHRunningPulseZoneGauge(
             heartRateBPM: freshPulse,
-            maximumHeartRateBPM: maximum,
+            maximumHeartRateBPM: shownMaximum,
             targetHeartRateZone: activeStep?.targetHeartRateZone,
             targetMinimumBPM: nil,
             targetMaximumBPM: nil,
@@ -1269,7 +1274,7 @@ struct IPhoneWorkoutView: View {
                                 if let meters = cue?.distanceMeters {
                                     Text(meters < 1000
                                         ? String(format: "%.0f m", meters)
-                                        : String(format: "%.1f km", meters / 1000))
+                                        : ATHLTHMetricText.kilometers(meters / 1000))
                                     .font(.caption.weight(.bold))
                                     .monospacedDigit()
                                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -1535,11 +1540,8 @@ struct IPhoneWorkoutView: View {
                                     workout: workout
                                 )
                                 Text(
-                                    String(
-                                        format: "%.2f km · %.0f min",
-                                        result.distanceMeters / 1000,
-                                        result.activeSeconds / 60
-                                    )
+                                    ATHLTHMetricText.kilometers(result.distanceMeters / 1000, digits: 2) +
+                                        String(format: " · %.0f min", result.activeSeconds / 60)
                                 )
                                 if let plan = workout.structuredRunningWorkout, let raceIndex = plan.soloGhostStepIndex,
                                    let step = Optional(plan.steps[raceIndex]), let pace = step.ghostPaceSecondsPerKilometer,
@@ -1606,9 +1608,8 @@ struct IPhoneWorkoutView: View {
                                                             phase.activeSeconds
                                                         ))
                                                         .font(.subheadline.monospacedDigit())
-                                                        Text(String(
-                                                            format: "%.2f km",
-                                                            phase.distanceMeters / 1000
+                                                        Text(ATHLTHMetricText.kilometers(
+                                                            phase.distanceMeters / 1000, digits: 2
                                                         ))
                                                         .font(.caption.monospacedDigit())
                                                         .foregroundStyle(.secondary)
@@ -2054,9 +2055,8 @@ struct IPhoneWorkoutView: View {
                                 title: ATHLTHLocalization.choose(
                                     english: "Distance", norwegian: "Distanse"
                                 ),
-                                value: String(
-                                    format: "%.2f km",
-                                    max(active.distanceMeters, 0) / 1000
+                                value: ATHLTHMetricText.kilometers(
+                                    max(active.distanceMeters, 0) / 1000, digits: 2
                                 ),
                                 symbol: active.walking ? "figure.walk" : "figure.run"
                             )
@@ -2268,7 +2268,7 @@ struct IPhoneWorkoutView: View {
             let metric = settings.measurementPreference == .metric
             let factor = metric ? 1.0 : 1.609344
             let unit = metric ? "/km" : "/mi"
-            let distance = String(format: "%.2f %@", max(0, workout.distanceMeters.isFinite ? workout.distanceMeters : 0) / (1000 * factor), metric ? "km" : "mi")
+            let distance = ATHLTHMetricText.decimal(max(0, workout.distanceMeters.isFinite ? workout.distanceMeters : 0) / (1000 * factor), digits: 2) + (metric ? " km" : " mi")
             let indoor = ATHLTHPhoneRunEnvironmentPolicy.isIndoor(workout.runEnvironment)
             let treadmill = workout.runEnvironment == .treadmill && workout.indoorVenue != .indoorRunning
             let pace = indoor ? (treadmill ? workout.treadmillSpeedKilometersPerHour.flatMap { $0 > 0 ? 3600 / $0 : nil } : nil) : workout.currentPaceSecondsPerKilometer
@@ -2386,7 +2386,7 @@ struct IPhoneWorkoutView: View {
                 value: ATHLTHRunStepCountdown.display(max(0, elapsed))),
             ATHLTHWorkoutDisplayMetric(icon: workout.walking ? "figure.walk" : "figure.run",
                 label: ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"),
-                value: String(format: "%.2f %@", max(0, distance), metricUnits ? "km" : "mi"))
+                value: ATHLTHMetricText.decimal(max(0, distance), digits: 2) + (metricUnits ? " km" : " mi"))
         ]
         if let value = workout.measuredAverageHeartRate, value.isFinite, value > 0 {
             metrics.append(.init(icon: "heart",
@@ -3143,10 +3143,7 @@ struct IPhoneWorkoutView: View {
         _ meters: Double
     ) -> String {
         if meters >= 1_000 {
-            return String(
-                format: "%.1f km",
-                meters / 1_000
-            )
+            return ATHLTHMetricText.kilometers(meters / 1_000)
         }
 
         return "\(Int(meters.rounded())) m"

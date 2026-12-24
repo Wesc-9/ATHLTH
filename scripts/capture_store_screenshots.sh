@@ -14,6 +14,7 @@ save() {
   [ "${GITHUB_REF_NAME:-}" = store-screenshots ] || return 0
   bash "$HERE/save_store_screenshots.sh" "$1" || echo "::warning::Could not save $1"
 }
+echo "Languages in the app: $(cd "$APP" && ls -d ./*.lproj | tr "\n" " ")"
 BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
 
 # Newest installed runtime that has one of the wanted models.
@@ -68,7 +69,7 @@ film() { # udid, file, language, locale, seconds, extra arguments
   fi
   wait "$recorder" || true
   [ -s "$raw" ] || { echo "::warning::No recording of $file"; return 1; }
-  ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "fps=30,scale=886:-2:flags=lanczos,crop=886:1920:0:0" \
+  ffmpeg -nostdin -loglevel error -y -i "$raw" -an -vf "fps=60,scale=886:-2:flags=lanczos,crop=886:1920:0:0" \
     -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p "$OUT/$file.mp4"
   ls -l "$OUT/$file.mp4"
   save "$file"
@@ -76,15 +77,33 @@ film() { # udid, file, language, locale, seconds, extra arguments
 
 films() { # udid
   local pair language locale
+  # Longer than needed: the finished clips are played twice as fast.
   # English is added when the Norwegian video is approved.
   for pair in ${FILM_LANGUAGES:-nb:nb_NO}; do
     language="${pair%%:*}"; locale="${pair#*:}"
-    film "$1" "video-home-$language" "$language" "$locale" 24 --athlth-compatibility-tab=0 --athlth-store-scroll=640 || true
-    film "$1" "video-run-$language" "$language" "$locale" 26 --athlth-store-scene=run || true
-    film "$1" "video-ghost-$language" "$language" "$locale" 26 --athlth-store-scene=ghost || true
-    film "$1" "video-compete-$language" "$language" "$locale" 10 --athlth-store-scene=compete || true
-    film "$1" "video-insights-$language" "$language" "$locale" 24 --athlth-compatibility-tab=2 --athlth-store-scroll=900 || true
+    speak "$1" iphone "$language" "$locale"
+    film "$1" "video-home-$language" "$language" "$locale" 32 --athlth-compatibility-tab=0 --athlth-store-scroll=640 || true
+    film "$1" "video-run-$language" "$language" "$locale" 36 --athlth-store-scene=run --athlth-store-scroll=430 || true
+    film "$1" "video-ghost-$language" "$language" "$locale" 36 --athlth-store-scene=ghost || true
+    film "$1" "video-compete-$language" "$language" "$locale" 18 --athlth-store-scene=compete || true
+    film "$1" "video-insights-$language" "$language" "$locale" 32 --athlth-compatibility-tab=2 --athlth-store-scroll=900 || true
     film "$1" "video-share-$language" "$language" "$locale" 24 --athlth-store-scene=share || true
+  done
+}
+
+# The whole device follows the language, so menus and the clock match the app.
+speak() { # udid, label, language, locale
+  local udid="$1" label="$2" language="$3" locale="$4" attempt
+  bounded 90 xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array "$language" || true
+  bounded 90 xcrun simctl spawn "$udid" defaults write -g AppleLocale "$locale" || true
+  bounded 180 xcrun simctl shutdown "$udid" || true
+  bounded 300 xcrun simctl boot "$udid" || true
+  bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
+  [ "$label" = watch ] && return 0
+  for attempt in 1 2 3; do
+    bounded 240 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
+      --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 && return 0
+    echo "::notice::The clock was not set in attempt $attempt."
   done
 }
 
@@ -92,12 +111,7 @@ run() { # label, udid|name, kinds of picture
   local label="$1" udid="${2%%|*}" name="${2#*|}"
   echo "::notice::$label pictures on $name"
   bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
-  bounded 600 xcrun simctl bootstatus "$udid" -b
-  if [ "$label" != watch ]; then
-    bounded 60 xcrun simctl ui "$udid" appearance light || true
-    bounded 60 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
-      --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
-  fi
+  bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
   bounded 900 xcrun simctl install "$udid" "$APP"
   bounded 60 xcrun simctl privacy "$udid" grant location "$BUNDLE" || true
   # The first launch is slow; it is thrown away.
@@ -106,6 +120,7 @@ run() { # label, udid|name, kinds of picture
   local pair language locale
   for pair in nb:nb_NO en:en_US; do
     language="${pair%%:*}"; locale="${pair#*:}"
+    speak "$udid" "$label" "$language" "$locale"
     photograph "$udid" "$label-home-$language" "$language" "$locale" --athlth-compatibility-tab=0
     if [ "$label" = iphone ]; then
       photograph "$udid" "$label-feed-$language" "$language" "$locale" --athlth-compatibility-tab=0 --athlth-store-demo-feed

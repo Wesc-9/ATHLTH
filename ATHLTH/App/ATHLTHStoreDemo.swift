@@ -168,7 +168,7 @@ enum ATHLTHStoreDemo {
         let identifier = sessionID(week: week, day: day)
         let start = date(week: week, day: day, hour: 18)
         if calendar.isDate(start, inSameDayAs: now) {
-            var session = planned(identifier, tr("4 × 4 min intervals", "4 × 4 min intervaller"), .running,
+            var session = planned(identifier, tr("Intervals", "Intervaller"), .running,
                                   start: nextStart, minutes: 40, kilometers: 7)
             session.workoutBlocks = intervalBlocks
             return session
@@ -350,10 +350,11 @@ enum ATHLTHStoreDemo {
     // MARK: Feed
 
     static var feed: [SocialFeedItem] {
-        func item(_ number: Int, by person: Int, minutesAgo: Double, title: String, metadata: [String: String],
+        func item(_ number: Int, by person: Int, daysAgo: Int, hour: Int, minute: Int, title: String, metadata: [String: String],
                   likedBy: [Int]) -> SocialFeedItem? {
             guard let actor = people.first(where: { $0.number == person }) else { return nil }
-            let created = now.addingTimeInterval(-minutesAgo * 60)
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) ?? today
+            let created = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
             let activity = SocialActivityRecord(id: id(7000 + number), actorID: id(person), kind: "workout", title: title,
                                                 subtitle: nil, metadata: metadata, visibility: "friends", eventKey: nil,
                                                 workoutSessionID: nil, createdAt: created)
@@ -364,14 +365,14 @@ enum ATHLTHStoreDemo {
             return SocialFeedItem(activity: activity, actor: card(actor), reactions: reactions)
         }
         return [
-            item(1, by: 12, minutesAgo: 52, title: tr("Push day", "Bryst og triceps"), metadata: [
+            item(1, by: 15, daysAgo: 1, hour: 19, minute: 12, title: tr("Track night", "Kveld på banen"), metadata: [
+                "kind": "running", "duration_seconds": "2592", "distance_meters": "8210", "is_indoor": "false"
+            ], likedBy: [1, 11, 13, 16]),
+            item(2, by: 12, daysAgo: 1, hour: 17, minute: 5, title: tr("Push day", "Bryst og triceps"), metadata: [
                 "kind": "strength", "duration_seconds": "3120", "muscle_groups": "chest|triceps|shoulders",
                 "exercise_count": "6", "volume_kg": "5840"
-            ], likedBy: [1, 11, 13, 15]),
-            item(2, by: 15, minutesAgo: 190, title: tr("Morning run", "Morgentur"), metadata: [
-                "kind": "running", "duration_seconds": "2592", "distance_meters": "8210", "is_indoor": "false"
-            ], likedBy: [1, 12, 16]),
-            item(3, by: 13, minutesAgo: 1500, title: tr("Evening walk", "Kveldstur"), metadata: [
+            ], likedBy: [1, 13, 15]),
+            item(3, by: 13, daysAgo: 1, hour: 8, minute: 20, title: tr("Morning walk", "Morgentur"), metadata: [
                 "kind": "walking", "duration_seconds": "3480", "distance_meters": "5120", "is_indoor": "false"
             ], likedBy: [11, 12])
         ].compactMap { $0 }

@@ -283,7 +283,11 @@ enum ATHLTHShareMapRenderer {
         var total = 0.0
         var reached: [(index: Int, kilometer: Int)] = []
         for index in points.indices.dropFirst() {
-            total += MKMapPoint(points[index].coordinate).distance(to: MKMapPoint(points[index - 1].coordinate))
+            // Measured like the recorded distance. Projected map points came up
+            // short enough to drop the last mark of a route just past it.
+            let previous = points[index - 1], point = points[index]
+            total += CLLocation(latitude: point.latitude, longitude: point.longitude)
+                .distance(from: CLLocation(latitude: previous.latitude, longitude: previous.longitude))
             let kilometer = Int(total / 1_000)
             if kilometer > (reached.last?.kilometer ?? 0) { reached.append((index, kilometer)) }
         }

@@ -664,6 +664,15 @@ struct ATHLTHiPadStudioRootView: View {
                 }
             }
             #if targetEnvironment(simulator)
+            if ATHLTHStoreDemo.isActive {
+                // Store pictures in portrait: the whole home screen, no panels.
+                sidebarVisibility = .detailOnly
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(4))
+                    sidebarVisibility = .detailOnly
+                    showingInspector = false
+                }
+            }
             if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-preview"),
                ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-train-today"),
                selection != .train {

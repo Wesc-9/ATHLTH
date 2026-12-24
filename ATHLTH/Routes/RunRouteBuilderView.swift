@@ -18,6 +18,10 @@ struct RunRouteBuilderView: View {
     var onRouteSaved: (() -> Void)? = nil
     var onSavedRoute: ((TrainingRoute) -> Void)? = nil
     @StateObject private var searchLocation = HomeLocationStore()
+    /// Precise one-shot position for the location button in Start and Finish.
+    /// `searchLocation` is deliberately coarse and only biases search results.
+    @StateObject private var preciseLocation = ChallengeLocationStore()
+    @State private var locatingEndpoint: RunRouteMapPointMode?
     @State private var searchMapCenter: CLLocationCoordinate2D?
 
     @State private var startItem: MKMapItem?
@@ -519,7 +523,12 @@ struct RunRouteBuilderView: View {
                 model: startSearch,
                 selectedItem: startItem,
                 referenceCoordinate: searchLocation.location?.coordinate
-                    ?? searchMapCenter ?? initialSearchCenter
+                    ?? searchMapCenter ?? initialSearchCenter,
+                isLocating: locatingEndpoint == .start,
+                locationDisabled: locatingEndpoint != nil,
+                onUseCurrentLocation: {
+                    Task { await useCurrentLocation(for: .start) }
+                }
             ) { item in
                 rememberMapState()
                 startItem = item
@@ -539,7 +548,8 @@ struct RunRouteBuilderView: View {
                     selectedItem: nil,
                     referenceCoordinate: startItem?.placemark.coordinate
                         ?? searchLocation.location?.coordinate
-                        ?? searchMapCenter ?? initialSearchCenter
+                        ?? searchMapCenter ?? initialSearchCenter,
+                    onUseCurrentLocation: nil
                 ) { item in
                     addViaPoint(item)
                 }
@@ -555,7 +565,12 @@ struct RunRouteBuilderView: View {
                 selectedItem: endItem,
                 referenceCoordinate: startItem?.placemark.coordinate
                     ?? searchLocation.location?.coordinate
-                    ?? searchMapCenter ?? initialSearchCenter
+                    ?? searchMapCenter ?? initialSearchCenter,
+                isLocating: locatingEndpoint == .finish,
+                locationDisabled: locatingEndpoint != nil,
+                onUseCurrentLocation: {
+                    Task { await useCurrentLocation(for: .finish) }
+                }
             ) { item in
                 rememberMapState()
                 endItem = item
@@ -863,6 +878,41 @@ struct RunRouteBuilderView: View {
         let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
         item.name = name
         return item
+    }
+
+    /// Fills Start or Finish with a fresh position. A late answer never
+    /// replaces a point the athlete chose while the position was loading.
+    @MainActor
+    private func useCurrentLocation(for endpoint: RunRouteMapPointMode) async {
+        guard endpoint == .start || endpoint == .finish,
+              locatingEndpoint == nil else { return }
+        let previousItem = endpoint == .start ? startItem : endItem
+        locatingEndpoint = endpoint
+        let location = await preciseLocation.requestCurrentLocation()
+        locatingEndpoint = nil
+
+        let currentItem = endpoint == .start ? startItem : endItem
+        guard builderVisible, currentItem === previousItem else { return }
+        guard let coordinate = location?.coordinate,
+              CLLocationCoordinate2DIsValid(coordinate) else {
+            errorMessage = ATHLTHLocalization.choose(
+                english: "Could not find your exact position. Check that ATHLTH has access to Precise Location in iOS Settings, or search for an address.",
+                norwegian: "Fant ikke den nøyaktige posisjonen din. Sjekk at ATHLTH har tilgang til nøyaktig posisjon i iOS-innstillingene, eller søk etter en adresse.")
+            return
+        }
+
+        rememberMapState()
+        let item = mapItem(coordinate, name: ATHLTHLocalization.choose(
+            english: "My position", norwegian: "Min posisjon"))
+        if endpoint == .start {
+            startItem = item
+            startSearch.clear()
+        } else {
+            endItem = item
+            endSearch.clear()
+        }
+        invalidateCalculatedRoute()
+        await calculateRoutesIfReady(force: true)
     }
 
     /// A coordinate-only pin is still valid without network/geocoding access.
@@ -1671,7 +1721,11 @@ private struct RunRouteSearchField: View {
     @ObservedObject var model: RunRouteLocationSearchModel
     let selectedItem: MKMapItem?
     let referenceCoordinate: CLLocationCoordinate2D?
+    var isLocating = false
+    var locationDisabled = false
+    let onUseCurrentLocation: (() -> Void)?
     let onSelect: (MKMapItem) -> Void
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1694,6 +1748,7 @@ private struct RunRouteSearchField: View {
                                 : "",
                             text: $model.query
                         )
+                        .focused($isFocused)
                         .font(.subheadline)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
@@ -1716,6 +1771,32 @@ private struct RunRouteSearchField: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
+                }
+
+                if let onUseCurrentLocation {
+                    Button {
+                        isFocused = false
+                        onUseCurrentLocation()
+                    } label: {
+                        Group {
+                            if isLocating {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "location.fill")
+                                    .foregroundStyle(tint)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(locationDisabled)
+                    // Full tap target without making the field taller.
+                    .padding(.vertical, -6)
+                    .padding(.trailing, -8)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Use my position for \(title)",
+                        norwegian: "Bruk min posisjon for \(title)"))
                 }
             }
             .padding(.horizontal, 11)

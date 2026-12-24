@@ -1642,7 +1642,7 @@ extension WatchRouteStore {
                                               baselineDays: 28, updatedAt: now))
         todayWorkouts = [WatchTodayWorkoutTransfer(
             planID: UUID(), workoutID: UUID(),
-            title: ATHLTHLocalization.choose(english: "4 × 4 min intervals", norwegian: "4 × 4 min intervaller"),
+            title: ATHLTHLocalization.choose(english: "Intervals", norwegian: "Intervaller"),
             summary: "", kind: .running, scheduledStart: evening, durationMinutes: 40, updatedAt: now)]
     }
 }

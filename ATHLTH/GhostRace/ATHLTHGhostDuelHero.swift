@@ -138,9 +138,9 @@ struct ATHLTHGhostDuelHero: View {
     private func numbers(_ state: ATHLTHGhostDuelState) -> some View {
         HStack(alignment: .top, spacing: 8) {
             if let target = state.targetMeters {
-                number(tr("Left", "Igjen"), String(format: "%.2f km", max(0, target - state.meters) / 1_000))
+                number(tr("Left", "Igjen"), ATHLTHMetricText.kilometers(max(0, target - state.meters) / 1_000, digits: 2))
             } else {
-                number(tr("Distance", "Distanse"), String(format: "%.2f km", state.meters / 1_000))
+                number(tr("Distance", "Distanse"), ATHLTHMetricText.kilometers(state.meters / 1_000, digits: 2))
             }
             number(tr("Pace now", "Fart nå"), currentPace.map { ATHLTHGhostDuelState.pace($0) + " /km" } ?? "—")
             if let pace = state.paceToWin {

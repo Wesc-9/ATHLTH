@@ -125,7 +125,8 @@ final class ATHLTHStoreDemoScroller: NSObject {
     private var started: CFTimeInterval = 0
     private var origin: CGFloat = 0
     private var distance: CGFloat = 0
-    private let seconds: CFTimeInterval = 6
+    /// Slow here and twice as fast in the finished clip, which hides hitches.
+    private let seconds: CFTimeInterval = 12
 
     /// The recording starts well before this, so the whole movement is caught.
     func run(_ distance: Double) async {

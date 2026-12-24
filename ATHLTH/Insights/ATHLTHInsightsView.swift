@@ -458,9 +458,11 @@ struct ATHLTHInsightsView: View {
                     .font(.system(size: 20, weight: .medium, design: .serif))
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                 Spacer(minLength: 2)
-                Text(Date.now.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHTrainDesign.secondary)
+                if !ATHLTHStoreDemoGate.isActive {
+                    Text(Date.now.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                }
             }
 
             HStack(alignment: .center, spacing: 17) {
