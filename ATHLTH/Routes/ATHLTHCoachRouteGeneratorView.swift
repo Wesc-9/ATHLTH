@@ -97,6 +97,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var mapCues: [ATHLTHExploreRouteMapPolicy.Cue] = []
     @State private var showingSettings = true
+    @State private var showingMoreOptions = false
     @State private var showingFullMap = false
     @State private var showingStartPicker = false
     @State private var showingPersonalization = false
@@ -620,7 +621,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     }
                 }
 
-                Section(tr("Terrain and surroundings", "Underlag og omgivelser")) {
+                Section {
+                    DisclosureGroup(isExpanded: $showingMoreOptions) {
                     Picker(tr("Preferred surface", "Ønsket underlag"),
                            selection: $brief.surface) {
                         ForEach(ATHLTHCoachRouteBrief.Surface.allCases) {
@@ -661,8 +663,17 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             Text(elevation.title).tag(elevation)
                         }
                     }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(tr("More options", "Flere valg"))
+                            // Shown while closed, so nothing affects the route unseen.
+                            Text(moreOptionsSummary)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("athlth-coach-route-more-options")
+                } footer: {
                     Text(tr("Elevation is estimated with Kartverket. Route coordinates are sent to the terrain service when you create a route.", "Høydeprofil beregnes med Kartverket når du lager en rute. Rutekoordinater sendes til høydetjenesten."))
-                        .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 if brief.validationMessage != nil || failureMessage != nil {
@@ -677,6 +688,16 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         }
                     }
                 }
+    }
+
+    private var moreOptionsSummary: String {
+        var parts = [tr("Surface", "Underlag") + ": " + brief.surface.title.lowercased()]
+        if brief.setting != .any { parts.append(brief.setting.title) }
+        parts += ATHLTHCoachRouteBrief.Surrounding.allCases.filter { brief.surroundings.contains($0) }.map(\.title)
+        if brief.elevation != .any { parts.append(brief.elevation.title) }
+        if brief.avoidBusyRoads { parts.append(tr("Quiet roads", "Lite trafikk")) }
+        if preferNewRoutes { parts.append(tr("New routes", "Nye ruter")) }
+        return parts.joined(separator: " · ")
     }
 
     private static let standardDistances = [0.8] + Array(stride(from: 1.0, through: 30.0, by: 0.5))

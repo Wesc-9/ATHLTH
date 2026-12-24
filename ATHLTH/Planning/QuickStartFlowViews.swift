@@ -2011,12 +2011,9 @@ struct RunQuickStartSheet: View {
                     }
                 }
             }
-            .onChange(of: showingDetailedWorkoutBuilder) { _, showing in
-                if showing && routeBuilderPhase != nil { keepRouteForBuilder() }
-            }
-            .onChange(of: isAdvancedSetup) { _, advanced in
-                if advanced { keepRouteForBuilder() }
-            }
+            .modifier(ATHLTHKeepRouteForBuilder(
+                builderNeedsRoute: showingDetailedWorkoutBuilder && routeBuilderPhase != nil,
+                advancedSetup: isAdvancedSetup, keep: keepRouteForBuilder))
             .sheet(isPresented: $showingRoutes) {
                 NavigationStack {
                     RouteLibraryListView(source: .mine, savingRouteIsOptional: !isAdvancedSetup, onSelect: { route in
@@ -3366,7 +3363,9 @@ struct RunQuickStartSheet: View {
     private func keepRouteForBuilder() {
         guard let selectedRoute,
               !session.savedRoutes.contains(where: { $0.id == selectedRoute.id }) else { return }
-        session.addImportedRoute(selectedRoute)
+        var kept = selectedRoute
+        kept.visibility = .privateOnly
+        session.addImportedRoute(kept)
     }
 
     private func useRouteInRun(_ route: TrainingRoute) {
@@ -3873,6 +3872,8 @@ struct RunQuickStartSheet: View {
                 launchFailure = failure
             } else {
                 if direct != nil { directRunLaunchCompleted = true }
+                ATHLTHUnsavedTrainedRoute.remember(configuration.route,
+                    savedRouteIDs: Set(session.savedRoutes.map(\.id)), owner: session.profile.userID)
                 if plannedSession == nil && mode == .free && !forceBasicSetup && !isAdvancedSetup {
                     settings.defaultFreeRunEnvironment = runEnvironment
                 }
@@ -4801,12 +4802,9 @@ struct WalkQuickStartSheet: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { showingWalkingExercises = false } } }
                 }
             }
-            .onChange(of: showingWalkBuilder) { _, showing in
-                if showing { keepRouteForBuilder() }
-            }
-            .onChange(of: isAdvancedSetup) { _, advanced in
-                if advanced { keepRouteForBuilder() }
-            }
+            .modifier(ATHLTHKeepRouteForBuilder(
+                builderNeedsRoute: showingWalkBuilder,
+                advancedSetup: isAdvancedSetup, keep: keepRouteForBuilder))
             .sheet(isPresented: $showingWalkingRoutes) {
                 NavigationStack {
                     RouteLibraryListView(source: .mine, quickStartActivity: .walking, savingRouteIsOptional: !isAdvancedSetup, onSelect: { route in
@@ -4896,7 +4894,9 @@ struct WalkQuickStartSheet: View {
     private func keepRouteForBuilder() {
         guard let selectedWalkingRoute,
               !session.savedRoutes.contains(where: { $0.id == selectedWalkingRoute.id }) else { return }
-        session.addImportedRoute(selectedWalkingRoute)
+        var kept = selectedWalkingRoute
+        kept.visibility = .privateOnly
+        session.addImportedRoute(kept)
     }
 
     private func walkSelectedRouteCard(_ route: TrainingRoute) -> some View {
@@ -5179,6 +5179,8 @@ struct WalkQuickStartSheet: View {
                 launchFailure = failure
             } else {
                 if snapshot != nil { directWalkLaunchCompleted = true }
+                ATHLTHUnsavedTrainedRoute.remember(configuration.route,
+                    savedRouteIDs: Set(session.savedRoutes.map(\.id)), owner: session.profile.userID)
                 dismiss()
             }
         }

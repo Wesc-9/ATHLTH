@@ -1324,6 +1324,7 @@ struct PostWorkoutReviewView: View {
         self.initialVisibilityOverride = initialVisibilityOverride
     }
 
+    @State private var trainedRoute: TrainingRoute?
     @State private var visibility: ProfileVisibility = .privateOnly
     @State private var descriptionText = ""
     @State private var reviewName: String? = nil
@@ -1367,6 +1368,11 @@ struct PostWorkoutReviewView: View {
                         bestKilometer: completionHealthDistanceSplits.map(\.durationSeconds).min(),
                         partners: social.acceptedTrainingPartnerNames(for: workout.id)),
                         prominent: true)
+                    if let trainedRoute {
+                        ATHLTHKeepTrainedRouteCard(route: trainedRoute, owner: session.profile.userID) {
+                            self.trainedRoute = nil
+                        }
+                    }
                     if workout.isSports {
                         ATHLTHUnifiedCard {
                             Picker(ATHLTHLocalization.choose(english: "Sport", norwegian: "Idrett"), selection: $selectedSportCategory) {
@@ -1694,6 +1700,7 @@ struct PostWorkoutReviewView: View {
                 // Let the summary mount before loading detailed history.
                 await Task.yield()
                 guard !Task.isCancelled else { return }
+                loadTrainedRoute()
                 loadReviewedRunningMinutes()
                 async let reviewLoad: Void =
                     loadExistingReview()
@@ -4673,6 +4680,15 @@ struct PostWorkoutReviewView: View {
         case .publicProfile:
             Text("Visible on your ATHLTH profile to people allowed to view public activity.")
         }
+    }
+
+    private func loadTrainedRoute() {
+        guard session.signedIn, !workout.isSports,
+              workout.activity == .running || workout.activity == .walking else { return }
+        trainedRoute = ATHLTHUnsavedTrainedRoute.route(
+            workoutStartedAt: workout.startDate,
+            savedRouteIDs: Set(session.savedRoutes.map(\.id)),
+            owner: session.profile.userID)
     }
 
     @MainActor

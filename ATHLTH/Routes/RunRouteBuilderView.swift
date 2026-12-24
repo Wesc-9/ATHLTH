@@ -62,6 +62,7 @@ struct RunRouteBuilderView: View {
     @State private var isSavingRoute = false
     @State private var completedSave: TrainingRoute?
     @State private var showingCoachRouteGenerator = false
+    @State private var routeToTrain: TrainingRoute?
 
     private var selectedAlternative: RunRouteAlternative? {
         guard let outbound = alternatives.first(where: { $0.id == selectedAlternativeID })
@@ -1248,6 +1249,31 @@ struct RunRouteBuilderView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
             }
+            HStack(spacing: 10) {
+            if !selectsRouteForWorkout {
+                // Asks after the workout whether the route is worth keeping.
+                Button {
+                    routeToTrain = makeRoute()
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"),
+                          systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 50)
+                        .background(
+                            ATHLTHPlanDesign.selectedSurface,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedAlternative == nil || isCalculating || isSavingRoute || completedSave != nil)
+                .opacity(selectedAlternative == nil || isCalculating || isSavingRoute ? 0.55 : 1)
+                .accessibilityIdentifier("athlth-route-builder-train-now")
+                .sheet(item: $routeToTrain) { route in
+                    ATHLTHRouteQuickTrainSheet(route: route)
+                }
+            }
             Button(action: saveRoute) {
                 Label(
                     isSavingRoute
@@ -1268,6 +1294,7 @@ struct RunRouteBuilderView: View {
             .buttonStyle(.plain)
             .disabled(selectedAlternative == nil || isCalculating || isSavingRoute || completedSave != nil)
             .opacity(selectedAlternative == nil || isCalculating || isSavingRoute ? 0.55 : 1)
+            }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
@@ -1668,8 +1695,8 @@ struct RunRouteBuilderView: View {
         )
     }
 
-    private func saveRoute() {
-        guard !isSavingRoute, completedSave == nil, let selectedAlternative else { return }
+    private func makeRoute() -> TrainingRoute? {
+        guard let selectedAlternative else { return nil }
 
         let coordinates = selectedAlternative.coordinates.enumerated().map {
             RouteCoordinate(
@@ -1680,7 +1707,7 @@ struct RunRouteBuilderView: View {
             )
         }
 
-        let route = TrainingRoute(
+        return TrainingRoute(
             id: UUID(),
             ownerID: session.profile.userID,
             title: effectiveRouteTitle,
@@ -1700,6 +1727,10 @@ struct RunRouteBuilderView: View {
             hideSharedStartNearHome: hideSharedStartNearHome,
             hideSharedEndNearHome: hideSharedEndNearHome
         )
+    }
+
+    private func saveRoute() {
+        guard !isSavingRoute, completedSave == nil, let route = makeRoute() else { return }
 
         if selectsRouteForWorkout && savingRouteIsOptional && !savesRouteForLater {
             // Not saved, so nothing is published either.
