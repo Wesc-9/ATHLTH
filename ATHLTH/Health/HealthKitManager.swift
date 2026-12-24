@@ -4681,6 +4681,75 @@ final class HealthKitManager: ObservableObject {
             )
         }
 
+        // What each record had to beat: the best result that is older.
+        func earlier(_ record: HealthPersonalRecord, _ activities: Set<HKWorkoutActivityType>?) -> [HKWorkout] {
+            workouts.filter { workout in
+                guard workout.startDate < record.date else { return false }
+                return activities?.contains(workout.workoutActivityType) ?? true
+            }
+        }
+        func distance(_ record: HealthPersonalRecord, _ activities: Set<HKWorkoutActivityType>) -> Double? {
+            earlier(record, activities).compactMap(\.athlthDistanceMeters).max()
+        }
+        func duration(_ record: HealthPersonalRecord, _ activities: Set<HKWorkoutActivityType>?) -> Double? {
+            earlier(record, activities).map(\.duration).max()
+        }
+        func measured(_ workout: HKWorkout) -> Bool {
+            workout.metadata?[HKMetadataKeyWasUserEntered] as? Bool != true
+        }
+        func pace(_ record: HealthPersonalRecord, _ activity: HKWorkoutActivityType, minimum: TimeInterval) -> Double? {
+            let values = earlier(record, [activity]).compactMap { workout -> Double? in
+                guard measured(workout), let meters = workout.athlthDistanceMeters,
+                      meters >= 1_000, workout.duration >= minimum else { return nil }
+                return workout.duration * 1_000 / meters
+            }
+            return values.filter { (150...1_200).contains($0) }.min()
+        }
+        func total(_ record: HealthPersonalRecord, _ identifier: HKQuantityTypeIdentifier, _ unit: HKUnit) -> Double? {
+            guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return nil }
+            let values = earlier(record, nil).compactMap { workout -> Double? in
+                guard let quantity = workout.statistics(for: type)?.sumQuantity() else { return nil }
+                return Self.safeDoubleValue(quantity, unit: unit)
+            }
+            return values.max()
+        }
+        func previousBest(_ record: HealthPersonalRecord) -> Double? {
+            let routes = runningPerformance.filter { $0.startDate < record.date }
+            switch record.kind {
+            case .fastest400M, .fastest800M, .fastest1K, .fastestMile, .fastest3K, .fastest5K, .fastest10K,
+                 .fastest15K, .fastest10Mile, .fastestHalfMarathon, .fastestMarathon:
+                return routes.compactMap { $0.duration(for: record.kind) }.min()
+            case .fastestFiveMinutePace:
+                return routes.compactMap(\.fastestFiveMinutePace).filter { (150...1_200).contains($0) }.min()
+            case .fastestTenMinutePace:
+                return routes.compactMap(\.fastestTenMinutePace).filter { (150...1_200).contains($0) }.min()
+            case .mostRunningElevationGain:
+                return routes.compactMap(\.ascentMeters).max()
+            case .bestRunningAveragePace: return pace(record, .running, minimum: 180)
+            case .bestWalkingAveragePace: return pace(record, .walking, minimum: 300)
+            case .longestRun: return distance(record, [.running])
+            case .longestRide: return distance(record, [.cycling])
+            case .longestWalkOrHike: return distance(record, [.walking, .hiking])
+            case .longestSwim: return distance(record, [.swimming])
+            case .longestRunningDuration:
+                return earlier(record, [.running]).filter(measured).map(\.duration).max()
+            case .longestWorkout: return duration(record, nil)
+            case .longestStrengthWorkout:
+                return duration(record, [.traditionalStrengthTraining, .functionalStrengthTraining])
+            case .longestHIITWorkout: return duration(record, [.highIntensityIntervalTraining])
+            case .longestRowingWorkout: return duration(record, [.rowing])
+            case .longestEllipticalWorkout: return duration(record, [.elliptical])
+            case .longestStairClimbingWorkout: return duration(record, [.stairClimbing])
+            case .longestYogaWorkout: return duration(record, [.yoga])
+            case .longestCoreWorkout: return duration(record, [.coreTraining])
+            case .mostActiveCalories: return total(record, .activeEnergyBurned, .kilocalorie())
+            case .mostStepsInWorkout: return total(record, .stepCount, .count())
+            }
+        }
+        for index in records.indices {
+            records[index].previousValue = previousBest(records[index])
+        }
+
         personalRecordsCache = (records, Date())
         return records
     }

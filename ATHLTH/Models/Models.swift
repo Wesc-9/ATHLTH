@@ -425,6 +425,8 @@ struct HealthPersonalRecord: Identifiable, Equatable {
     let kind: HealthPersonalRecordKind
     let value: Double
     let date: Date
+    /// The best result before this one, when the history holds one.
+    var previousValue: Double? = nil
 
     var formattedValue: String {
         switch kind {
@@ -432,7 +434,7 @@ struct HealthPersonalRecord: Identifiable, Equatable {
              .longestRide,
              .longestWalkOrHike,
              .longestSwim:
-            return String(format: "%.1f km", value / 1_000)
+            return ATHLTHRecordFormat.distance(value)
 
         case .bestRunningAveragePace,
              .fastestFiveMinutePace,
@@ -481,10 +483,7 @@ struct HealthPersonalRecord: Identifiable, Equatable {
              .longestStairClimbingWorkout,
              .longestYogaWorkout,
              .longestCoreWorkout:
-            let totalMinutes = Int((value / 60).rounded())
-            let hours = totalMinutes / 60
-            let minutes = totalMinutes % 60
-            return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes) min"
+            return ATHLTHRecordFormat.duration(value)
 
         case .mostActiveCalories:
             return "\(Int(value.rounded())) kcal"

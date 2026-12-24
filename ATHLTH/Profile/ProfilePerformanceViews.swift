@@ -1045,14 +1045,8 @@ enum ProfileFeaturedRecordKind:
                 meters / 1_000
 
             return kilometers >= 100
-                ? String(
-                    format: "%.1f km",
-                    kilometers
-                )
-                : String(
-                    format: "%.2f km",
-                    kilometers
-                )
+                ? ATHLTHRecordFormat.distance(meters)
+                : ATHLTHRecordFormat.distance(meters, digits: 2)
 
         case .bestWeeklyRunningDistance:
             return bestWeeklyRunningDistanceValue(
@@ -1340,15 +1334,15 @@ enum ProfileFeaturedRecordKind:
         }
 
         if kilograms >= 1_000_000 {
-            return String(
-                format: "%.2fM kg",
+            return ATHLTHLocalization.format(
+                english: "%.2fM kg", norwegian: "%.2f mill. kg",
                 kilograms / 1_000_000
             )
         }
 
         if kilograms >= 1_000 {
-            return String(
-                format: "%.1fk kg",
+            return ATHLTHLocalization.format(
+                english: "%.1fk kg", norwegian: "%.1f tonn",
                 kilograms / 1_000
             )
         }
@@ -1360,8 +1354,8 @@ enum ProfileFeaturedRecordKind:
             )
         }
 
-        return String(
-            format: "%.1f kg",
+        return ATHLTHLocalization.format(
+            english: "%.1f kg", norwegian: "%.1f kg",
             kilograms
         )
     }
@@ -7532,14 +7526,14 @@ private func formatDistance(_ meters: Double?) -> String {
     let kilometers = meters / 1_000
 
     if kilometers >= 1_000 {
-        return String(format: "%.0f km", kilometers)
+        return ATHLTHRecordFormat.distance(meters, digits: 0)
     }
 
     if kilometers >= 100 {
-        return String(format: "%.1f km", kilometers)
+        return ATHLTHRecordFormat.distance(meters)
     }
 
-    return String(format: "%.2f km", kilometers)
+    return ATHLTHRecordFormat.distance(meters, digits: 2)
 }
 
 private func formatDuration(_ duration: TimeInterval?) -> String {
@@ -7551,7 +7545,7 @@ private func formatDuration(_ duration: TimeInterval?) -> String {
 
     if hours > 0 {
         return ATHLTHLocalization.isNorwegian
-            ? "\(hours)t \(minutes)m"
+            ? "\(hours) t \(minutes) min"
             : "\(hours)h \(minutes)m"
     }
 
@@ -7571,7 +7565,7 @@ private func formatLongDuration(_ duration: TimeInterval) -> String {
 
     if hours > 0 {
         return ATHLTHLocalization.isNorwegian
-            ? "\(hours)t \(minutes)m"
+            ? "\(hours) t \(minutes) min"
             : "\(hours)h \(minutes)m"
     }
 

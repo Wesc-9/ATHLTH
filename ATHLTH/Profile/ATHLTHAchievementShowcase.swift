@@ -144,7 +144,7 @@ struct ATHLTHShowcaseShelf: View {
         switch item {
         case .record(let kind):
             VStack(spacing: 4) {
-                ATHLTHRecordMark(kind: kind, size: 44, onDark: onDark)
+                ATHLTHRecordMark(kind: kind)
                     .padding(.bottom, 2)
                 Text(recordValues[kind] ?? "—")
                     .font(.subheadline.weight(.semibold))

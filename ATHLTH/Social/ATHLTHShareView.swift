@@ -21,6 +21,8 @@ struct ATHLTHSharePayload: Identifiable {
     var text: String? = nil
     /// Content for friends only never gets a public picture.
     var friendsOnly = false
+    /// A personal record is shown as its own metal piece.
+    var recordKind: ProfileFeaturedRecordKind? = nil
 
     static func content(owner: UUID, draft: MessageShareDraft, friendsOnly: Bool = false) -> Self {
         .init(owner: owner, title: draft.subtitle ?? "", value: draft.title, icon: draft.kind.systemImage,
@@ -38,9 +40,10 @@ struct ATHLTHSharePayload: Identifiable {
         .init(owner: owner, title: title, value: value, icon: icon, kindLabel: kind, trophy: nil, text: text)
     }
 
-    static func record(owner: UUID, kind: ProfileFeaturedRecordKind, value: String) -> Self {
-        .init(owner: owner, title: kind.title, value: value, icon: kind.icon,
-              kindLabel: ATHLTHLocalization.choose(english: "Personal record", norwegian: "Personlig rekord"), trophy: nil)
+    static func record(owner: UUID, kind: ProfileFeaturedRecordKind, value: String, details: String? = nil) -> Self {
+        .init(owner: owner, title: kind.showcaseTitle, value: value, icon: kind.icon,
+              kindLabel: ATHLTHLocalization.choose(english: "Personal record", norwegian: "Personlig rekord"), trophy: nil,
+              details: details, recordKind: kind)
     }
 
     static func award(owner: UUID, trophy: TrophyProgressItem) -> Self {
@@ -74,6 +77,7 @@ struct ATHLTHSharePayload: Identifiable {
     }
 
     private static let ghostLabel = "Ghost Race"
+    var isFinishedPicture: Bool { link != nil || recordKind != nil || trophy != nil }
     var isGhostRace: Bool { kindLabel == Self.ghostLabel }
 
     var isShareable: Bool {
@@ -117,18 +121,23 @@ private struct ATHLTHShareArtwork: View {
             Group {
                 if let code {
                     profileCode(code)
+                } else if let kind = payload.recordKind {
+                    award(label: payload.kindLabel, heading: payload.value, headingSize: 68, title: payload.title, note: payload.details) {
+                        ATHLTHRecordMark(kind: kind, size: 268)
+                            .shadow(color: .black.opacity(0.45), radius: 15, y: 11)
+                    }
+                } else if let trophy = payload.trophy {
+                    award(label: payload.kindLabel, heading: payload.title, headingSize: 36, title: payload.value, note: nil) {
+                        ATHLTHTrophyCoreView(trophy: trophy, size: 250)
+                    }
                 } else {
                     VStack(spacing: 14) {
                         ATHLTHShareOfficialBrand(ink: ink.color)
-                        if let trophy = payload.trophy {
-                            ATHLTHTrophyCoreView(trophy: trophy, size: 124)
-                        } else {
-                            Image(systemName: payload.icon)
-                                .font(.system(size: 40, weight: .medium))
-                                .frame(width: 84, height: 84)
-                                .background(ink.color.opacity(0.13), in: Circle())
-                                .overlay { Circle().strokeBorder(ink.color.opacity(0.42), lineWidth: 1) }
-                        }
+                        Image(systemName: payload.icon)
+                            .font(.system(size: 40, weight: .medium))
+                            .frame(width: 84, height: 84)
+                            .background(ink.color.opacity(0.13), in: Circle())
+                            .overlay { Circle().strokeBorder(ink.color.opacity(0.42), lineWidth: 1) }
                         Text(payload.kindLabel.uppercased())
                             .font(.system(size: 12, weight: .semibold)).tracking(2).opacity(0.85)
                         Text(payload.value).font(.system(size: 46, weight: .semibold)).tracking(-1)
@@ -147,6 +156,29 @@ private struct ATHLTHShareArtwork: View {
         }
         .frame(width: 360, height: height)
         .clipped()
+    }
+
+    /// Records, medals and trophies: the piece itself is the picture.
+    private func award<Piece: View>(label: String, heading: String, headingSize: CGFloat, title: String, note: String?,
+                                    @ViewBuilder piece: () -> Piece) -> some View {
+        VStack(spacing: 0) {
+            piece().padding(.bottom, 24)
+            Text(label.uppercased())
+                .font(.system(size: 12, weight: .semibold)).tracking(3).opacity(0.75)
+            Text(heading)
+                .font(.system(size: headingSize, weight: .semibold)).tracking(-1)
+                .monospacedDigit().lineLimit(2).minimumScaleFactor(0.45)
+                .padding(.top, 5)
+            Text(title)
+                .font(.system(size: 21, weight: .medium, design: .serif))
+                .lineLimit(2).minimumScaleFactor(0.65)
+                .padding(.top, 3)
+            if let note {
+                Text(note).font(.system(size: 14, weight: .medium)).opacity(0.78)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                    .padding(.top, 9)
+            }
+        }
     }
 
     /// The plate carries the name of the app and the mark, so only the person
@@ -235,8 +267,8 @@ struct ATHLTHShareView: View {
     init(payload: ATHLTHSharePayload, showsDone: Bool = true) {
         self.payload = payload
         self.showsDone = showsDone
-        // A profile card is a finished picture; results start as a clear layer.
-        _background = State(initialValue: payload.link == nil ? .transparent : .midnight)
+        // Finished pictures start on Midnight; other results start as a clear layer.
+        _background = State(initialValue: payload.isFinishedPicture ? .midnight : .transparent)
     }
 
     private struct FriendTarget: Identifiable {
@@ -253,7 +285,7 @@ struct ATHLTHShareView: View {
     /// A clear image is trimmed; the others fill a whole story.
     private var exportHeight: CGFloat {
         guard background == .transparent else { return 640 }
-        return payload.link == nil ? 420 : 500
+        return payload.isFinishedPicture ? 500 : 420
     }
 
     private func artwork(height: CGFloat, photo: UIImage?) -> ATHLTHShareArtwork {
