@@ -582,7 +582,7 @@ struct OnboardingFlowView: View {
             norwegian: "Din kropp. Dine data. Din fremgang."
         )
 
-        return VStack(spacing: 13 * scale) {
+        return VStack(spacing: 18 * scale) {
             // Lit like the light strip in the ceiling of the photo: warm white
             // with a faint amber glow close to the letters.
             accountLockup(scale: scale)
