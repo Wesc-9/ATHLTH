@@ -1837,6 +1837,36 @@ final class ExerciseLibraryStore: ObservableObject {
         persistCustomExercises()
     }
 
+    var libraryOwnerID: UUID? { accountID }
+
+    /// Exercises that came from the account, changed or made on another phone.
+    func storeAccountCopies(_ exercises: [Exercise]) {
+        let own = exercises.filter { $0.origin == .custom && $0.ownerID == accountID && accountID != nil }
+        guard !own.isEmpty else { return }
+        let ids = Set(own.map(\.id))
+        customExercises.removeAll { ids.contains($0.id) }
+        customExercises += own.map { exercise in
+            ExerciseLibraryEntry(
+                id: exercise.id,
+                exercise: exercise,
+                source: .custom,
+                sourceIdentifier: nil,
+                summary: nil,
+                tips: [],
+                category: "custom",
+                difficulty: nil,
+                bodyPart: exercise.primaryMuscles.first,
+                imageStartURL: exercise.imageURL,
+                imagePeakURL: nil
+            )
+        }
+        customExercises.sort {
+            $0.canonicalName.localizedCaseInsensitiveCompare($1.canonicalName) == .orderedAscending
+        }
+        invalidateDerivedCaches()
+        persistCustomExercises()
+    }
+
     func deleteCustomExercise(_ id: UUID) {
         // Never mutate another account's private exercise through a stale
         // library selection after switching users.
@@ -1852,6 +1882,7 @@ final class ExerciseLibraryStore: ObservableObject {
 
         let videoURL = customExercises.first(where: { $0.id == id })?.exercise.videoURL
         customExercises.removeAll { $0.id == id }
+        if let accountID { ATHLTHAccountLibraryDeletions.record(.exercise, id, userID: accountID) }
         ExerciseStudioVideoStorage.discardOwnedVideo(videoURL)
         invalidateDerivedCaches()
         persistCustomExercises()
@@ -2992,7 +3023,7 @@ final class ExerciseLibraryStore: ObservableObject {
         )
     }
 
-    private static var customMediaDirectory: URL? {
+    static var customMediaDirectory: URL? {
         storageDirectory?.appendingPathComponent(
             "CustomMedia",
             isDirectory: true

@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The official logo with the name under it, lit like the light strip in the
 /// ceiling of the sign-in photo: warm white with a faint amber glow close to the
-/// letters. During the opening it starts as a small logo in the middle of the
-/// screen and ends exactly here.
+/// letters. During the opening it starts as the very small logo of the start image
+/// and ends exactly here.
 struct OnboardingLoginLockup: View, Animatable {
     var time: Double
     let scale: CGFloat
@@ -40,6 +40,11 @@ struct OnboardingLoginLockup: View, Animatable {
     /// The middle of the logo itself, which it grows around.
     private static let logoMiddle = UnitPoint(x: 0.5, y: 0.234)
 
+    /// The logo is 46 of the 160 points the drawing is wide.
+    private var startScale: Double {
+        Double(ATHLTHLaunchView.markWidth / (46 * scale))
+    }
+
     private var width: CGFloat { 160 * scale }
     private var height: CGFloat { 74.8 * scale }
 
@@ -57,12 +62,23 @@ struct OnboardingLoginLockup: View, Animatable {
 
                     let left = CGFloat(1 - OnboardingIntro.travel(time))
 
-                    opening
-                        .scaleEffect(
-                            OnboardingIntro.logoScale(time),
-                            anchor: Self.logoMiddle
-                        )
-                        .offset(y: (screenMiddle - place) * left)
+                    ZStack {
+                        opening
+                            .scaleEffect(
+                                OnboardingIntro.logoScale(time, from: startScale),
+                                anchor: Self.logoMiddle
+                            )
+                            .opacity(1 - OnboardingIntro.daylight(time))
+                        // The dark logo of the start image, in the same place.
+                        Image("LaunchMark")
+                            .position(
+                                x: width * Self.logoMiddle.x,
+                                y: height * Self.logoMiddle.y
+                            )
+                            .opacity(OnboardingIntro.daylight(time))
+                    }
+                    .frame(width: width, height: height)
+                    .offset(y: (screenMiddle - place) * left)
                 }
                 .transition(.identity)
             }

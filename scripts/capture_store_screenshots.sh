@@ -135,7 +135,7 @@ films() { # udid
 # First single moments of the opening, then the whole start as a film.
 opening() { # udid, label
   local udid="$1" label="$2" moment file raw log recorder wait_for
-  for moment in 0.2 0.55 1.3 1.5 1.8 2.1 3; do
+  for moment in -0.5 -0.2 0.2 0.55 1.3 1.5 1.8 2.1 3; do
     file="opening-$label-$moment"
     bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
     bounded 240 xcrun simctl launch "$udid" "$BUNDLE" "--athlth-intro-time=$moment" \
@@ -144,13 +144,18 @@ opening() { # udid, label
     bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png" || true
   done
   save "opening $label, single moments"
-  for file in "opening-$label-1" "opening-$label-2"; do
+  # The first film is thrown away: the first start after an install is slow.
+  # The last one is the start for someone who is signed in.
+  for file in "opening-$label-1" "opening-$label-2" "start-$label"; do
+    local kind=()
+    [ "$file" = "start-$label" ] && kind=(--athlth-compatibility-preview --athlth-store-demo --athlth-iphone-production-root-smoke)
     bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
     raw="${RUNNER_TEMP:-/tmp}/$file.mov"; log="$raw.log"; rm -f "$raw"
     xcrun simctl io "$udid" recordVideo --codec=h264 --force "$raw" > "$log" 2>&1 &
     recorder=$!
     for wait_for in $(seq 1 60); do grep -q "Recording started" "$log" && break; sleep 0.5; done
-    bounded 240 xcrun simctl launch "$udid" "$BUNDLE" -AppleLanguages "(nb)" -AppleLocale nb_NO -settings.language nb || true
+    bounded 240 xcrun simctl launch "$udid" "$BUNDLE" ${kind[@]+"${kind[@]}"} \
+      -AppleLanguages "(nb)" -AppleLocale nb_NO -settings.language nb || true
     sleep 14
     kill -INT "$recorder" || true
     for wait_for in $(seq 1 45); do kill -0 "$recorder" 2>/dev/null || break; sleep 1; done

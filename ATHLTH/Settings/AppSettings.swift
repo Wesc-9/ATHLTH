@@ -1359,6 +1359,90 @@ final class AppSettingsStore: ObservableObject {
         defaults.set([language.rawValue], forKey: "AppleLanguages")
     }
 
+    /// Show choices that arrived from the account. They are already in storage,
+    /// so they are read again without being saved as a new local change.
+    func reloadAccountPreferences() {
+        let fresh = AppSettingsStore(defaults: defaults)
+        isInitializing = true
+        defer {
+            isInitializing = false
+            ATHLTHWorkoutScreenAwake.refresh()
+        }
+        func take<Value: Equatable>(_ path: ReferenceWritableKeyPath<AppSettingsStore, Value>) {
+            if self[keyPath: path] != fresh[keyPath: path] { self[keyPath: path] = fresh[keyPath: path] }
+        }
+        take(\.language)
+        take(\.measurementPreference)
+        take(\.timeFormatPreference)
+        take(\.appearance)
+        take(\.defaultActivityVisibility)
+        take(\.hideRouteStartAndEnd)
+        take(\.profileSetupPromptDismissed)
+        take(\.profileSetupCompleted)
+        take(\.showTrainingFocusOnProfile)
+        take(\.showTrainingStatusOnProfile)
+        take(\.showCurrentGoalOnProfile)
+        take(\.showProfileStatsOnProfile)
+        take(\.showPerformanceStatsOnProfile)
+        take(\.showWorkoutHistoryOnProfile)
+        take(\.lastRunAdvancedSetup)
+        take(\.lastWalkAdvancedSetup)
+        take(\.lastStrengthAdvancedSetup)
+        take(\.autoPauseOutdoorWorkouts)
+        take(\.defaultFreeRunEnvironment)
+        take(\.keepWorkoutScreenAwake)
+        take(\.dimWorkoutScreen)
+        take(\.dimWorkoutDelaySeconds)
+        take(\.dimWorkoutBrightnessPercent)
+        take(\.quickRunStartCountdown)
+        take(\.externalWorkoutImportMode)
+        take(\.autoPublishCompletedWorkouts)
+        take(\.workoutSharingChoiceCompleted)
+        take(\.audioCuesEnabled)
+        take(\.hapticCuesEnabled)
+        take(\.achievementEffects)
+        take(\.achievementUnlockSoundsEnabled)
+        take(\.achievementUnlockHapticsEnabled)
+        take(\.routeAlertsEnabled)
+        take(\.routeAlertDeviationMeters)
+        take(\.routeAlertGraceSeconds)
+        take(\.routeAlertRepeatSeconds)
+        take(\.routeAlertDelivery)
+        take(\.routeAlertAnnounceBackOnRoute)
+        take(\.routeAlertAnnounceUpcomingTurns)
+        take(\.routeAlertTurnCueLeadMeters)
+        take(\.ghostRaceAudioEnabled)
+        take(\.ghostRaceAudioDistanceIntervalKilometers)
+        take(\.ghostRaceAudioTimeIntervalMinutes)
+        take(\.ghostRaceAudioUseDistance)
+        take(\.ghostRaceAudioUseTime)
+        take(\.ghostRaceAudioAnnounceLeadChanges)
+        take(\.ghostRaceAudioLeadChangeMeters)
+        take(\.ghostRaceAudioDelivery)
+        take(\.ghostRaceAudioLeadChangeDelivery)
+        take(\.ghostRaceAudioImportantLeadChangeDelivery)
+        take(\.ghostRaceAudioImportantLeadChangeMeters)
+        take(\.ghostRaceStatusDetailMode)
+        take(\.ghostRaceAnnounceOvertakes)
+        take(\.ghostRaceFinalPhaseEnabled)
+        take(\.ghostRaceFinalPhaseStartMeters)
+        take(\.ghostRaceLiveConnectionAlerts)
+        take(\.dailyCheckInRemindersEnabled)
+        take(\.dailyCheckInReminderMinuteOfDay)
+        take(\.plannedWorkoutStartMinuteOfDay)
+        take(\.workoutRemindersEnabled)
+        take(\.friendActivityNotificationsEnabled)
+        take(\.challengeNotificationsEnabled)
+        take(\.messageNotificationsEnabled)
+        take(\.mentionNotificationsEnabled)
+        take(\.spotifyAutoplayLinkedPlaylists)
+        take(\.spotifyQuickPlaylistOneEmoji)
+        take(\.spotifyQuickPlaylistTwoEmoji)
+        take(\.spotifyDefaultPlaylist)
+        take(\.spotifyQuickPlaylistOne)
+        take(\.spotifyQuickPlaylistTwo)
+    }
+
     private func persist() {
         guard !isInitializing else { return }
 

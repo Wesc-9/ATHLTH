@@ -4359,8 +4359,8 @@ struct CustomExerciseEditorView: View {
                     .keyboardType(.URL)
 
                     Text(ATHLTHLocalization.choose(
-                        english: "Import an MP4, MOV or M4V (max 120 MB), or enter a direct HTTPS video URL. Imported media stays on this device and is not included when you share a plan. Only publish technique demonstrations you have reviewed.",
-                        norwegian: "Importer MP4, MOV eller M4V (maks 120 MB), eller legg inn en direkte HTTPS-lenke. Importert media lagres kun på denne enheten og følger ikke med delte planer. Kontroller teknikken før du deler en demonstrasjon."
+                        english: "Import an MP4, MOV or M4V (max 120 MB), or enter a direct HTTPS video URL. Imported videos stay on this device and are not included when you share a plan. Pictures follow your account. Only publish technique demonstrations you have reviewed.",
+                        norwegian: "Importer MP4, MOV eller M4V (maks 120 MB), eller legg inn en direkte HTTPS-lenke. Importerte videoer lagres kun på denne enheten og følger ikke med delte planer. Bilder følger kontoen din. Kontroller teknikken før du deler en demonstrasjon."
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)

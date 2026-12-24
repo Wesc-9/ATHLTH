@@ -136,10 +136,19 @@ enum ATHLTHWorkoutMainSectionLibrary {
         return true
     }
 
+    /// Intervals that came from the account, changed or made on another phone.
+    static func storeAccountCopies(_ sections: [ATHLTHWorkoutMainSection], userID: UUID) {
+        let ids = Set(sections.map(\.id))
+        let kept = load(userID: userID).filter { !ids.contains($0.id) }
+        AccountLocalStorage.write(kept + sections, name: storageName, userID: userID)
+        ATHLTHTrainingDataChangeSignal.post(userID: userID)
+    }
+
     static func removeExplicitExercise(_ id: UUID, userID: UUID) {
         let saved = load(userID: userID)
         let remaining = saved.filter { !($0.id == id && $0.explicitlySavedAsExercise == true) }
         guard remaining.count != saved.count else { return }
+        ATHLTHAccountLibraryDeletions.record(.interval, id, userID: userID)
         AccountLocalStorage.write(remaining, name: storageName, userID: userID)
         ATHLTHTrainingDataChangeSignal.post(userID: userID)
     }
@@ -212,6 +221,7 @@ enum ATHLTHWorkoutMainSectionLibrary {
 
     static func delete(_ id: UUID, userID: UUID) {
         let remaining = load(userID: userID).filter { $0.id != id }
+        ATHLTHAccountLibraryDeletions.record(.interval, id, userID: userID)
         AccountLocalStorage.write(remaining, name: storageName, userID: userID)
     }
 }

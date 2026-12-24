@@ -3476,7 +3476,7 @@ final class SocialStore: ObservableObject {
         if let saved = AccountLocalStorage.read(Date.self, name: kind.storageName, userID: owner) {
             return max(saved, activationDate)
         }
-        // Turned on from another device: start from now.
+        // Not known here yet: start from now. The date follows the account.
         let now = Date()
         AccountLocalStorage.write(now, name: kind.storageName, userID: owner)
         return now

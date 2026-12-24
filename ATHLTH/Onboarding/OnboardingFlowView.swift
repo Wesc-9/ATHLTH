@@ -28,6 +28,8 @@ struct OnboardingFlowView: View {
     @State private var step: OnboardingStep = .account
     @State private var introTime = OnboardingIntro.openingTime
     @State private var introPhoto: UIImage?
+    /// The clock and the battery are dark on the white start image.
+    @State private var introIsWhite = OnboardingIntro.openingTime < 0
     @State private var username = ""
     @State private var selectedGoal: AchievementGoal?
     @State private var selectedGoalFocus: GoalFocusArea?
@@ -76,6 +78,9 @@ struct OnboardingFlowView: View {
                 )
                 .modifier(OnboardingIntroRoom(time: introTime))
                 .ignoresSafeArea()
+
+                OnboardingIntroDaylight(time: introTime)
+                    .ignoresSafeArea()
             } else {
                 OnboardingBackground()
                     .ignoresSafeArea()
@@ -114,8 +119,12 @@ struct OnboardingFlowView: View {
             }
         }
         .foregroundStyle(step == .account ? Color.white : OnboardingTheme.primaryText)
-        .preferredColorScheme(step == .account ? .dark : .light)
-        .onAppear(perform: skipIntroIfUnwanted)
+        .preferredColorScheme(step == .account && !introIsWhite ? .dark : .light)
+        .onAppear {
+            // Whoever signs in from here is taken to Home.
+            ATHLTHRootOpening.startOver()
+            skipIntroIfUnwanted()
+        }
         .task(id: scenePhase) {
             await playIntroIfNeeded()
         }
@@ -211,6 +220,7 @@ struct OnboardingFlowView: View {
         guard OnboardingIntro.frozenTime == nil else { return }
         if session.signedIn || reduceMotion || voiceOverEnabled || step != .account {
             introTime = OnboardingIntro.end
+            introIsWhite = false
         }
     }
 
@@ -233,8 +243,9 @@ struct OnboardingFlowView: View {
 
         OnboardingIntro.hasPlayed = true
         introPhoto = await OnboardingHeroPhoto.prepareImage()
-        try? await Task.sleep(for: .milliseconds(200))
+        try? await Task.sleep(for: .milliseconds(100))
 
+        introIsWhite = false
         withAnimation(
             .linear(duration: OnboardingIntro.end - OnboardingIntro.start)
         ) {
@@ -380,6 +391,7 @@ struct OnboardingFlowView: View {
                     in: CGSize(width: proxy.size.width, height: screenHeight)
                 )
             )
+            .modifier(accountShade)
 
             // Small iPhones (SE-class) do not have enough vertical room for
             // the fixed login composition used on larger phones. Prefer the
@@ -510,6 +522,7 @@ struct OnboardingFlowView: View {
             accountForegroundGradients(
                 captionBottom: accountCaptionBottom(in: proxy.size)
             )
+            .modifier(accountShade)
 
             // iPad gets its own foreground layout. The iPhone path above is
             // intentionally left independent so future tablet fixes cannot
@@ -570,6 +583,10 @@ struct OnboardingFlowView: View {
             width: proxy.size.width,
             height: proxy.size.height
         )
+    }
+
+    private var accountShade: OnboardingIntroReveal {
+        OnboardingIntroReveal(time: introTime, interval: OnboardingIntro.shade)
     }
 
     /// The middle of the whole screen, safe areas included.
