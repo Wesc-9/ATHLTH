@@ -17,8 +17,11 @@ struct RunRouteBuilderView: View {
     /// Existing builder entry points may omit the callback.
     var onRouteSaved: (() -> Void)? = nil
     var onSavedRoute: ((TrainingRoute) -> Void)? = nil
-    /// Opened from a workout: saving also hands the route to that workout.
+    /// Opened to pick a route: the main action hands it to the caller.
     var selectsRouteForWorkout = false
+    /// The caller can use the route without finding it in the saved routes.
+    var savingRouteIsOptional = false
+    @State private var savesRouteForLater = false
     @State private var coachRouteForWorkout: TrainingRoute?
     @StateObject private var searchLocation = HomeLocationStore()
     /// Precise one-shot position for the location button in Start and Finish.
@@ -229,6 +232,7 @@ struct RunRouteBuilderView: View {
             ATHLTHCoachRouteGeneratorView(
                 initialSearchCenter: searchMapCenter ?? initialSearchCenter,
                 selectsRouteForWorkout: selectsRouteForWorkout,
+                savingRouteIsOptional: savingRouteIsOptional,
                 onRouteSaved: { route in
                     if selectsRouteForWorkout {
                         coachRouteForWorkout = route
@@ -1239,12 +1243,17 @@ struct RunRouteBuilderView: View {
     private var saveRouteFooter: some View {
         VStack(spacing: 0) {
             Divider().overlay(ATHLTHPlanDesign.warmDivider)
+            if selectsRouteForWorkout && savingRouteIsOptional {
+                ATHLTHSaveRouteForLaterToggle(isOn: $savesRouteForLater)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+            }
             Button(action: saveRoute) {
                 Label(
                     isSavingRoute
                         ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
                         : selectsRouteForWorkout
-                            ? ATHLTHLocalization.choose(english: "Use in workout", norwegian: "Bruk i økten")
+                            ? ATHLTHLocalization.choose(english: "Use route", norwegian: "Bruk ruten")
                             : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
                     systemImage: selectsRouteForWorkout ? "checkmark.circle.fill" : "square.and.arrow.down.fill"
                 )
@@ -1691,6 +1700,13 @@ struct RunRouteBuilderView: View {
             hideSharedStartNearHome: hideSharedStartNearHome,
             hideSharedEndNearHome: hideSharedEndNearHome
         )
+
+        if selectsRouteForWorkout && savingRouteIsOptional && !savesRouteForLater {
+            // Not saved, so nothing is published either.
+            onSavedRoute?(route)
+            dismiss()
+            return
+        }
 
         guard ATHLTHRouteHomePrivacyPolicy.sharedVersion(of: route) != nil else {
             errorMessage = ATHLTHRouteHomePrivacyError.insufficientSafeRoute.localizedDescription

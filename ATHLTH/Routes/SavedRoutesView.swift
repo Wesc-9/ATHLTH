@@ -325,6 +325,7 @@ struct SavedRoutesView: View {
 
     let selectionTitle: String?
     let onSelect: ((TrainingRoute) -> Void)?
+    private let savingRouteIsOptional: Bool
     let showsFavoritesFilter: Bool
     var favoritesOnly = false
     let quickStartActivity: WorkoutKind
@@ -368,7 +369,8 @@ struct SavedRoutesView: View {
     @State private var snapshotScrollID = UUID()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(selectionTitle: String? = nil, onSelect: ((TrainingRoute) -> Void)? = nil, showsFavoritesFilter: Bool = true, favoritesOnly: Bool = false, quickStartActivity: WorkoutKind = .running) {
+    init(selectionTitle: String? = nil, onSelect: ((TrainingRoute) -> Void)? = nil, showsFavoritesFilter: Bool = true, favoritesOnly: Bool = false, quickStartActivity: WorkoutKind = .running, savingRouteIsOptional: Bool = false) {
+        self.savingRouteIsOptional = savingRouteIsOptional
         self.quickStartActivity = quickStartActivity
         self.selectionTitle = selectionTitle
         self.onSelect = onSelect
@@ -711,7 +713,7 @@ struct SavedRoutesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
-                    RunRouteBuilderView(onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil)
+                    RunRouteBuilderView(onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil, savingRouteIsOptional: savingRouteIsOptional)
                 } label: {
                     Image(systemName: "plus")
                         .frame(minWidth: 44, minHeight: 44)
@@ -1184,7 +1186,7 @@ struct SavedRoutesView: View {
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .multilineTextAlignment(.center)
             NavigationLink {
-                RunRouteBuilderView(onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil)
+                RunRouteBuilderView(onSavedRoute: onSelect, selectsRouteForWorkout: onSelect != nil, savingRouteIsOptional: savingRouteIsOptional)
             } label: {
                 Label(tr("Create route", "Opprett rute"), systemImage: "plus")
                     .font(.subheadline.weight(.semibold))

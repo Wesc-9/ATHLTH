@@ -2011,9 +2011,15 @@ struct RunQuickStartSheet: View {
                     }
                 }
             }
+            .onChange(of: showingDetailedWorkoutBuilder) { _, showing in
+                if showing && routeBuilderPhase != nil { keepRouteForBuilder() }
+            }
+            .onChange(of: isAdvancedSetup) { _, advanced in
+                if advanced { keepRouteForBuilder() }
+            }
             .sheet(isPresented: $showingRoutes) {
                 NavigationStack {
-                    RouteLibraryListView(source: .mine, onSelect: { route in
+                    RouteLibraryListView(source: .mine, savingRouteIsOptional: !isAdvancedSetup, onSelect: { route in
                         useRouteInRun(route)
                         showingRoutes = false
                     })
@@ -3245,7 +3251,7 @@ struct RunQuickStartSheet: View {
                         .savedRoutes
                         .isEmpty {
                         NavigationLink {
-                            RunRouteBuilderView(onSavedRoute: useRouteInRun, selectsRouteForWorkout: true)
+                            RunRouteBuilderView(onSavedRoute: useRouteInRun, selectsRouteForWorkout: true, savingRouteIsOptional: !isAdvancedSetup)
                         } label: {
                             Label(
                                 ATHLTHLocalization.choose(
@@ -3353,6 +3359,14 @@ struct RunQuickStartSheet: View {
                 }
             }
         }
+    }
+
+    /// The workout builder refers to its route by ID, so the route has to be
+    /// among the saved ones there. A plain route run uses the route itself.
+    private func keepRouteForBuilder() {
+        guard let selectedRoute,
+              !session.savedRoutes.contains(where: { $0.id == selectedRoute.id }) else { return }
+        session.addImportedRoute(selectedRoute)
     }
 
     private func useRouteInRun(_ route: TrainingRoute) {
@@ -4787,9 +4801,15 @@ struct WalkQuickStartSheet: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { showingWalkingExercises = false } } }
                 }
             }
+            .onChange(of: showingWalkBuilder) { _, showing in
+                if showing { keepRouteForBuilder() }
+            }
+            .onChange(of: isAdvancedSetup) { _, advanced in
+                if advanced { keepRouteForBuilder() }
+            }
             .sheet(isPresented: $showingWalkingRoutes) {
                 NavigationStack {
-                    RouteLibraryListView(source: .mine, quickStartActivity: .walking, onSelect: { route in
+                    RouteLibraryListView(source: .mine, quickStartActivity: .walking, savingRouteIsOptional: !isAdvancedSetup, onSelect: { route in
                         walkEnvironment = .outdoor
                         selectedWalkingRoute = route
                         customWalk = nil
@@ -4870,6 +4890,13 @@ struct WalkQuickStartSheet: View {
         .navigationTitle(ATHLTHLocalization.choose(
             english: "Workout settings", norwegian: "Øktinnstillinger"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The workout builder finds its route by ID among the saved ones.
+    private func keepRouteForBuilder() {
+        guard let selectedWalkingRoute,
+              !session.savedRoutes.contains(where: { $0.id == selectedWalkingRoute.id }) else { return }
+        session.addImportedRoute(selectedWalkingRoute)
     }
 
     private func walkSelectedRouteCard(_ route: TrainingRoute) -> some View {

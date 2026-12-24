@@ -20,6 +20,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
     var onRouteSaved: ((TrainingRoute) -> Void)? = nil
     /// Opened from a workout: the main action hands the route to that workout.
     private let selectsRouteForWorkout: Bool
+    /// False when the workout finds its route again in the saved routes.
+    private let savingRouteIsOptional: Bool
+    @State private var savesRouteForLater = false
     private let initialSearchCenter: CLLocationCoordinate2D?
     private let initialSearchRegion: MKCoordinateRegion?
     private let discoveryMode: Bool
@@ -65,9 +68,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
         publicTrails: [PublicTrailRecord] = [],
         completedRouteIDs: Set<UUID> = [],
         selectsRouteForWorkout: Bool = false,
+        savingRouteIsOptional: Bool = false,
         onRouteSaved: ((TrainingRoute) -> Void)? = nil
     ) {
         self.selectsRouteForWorkout = selectsRouteForWorkout
+        self.savingRouteIsOptional = savingRouteIsOptional
         self.onRouteSaved = onRouteSaved
         self.initialSearchCenter = initialSearchCenter
         self.initialSearchRegion = initialSearchRegion
@@ -879,6 +884,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if selectsRouteForWorkout && savingRouteIsOptional && canUseResult && !showingSettings {
+                ATHLTHSaveRouteForLaterToggle(isOn: $savesRouteForLater)
+            }
             Button {
                 if hasUninterpretedRequest {
                     interpretRequest()
@@ -894,7 +902,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             isLocatingStart ? tr("Finding your position…", "Finner posisjonen din…") :
                             isGenerating ? tr("Finding routes…", "Finner ruter…") :
                             (canUseResult && !showingSettings
-                             ? (selectsRouteForWorkout ? tr("Use in workout", "Bruk i økten") : tr("Save selected route", "Lagre rute")) : tr("Create route", "Lag rute")),
+                             ? (selectsRouteForWorkout ? tr("Use route", "Bruk ruten") : tr("Save selected route", "Lagre rute")) : tr("Create route", "Lag rute")),
                           systemImage: canUseResult && !showingSettings ? "checkmark.circle.fill" : "sparkles")
                         .font(.headline)
                 }
@@ -1647,6 +1655,11 @@ struct ATHLTHCoachRouteGeneratorView: View {
 
     private func save(_ selected: ATHLTHCoachRouteSuggestion) {
         guard let route = makeRoute(selected) else { return }
+        if selectsRouteForWorkout && savingRouteIsOptional && !savesRouteForLater {
+            onRouteSaved?(route)
+            dismiss()
+            return
+        }
         session.addImportedRoute(route)
         onRouteSaved?(route)
         // Reuse the existing publication path, not a parallel route database.
@@ -1655,6 +1668,20 @@ struct ATHLTHCoachRouteGeneratorView: View {
     }
 }
 
+
+/// Training a route never requires keeping it.
+struct ATHLTHSaveRouteForLaterToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(ATHLTHLocalization.choose(
+            english: "Also save in My routes", norwegian: "Lagre også i Mine ruter"), isOn: $isOn)
+            .font(.subheadline)
+            .tint(ATHLTHTrainDesign.bronze)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("athlth-route-save-for-later")
+    }
+}
 
 /// Keep camera gestures local to this map. Route geometry and cues are immutable
 /// for a suggestion ID; parent edits and disclosure updates do not rebuild it.
