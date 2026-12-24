@@ -40,7 +40,7 @@ photograph() { # udid, file, language, locale, extra arguments
   bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
-    -AppleLanguages "($language)" -AppleLocale "$locale"
+    -AppleLanguages "($language)" -AppleLocale "$locale" -settings.language "$language"
   sleep "${SETTLE:-40}"
   bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png"
   sips -g pixelWidth -g pixelHeight "$OUT/$file.png" | tail -2
@@ -52,7 +52,7 @@ film() { # udid, file, language, locale, seconds, times faster, extra arguments
   bounded 60 xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   SIMCTL_CHILD_TZ=Europe/Oslo bounded 240 xcrun simctl launch "$udid" "$BUNDLE" \
     --athlth-compatibility-preview --athlth-store-demo "$@" \
-    -AppleLanguages "($language)" -AppleLocale "$locale"
+    -AppleLanguages "($language)" -AppleLocale "$locale" -settings.language "$language"
   sleep 13
   local raw="${RUNNER_TEMP:-/tmp}/$file.mov"
   rm -f "$raw"
@@ -127,6 +127,9 @@ speak() { # udid, label, language, locale
   bounded 300 xcrun simctl boot "$udid" || true
   bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
   [ "$label" = watch ] && return 0
+  # The first start after a reboot is slow, so that picture is thrown away.
+  SETTLE=60 photograph "$udid" warmup "$language" "$locale" --athlth-compatibility-tab=0 || true
+  rm -f "$OUT/warmup.png"
   for attempt in 1 2 3; do
     bounded 240 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active \
       --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 && return 0

@@ -5403,15 +5403,7 @@ struct ActiveStrengthWorkoutView: View {
                             .exercise
                             .primaryMuscles
                             .isEmpty {
-                            Text(
-                                exercise
-                                    .exercise
-                                    .primaryMuscles
-                                    .prefix(3)
-                                    .joined(
-                                        separator: " · "
-                                    )
-                            )
+                            Text(ExerciseLibraryStore.muscleNames(exercise.exercise.primaryMuscles, limit: 3))
                             .font(.caption)
                             .foregroundStyle(
                                 .white.opacity(0.78)
@@ -9032,10 +9024,7 @@ struct FreestyleExercisePrescriptionView: View {
                     .foregroundStyle(premiumInk)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(
-                    entry.exercise.primaryMuscles
-                        .prefix(3).joined(separator: " · ")
-                )
+                Text(ExerciseLibraryStore.muscleNames(entry.exercise.primaryMuscles, limit: 3))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -10790,15 +10779,7 @@ private struct StrengthExerciseSwapView: View {
                                                 .primary
                                             )
 
-                                        Text(
-                                            entry.exercise
-                                                .primaryMuscles
-                                                .prefix(3)
-                                                .joined(
-                                                    separator:
-                                                        " · "
-                                                )
-                                        )
+                                        Text(ExerciseLibraryStore.muscleNames(entry.exercise.primaryMuscles, limit: 3))
                                         .font(.caption)
                                         .foregroundStyle(
                                             .secondary
@@ -11028,21 +11009,13 @@ private struct StrengthExerciseGroupBuilderView: View {
                                     Text(
                                         exercise
                                             .exercise
-                                            .name
+                                            .displayName
                                     )
                                     .foregroundStyle(
                                         .primary
                                     )
 
-                                    Text(
-                                        exercise.exercise
-                                            .primaryMuscles
-                                            .prefix(2)
-                                            .joined(
-                                                separator:
-                                                    " · "
-                                            )
-                                    )
+                                    Text(ExerciseLibraryStore.muscleNames(exercise.exercise.primaryMuscles, limit: 2))
                                     .font(.caption)
                                     .foregroundStyle(
                                         .secondary

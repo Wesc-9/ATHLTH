@@ -964,6 +964,24 @@ final class ExerciseLibraryStore: ObservableObject {
         return raw
     }
 
+    /// Muscle names in the language of the app, without repetitions.
+    nonisolated static func muscleNames(_ raw: [String], limit: Int) -> String {
+        var names: [String] = []
+        for value in raw {
+            let simple = canonicalMuscleFilter(value)
+            let name: String
+            if let group = ExerciseMuscleGroup(rawValue: value.capitalized) ?? ExerciseMuscleGroup(rawValue: simple) {
+                name = group.title
+            } else if simple == "Legs" {
+                name = ATHLTHLocalization.choose(english: "Legs", norwegian: "Bein")
+            } else {
+                name = value
+            }
+            if !names.contains(name) { names.append(name) }
+        }
+        return names.prefix(limit).joined(separator: " · ")
+    }
+
     var bodyParts: [String] {
         Self.commonMuscleFilters
     }

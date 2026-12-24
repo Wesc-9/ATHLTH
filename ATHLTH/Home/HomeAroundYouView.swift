@@ -31,6 +31,10 @@ final class HomeLocationStore: NSObject, ObservableObject, CLLocationManagerDele
     }
 
     func start() {
+        #if targetEnvironment(simulator)
+        // App Store pictures must not be covered by the permission question.
+        if ATHLTHStoreDemo.isActive { return }
+        #endif
         acceptsLocationUpdates = true
         authorizationStatus = manager.authorizationStatus
 
@@ -2980,7 +2984,7 @@ struct AroundYouExploreView: View {
         _ route: TrainingRoute,
         elevation: ATHLTHRouteMiniElevationPolicy.Summary
     ) -> some View {
-        previewMetric(value: String(format: "%.1f km", route.distanceKilometers), icon: "figure.run")
+        previewMetric(value: ATHLTHMetricText.kilometers(route.distanceKilometers), icon: "figure.run")
         if let distance = distanceToRouteStart(route, reversed: reverseSelectedRoute) {
             previewMetric(value: distance, icon: "location.fill")
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Distance to start", norwegian: "Avstand til start") + ": " + distance)

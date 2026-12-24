@@ -6407,6 +6407,9 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     func freshPhoneHeartRate(at now: Date = Date()) -> Double? {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive, activeWorkout != nil { return 128 }
+        #endif
         guard let workout = activeWorkout, workout.captureDevice == .iPhone,
               !isManuallyPaused, let accountID, recoveredCheckpointSavedAt == nil else { return nil }
         return HealthKitManager.shared.strengthSensorHeartRate(workoutID: workout.id,
