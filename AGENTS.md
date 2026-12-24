@@ -2,6 +2,7 @@
 - Current active development: `release/v3.3.8`, marketing version 3.3.8, build 175. All new code, fixes, tests and release workflow changes belong exclusively here.
 - 3.3.7 build 174 was uploaded to Apple (internal-only, TestFlight run 51411583993). Build and unit tests, backend, hybrid and all iPhone smoke tests were green; the last iPad test (11-inch Release smoke) was skipped at the owner's request. It is frozen at `3a1189c37ab9faa9a0937019fb5f0a53a58006a3` in `release/v3.3.7`, `locked/v3.3.7` and `backup/v3.3.7-locked`. Never move or modify these refs.
 - No inherited TestFlight exceptions. Do not upload 3.3.8 without new explicit user authorization and the ordinary release gates.
+- 2026-12-24: The owner explicitly asked for one quick internal-only TestFlight upload of 3.3.8 build 175 without tests, because only he will test it. Exact parent b902ad7d7843876144640f3d4911eefaf8a51368, first attempt only. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. All later uploads need new authorization and the ordinary gates.
 
 ---
 
