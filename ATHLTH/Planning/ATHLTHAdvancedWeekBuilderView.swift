@@ -16,10 +16,12 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         var title: String {
             if isRestDay { return ATHLTHLocalization.choose(english: "Rest day", norwegian: "Hviledag") }
             if let first = workouts.first { return first.title }
-            if planned { return suggestedTitle ?? ATHLTHLocalization.choose(english: "Plan workout", norwegian: "Planlegg økt") }
-            return ATHLTHLocalization.choose(english: "Not planned", norwegian: "Ikke planlagt")
+            if planned { return suggestedTitle ?? ATHLTHLocalization.choose(english: "Training day", norwegian: "Treningsdag") }
+            return ATHLTHLocalization.choose(english: "Free", norwegian: "Fri")
         }
         var kind: WorkoutKind? { workouts.first?.kind }
+        /// A day the athlete has chosen for training, with or without content.
+        var isTrainingDay: Bool { !isRestDay && (planned || !workouts.isEmpty) }
     }
 
     @Binding var selectedWeek: Int
@@ -35,6 +37,8 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     var onRedo: () -> Void = {}
     var onTransferWorkout: (Int, Int, Set<Int>, Bool) -> Bool = { _, _, _, _ in false }
     var onReviewWithCoach: () -> Void = {}
+    /// Leaves for the summary before every week has been visited.
+    var onFinish: (() -> Void)? = nil
     var onSaveWorkoutToLibrary: (Int, Int) -> Bool = { _, _ in false }
     let onAddExercise: (Int, Int, WorkoutPhaseKind) -> Void
     let onAddWorkout: (Int) -> Void
@@ -242,6 +246,11 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             Button(action: onReviewWithCoach) {
                 Label(tr("Ask Coach", "Be Coach hjelpe"), systemImage: "sparkles")
             }
+            if let onFinish {
+                Button(action: onFinish) {
+                    Label(tr("Go to summary", "Gå til sammendrag"), systemImage: "list.bullet.rectangle")
+                }
+            }
             Button(role: .destructive) { pendingRecovery = true } label: {
                 Label(tr("Recovery week", "Restitusjonsuke"), systemImage: "moon.stars")
             }
@@ -256,19 +265,19 @@ struct ATHLTHAdvancedWeekBuilderView: View {
     private var weekSummary: some View {
         let workouts = orderedDays.flatMap(\.workouts)
         let minutes = workouts.reduce(0) { $0 + max(0, $1.durationMinutes) }
-        let freeDays = orderedDays.filter { $0.workouts.isEmpty }.count
+        let trainingDays = orderedDays.filter(\.isTrainingDay)
+        let filled = trainingDays.filter { !$0.workouts.isEmpty }.count
+        let missing = filled < trainingDays.count
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(tr("Your training week", "Din treningsuke"))
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(ink)
-                Spacer()
-                Text(weekRange(selectedWeek)).font(.caption).foregroundStyle(secondary)
-            }
+            Text(tr("Your training week", "Din treningsuke"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(ink)
             HStack(spacing: 12) {
-                summaryMetric("\(workouts.count)", tr("Workouts", "Økter"))
+                // Until every training day has content, show what is left to fill.
+                summaryMetric(missing ? "\(filled) " + tr("of", "av") + " \(trainingDays.count)" : "\(workouts.count)",
+                              missing ? tr("Days filled", "Dager fylt ut") : tr("Workouts", "Økter"))
                 summaryMetric("\(minutes)", tr("Planned min", "Planlagte min"))
-                summaryMetric("\(freeDays)", tr("Free days", "Øktfrie dager"))
+                summaryMetric("\(orderedDays.count - trainingDays.count)", tr("Free days", "Fridager"))
             }
         }
         .padding(12)
@@ -456,17 +465,22 @@ struct ATHLTHAdvancedWeekBuilderView: View {
             VStack(spacing: 4) {
                 if day.workouts.isEmpty {
                     HStack(spacing: 2) {
-                        Button { onEditWorkout(day.weekday, 0) } label: {
+                        // The whole row offers the same choices as the dots.
+                        Menu { addActions(day, index: nil) } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: day.isRestDay ? "moon.stars" : "plus.circle")
-                                    .foregroundStyle(gold).frame(width: 24)
-                                Text(day.title).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(ink)
+                                    .foregroundStyle(day.isTrainingDay ? gold : secondary).frame(width: 24)
+                                Text(day.title)
+                                    .font(.subheadline.weight(day.isTrainingDay ? .semibold : .regular))
+                                    .foregroundStyle(day.isTrainingDay ? ink : secondary)
                                 Spacer(minLength: 0)
                             }
                             .frame(minHeight: 48)
                             .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(day.date.formatted(.dateTime.weekday(.wide)) + ", " + day.title)
+                        .accessibilityHint(tr("Choose what to add", "Velg hva du vil legge til"))
                         dayMenu(day, index: nil)
                     }
                 } else {
@@ -508,7 +522,8 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         .dropDestination(for: String.self) { items, _ in
             items.first.map { onDropItem($0, day.weekday, nil, nil, nil) } ?? false
         }
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+        .background(ATHLTHPlanDesign.surface.opacity(day.isTrainingDay ? 1 : 0.55),
+                    in: RoundedRectangle(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(divider.opacity(0.36), lineWidth: 0.6)
@@ -516,18 +531,28 @@ struct ATHLTHAdvancedWeekBuilderView: View {
         }
     }
 
+    @ViewBuilder
+    private func addActions(_ day: Day, index: Int?) -> some View {
+        Button { onAddExercise(day.weekday, index ?? 0, .main) } label: {
+            Label(tr("Add exercise", "Legg til øvelse"), systemImage: "dumbbell")
+        }
+        Button { onAddWorkout(day.weekday) } label: {
+            Label(tr("Add workout", "Legg til treningsøkt"), systemImage: "plus")
+        }
+        if day.workouts.isEmpty {
+            Button { onEditWorkout(day.weekday, 0) } label: {
+                Label(tr("Build it yourself", "Bygg økten selv"), systemImage: "square.and.pencil")
+            }
+        }
+        Button { requestRestDayChange(for: day) } label: {
+            Label(day.isRestDay ? tr("Remove rest day", "Fjern hviledag") : tr("Set rest day", "Sett som hviledag"),
+                  systemImage: day.isRestDay ? "arrow.uturn.backward" : "moon.stars")
+        }
+    }
+
     private func dayMenu(_ day: Day, index: Int?) -> some View {
         Menu {
-            Button { onAddExercise(day.weekday, index ?? 0, .main) } label: {
-                Label(tr("Add exercise", "Legg til øvelse"), systemImage: "dumbbell")
-            }
-            Button { onAddWorkout(day.weekday) } label: {
-                Label(tr("Add workout", "Legg til treningsøkt"), systemImage: "plus")
-            }
-            Button { requestRestDayChange(for: day) } label: {
-                Label(day.isRestDay ? tr("Remove rest day", "Fjern hviledag") : tr("Set rest day", "Sett som hviledag"),
-                      systemImage: day.isRestDay ? "arrow.uturn.backward" : "moon.stars")
-            }
+            addActions(day, index: index)
             if let index, day.workouts.indices.contains(index) {
                 let workout = day.workouts[index]
                 Button { openTransfer(day: day.weekday, index: index, title: workout.title, move: true) } label: {

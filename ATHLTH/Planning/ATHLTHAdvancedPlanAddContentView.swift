@@ -1,446 +1,108 @@
 import SwiftUI
 
-/// One library for exercises AND full workout recipes. Used only by the
-/// Advanced day-by-day builder; all data comes from existing stores.
-struct ATHLTHAdvancedPlanAddContentView: View {
-    enum Kind: String, CaseIterable {
-        case exercise, workout, stretching
-    }
-    enum Origin: String, CaseIterable {
-        case all, favorites, mine, athlth
-    }
+/// What the week plan can add to a day. The raw values are stored in drafts.
+enum ATHLTHAdvancedPlanAddKind: String, CaseIterable {
+    case exercise, workout, stretching
+}
 
+/// The shared exercise library, opened straight from a day in the plan. A
+/// strength exercise gets its sets and rest before it is added; a run or a
+/// ready-made interval is added as it is.
+struct ATHLTHPlanExerciseLibraryPicker: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var exercises: ExerciseLibraryStore
-    @EnvironmentObject private var favorites: LibraryFavoritesStore
-    @EnvironmentObject private var recents: LibraryRecentsStore
-    @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var running: RunningWorkoutLibraryStore
-    @ObservedObject private var catalog = WorkoutTemplateCatalogStore.shared
-
-    let initialKind: Kind
+    @State private var configuring: ExerciseLibraryEntry?
+    @State private var didAdd = false
     let phase: WorkoutPhaseKind
-    var onClose: (() -> Void)? = nil
-    let onExercise: ([WorkoutTemplateBlock]) -> Void
-    let onWorkout: (PlannedSession) -> Void
+    @State private var added: [UUID: Int] = [:]
+    /// True when the athlete wants to choose another exercise right away.
+    let onAdd: ([WorkoutTemplateBlock], Bool) -> Void
 
-    @State private var kind: Kind = .exercise
-    @State private var didInitializeKind = false
-    @State private var didFinish = false
-    @State private var origin: Origin = .all
-    @State private var search = ""
-    @State private var searchInput = ""
-    @State private var muscle: String? = nil
-    @State private var workoutActivity: ATHLTHPlanWorkoutActivityFilter = .all
-    @State private var runningType: RunningWorkoutType?
-    @State private var selectedExerciseID: UUID?
-    @State private var showingCustomExercise = false
-
-    private let gold = ATHLTHTrainDesign.bronze
-    private let ink = ATHLTHTrainDesign.ink
-    private let secondary = ATHLTHTrainDesign.secondary
-    private let canvas = ATHLTHTrainDesign.canvas
-
-    private func tr(_ en: String, _ no: String) -> String {
-        ATHLTHLocalization.choose(english: en, norwegian: no)
-    }
-
-    private var availableExercises: [ExerciseLibraryEntry] {
-        exercises.search(query: search, bodyPart: muscle)
-            .filter { entry in
-                switch origin {
-                case .all: return true
-                case .favorites:
-                    return favorites.isFavorite(.exercise, itemID: entry.id.uuidString)
-                case .mine: return entry.source == .custom
-                case .athlth: return entry.source != .custom
-                }
-            }
-    }
-
-    private struct WorkoutChoice: Identifiable {
-        let id: String
-        let session: PlannedSession
-        let mine: Bool
-        let favoriteID: String
-        var title: String { session.title }
-        var type: RunningWorkoutType? = nil
-        var catalogEntry: WorkoutTemplateCatalogEntry? = nil
-    }
-
-    private var workouts: [WorkoutChoice] {
-        let personal = session.savedWorkoutTemplates.map {
-            WorkoutChoice(id: "saved-" + $0.id.uuidString, session: $0,
-                          mine: true, favoriteID: $0.id.uuidString,
-                          type: $0.resolvedRunningWorkouts.first?.type)
-        }
-        let runs = running.allTemplates.map { item in
-            WorkoutChoice(id: "run-" + item.id.uuidString,
-                          session: item.plannedSession(),
-                          mine: !item.isBuiltIn, favoriteID: item.id.uuidString,
-                          type: item.type)
-        }
-        let builtIn = catalog.entries.map { item in
-            WorkoutChoice(id: "catalog-" + item.id.uuidString,
-                          session: item.plannedSession(),
-                          mine: false, favoriteID: item.id.uuidString,
-                          catalogEntry: item)
-        }
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (personal + runs + builtIn).filter { item in
-            let sourceMatches: Bool
-            switch origin {
-            case .all: sourceMatches = true
-            case .mine: sourceMatches = item.mine
-            case .athlth: sourceMatches = !item.mine
-            case .favorites:
-                sourceMatches = favorites.isFavorite(.workout, itemID: item.favoriteID)
-            }
-            let activityMatches = workoutActivity.matches(item.session)
-            let subtypeMatches: Bool
-            if workoutActivity == .running, let runningType {
-                subtypeMatches = item.type == runningType ||
-                    ATHLTHWorkoutDiscoveryFilter(
-                        runningType: runningType
-                    ).matches(item.session, catalogEntry: item.catalogEntry)
-            } else {
-                subtypeMatches = true
-            }
-            return sourceMatches && activityMatches && subtypeMatches &&
-                (query.isEmpty || item.title.localizedCaseInsensitiveContains(query))
-        }
-    }
+    private var addedCount: Int { added.values.reduce(0, +) }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 15) {
-                    // Workout selection stays workout-only. Exercise
-                    // insertion now uses the existing Workout Studio engine,
-                    // so there is no outdated second exercise catalog here.
-                    if initialKind == .exercise {
-                        Picker(tr("Content", "Innhold"), selection: $kind) {
-                            Text(tr("Exercises", "Øvelser")).tag(Kind.exercise)
-                            Text(tr("Workouts", "Treningsøkter")).tag(Kind.workout)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    Text(kind == .exercise
-                         ? tr("Choose an exercise, then set your sets and rest.",
-                              "Velg en øvelse, og tilpass sett og pauser.")
-                         : tr("Choose a complete workout to add to this day.",
-                              "Velg en ferdig treningsøkt for denne dagen."))
-                        .font(.footnote)
-                        .foregroundStyle(secondary)
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(secondary)
-                        TextField(kind == .exercise
-                                  ? tr("Search exercises", "Søk etter øvelser")
-                                  : tr("Search workouts", "Søk etter treningsøkter"), text: $searchInput)
-                            .font(.subheadline)
-                            .autocorrectionDisabled()
-                        if !searchInput.isEmpty {
-                            Button {
-                                searchInput = ""
-                                search = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                            }
-                            .accessibilityLabel(tr("Clear search", "Tøm søk"))
-                        }
-                    }
-                    .padding(12)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 13))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            originChip(.all, tr("All", "Alle"))
-                            originChip(.favorites, tr("Favorites", "Favoritter"))
-                            originChip(.mine, tr("Mine", "Mine"))
-                            originChip(.athlth, "ATHLTH")
-                        }
-                    }
-                    if kind == .exercise {
-                        exerciseContent
-                    } else {
-                        workoutContent
-                    }
-                }
-                .padding(15)
+            ExerciseLibraryView(
+                insertionPhase: phase,
+                onSelectCompound: { recipe in
+                    add(ATHLTHIntervalRecipeEditing.forEditing(recipe))
+                },
+                selectionTitle: ATHLTHLocalization.choose(english: "Add exercise", norwegian: "Legg til øvelse"),
+                selectedExerciseCounts: added,
+                selectionActionTitle: ATHLTHLocalization.choose(english: "Add to workout", norwegian: "Legg til i økten"),
+                onSelect: { entry in choose(entry) }
+            )
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if addedCount > 0 { addedBar }
             }
-            .background(canvas.ignoresSafeArea())
-            .onAppear {
-                guard !didInitializeKind else { return }
-                didInitializeKind = true
-                kind = initialKind
-            }
-            .onChange(of: kind) { _, _ in
-                searchInput = ""
-                search = ""
-                muscle = nil
-                workoutActivity = .all
-                runningType = nil
-            }
-            .task(id: searchInput) {
-                do {
-                    try await Task.sleep(for: .milliseconds(180))
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled else { return }
-                search = searchInput
-            }
-            .navigationTitle(kind == .exercise
-                             ? tr("Add exercise", "Legg til øvelse")
-                             : tr("Add workout", "Legg til treningsøkt"))
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { if let onClose { onClose() } else { dismiss() } } label: { Image(systemName: "xmark") }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                        .accessibilityIdentifier("plan-exercise-library-close")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if kind == .exercise {
-                        Button {
-                            showingCustomExercise = true
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel(tr("Create exercise", "Opprett øvelse"))
+            }
+        }
+        .presentationDetents([.large])
+        .sheet(item: $configuring) { entry in
+            NavigationStack {
+                ATHLTHAdvancedExerciseConfigurationView(
+                    entry: entry, phase: phase,
+                    onAdd: { blocks in add(measured(blocks, entry)) },
+                    onAddMore: { blocks in
+                        // The page closes at once, so a second tap finds nothing to add.
+                        guard !didAdd, configuring != nil else { return }
+                        configuring = nil
+                        added[entry.id, default: 0] += 1
+                        onAdd(measured(blocks, entry), true)
                     }
-                }
+                )
             }
-            .navigationDestination(item: $selectedExerciseID) { exerciseID in
-                if let item = exercises.allExercises.first(where: { $0.id == exerciseID }) {
-                    ATHLTHAdvancedExerciseConfigurationView(entry: item, phase: phase) { blocks in
-                        guard !didFinish else { return }
-                        didFinish = true
-                        onExercise(blocks)
-                        if onClose == nil { dismiss() }
-                    }
-                }
-            }
-            .sheet(isPresented: $showingCustomExercise) {
-                CustomExerciseEditorView(onSaved: { entry in
-                    showingCustomExercise = false
-                    selectedExerciseID = entry.id
-                })
-            }
-            .task {
-                async let a: Void = exercises.refresh()
-                async let b: Void = favorites.refresh()
-                async let c: Void = catalog.refresh()
-                _ = await (a,b,c)
-            }
+            .presentationDetents([.large])
         }
     }
 
-    private func originChip(_ value: Origin, _ title: String) -> some View {
-        Button { origin = value } label: {
-            Text(title)
-                .font(.system(size: 12, weight: origin == value ? .semibold : .regular))
-                .foregroundStyle(origin == value ? .white : ink)
-                .padding(.horizontal, 15)
-                .frame(height: 34)
-                .background(origin == value ? gold : .white, in: Capsule())
+    private var addedBar: some View {
+        HStack(spacing: 12) {
+            Text(addedCount == 1
+                 ? ATHLTHLocalization.choose(english: "1 exercise added", norwegian: "1 øvelse lagt til")
+                 : ATHLTHLocalization.choose(english: "\(addedCount) exercises added", norwegian: "\(addedCount) øvelser lagt til"))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+            Spacer(minLength: 0)
+            Button { dismiss() } label: {
+                Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
+                    .background(ATHLTHTrainDesign.bronze, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("plan-exercise-library-done")
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(origin == value ? .isSelected : [])
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(ATHLTHTrainDesign.canvas)
     }
 
-    private var exerciseContent: some View {
-        // Reuse one filtered list for quick picks, count, empty state and rows.
-        let matchingExercises = availableExercises
-        return VStack(alignment: .leading, spacing: 13) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 13) {
-                    muscleChoice(nil, "All", "square.grid.2x2")
-                    muscleChoice("Chest", tr("Upper body", "Overkropp"), "figure.strengthtraining.traditional")
-                    muscleChoice("Quads", tr("Lower body", "Underkropp"), "figure.walk")
-                    muscleChoice("Core", tr("Core", "Kjerne"), "figure.core.training")
-                    muscleChoice("Back", tr("Back", "Rygg"), "figure.rower")
-                    muscleChoice("Shoulders", tr("Shoulders", "Skuldre"), "dumbbell")
-                }
-            }
-            Text(tr("Quick picks", "Rasktvalg"))
-                .font(.system(size: 19, weight: .semibold, design: .serif))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 9) {
-                    ForEach(Array(matchingExercises.prefix(6))) { item in
-                        Button {
-                            selectedExerciseID = item.id
-                        } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                ExerciseArtwork(entry: item, size: 99)
-                                Text(exercises.localizedExerciseName(item))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(ink)
-                                    .lineLimit(2)
-                                    .frame(width: 99, alignment: .leading)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            HStack {
-                Text(tr("All exercises", "Alle øvelser"))
-                    .font(.system(size: 19, weight: .semibold, design: .serif))
-                Spacer()
-                Text("\(matchingExercises.count)")
-                    .font(.caption).foregroundStyle(secondary)
-            }
-            if matchingExercises.isEmpty {
-                ContentUnavailableView(tr("No exercises", "Ingen øvelser"),
-                                       systemImage: "magnifyingglass",
-                                       description: Text(tr("Try another filter", "Prøv et annet filter")))
-            }
-            ForEach(matchingExercises.prefix(120)) { item in
-                Button { selectedExerciseID = item.id } label: {
-                    HStack(spacing: 11) {
-                        ExerciseArtwork(entry: item, size: 58)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(exercises.localizedExerciseName(item))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(ink)
-                                .lineLimit(2)
-                            Text([item.bodyPart.map(exercises.localizedBodyPartTitle),
-                                  item.exercise.equipment.first.map(exercises.localizedEquipmentTitle)]
-                                    .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption2)
-                                .foregroundStyle(secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "plus.circle")
-                            .font(.system(size: 24, weight: .light))
-                            .foregroundStyle(gold)
-                    }
-                    .padding(8)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 13))
-                }
-                .buttonStyle(.plain)
-            }
+    private func measured(_ blocks: [WorkoutTemplateBlock], _ entry: ExerciseLibraryEntry) -> [WorkoutTemplateBlock] {
+        blocks.map { block in
+            guard block.kind == .exercise else { return block }
+            var result = block
+            result.assessmentMethod = ATHLTHAssessmentMethod.normalized(entry.exercise.assessmentMethod, for: block)
+            return result
         }
     }
 
-    private func muscleChoice(_ value: String?, _ name: String, _ symbol: String) -> some View {
-        Button { muscle = value } label: {
-            VStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18))
-                    .foregroundStyle(muscle == value ? .white : gold)
-                    .frame(width: 43, height: 43)
-                    .background(muscle == value ? gold : .white, in: Circle())
-                Text(name).font(.system(size: 10)).foregroundStyle(secondary)
-            }
-        }
-        .buttonStyle(.plain)
+    private func choose(_ entry: ExerciseLibraryEntry) {
+        let block = ATHLTHRunningLibraryExerciseAdapter.block(for: entry, phase: phase)
+        if block.kind == .exercise { configuring = entry } else { add([block]) }
     }
 
-    private func runningTypeChip(
-        _ type: RunningWorkoutType?, _ title: String
-    ) -> some View {
-        Button {
-            runningType = type
-        } label: {
-            Text(title)
-                .font(.system(size: 11, weight: runningType == type
-                              ? .semibold : .regular))
-                .foregroundStyle(runningType == type ? .white : ink)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 31)
-                .background(runningType == type ? gold : .white, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(runningType == type ? .isSelected : [])
-    }
-
-    private var workoutContent: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            // The same round icon/name picker used for exercise muscle
-            // groups, now classified from workout metadata instead of names.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 13) {
-                    ForEach(ATHLTHPlanWorkoutActivityFilter.allCases) { option in
-                        Button {
-                            workoutActivity = option
-                            runningType = nil
-                        } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: option.symbol)
-                                    .font(.system(size: 18))
-                                    .foregroundStyle(workoutActivity == option
-                                                     ? .white : gold)
-                                    .frame(width: 43, height: 43)
-                                    .background(workoutActivity == option
-                                                ? gold : .white, in: Circle())
-                                Text(option.title)
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(workoutActivity == option
-                                                ? .isSelected : [])
-                    }
-                }
-            }
-            if workoutActivity == .running {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        runningTypeChip(nil, tr("All runs", "Alle løp"))
-                        ForEach([
-                            RunningWorkoutType.easy, .intervals, .longRun,
-                            .tempo, .threshold, .hills, .fartlek, .progression
-                        ]) { type in
-                            runningTypeChip(type, type.title)
-                        }
-                    }
-                }
-            }
-            HStack {
-                Text(tr("Saved and ready-made workouts", "Lagrede og ferdige treningsøkter"))
-                    .font(.system(size: 19, weight: .semibold, design: .serif))
-                Spacer()
-                Text("\(workouts.count)")
-                    .font(.caption).foregroundStyle(secondary)
-            }
-                .font(.system(size: 19, weight: .semibold, design: .serif))
-            if workouts.isEmpty {
-                ContentUnavailableView(tr("No workouts", "Ingen treningsøkter"),
-                                       systemImage: "rectangle.stack",
-                                       description: Text(tr("Try another filter", "Prøv et annet filter")))
-            }
-            ForEach(workouts) { item in
-                Button {
-                    guard !didFinish else { return }
-                    didFinish = true
-                    onWorkout(item.session)
-                    if onClose == nil { dismiss() }
-                } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: item.session.kind.systemImage)
-                            .font(.system(size: 20))
-                            .foregroundStyle(gold)
-                            .frame(width: 51, height: 51)
-                            .background(ATHLTHTrainDesign.paleGold, in: RoundedRectangle(cornerRadius: 12))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title).font(.subheadline.weight(.semibold))
-                            Text(item.mine ? tr("Your workout", "Din treningsøkt") :
-                                    tr("ATHLTH library", "ATHLTH-bibliotek"))
-                                .font(.caption2).foregroundStyle(secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "plus.circle")
-                            .font(.system(size: 23, weight: .light))
-                            .foregroundStyle(gold)
-                    }
-                    .foregroundStyle(ink)
-                    .padding(9)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 13))
-                }
-                .buttonStyle(.plain)
-            }
-        }
+    /// A second tap while the page closes must not add it twice.
+    private func add(_ blocks: [WorkoutTemplateBlock]) {
+        guard !didAdd, !blocks.isEmpty else { return }
+        didAdd = true
+        onAdd(blocks, false)
     }
 }
 
@@ -453,6 +115,7 @@ struct ATHLTHAdvancedExerciseConfigurationView: View {
     let entry: ExerciseLibraryEntry
     let phase: WorkoutPhaseKind
     let onAdd: ([WorkoutTemplateBlock]) -> Void
+    let onAddMore: ([WorkoutTemplateBlock]) -> Void
     private struct EditableSet: Identifiable {
         let id = UUID()
         var weight: Double = 0
@@ -596,81 +259,92 @@ struct ATHLTHAdvancedExerciseConfigurationView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button {
-                guard !exerciseSets.isEmpty else { return }
-                let rows = exerciseSets.map {
-                    (reps: max(1, min($0.repetitions, 100)),
-                     weight: $0.weight.isFinite && $0.weight > 0 ? $0.weight : nil)
+            VStack(spacing: 8) {
+                Button { submit(onAdd) } label: {
+                    Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 49)
+                        .background(gold, in: RoundedRectangle(cornerRadius: 17))
                 }
-                let timed = isTimed
-                let duration: Double? = timed ? Double(holdSeconds) : nil
-                let uniform = rows.allSatisfy {
-                    (timed || $0.reps == rows[0].reps) && $0.weight == rows[0].weight
+                Button { submit(onAddMore) } label: {
+                    Text(tr("Add and choose more", "Legg til og velg flere"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(gold)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(ATHLTHTrainDesign.paleGold.opacity(0.55), in: RoundedRectangle(cornerRadius: 17))
                 }
-                // Snapshot actor-bound view/state values before entering the
-                // synchronous local builder (Swift 6 concurrency safety).
-                let localizedName = library.localizedExerciseName(entry)
-                let sourceIdentifier = entry.sourceIdentifier
-                let exerciseID = entry.id
-                let configuredPhase = phase
-                let savedNotes: String? = notes.isEmpty ? nil : notes
-                let shareableSnapshot = entry.source == .custom &&
-                    entry.exercise.isVisibleOutsideOwnerLibrary
-                    ? ATHLTHExerciseReferenceResolver.shareableSnapshot(entry.exercise)
-                    : nil
-                let payload: [WorkoutTemplateBlock] = {
-                    func block(_ row: (reps: Int, weight: Double?), index: Int) -> WorkoutTemplateBlock {
-                        var value = WorkoutTemplateBlock(
-                            sequence: index, kind: .exercise,
-                            title: localizedName,
-                            exerciseSlug: sourceIdentifier,
-                            distanceMeters: nil, repetitions: timed ? nil : row.reps,
-                            durationSeconds: duration,
-                            targetWeightKilograms: row.weight,
-                            loadNote: nil, notes: savedNotes,
-                            phase: configuredPhase
-                        )
-                        value.exerciseID = exerciseID
-                        value.exerciseSnapshot = shareableSnapshot
-                        return value
-                    }
-                    if uniform {
-                        var one = block(rows[0], index: 1)
-                        one.setCount = rows.count
-                        one.restBetweenSetsSeconds = Double(restSeconds)
-                        return [one]
-                    }
-                    var all: [WorkoutTemplateBlock] = []
-                    for index in rows.indices {
-                        var set = block(rows[index], index: all.count + 1)
-                        set.setCount = 1
-                        all.append(set)
-                        if index < rows.count - 1 && restSeconds > 0 {
-                            all.append(WorkoutTemplateBlock(
-                                sequence: all.count + 1, kind: .rest,
-                                title: tr("Between sets", "Mellom sett"),
-                                exerciseSlug: nil, distanceMeters: nil,
-                                repetitions: nil, durationSeconds: Double(restSeconds),
-                                targetWeightKilograms: nil, loadNote: nil,
-                                notes: nil, phase: .recovery
-                            ))
-                        }
-                    }
-                    return all
-                }()
-                onAdd(payload)
-            } label: {
-                Label(tr("Add exercise", "Legg til øvelse"),
-                      systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 49)
-                    .background(gold.gradient, in: RoundedRectangle(cornerRadius: 17))
+                .accessibilityIdentifier("plan-exercise-add-more")
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .background(ATHLTHTrainDesign.canvas)
         }
+    }
+
+    private func submit(_ deliver: ([WorkoutTemplateBlock]) -> Void) {
+        guard !exerciseSets.isEmpty else { return }
+        let rows = exerciseSets.map {
+            (reps: max(1, min($0.repetitions, 100)),
+             weight: $0.weight.isFinite && $0.weight > 0 ? $0.weight : nil)
+        }
+        let timed = isTimed
+        let duration: Double? = timed ? Double(holdSeconds) : nil
+        let uniform = rows.allSatisfy {
+            (timed || $0.reps == rows[0].reps) && $0.weight == rows[0].weight
+        }
+        // Snapshot actor-bound view/state values before entering the
+        // synchronous local builder (Swift 6 concurrency safety).
+        let localizedName = library.localizedExerciseName(entry)
+        let sourceIdentifier = entry.sourceIdentifier
+        let exerciseID = entry.id
+        let configuredPhase = phase
+        let savedNotes: String? = notes.isEmpty ? nil : notes
+        let shareableSnapshot = entry.source == .custom &&
+            entry.exercise.isVisibleOutsideOwnerLibrary
+            ? ATHLTHExerciseReferenceResolver.shareableSnapshot(entry.exercise)
+            : nil
+        let payload: [WorkoutTemplateBlock] = {
+            func block(_ row: (reps: Int, weight: Double?), index: Int) -> WorkoutTemplateBlock {
+                var value = WorkoutTemplateBlock(
+                    sequence: index, kind: .exercise,
+                    title: localizedName,
+                    exerciseSlug: sourceIdentifier,
+                    distanceMeters: nil, repetitions: timed ? nil : row.reps,
+                    durationSeconds: duration,
+                    targetWeightKilograms: row.weight,
+                    loadNote: nil, notes: savedNotes,
+                    phase: configuredPhase
+                )
+                value.exerciseID = exerciseID
+                value.exerciseSnapshot = shareableSnapshot
+                return value
+            }
+            if uniform {
+                var one = block(rows[0], index: 1)
+                one.setCount = rows.count
+                one.restBetweenSetsSeconds = Double(restSeconds)
+                return [one]
+            }
+            var all: [WorkoutTemplateBlock] = []
+            for index in rows.indices {
+                var set = block(rows[index], index: all.count + 1)
+                set.setCount = 1
+                all.append(set)
+                if index < rows.count - 1 && restSeconds > 0 {
+                    all.append(WorkoutTemplateBlock(
+                        sequence: all.count + 1, kind: .rest,
+                        title: tr("Between sets", "Mellom sett"),
+                        exerciseSlug: nil, distanceMeters: nil,
+                        repetitions: nil, durationSeconds: Double(restSeconds),
+                        targetWeightKilograms: nil, loadNote: nil,
+                        notes: nil, phase: .recovery
+                    ))
+                }
+            }
+            return all
+        }()
+        deliver(payload)
     }
 }
