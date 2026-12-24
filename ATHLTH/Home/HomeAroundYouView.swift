@@ -1156,12 +1156,7 @@ struct AroundYouExploreView: View {
                     .padding(.trailing, embeddedInStudio ? 16 : 12)
                     .padding(.bottom, embeddedInStudio ? 0 : 72)
 
-                VStack(spacing: 6) {
-                    exploreActionDock
-                        .frame(maxWidth: 420)
-                        .padding(.horizontal, 8)
-                    exploreSearchRow
-                }
+                exploreActionDock
                 .frame(maxWidth: 460)
                 .padding(.horizontal, 14)
                 // Keep all required attributions in their existing positions.
@@ -1636,40 +1631,16 @@ struct AroundYouExploreView: View {
 
     private var exploreActionDock: some View {
         ExploreBottomActionDock(
-            hasSavedRoutes: !session.savedRoutes.isEmpty,
+            onSearch: { showMapSearch = true },
+            onLocate: {
+                locationStore.start()
+                centerOnUser()
+            },
             onDiscover: { creationMode = .discover },
             onRecommendations: { showDiscoveryList = true },
             onManualRoute: { creationMode = .manual },
             onCoachRoute: { creationMode = .coach }
         )
-    }
-
-    private var exploreSearchRow: some View {
-        HStack(spacing: 8) {
-            Button { showMapSearch = true } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "magnifyingglass")
-                    Text(ATHLTHLocalization.choose(english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .padding(.horizontal, 13)
-                .frame(minHeight: 44)
-                .background(.regularMaterial, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-explore-search")
-            Button {
-                locationStore.start()
-                centerOnUser()
-            } label: {
-                ExploreMapToolIcon(symbol: "location.north.fill", active: false)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
-        }
     }
 
     private var exploreCategoryPicker: some View {
@@ -1766,13 +1737,13 @@ struct AroundYouExploreView: View {
                 Text(is3DMapEnabled ? "2D" : "3D")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(ATHLTHTheme.accentDeep)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 44, height: 44)
                     .background(
                         .regularMaterial,
-                        in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 14)
                     )
                     .overlay {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14)
                             .stroke(
                                 is3DMapEnabled
                                     ? ATHLTHInsightsStyle.accent.opacity(0.78)
@@ -4801,37 +4772,26 @@ enum ExploreRouteMapStylePolicy {
     }
 }
 
-/// One lightweight action surface, separate from MapKit's camera controls.
-/// Uses the existing discovery/list/editor destinations instead of creating
-/// another route library or initiating additional searches.
+/// One action surface for the map: search with "my location" on top, and four
+/// equal shortcuts below. Uses the existing search/discovery/list/editor
+/// destinations instead of creating another route library.
 private struct ExploreBottomActionDock: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let hasSavedRoutes: Bool
+    let onSearch: () -> Void
+    let onLocate: () -> Void
     let onDiscover: () -> Void
     let onRecommendations: () -> Void
     let onManualRoute: () -> Void
     let onCoachRoute: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                discoverButton
-                secondaryActions
-            }
-            VStack(spacing: 4) {
-                discoverButton
-                secondaryActions
-                    .frame(maxWidth: .infinity)
-            }
+        VStack(spacing: 10) {
+            searchRow
+            shortcuts
         }
-        .padding(3)
-        .background(ATHLTHTheme.card.opacity(0.97), in: RoundedRectangle(cornerRadius: 23))
-        .overlay {
-            RoundedRectangle(cornerRadius: 23)
-                .strokeBorder(.white.opacity(0.85), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        .padding(10)
+        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
         // Keep the dock's identifier on its own accessibility container.
         // Without this boundary SwiftUI can expose the parent identifier on
         // its buttons instead of their individual identifiers.
@@ -4839,29 +4799,50 @@ private struct ExploreBottomActionDock: View {
         .accessibilityIdentifier("athlth-explore-bottom-actions")
     }
 
-    private var discoverButton: some View {
-        Button(action: onDiscover) {
-            Label(
-                ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"),
-                systemImage: "sparkles"
-            )
-            .font(.subheadline.weight(.semibold))
-            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(.white)
-            .background(ATHLTHTheme.accentDeep, in: Capsule())
+    private var searchRow: some View {
+        HStack(spacing: 0) {
+            Button(action: onSearch) {
+                HStack(spacing: 9) {
+                    Image(systemName: "magnifyingglass")
+                    Text(ATHLTHLocalization.choose(english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .padding(.leading, 14)
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-explore-search")
+
+            Button(action: onLocate) {
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .frame(width: 36, height: 36)
+                    .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-explore-discover-route")
+        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
-    private var secondaryActions: some View {
-        HStack(spacing: 2) {
+    private var shortcuts: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Button(action: onDiscover) {
+                shortcut("sparkles", title: ATHLTHLocalization.choose(english: "Discover", norwegian: "Oppdag"), prominent: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Discover a route", norwegian: "Oppdag rute"))
+            .accessibilityIdentifier("athlth-explore-discover-route")
+
             Button(action: onRecommendations) {
-                actionIcon("list.bullet", title: ATHLTHLocalization.choose(english: "For you", norwegian: "For deg"))
+                shortcut("list.bullet", title: ATHLTHLocalization.choose(english: "For you", norwegian: "For deg"))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("athlth-explore-for-you")
@@ -4876,7 +4857,7 @@ private struct ExploreBottomActionDock: View {
                           systemImage: "sparkles")
                 }
             } label: {
-                actionIcon("plus", title: ATHLTHLocalization.choose(english: "Create", norwegian: "Lag rute"))
+                shortcut("plus", title: ATHLTHLocalization.choose(english: "Create", norwegian: "Lag rute"))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("athlth-explore-create-route")
@@ -4884,36 +4865,32 @@ private struct ExploreBottomActionDock: View {
             NavigationLink {
                 SavedRoutesView()
             } label: {
-                actionIcon("bookmark", title: ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter"))
-                    .overlay(alignment: .topTrailing) {
-                        if hasSavedRoutes {
-                            Circle()
-                                .fill(ATHLTHTheme.premiumGold)
-                                .frame(width: 6, height: 6)
-                                .padding(5)
-                                .accessibilityHidden(true)
-                        }
-                    }
+                shortcut("bookmark", title: ATHLTHLocalization.choose(english: "My routes", norwegian: "Mine ruter"))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("athlth-explore-saved-routes")
         }
     }
 
-    private func actionIcon(_ symbol: String, title: String) -> some View {
-        VStack(spacing: 2) {
+    private func shortcut(_ symbol: String, title: String, prominent: Bool = false) -> some View {
+        VStack(spacing: 5) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(prominent ? Color.white : ATHLTHTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .background(prominent ? ATHLTHTheme.accentDeep : ATHLTHTheme.surfaceStone, in: Circle())
                 .accessibilityHidden(true)
+            // Very large text does not fit four columns; the label is still
+            // read by VoiceOver.
             if !dynamicTypeSize.isAccessibilitySize {
                 Text(title)
-                    .font(.caption2.weight(.medium))
-                    .fixedSize(horizontal: true, vertical: false)
+                    .font(.caption.weight(prominent ? .semibold : .medium))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
-        .foregroundStyle(ATHLTHTheme.primaryText)
-        .padding(.horizontal, 4)
-        .frame(minWidth: 44, minHeight: 44)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
