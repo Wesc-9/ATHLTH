@@ -922,17 +922,33 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
         return result
     }
 
-    @ViewBuilder
-    var body: some View {
-        // Exercise the actual iPad Studio shell in iPad smoke tests instead
-        // of displaying five enlarged legacy iPhone tabs.
-        if ATHLTHStoreDemoGate.isActive {
-            if ATHLTHDeviceRole.isIPad {
+    /// The same screens as in the app, filled with invented content.
+    @ViewBuilder private var storeDemo: some View {
+        #if targetEnvironment(simulator)
+        Group {
+            if let scene = ATHLTHStoreScene.requested {
+                ATHLTHStoreSceneView(scene: scene)
+            } else if ATHLTHDeviceRole.isIPad {
                 ATHLTHiPadStudioRootView()
                     .environmentObject(ipadLiveScene)
             } else {
                 ProductRootTabView()
             }
+        }
+        .task {
+            if let distance = ATHLTHStoreScene.scrollDistance {
+                await ATHLTHStoreDemoScroller.shared.run(distance)
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    var body: some View {
+        // Exercise the actual iPad Studio shell in iPad smoke tests instead
+        // of displaying five enlarged legacy iPhone tabs.
+        if ATHLTHStoreDemoGate.isActive {
+            storeDemo
         } else if athlthCoachRenderingSmoke {
             AIProgramBuilderView(
                 mode: .generate,

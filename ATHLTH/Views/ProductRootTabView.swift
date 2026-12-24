@@ -2798,6 +2798,14 @@ struct ATHLTHHomeView: View {
     }
 
     private func homeAgendaDateLabel(_ date: Date) -> String {
+        #if targetEnvironment(simulator)
+        // Store pictures and videos must not show a date.
+        if ATHLTHStoreDemo.isActive {
+            if Calendar.current.isDateInToday(date) { return ATHLTHLocalization.choose(english: "Today", norwegian: "I dag") }
+            if Calendar.current.isDateInTomorrow(date) { return ATHLTHLocalization.choose(english: "Tomorrow", norwegian: "I morgen") }
+            return date.formatted(.dateTime.weekday(.wide)).capitalized
+        }
+        #endif
         let calendar = Calendar.current
         let prefix: String
         if calendar.isDateInToday(date) {

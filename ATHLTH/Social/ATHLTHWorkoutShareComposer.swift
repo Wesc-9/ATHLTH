@@ -913,6 +913,12 @@ struct ATHLTHWorkoutShareComposer: View {
         let available = ATHLTHShareRouteStyle.available(for: routePoints)
         let saved = ATHLTHShareRouteStyle(rawValue: savedRouteStyle) ?? .line
         routeStyle = available.contains(saved) ? saved : .line
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreScene.requested == .share {
+            mode = .video
+            choose(.map)
+        }
+        #endif
         initialized = true
     }
 

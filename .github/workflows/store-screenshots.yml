@@ -27,7 +27,7 @@ jobs:
           xcodebuild -version
 
       - name: Install tools
-        run: brew install xcodegen
+        run: brew install xcodegen ffmpeg
 
       - name: Optimize hero assets
         run: bash scripts/optimize_hero_assets.sh
@@ -75,12 +75,12 @@ jobs:
             "$GITHUB_WORKSPACE/store-screenshots"
 
       - name: Save the iPhone and iPad pictures on this branch
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: bash scripts/save_store_screenshots.sh "iPhone and iPad"
 
       - name: Build the Watch app for the simulator
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -95,7 +95,7 @@ jobs:
           fi
 
       - name: Photograph Apple Watch
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -104,6 +104,6 @@ jobs:
           bash scripts/capture_store_screenshots.sh watch "$APP" "$GITHUB_WORKSPACE/store-screenshots"
 
       - name: Save the Watch pictures on this branch
-        if: always()
+        if: ${{ !cancelled() }}
         shell: bash
         run: bash scripts/save_store_screenshots.sh "Apple Watch"

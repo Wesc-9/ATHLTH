@@ -2122,6 +2122,12 @@ final class HealthKitManager: ObservableObject {
         previousEndDate: Date,
         grouping: HealthProgressGrouping
     ) async throws -> HealthProgressSnapshot {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive {
+            return ATHLTHStoreDemo.progress(from: startDate, to: endDate,
+                                            previousStart: previousStartDate, previousEnd: previousEndDate)
+        }
+        #endif
         async let currentTask =
             progressMetrics(
                 startDate: startDate,
@@ -2560,6 +2566,9 @@ final class HealthKitManager: ObservableObject {
     func recoveryTrendSnapshot(
         days: Int = 14
     ) async -> RecoveryTrendSnapshot {
+        #if targetEnvironment(simulator)
+        if ATHLTHStoreDemo.isActive { return ATHLTHStoreDemo.recoveryTrend }
+        #endif
         let resolvedDays = min(max(days, 7), 90)
 
         if let cached = recoveryTrendCache[resolvedDays],
