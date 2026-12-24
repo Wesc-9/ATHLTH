@@ -45,7 +45,7 @@ struct ATHLTHGhostPacingCard: View {
         ATHLTHUnifiedCard {
             VStack(alignment: .leading, spacing: 13) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("The ghost's pacing", "Ghostens fartsplan")).font(.headline)
+                    Text(tr("The ghost's pacing", "Ghostens fartsplan")).font(ATHLTHTrainDesign.cardTitle)
                     Text(canVary
                          ? tr("Finish time stays the same whichever you choose.", "Sluttiden er den samme uansett hva du velger.")
                          : tr("Choose a distance or duration to vary the pace. An open run keeps the same pace.", "Velg distanse eller varighet for å variere farten. En fri økt holder samme fart."))
