@@ -113,13 +113,23 @@ jobs:
           set -euo pipefail
           xcodegen generate --spec project.yml
           LOG="$RUNNER_TEMP/watch.log"
-          if ! xcodebuild -project ATHLTH.xcodeproj -target ATHLTHWatchApp \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
-            -configuration Debug -sdk watchsimulator SYMROOT="$RUNNER_TEMP/WatchBuild" \
-            CODE_SIGNING_ALLOWED=NO build > "$LOG" 2>&1; then
-            grep -nE '(^|[[:space:]])(fatal )?error:' "$LOG" | sort -u | head -60 || tail -60 "$LOG"
-            exit 1
+          # Signed to run locally, so that the system knows the app and its controls.
+          # In the unsigned build the controls stopped when the system asked for them.
+          build() {
+            xcodebuild -project ATHLTH.xcodeproj -target ATHLTHWatchApp \
+              -clonedSourcePackagesDirPath "$RUNNER_TEMP/ATHLTHSourcePackages" \
+              -configuration Debug -sdk watchsimulator SYMROOT="$RUNNER_TEMP/WatchBuild" \
+              "$@" build > "$LOG" 2>&1
+          }
+          errors() { grep -nE '(^|[[:space:]])(fatal )?error:' "$LOG" | sort -u | head -60 || tail -60 "$LOG"; }
+          if build CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=; then
+            echo "::notice::The Watch app is signed to run locally"
+          else
+            errors; echo "::warning::Signing did not work, building without it"
+            build CODE_SIGNING_ALLOWED=NO || { errors; exit 1; }
           fi
+          APP=$(find "$RUNNER_TEMP/WatchBuild/Debug-watchsimulator" -maxdepth 1 -name '*.app' | head -1)
+          codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature" || true
 
       - name: Photograph Apple Watch
         timeout-minutes: 45

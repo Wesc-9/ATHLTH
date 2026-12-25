@@ -290,6 +290,14 @@ struct WatchHomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .scenePadding(.horizontal)
+        #if DEBUG
+        // Trial on the picture branch only: the same photo placed inside the page.
+        .background {
+            if UserDefaults.standard.bool(forKey: "athlth.debug.watchBackdropInside") {
+                WatchHomeBackdrop(kind: content.kind)
+            }
+        }
+        #endif
         .containerBackground(for: .tabView) { WatchHomeBackdrop(kind: content.kind) }
     }
 
