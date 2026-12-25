@@ -52,4 +52,22 @@ final class ATHLTHDigitalTrainingProfileTests: XCTestCase {
         XCTAssertEqual(recoveryOnly.availableCount, 1)
         XCTAssertEqual(recoveryOnly.metrics.first(where: { $0.axis == .recovery })?.score, 84)
     }
+
+    @MainActor func testOwnCardNeverShowsRouteAddresses() {
+        func item(_ title: String, _ kind: ATHLTHProfileHighlights.ActivityKind, _ count: Int) -> ATHLTHProfileHighlights.TrainedItem {
+            .init(id: title, title: title, kind: kind, count: count, lastCompleted: Date())
+        }
+        let rows = ATHLTHProfileTopRow.own([
+            item("Testgata 1 → Testveien 2", .route, 9), item("Eget navn", .interval, 5),
+            item("Intervaller A", .interval, 4), item("Intervaller B", .interval, 3), item("Intervaller C", .interval, 2),
+            item("Intervaller D", .interval, 2), item("Intervaller E", .interval, 1)])
+        XCTAssertEqual(rows.map(\.title), ["Eget navn", "Intervaller A", "Intervaller B", "Intervaller C", "Intervaller D"])
+        XCTAssertEqual(rows.map(\.count), [5, 4, 3, 2, 2])
+    }
+
+    @MainActor func testExerciseNamesFollowTheAppLanguage() {
+        let name = ATHLTHProfileTopRow.exerciseName("Rowing Machine")
+        XCTAssertEqual(name, ATHLTHLocalization.isNorwegian ? "Romaskin" : "Rowing Machine")
+        XCTAssertEqual(ATHLTHProfileTopRow.exerciseName("Min helt egne øvelse 7"), "Min helt egne øvelse 7")
+    }
 }

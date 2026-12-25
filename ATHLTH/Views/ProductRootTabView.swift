@@ -9121,9 +9121,8 @@ struct ATHLTHProfileView: View {
                 .frame(maxWidth: .infinity)
         }
         if currentLayout.visible.contains(.mostTrained) {
-            ATHLTHProfileTopFiveCard(rows: mostTrainedItems.prefix(5).map {
-                ATHLTHProfileTopRow(id: $0.id, title: $0.title, count: $0.count)
-            }).frame(maxWidth: .infinity)
+            ATHLTHProfileTopFiveCard(rows: ATHLTHProfileTopRow.own(mostTrainedItems))
+                .frame(maxWidth: .infinity)
         }
         if currentLayout.visible.contains(.clubs) {
             ATHLTHProfileCompactClubsCard(rows: profileClubRows)
