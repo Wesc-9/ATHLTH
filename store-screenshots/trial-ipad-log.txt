@@ -1,0 +1,36 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-25 01:04:38.812 Df ATHLTH[45300:1ec3e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:05:03.822 Df ATHLTH[45300:1ec3e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.detailOnly, isAutomatic: false)
+2026-12-25 01:05:12.335 Df ATHLTH[45300:1ec3e] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:05:18.359 Df ATHLTH[45300:1ec3e] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:05:23.757 Df ATHLTH[45300:1ec3e] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:05:38.480 Df ATHLTH[45300:1ec3e] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:06:05.922 Df ATHLTH[47878:20617] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:06:57.855 Df ATHLTH[49038:21170] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:07:05.244 Df ATHLTH[49038:21170] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:07:10.891 Df ATHLTH[49038:21170] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:07:25.947 Df ATHLTH[49038:21170] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:07:52.311 Df ATHLTH[51798:22c33] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:08:43.088 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.detailOnly, isAutomatic: false)
+2026-12-25 01:08:50.907 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:08:55.617 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:09:00.975 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:09:05.643 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.detailOnly, isAutomatic: false)
+2026-12-25 01:09:09.944 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:09:21.657 Df ATHLTH[52956:2372e] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.detailOnly, isAutomatic: false)
+2026-12-25 01:09:44.003 Df ATHLTH[56154:25435] [com.wesc9.athlth:StartTrial] system sets messages open from SwiftUICore 0x00000001c73780ec $sxytIeglr_xIegl_lTRTA + 20 <- SwiftUICore 0x00000001c6e131cc $sypSgSo8_NSRangeVSpy10ObjectiveC8ObjCBoolVGIgnyy_AacGIegnyy_TR + 20 <- SwiftUICore 0x00000001c745e9bc $s7SwiftUI11LocationBoxC3set_11transactiony5ValueQz_AA11TransactionVtF + 144 <- SwiftUICore 0x00000001c7558db8 $s7SwiftUI7BindingV14ScopedLocation33_C453EE81E759852CCC6400C47D93A43ELLV3set_11transactionyx_AA11Transaction <- SwiftUICore 0x00000001c745e9bc $s7SwiftUI11LocationBoxC3set_11transactiony5ValueQz_AA11TransactionVtF + 144 <- SwiftUICore 0x00000001c7558db8 $s7SwiftUI7BindingV14ScopedLocation33_C453EE81E759852CCC6400C47D93A43ELLV3set_11transactionyx_AA11Transaction <- SwiftUICore 0x00000001c745e9bc $s7SwiftUI11LocationBoxC3set_11transactiony5ValueQz_AA11TransactionVtF + 144 <- SwiftUICore 0x00000001c7558db8 $s7SwiftUI7BindingV14ScopedLocation33_C453EE81E759852CCC6400C47D93A43ELLV3set_11transactionyx_AA11Transaction <- SwiftUICore 0x00000001c745e9bc $s7SwiftUI11LocationBoxC3set_11transactiony<…>
+2026-12-25 01:10:10.010 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:10:28.824 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.detailOnly, isAutomatic: false)
+2026-12-25 01:10:36.405 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:10:41.482 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:10:46.648 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:10:51.698 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:11:02.951 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] messages closed
+2026-12-25 01:11:07.679 Df ATHLTH[57535:260ac] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.detailOnly, isAutomatic: false)
+2026-12-25 01:11:31.676 Df ATHLTH[60534:27d46] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:11:58.172 Df ATHLTH[61280:28479] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:12:08.136 Df ATHLTH[61280:28479] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:12:38.773 Df ATHLTH[62565:29115] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:13:09.425 Df ATHLTH[63300:29889] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
+2026-12-25 01:13:17.439 Df ATHLTH[63300:29889] [com.wesc9.athlth:StartTrial] messages open
+2026-12-25 01:13:49.378 Df ATHLTH[65120:2aa61] [com.wesc9.athlth:StartTrial] menu NavigationSplitViewVisibility(kind: SwiftUI.NavigationSplitViewVisibility.Kind.all, isAutomatic: false)
