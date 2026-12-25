@@ -158,6 +158,8 @@ def device():
         low=min((q.matrix_world@v.co).y for q in P for v in q.data.vertices); e.location.y-=low-.004; bpy.context.view_layer.update()
     return e,zs
 e,zs=device()
+if J.get('empty'):   # only the wall and the light
+    for c in e.children: c.hide_render=True
 # room
 u=J['unit']   # size of the room follows the device
 def rbox(x0,x1,y0,y1,z0,z1,mt,bv):
