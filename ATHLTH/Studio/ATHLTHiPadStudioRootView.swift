@@ -74,6 +74,18 @@ enum ATHLTHStudioInboxPanelGesturePolicy {
     }
 }
 
+/// Moves content aside for the window buttons iPadOS shows in the corner of a
+/// window that does not fill the screen. Full screen is unchanged.
+private struct ATHLTHWindowControlsClearance: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.containerCornerOffset(.leading, sizeToFit: true)
+        } else {
+            content
+        }
+    }
+}
+
 /// Owns the unread badge so incoming messages do not invalidate the
 /// entire iPad Studio navigation tree.
 private struct ATHLTHStudioInboxSidebarButton: View {
@@ -935,8 +947,14 @@ struct ATHLTHiPadStudioRootView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             sidebarBrand
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 24)
+                // Room for the system's own sidebar button on the same row.
+                .padding(.trailing, 62)
+                .modifier(ATHLTHWindowControlsClearance())
+                // Up beside that button, midway between the clock and search.
+                .padding(.top, -48)
+                .padding(.bottom, 17)
 
             // Same place as in the iPhone menu: always visible above the
             // scrolling rows, so the results open right below the field.
@@ -1001,6 +1019,7 @@ struct ATHLTHiPadStudioRootView: View {
         // over the footer instead of pushing the whole panel up.
         .frame(maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .background(canvas)
     }
 
@@ -1023,7 +1042,7 @@ struct ATHLTHiPadStudioRootView: View {
                     .foregroundStyle(gold)
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.6)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("ATHLTH Studio")
