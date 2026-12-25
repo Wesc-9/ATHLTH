@@ -150,6 +150,7 @@ final class SocialStore: ObservableObject {
     private let quickTrainMessaging = SupabaseMessagingService()
 
     private let service: SupabaseSocialService
+    private var completingTreadmillPosts = false
     private var lastHomeFeedRefreshAt: Date?
     private var lastHomeFeedAccountID: UUID?
     private var lastHomeContextRefreshAt: Date?
@@ -2781,6 +2782,28 @@ final class SocialStore: ObservableObject {
             errorMessage =
                 error.localizedDescription
         }
+    }
+
+    /// Lets friends see the treadmill picture on older own posts too. Runs
+    /// once for each treadmill run; a failure is quiet and tried again later.
+    func completeOwnTreadmillPosts(environments: [UUID: Bool]) async {
+        guard let owner = currentUserID, !completingTreadmillPosts else { return }
+        let runs = Set(environments.filter(\.value).keys)
+            .subtracting(ATHLTHActivityCorrectionStore.treadmillPostsChecked(for: owner))
+        guard !runs.isEmpty else { return }
+        completingTreadmillPosts = true
+        defer { completingTreadmillPosts = false }
+        guard let updated = try? await service.markOwnTreadmillPosts(treadmillRuns: runs),
+              currentUserID == owner else { return }
+        ATHLTHActivityCorrectionStore.markTreadmillPostsChecked(runs, for: owner)
+        guard !updated.isEmpty else { return }
+        let changed = Dictionary(updated.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+        func completed(_ items: [SocialFeedItem]) -> [SocialFeedItem] {
+            items.map { item in changed[item.id].map { item.replacingActivity($0) } ?? item }
+        }
+        feed = completed(feed)
+        ownPublishedWorkouts = completed(ownPublishedWorkouts)
+        homeFriendFeed = completed(homeFriendFeed)
     }
 
     /// The athlete confirmed that an own run was a walk.

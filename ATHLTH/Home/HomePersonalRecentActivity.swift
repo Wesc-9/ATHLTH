@@ -1563,7 +1563,11 @@ struct HomePersonalRecentActivitySection: View {
             rememberedEnvironments = [:]
             return
         }
-        rememberedEnvironments = ATHLTHRunEnvironmentMemory.remember(current, userID: accountID)
+        let environments = ATHLTHRunEnvironmentMemory.remember(current, userID: accountID)
+        rememberedEnvironments = environments
+        Task { @MainActor in
+            await social.completeOwnTreadmillPosts(environments: environments)
+        }
     }
 
     private func showOlderActivities(authorizedCount: Int) {
