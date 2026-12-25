@@ -106,7 +106,7 @@ enum ATHLTHSidebarPalette {
 }
 
 /// Subtle touch feedback with no permanent colored tiles around each item.
-private struct ATHLTHSideMenuPressStyle: ButtonStyle {
+struct ATHLTHSideMenuPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
@@ -177,6 +177,9 @@ struct ATHLTHSideMenuView: View {
                         )
                         ForEach(ATHLTHSideMenuDestination.phoneUtilityRows.filter { $0 != .search }) { destination in
                             staticRow(destination)
+                        }
+                        if let accountID {
+                            ATHLTHSideMenuDailyForm(accountID: accountID, textSize: rowTextSize)
                         }
                         Divider().padding(.vertical, 12).padding(.horizontal, 7)
                         ForEach(ATHLTHSideMenuDestination.phonePrimaryRows) { destination in
@@ -253,10 +256,6 @@ struct ATHLTHSideMenuView: View {
             .accessibilityIdentifier("athlth-side-menu-official-brand")
 
             Spacer(minLength: 0)
-            if let accountID {
-                ATHLTHSideMenuDailyForm(accountID: accountID)
-                Spacer(minLength: 0)
-            }
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
