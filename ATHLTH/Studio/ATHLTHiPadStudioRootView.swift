@@ -964,9 +964,10 @@ struct ATHLTHiPadStudioRootView: View {
                 // Room for the system's own sidebar button on the same row.
                 .padding(.trailing, 62)
                 .modifier(ATHLTHWindowControlsClearance())
-                // Up beside that button, midway between the clock and search.
-                .padding(.top, -48)
-                .padding(.bottom, 17)
+                // Up beside that button, with clear air on all sides: search
+                // and the rows start lower so the brand stands on its own.
+                .padding(.top, -43)
+                .padding(.bottom, 34)
 
             // Same place as in the iPhone menu: always visible above the
             // scrolling rows, so the results open right below the field.
