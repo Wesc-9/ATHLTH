@@ -6,7 +6,7 @@ def navy():
     a=np.float32([24,41,60])/255; b=np.float32([16,28,44])/255; c=np.float32([6,11,21])/255
     t=np.clip(.62*u+.55*v,0,1.2)/1.17; C=np.where(t[...,None]<.55,a+(b-a)*smooth(t,0,.55)[...,None],b+(c-b)*smooth(t,.55,1.05)[...,None])
     g=np.exp(-(((xx-660)/620)**2+((yy-1560)/1050)**2))[...,None]; C=C+g*np.float32([.045,.075,.115])   # calm light behind the phone
-    w=np.exp(-(((xx-660)/520)**2+((yy-760)/300)**2))[...,None]; C=C+w*np.float32([.050,.042,.030])
+    
     return grain(C,.0045)
 def phone(C,app,pw=900,top=742):
     w,h=1120,2420; b,q=body(w,h); s=np.array(screen(app)).astype(np.float32)/255; s[...,:3]*=s[...,3:]; hh,ww=s.shape[:2]
@@ -17,10 +17,10 @@ def phone(C,app,pw=900,top=742):
     sh=cv2.GaussianBlur(np.roll(F[...,0],60,0),(0,0),70)*.62; sh=np.maximum(sh,cv2.GaussianBlur(np.roll(F[...,0],12,0),(0,0),16)*.5); C=C*(1-sh[...,None])
     er=cv2.GaussianBlur(F[...,0],(0,0),6); edge=(np.clip((1-er)*2,0,1)*F[...,0])[...,None]; c=c+edge*np.float32([.05,.075,.11])
     return C*(1-F)+c
-MO=u('../b4/m.ttf','font/ttf'); LOCK=re.sub(r'fill="#FFFFFF"','fill="url(#g)"',open('../hero/lockup.svg').read()); LOCK=re.sub(r'(<svg[^>]*>)',r'\1<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#f3e4c8"/></linearGradient></defs>',LOCK,count=1)
+MO=u('../b4/m.ttf','font/ttf'); LOCK=re.sub(r'fill="#FFFFFF"','fill="url(#g)"',open('../hero/lockup.svg').read()); LOCK=re.sub(r'(<svg[^>]*>)',r'\1<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>',LOCK,count=1)
 css=f'''@font-face{{font-family:S;src:url({SE});font-weight:200 900}}@font-face{{font-family:I;src:url({IN});font-weight:100 900}}*{{margin:0}}body{{width:{W}px;height:{H}px;position:relative;overflow:hidden;background:#000}}img{{position:absolute;left:0;top:0;width:{W}px}}
-.l{{position:absolute;left:0;right:0;text-align:center}}.l svg{{height:auto;overflow:visible;filter:drop-shadow(0 0 5px rgba(255,214,150,.38)) drop-shadow(0 0 20px rgba(255,196,120,.20))}}
-h1{{position:absolute;left:0;right:0;padding-bottom:30px;text-align:center;text-rendering:geometricPrecision;background:linear-gradient(180deg,#fffdf8 0%,#fbf4e6 60%,#ecdcbd 100%);-webkit-background-clip:text;color:transparent}}
+.l{{position:absolute;left:0;right:0;text-align:center}}.l svg{{height:auto;overflow:visible}}
+h1{{position:absolute;left:0;right:0;padding-bottom:30px;text-align:center;text-rendering:geometricPrecision;color:#fff}}
 h1.s{{font:480 126px/1.05 S;letter-spacing:-.022em}}h1.i{{font:680 100px/1.18 I;letter-spacing:-.035em}}'''
 V={'1':(330,132,'s',352,'Your strongest<br>self.'),'2':(330,132,'i',368,'Train smarter.<br>Reach your goals.'),'3':(680,232,'','','')}
 if __name__=='__main__':
