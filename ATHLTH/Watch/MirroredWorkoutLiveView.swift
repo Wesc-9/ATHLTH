@@ -150,7 +150,7 @@ struct MirroredWorkoutLiveView: View {
             ATHLTHVoiceCoachView(source: .mirroredWatchWorkout)
                 .environmentObject(settings)
                 .environmentObject(mirroring)
-                .presentationDetents([.large])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingStrengthExerciseLibrary) {

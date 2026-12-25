@@ -175,7 +175,7 @@ final class ATHLTHVoiceCoachTurn: NSObject, ObservableObject, AVSpeechSynthesize
                 guard let self, self.turnGeneration == generation else { return }
                 self.removeTemporaryRecording()
                 self.restoreAudioSession()
-                self.phase = .error(Self.errorText(error))
+                self.phase = .error(self.question == nil ? Self.errorText(error) : Self.noAnswerText)
             }
         }
     }
@@ -238,6 +238,13 @@ final class ATHLTHVoiceCoachTurn: NSObject, ObservableObject, AVSpeechSynthesize
         )
     }
 
+    private static var noAnswerText: String {
+        ATHLTHLocalization.choose(
+            english: "I heard you, but could not find an answer right now. Try again.",
+            norwegian: "Jeg hørte deg, men fant ikke et svar akkurat nå. Prøv igjen."
+        )
+    }
+
     private static func errorText(_ error: Error) -> String {
         if (error as? ATHLTHVoiceTranscriber.Failure) == .noSpeech { return noSpeechText }
         return ATHLTHLocalization.choose(
@@ -275,7 +282,11 @@ final class ATHLTHVoiceCoachTurn: NSObject, ObservableObject, AVSpeechSynthesize
 }
 
 struct ATHLTHVoiceCoachView: View {
-    enum Source { case phoneWorkout, mirroredWatchWorkout }
+    enum Source {
+        case phoneWorkout
+        case phoneStrength(StrengthAudioCoachSpeaker)
+        case mirroredWatchWorkout
+    }
     let source: Source
     init(source: Source = .phoneWorkout) { self.source = source }
 
@@ -285,7 +296,10 @@ struct ATHLTHVoiceCoachView: View {
     @EnvironmentObject private var settings: AppSettingsStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var coach = ATHLTHVoiceCoachTurn()
+    /// How much of the speaking time is used, drawn around the button.
+    @State private var timeUsed: CGFloat = 0
     @State private var speechStaysOnPhone = true
     @State private var previousPhoneCoachWasPlaying = false
     @State private var hasPhoneCoachLease = false
@@ -303,99 +317,49 @@ struct ATHLTHVoiceCoachView: View {
                         norwegian: "Å spørre coachen med stemmen er en ATHLTH+-funksjon."
                     )
                 ) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        VStack(spacing: 7) {
-                            Image(systemName: coach.phase == .recording
-                                ? "waveform.circle.fill" : "mic.circle.fill")
-                                .font(.system(size: 54))
-                                .foregroundStyle(ATHLTHTheme.accentDeep)
-                            Text("ATHLTH Coach")
-                                .font(.title2.weight(.bold))
-                            Text(phaseText)
+                    VStack(spacing: 18) {
+                        talkButton
+                        VStack(spacing: 5) {
+                            Text(phaseTitle)
+                                .font(.system(.title2, design: .serif).weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(phaseHint)
                                 .font(.subheadline)
-                                .foregroundStyle(ATHLTHTheme.mutedText)
-                                .multilineTextAlignment(.center)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 19)
-
-                        Text(privacyText)
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if let warning {
-                            Label(warning, systemImage: "exclamationmark.triangle")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                        if let question = coach.question {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(ATHLTHLocalization.choose(english: "You said", norwegian: "Du sa"))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Text(question)
-                            }
-                            .padding(13)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 15))
-                        }
-                        if let answer = coach.answer {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("ATHLTH Coach")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Text(answer)
-                            }
-                            .padding(13)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 15))
-                        }
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
 
                         if coach.phase == .recording {
-                            Button {
-                                coach.answerRecording()
-                            } label: {
-                                Label(ATHLTHLocalization.choose(
-                                    english: "Get answer", norwegian: "Få svar"
-                                ), systemImage: "arrow.up.circle.fill")
-                                    .frame(maxWidth: .infinity, minHeight: 52)
+                            Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")) {
+                                stopAll()
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(ATHLTHTheme.accentDeep)
-                        } else {
-                            Button {
-                                Task {
-                                    guard activateCoachAudioIfPossible() else { return }
-                                    let success = await coach.startRecording(voice: voice)
-                                    if !success { restoreOrdinaryCoachAudio() }
-                                }
-                            } label: {
-                                Label(ATHLTHLocalization.choose(
-                                    english: "Tap to speak", norwegian: "Trykk for å snakke"
-                                ), systemImage: "mic.fill")
-                                    .frame(maxWidth: .infinity, minHeight: 52)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(ATHLTHTheme.accentDeep)
-                            .disabled(coach.isBusy)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(minWidth: 88, minHeight: 44)
                         }
+                        if let warning {
+                            Label(warning, systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                        }
+                        if coach.question != nil || coach.answer != nil { conversation }
 
-                        Button(role: .destructive) {
-                            coach.stop()
-                            restoreOrdinaryCoachAudio()
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Stop voice coach", norwegian: "Stopp talecoach"
-                            ), systemImage: "stop.circle")
-                                .frame(maxWidth: .infinity, minHeight: 45)
-                        }
-                        .buttonStyle(.bordered)
+                        Label(privacyText, systemImage: "lock")
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(17)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
                 }
             }
-            .background(ATHLTHTheme.canvasBottom.ignoresSafeArea())
+            .scrollIndicators(.hidden)
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .navigationTitle(ATHLTHLocalization.choose(english: "Ask your coach", norwegian: "Spør coachen"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -412,6 +376,8 @@ struct ATHLTHVoiceCoachView: View {
                 speechStaysOnPhone = ATHLTHVoiceTranscriber.staysOnPhone(
                     norwegian: ATHLTHVoiceCoachTurn.isNorwegian(settings.audioCoachLanguage))
             }
+            .sensoryFeedback(.impact(weight: .medium), trigger: coach.phase)
+            .onChange(of: coach.phase) { _, phase in showTime(listening: phase == .recording) }
             .onChange(of: scenePhase) { _, phase in
                 // The permission questions from iOS make the app inactive for a moment.
                 if phase == .background || (phase == .inactive && coach.isBusy) { stopAll() }
@@ -432,19 +398,149 @@ struct ATHLTHVoiceCoachView: View {
         }
     }
 
-    private var phaseText: String {
+    private var talkButton: some View {
+        let listening = coach.phase == .recording
+        // Smaller once there is something to read, so the answer fits below.
+        let scale: CGFloat = coach.question == nil ? 1 : 0.7
+        return Button(action: talk) {
+            ZStack {
+                Circle()
+                    .fill(ATHLTHTheme.accentSoft)
+                    .frame(width: 146, height: 146)
+                    .scaleEffect(listening && !reduceMotion ? 1.09 : 1)
+                    .animation(
+                        listening && !reduceMotion
+                            ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
+                            : .easeOut(duration: 0.2),
+                        value: listening
+                    )
+                Circle()
+                    .stroke(ATHLTHPlanDesign.outline, lineWidth: 3)
+                    .frame(width: 124, height: 124)
+                Circle()
+                    .trim(from: 0, to: timeUsed)
+                    .stroke(
+                        ATHLTHTheme.primaryAction, style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 124, height: 124)
+                Circle()
+                    .fill(ATHLTHTheme.primaryAction)
+                    .frame(width: 106, height: 106)
+                    .shadow(color: ATHLTHPlanDesign.ink.opacity(0.18), radius: 12, y: 6)
+                talkSymbol
+                    .foregroundStyle(.white)
+            }
+            .scaleEffect(scale)
+            .frame(width: 160 * scale, height: 160 * scale)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: scale)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(talkLabel)
+        .accessibilityIdentifier("athlth-voice-coach-talk")
+    }
+
+    @ViewBuilder
+    private var talkSymbol: some View {
+        switch coach.phase {
+        case .idle, .error:
+            Image(systemName: "mic.fill").font(.system(size: 38, weight: .medium))
+        case .recording:
+            Image(systemName: "arrow.up").font(.system(size: 38, weight: .semibold))
+        case .processing:
+            ProgressView().controlSize(.large).tint(.white)
+        case .speaking:
+            Image(systemName: "stop.fill").font(.system(size: 32, weight: .medium))
+        }
+    }
+
+    private var talkLabel: String {
+        switch coach.phase {
+        case .idle, .error: return ATHLTHLocalization.choose(english: "Tap to speak", norwegian: "Trykk for å snakke")
+        case .recording: return ATHLTHLocalization.choose(english: "Get answer", norwegian: "Få svar")
+        case .processing, .speaking: return ATHLTHLocalization.choose(english: "Stop", norwegian: "Stopp")
+        }
+    }
+
+    /// One button for the whole conversation, easy to hit while running.
+    private func talk() {
+        switch coach.phase {
+        case .idle, .error:
+            Task {
+                guard activateCoachAudioIfPossible() else { return }
+                let started = await coach.startRecording(voice: voice)
+                if !started { restoreOrdinaryCoachAudio() }
+            }
+        case .recording:
+            coach.answerRecording()
+        case .processing, .speaking:
+            stopAll()
+        }
+    }
+
+    private func showTime(listening: Bool) {
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) { timeUsed = 0 }
+        guard listening else { return }
+        withAnimation(.linear(duration: Double(ATHLTHVoiceCoachTurn.maximumSeconds))) { timeUsed = 1 }
+    }
+
+    private var conversation: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            if let question = coach.question {
+                Text(question)
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "You said: \(question)", norwegian: "Du sa: \(question)"
+                    ))
+            }
+            if let answer = coach.answer {
+                Text(answer)
+                    .font(.body)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(17)
+        .background(
+            ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 21, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 21, style: .continuous)
+                .strokeBorder(ATHLTHPlanDesign.outline.opacity(0.7), lineWidth: 0.8)
+        }
+    }
+
+    private var phaseTitle: String {
+        switch coach.phase {
+        case .idle:
+            return coach.answer == nil
+                ? ATHLTHLocalization.choose(english: "What are you wondering?", norwegian: "Hva lurer du på?")
+                : ATHLTHLocalization.choose(english: "Anything else?", norwegian: "Lurer du på noe mer?")
+        case .recording: return ATHLTHLocalization.choose(english: "I'm listening", norwegian: "Jeg lytter")
+        case .processing: return ATHLTHLocalization.choose(english: "Finding an answer", norwegian: "Finner et svar")
+        case .speaking: return ATHLTHLocalization.choose(english: "Your coach answers", norwegian: "Coachen svarer")
+        case .error: return ATHLTHLocalization.choose(english: "That didn't work", norwegian: "Det gikk ikke")
+        }
+    }
+
+    private var phaseHint: String {
         switch coach.phase {
         case .idle: return ATHLTHLocalization.choose(
-            english: "Ask about training, technique or recovery.",
-            norwegian: "Spør om trening, teknikk eller restitusjon.")
+            english: "Tap and ask about training, technique or recovery.",
+            norwegian: "Trykk og spør om trening, teknikk eller restitusjon.")
         case .recording: return ATHLTHLocalization.choose(
-            english: "Listening · Tap Get answer when you're done.",
-            norwegian: "Lytter · Trykk Få svar når du er ferdig.")
+            english: "Tap again when you have finished your question.",
+            norwegian: "Trykk igjen når du er ferdig med spørsmålet.")
         case .processing: return ATHLTHLocalization.choose(
-            english: "Finding an answer…", norwegian: "Finner et svar …")
+            english: "Just a moment. Your workout continues.",
+            norwegian: "Et øyeblikk. Treningen fortsetter.")
         case .speaking: return ATHLTHLocalization.choose(
-            english: "Answer spoken with your system voice.",
-            norwegian: "Svaret leses med den valgte systemstemmen.")
+            english: "Tap to stop.", norwegian: "Trykk for å stoppe.")
         case .error(let issue): return issue
         }
     }
@@ -487,6 +583,12 @@ struct ATHLTHVoiceCoachView: View {
                 }
                 hasPhoneCoachLease = true
             }
+        case .phoneStrength(let speaker):
+            if !hasPhoneCoachLease {
+                previousPhoneCoachWasPlaying = !speaker.speechPaused
+                if previousPhoneCoachWasPlaying { speaker.setSpeechPaused(true) }
+                hasPhoneCoachLease = true
+            }
         case .mirroredWatchWorkout:
             guard mirroring.hasActiveMirroredWorkout else { return false }
             if !hasWatchCoachLease {
@@ -507,7 +609,11 @@ struct ATHLTHVoiceCoachView: View {
     private func restoreOrdinaryCoachAudio() {
         if hasPhoneCoachLease {
             if previousPhoneCoachWasPlaying {
-                recorder.setCoachSpeechPaused(false)
+                if case .phoneStrength(let speaker) = source {
+                    speaker.setSpeechPaused(false)
+                } else {
+                    recorder.setCoachSpeechPaused(false)
+                }
             }
             hasPhoneCoachLease = false
             previousPhoneCoachWasPlaying = false
@@ -522,5 +628,40 @@ struct ATHLTHVoiceCoachView: View {
     private func stopAll() {
         coach.stop()
         restoreOrdinaryCoachAudio()
+    }
+}
+
+/// Opens the voice coach from the live workout, next to the audio controls.
+struct ATHLTHVoiceCoachLauncher: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                    .frame(width: 31, height: 31)
+                    .background(ATHLTHTheme.accentSoft, in: Circle())
+                Text(ATHLTHLocalization.choose(english: "Ask your coach", norwegian: "Spør coachen"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 17)
+            .frame(height: 47)
+            .background(ATHLTHPlanDesign.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8) }
+            .shadow(color: ATHLTHTheme.accentDeep.opacity(0.09), radius: 9, y: 3)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(ATHLTHLocalization.choose(
+            english: "Your workout continues while you ask.",
+            norwegian: "Økten fortsetter mens du spør."
+        ))
+        .accessibilityIdentifier("athlth-voice-coach-open")
     }
 }

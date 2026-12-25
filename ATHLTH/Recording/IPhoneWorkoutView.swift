@@ -1802,24 +1802,32 @@ struct IPhoneWorkoutView: View {
                             ATHLTHLiveSpotifyExpandedBar()
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
-                        if workout.audioCoachConfiguration?.enabled == true {
-                            HStack {
-                                ATHLTHWorkoutAudioDock(
-                                    showSpotifyLauncher: false,
-                                    inlinePopovers: true,
-                                    compactAlignment: .leading,
-                                    coachVisible: true,
-                                    coachEnabled: true,
-                                    coachPaused: recorder.coachSpeechPaused,
-                                    coachManagedOnWatch: false,
-                                    canReplayCoach: recorder.canReplayLastCoachMessage,
-                                    onCoachStatus: { recorder.announceCoachStatusNow() },
-                                    onCoachTogglePause: {
-                                        recorder.setCoachSpeechPaused(!recorder.coachSpeechPaused)
-                                    },
-                                    onCoachReplay: { recorder.replayLastCoachMessage() },
-                                    onCoachSettings: { showingLiveAudioCoach = true }
-                                )
+                        let audioCoachIsOn = workout.audioCoachConfiguration?.enabled == true
+                        let canAskCoach = session.canAccess(.audioCoach)
+                        if audioCoachIsOn || canAskCoach {
+                            HStack(spacing: 9) {
+                                if audioCoachIsOn {
+                                    ATHLTHWorkoutAudioDock(
+                                        showSpotifyLauncher: false,
+                                        inlinePopovers: true,
+                                        compactAlignment: .leading,
+                                        coachVisible: true,
+                                        coachEnabled: true,
+                                        coachPaused: recorder.coachSpeechPaused,
+                                        coachManagedOnWatch: false,
+                                        canReplayCoach: recorder.canReplayLastCoachMessage,
+                                        onCoachStatus: { recorder.announceCoachStatusNow() },
+                                        onCoachTogglePause: {
+                                            recorder.setCoachSpeechPaused(!recorder.coachSpeechPaused)
+                                        },
+                                        onCoachReplay: { recorder.replayLastCoachMessage() },
+                                        onCoachSettings: { showingLiveAudioCoach = true }
+                                    )
+                                }
+                                if canAskCoach {
+                                    ATHLTHVoiceCoachLauncher { showingAIConversation = true }
+                                        .disabled(recorder.saving)
+                                }
                                 Spacer(minLength: 0)
                             }
                         }
@@ -2008,7 +2016,7 @@ struct IPhoneWorkoutView: View {
                 ATHLTHVoiceCoachView()
                     .environmentObject(recorder)
                     .environmentObject(settings)
-                    .presentationDetents([.large])
+                    .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
             .sheet(

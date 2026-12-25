@@ -103,6 +103,7 @@ struct ActiveStrengthWorkoutView: View {
     @State private var expandedLiveTrainingForms = false
     @State private var liveTrainingFormRequest: LiveStrengthTrainingFormRequest?
     @State private var showingStrengthAudioCoachSettings = false
+    @State private var showingVoiceCoach = false
 
     var body: some View {
         workoutAppearanceContent()
@@ -273,6 +274,12 @@ struct ActiveStrengthWorkoutView: View {
         AnyView(
             workoutScreenContent()
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingVoiceCoach.keepingPresentedWhenInactive(scenePhase)) {
+                ATHLTHVoiceCoachView(source: .phoneStrength(strengthCoach))
+                    .environmentObject(settings)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showingStrengthAudioCoachSettings.keepingPresentedWhenInactive(scenePhase)) {
                 if strength.activeWorkout?.captureDevice == .iPhone {
                     StrengthAudioCoachSettingsView(
@@ -697,6 +704,7 @@ struct ActiveStrengthWorkoutView: View {
                     return
                 }
 
+                showingVoiceCoach = false
                 restCueTask?.cancel()
                 statusCoachTask?.cancel()
                 strengthCoach.stop()
@@ -1005,8 +1013,9 @@ struct ActiveStrengthWorkoutView: View {
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
 
+                        let canAskCoach = workout.captureDevice == .iPhone && appSession.canAccess(.audioCoach)
                         if workout.advancedConfiguration?.audioCoach.enabled == true {
-                            HStack {
+                            HStack(spacing: 9) {
                                 ATHLTHWorkoutAudioDock(
                                     showSpotifyLauncher: false,
                                     inlinePopovers: true,
@@ -1025,18 +1034,27 @@ struct ActiveStrengthWorkoutView: View {
                                         ? { showingStrengthAudioCoachSettings = true }
                                         : nil
                                 )
+                                if canAskCoach {
+                                    ATHLTHVoiceCoachLauncher { showingVoiceCoach = true }
+                                }
                                 Spacer(minLength: 0)
                             }
                         } else if workout.captureDevice == .iPhone {
-                            Button {
-                                showingStrengthAudioCoachSettings = true
-                            } label: {
-                                Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
-                                      systemImage: "slider.horizontal.3")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            HStack(spacing: 9) {
+                                if canAskCoach {
+                                    ATHLTHVoiceCoachLauncher { showingVoiceCoach = true }
+                                    Spacer(minLength: 0)
+                                }
+                                Button {
+                                    showingStrengthAudioCoachSettings = true
+                                } label: {
+                                    Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
+                                          systemImage: "slider.horizontal.3")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -1156,7 +1174,7 @@ struct ActiveStrengthWorkoutView: View {
                     showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
                     pendingExercise != nil || editingSetResult != nil || plateCalculator != nil ||
                     editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID == strength.activeWorkout?.id && activeSummaryWorkoutID != nil ||
-                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingExerciseInstructions || strength.currentTimedSetCountdown != nil ||
+                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingVoiceCoach || showingExerciseInstructions || strength.currentTimedSetCountdown != nil ||
                     strength.currentExercise?.isEmbeddedRunningInterval == true,
                 interval: 1
             ) { now in
