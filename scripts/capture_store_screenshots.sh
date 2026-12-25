@@ -93,10 +93,11 @@ film() { # udid, file, language, locale, seconds, times faster, extra arguments
 # More real screens for the App Store pictures.
 stills() { # udid
   local pair language locale
-  for pair in ${STILL_LANGUAGES:-nb:nb_NO}; do
+  for pair in ${STILL_LANGUAGES:-nb:nb_NO en:en_US}; do
     language="${pair%%:*}"; locale="${pair#*:}"
     speak "$1" iphone "$language" "$locale"
     photograph "$1" "shot-welcome-$language" "$language" "$locale" --athlth-store-scene=welcome || true
+    photograph "$1" "plan-ready-$language" "$language" "$locale" --athlth-store-scene=plan --athlth-store-plan=ready || true
     photograph "$1" "shot-strength-$language" "$language" "$locale" --athlth-store-scene=strength || true
     photograph "$1" "shot-ghost-$language" "$language" "$locale" --athlth-store-scene=ghost --athlth-store-lead || true
     photograph "$1" "shot-run-$language" "$language" "$locale" --athlth-store-scene=run || true
@@ -214,6 +215,10 @@ run() { # label, udid|name, kinds of picture
     photograph "$udid" "$label-home-$language" "$language" "$locale" --athlth-compatibility-tab=0
     if [ "$label" = ipad ]; then
       photograph "$udid" "$label-welcome-$language" "$language" "$locale" --athlth-store-scene=welcome || true
+      photograph "$udid" "$label-plan-$language" "$language" "$locale" --athlth-compatibility-tab=1 || true
+      photograph "$udid" "$label-insights-$language" "$language" "$locale" --athlth-compatibility-tab=2 || true
+      photograph "$udid" "$label-explore-$language" "$language" "$locale" --athlth-compatibility-tab=3 || true
+      photograph "$udid" "$label-library-$language" "$language" "$locale" --athlth-compatibility-library=exercises || true
     fi
     if [ "$label" = iphone ]; then
       photograph "$udid" "$label-feed-$language" "$language" "$locale" --athlth-compatibility-tab=0 --athlth-store-demo-feed
