@@ -14,7 +14,7 @@ begin
   begin
     perform public.change_health_profile_state('write',1,token,'e30=');
     raise exception 'stale revision accepted';
-  exception when serialization_failure then null; end;
+  exception when sqlstate 'PT409' then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','f40d9f53-5bea-45fa-8db5-c24f81f26ff2',true);
 select set_config('request.jwt.claims','{"sub":"f40d9f53-5bea-45fa-8db5-c24f81f26ff2","role":"authenticated","is_anonymous":false}',true);
@@ -33,7 +33,7 @@ begin
   begin
     perform public.change_health_profile_state('write',3,token,'e30=');
     raise exception 'revoked generation accepted';
-  exception when serialization_failure then null; end;
+  exception when sqlstate 'PT409' then null; end;
 end $$;
 reset role;
 set local role anon;
