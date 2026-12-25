@@ -95,7 +95,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
     let onOpenNotifications: () -> Void
     let onOpenWorkout: (ATHLTHStudioSchedule.Occurrence) -> Void
     let onStartWorkout: (ATHLTHStudioSchedule.Occurrence) -> Void
-    let onStartActivity: (WorkoutKind) -> Void
     let onSendToWatch: (ATHLTHStudioSchedule.Occurrence) -> Void
     let onStartAfter: (ATHLTHStudioSchedule.Occurrence, TimeInterval) -> Void
     @Binding var focusedPlanningDate: Date?
@@ -631,10 +630,8 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                // The week calendar already offers planning, so this empty
-                // card offers the other choice: start something now.
-                startTiles
+                // Stays empty by choice: the week calendar offers planning and
+                // Train now offers starting, so no actions are repeated here.
                 Spacer(minLength: 0)
             }
         }
@@ -644,50 +641,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
         .overlay(RoundedRectangle(cornerRadius: 20)
             .stroke(outline.opacity(0.45), lineWidth: 0.6))
         .accessibilityIdentifier("athlth-ipad-next-workout")
-    }
-
-    /// The same quick starts as on iPhone. Setup, permissions and a workout
-    /// already in progress are handled by the shared Train flow.
-    private var startTiles: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return VStack(alignment: .leading, spacing: 9) {
-            Text(tr("Start now", "Start nå"))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(bronze)
-                .accessibilityAddTraits(.isHeader)
-            layout {
-                startTile(.running, tr("Running", "Løping"))
-                startTile(.strength, tr("Strength", "Styrke"))
-                startTile(.walking, tr("Walk", "Gåtur"))
-            }
-        }
-        .padding(.top, 4)
-    }
-
-    private func startTile(_ kind: WorkoutKind, _ title: String) -> some View {
-        Button { onStartActivity(kind) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: kind.systemImage)
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(height: 24)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 14)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .foregroundStyle(.white)
-            .padding(13)
-            .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
-            .background(ATHLTHTheme.primaryAction,
-                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 15))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Start " + title.lowercased())
-        .accessibilityIdentifier("athlth-ipad-start-" + kind.rawValue)
     }
 
     private func weekCard(_ week: ATHLTHStudioHomeWeek.Snapshot,

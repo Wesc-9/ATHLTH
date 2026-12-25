@@ -1189,13 +1189,6 @@ struct ATHLTHiPadStudioRootView: View {
             ) { openStudio(.history) }
             .keyboardShortcut("9", modifiers: [.command])
             .accessibilityIdentifier("athlth-ipad-sidebar-history")
-
-            sidebarAction("ATHLTH Coach", symbol: "sparkles",
-                          selected: selection == .coach &&
-                               libraryPage == nil && sidebarPage == nil) {
-                openStudio(.coach)
-            }
-            .keyboardShortcut("8", modifiers: [.command])
         }.frame(maxWidth: .infinity, alignment: .leading))
     }
 
@@ -1528,10 +1521,6 @@ struct ATHLTHiPadStudioRootView: View {
                     else { self.root.selectedStandaloneWorkout = entry.workout }
                 },
                 onStartWorkout: { self.root.openStudioWorkoutStart($0) },
-                onStartActivity: { kind in
-                    self.root.trainRequest = .quick(kind)
-                    self.root.showingTrain = true
-                },
                 onSendToWatch: { self.root.relayStudioWorkout($0, device: .appleWatch) },
                 onStartAfter: { entry, seconds in
                     guard let planID = entry.planID else { return }
