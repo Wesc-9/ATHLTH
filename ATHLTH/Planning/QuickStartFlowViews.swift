@@ -3446,6 +3446,7 @@ struct RunQuickStartSheet: View {
                 starting: launchInProgress,
                 scheduledDate: pendingStartDate,
                 defaultCountdownSeconds: settings.quickRunStartCountdown.rawValue,
+                preferredDevice: settings.preferredWorkoutCapture,
                 onIPhonePreferred: {
                     guard (prepare?() ?? true) else { return }
                     startWithPreferredCountdown(device: .iPhone)
@@ -3666,7 +3667,7 @@ struct RunQuickStartSheet: View {
                 } else if !basicGoals.contains(.distance) && !basicGoals.contains(.time) {
                     Text(ATHLTHLocalization.choose(
                         english: "Open run: finish when ready. Audio Coach helps maintain your targets.",
-                        norwegian: "Åpen økt: avslutt når du ønsker. Audio Coach hjelper deg å holde målene."
+                        norwegian: "Åpen økt: avslutt når du ønsker. Lydcoach hjelper deg å holde målene."
                     ))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -3963,7 +3964,7 @@ struct RunQuickStartSheet: View {
                                     english:
                                         "Audio Coach, Ghost and route tools for this run",
                                     norwegian:
-                                        "Audio Coach, Ghost og ruteverktøy for denne økten"
+                                        "Lydcoach, Ghost og ruteverktøy for denne økten"
                                 )
                             )
                             .font(.caption)
@@ -5083,7 +5084,7 @@ struct WalkQuickStartSheet: View {
                     Label(
                         ATHLTHLocalization.choose(
                             english: "Audio Coach settings",
-                            norwegian: "Innstillinger for Audio Coach"
+                            norwegian: "Innstillinger for Lydcoach"
                         ),
                         systemImage: "waveform"
                     )

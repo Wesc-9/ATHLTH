@@ -2750,7 +2750,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Coach, Route Guardian, Ghost-oppdateringer og varslingsprioritet"
+            "value": "Lydcoach, Route Guardian, Ghost-oppdateringer og varslingsprioritet"
           }
         }
       }
@@ -3950,7 +3950,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Coach"
+            "value": "Lydcoach"
           }
         }
       }
@@ -13690,7 +13690,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Route Guardian er uavhengig av Audio Coach og Ghost-oppdateringer. Kritiske rutevarsler har høyest prioritet."
+            "value": "Route Guardian er uavhengig av Lydcoach og Ghost-oppdateringer. Kritiske rutevarsler har høyest prioritet."
           }
         }
       }
@@ -13840,7 +13840,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disse hovedbryterne styrer Route Guardian-, mål- og Ghost-varsler. Vanlige Audio Coach-varsler har egen av/på-innstilling."
+            "value": "Disse hovedbryterne styrer Route Guardian-, mål- og Ghost-varsler. Vanlige Lydcoach-varsler har egen av/på-innstilling."
           }
         }
       }
@@ -13880,7 +13880,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vanlige Audio Coach-varsler og periodiske Ghost-oppdateringer droppes i denne perioden i stedet for å bli lagt i kø og spilt av for sent."
+            "value": "Vanlige Lydcoach-varsler og periodiske Ghost-oppdateringer droppes i denne perioden i stedet for å bli lagt i kø og spilt av for sent."
           }
         }
       }
@@ -14060,7 +14060,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smartere trening med ATHLTH AI og Audio Coach."
+            "value": "Smartere trening med ATHLTH AI og Lydcoach."
           }
         }
       }
@@ -21020,7 +21020,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dette er de samme hovedkontrollene for varsler som vises under Øktveiledning. De påvirker Route Guardian-, mål- og Ghost-varsler på iPhone og Apple Watch; Audio Coach konfigureres fortsatt separat."
+            "value": "Dette er de samme hovedkontrollene for varsler som vises under Øktveiledning. De påvirker Route Guardian-, mål- og Ghost-varsler på iPhone og Apple Watch; Lydcoach konfigureres fortsatt separat."
           }
         }
       }
@@ -21030,7 +21030,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Coach rapporterer økten din. Route Guardian holder deg på ruten. Ghost-oppdateringer sammenligner deg med et referanseløp. ATHLTH prioriterer sikkerhet og øktinstruksjoner når flere signaler skjer samtidig."
+            "value": "Lydcoach rapporterer økten din. Route Guardian holder deg på ruten. Ghost-oppdateringer sammenligner deg med et referanseløp. ATHLTH prioriterer sikkerhet og øktinstruksjoner når flere signaler skjer samtidig."
           }
         }
       }
@@ -36396,7 +36396,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personlig fart, Audio Coach og Spotify fjernes. Originaløkten beholdes."
+            "value": "Personlig fart, Lydcoach og Spotify fjernes. Originaløkten beholdes."
           }
         }
       }

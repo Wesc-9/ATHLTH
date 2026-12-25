@@ -117,17 +117,17 @@ struct ATHLTHWidgetsAndSurfacesSettingsView: View {
                 )
 
                 Toggle(
-                    tr("Guidance haptics", "Haptiske veiledningsvarsler"),
+                    tr("Vibration", "Vibrasjon"),
                     isOn: $liveConfiguration.hapticsEnabled
                 )
 
                 Toggle(
-                    tr("Guidance voice alerts", "Talevarsler for veiledning"),
+                    tr("Spoken messages", "Talte beskjeder"),
                     isOn: $liveConfiguration.audioAlertsEnabled
                 )
 
                 Text(
-                    tr("These master controls also apply in Workout Guidance. They affect Route Guardian, goal and Ghost alerts on iPhone and Apple Watch. Audio Coach is configured separately.", "Dette er de samme hovedvalgene som under Øktveiledning. De påvirker Route Guardian-, mål- og Ghost-varsler på iPhone og Apple Watch. Audio Coach styres separat.")
+                    tr("Vibration and spoken messages are the same choices as in Settings under Training. They apply on iPhone and Apple Watch. Audio Coach is set up separately.", "Vibrasjon og talte beskjeder er de samme valgene som under Trening i innstillingene. De gjelder på iPhone og Apple Watch. Lydcoach settes opp for seg.")
                 )
                 .font(.caption2)
                 .foregroundStyle(ATHLTHTheme.mutedText)

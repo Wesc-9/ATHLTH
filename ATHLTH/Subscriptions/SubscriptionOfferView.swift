@@ -147,7 +147,7 @@ struct SubscriptionOfferView: View {
 
             Text(ATHLTHLocalization.choose(
                 english: "Smarter training with ATHLTH AI and Audio Coach.",
-                norwegian: "Smartere trening med ATHLTH AI og Audio Coach."
+                norwegian: "Smartere trening med ATHLTH AI og Lydcoach."
             ))
                 .font(.subheadline)
                 .foregroundStyle(OnboardingTheme.mutedText)
@@ -185,7 +185,7 @@ struct SubscriptionOfferView: View {
             Label(
                 ATHLTHLocalization.choose(
                     english: "Audio Coach for every workout",
-                    norwegian: "Audio Coach under treningen"
+                    norwegian: "Lydcoach under treningen"
                 ),
                 systemImage: "waveform"
             )
@@ -261,7 +261,7 @@ struct SubscriptionOfferView: View {
                 benefit(
                     ATHLTHLocalization.choose(
                         english: "Audio Coach with pace, route progress and workout-step guidance",
-                        norwegian: "Audio Coach med tempo, rutefremdrift og øktveiledning"
+                        norwegian: "Lydcoach med tempo, rutefremdrift og øktveiledning"
                     ),
                     icon: "waveform.and.mic"
                 )

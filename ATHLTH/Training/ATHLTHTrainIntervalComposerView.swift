@@ -804,7 +804,7 @@ struct ATHLTHTrainIntervalComposerView: View {
                 Stepper(tr("Before finish", "Før slutt") + " · \(coachCountdownSeconds) s",
                         value: $coachCountdownSeconds, in: 5...60, step: 5)
             }
-            Text(tr("Tell Audio Coach what matters", "Fortell Audio Coach hva som er viktig"))
+            Text(tr("Tell Audio Coach what matters", "Fortell Lydcoach hva som er viktig"))
                 .font(.subheadline.weight(.semibold))
             TextField(tr("e.g. Motivate me and focus on pace", "F.eks. Motiver meg og følg med på tempo"),
                       text: $coachBrief, axis: .vertical)

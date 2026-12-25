@@ -41,7 +41,7 @@ struct GarminPersonalSettingsView: View {
                         }
                         SettingsDivider()
                         VStack(alignment: .leading, spacing: 12) {
-                            SecureField(tr("Auth key · personal API key", "Auth key · personlig API-nøkkel"), text: $key)
+                            SecureField(tr("Personal key from Garmin", "Personlig nøkkel fra Garmin"), text: $key)
                                 .textContentType(.password)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -117,7 +117,7 @@ struct GarminPersonalSettingsView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Label(tr("Personal workout and health data", "Personlige trenings- og helsedata"), systemImage: "heart.text.clipboard")
                             Label(tr("Local read-only preview", "Lokal, skrivebeskyttet forhåndsvisning"), systemImage: "lock.shield")
-                            Label(tr("Live start, Audio Coach and workout/route transfer not available yet", "Live-start, Audio Coach og økt-/ruteoverføring er ikke tilgjengelig ennå"), systemImage: "info.circle")
+                            Label(tr("Live start, Audio Coach and workout/route transfer not available yet", "Live-start, Lydcoach og økt-/ruteoverføring er ikke tilgjengelig ennå"), systemImage: "info.circle")
                             Text(tr("Possible duplicates are flagged without deleting either record.", "Mulige duplikater markeres uten at noen av originaløktene slettes."))
                                 .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                         }
@@ -261,7 +261,7 @@ struct GarminPersonalSettingsView: View {
         let garmin: Double?
         switch metric {
         case .sleep: apple = health.sleep.totalAsleep; garmin = snapshot.sleepSeconds
-        case .steps: apple = health.training.stepsToday.map(Double.init); garmin = snapshot.steps.map(Double.init)
+        case .steps: apple = health.training.stepsToday.map { Double($0) }; garmin = snapshot.steps.map { Double($0) }
         case .hrv: apple = health.heart.hrvMilliseconds; garmin = snapshot.overnightHRV
         case .restingHeartRate: apple = health.heart.restingHeartRate; garmin = snapshot.restingHeartRate
         }

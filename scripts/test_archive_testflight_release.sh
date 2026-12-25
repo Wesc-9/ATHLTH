@@ -20,10 +20,11 @@ export PATH="$tmp/bin:$PATH"
 script="$root/scripts/archive_testflight_release.sh"
 bash -n "$script"
 
-for mode in 0 1; do
-  export RUNNER_TEMP="$tmp/run$mode"
+for variant in 0:v3.0.3 1:v3.0.3 0:v3.3.9 1:v3.3.9; do
+  mode="${variant%%:*}"
+  export RUNNER_TEMP="$tmp/run-$mode-${variant##*:}"
   export ATHLTH_GARMIN_INTERNAL_TEST="$mode"
-  export GITHUB_REF=refs/heads/release/v3.0.3
+  export GITHUB_REF="refs/heads/release/${variant##*:}"
   mkdir "$RUNNER_TEMP"
   bash "$script"
   grep -Fx 'archive' "$RUNNER_TEMP/args"
@@ -33,14 +34,16 @@ for mode in 0 1; do
   else
     if grep -q GARMIN "$RUNNER_TEMP/args"; then exit 1; fi
   fi
-  echo "PASS archive mode $mode"
+  echo "PASS archive mode $variant"
 done
 
 export RUNNER_TEMP="$tmp/wrong-branch"
-export GITHUB_REF=refs/heads/main ATHLTH_GARMIN_INTERNAL_TEST=1
 mkdir "$RUNNER_TEMP"
-if bash "$script"; then exit 1; fi
-test ! -f "$RUNNER_TEMP/args"
+for ref in main release/v3.3.8 release/v3.3.90; do
+  export GITHUB_REF="refs/heads/$ref" ATHLTH_GARMIN_INTERNAL_TEST=1
+  if bash "$script"; then exit 1; fi
+  test ! -f "$RUNNER_TEMP/args"
+done
 echo "PASS Garmin internal archive rejected on wrong branch"
 
 export RUNNER_TEMP="$tmp/failure"

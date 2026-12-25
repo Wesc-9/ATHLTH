@@ -17,6 +17,9 @@ final class ChallengeStore: ObservableObject {
     private let trainingMemo = ATHLTHBoundedProjectionMemo<UUID, [ATHLTHChallenge]>(capacity: 4)
 
     private(set) var accountID: UUID?
+    /// Set when the account's challenges have been loaded from the server. The
+    /// copy on the phone can miss what was made on another device.
+    private(set) var remoteOwner: UUID?
     private var accountGeneration = UUID()
     private let storageDirectory: URL?
 
@@ -27,6 +30,7 @@ final class ChallengeStore: ObservableObject {
     func switchAccount(_ owner: UUID?) {
         guard accountID != owner else { return }
         accountID = owner
+        remoteOwner = nil
         accountGeneration = UUID()
         // The legacy shared cache has no reliable owner. Never display or
         // upload it under a new session; leave it intact for recovery.
@@ -84,6 +88,7 @@ final class ChallengeStore: ObservableObject {
         _ remote: [ATHLTHChallenge], owner: UUID
     ) {
         guard accountID == owner else { return }
+        remoteOwner = owner
         let normalized =
             remote.reduce(
                 into:

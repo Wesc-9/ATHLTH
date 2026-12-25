@@ -203,7 +203,7 @@ jobs:
       ATHLTH_EXTERNAL_ONCE_171: ${{ (github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') && '1' || '0' }}
       # Internal-only export, with the normal full release gate intact.
       ATHLTH_INTERNAL_314: ${{ github.ref == 'refs/heads/release/v3.1.4' && '1' || '0' }}
-      ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && github.ref == 'refs/heads/release/v3.0.3' && '1' || '0' }}
+      ATHLTH_GARMIN_INTERNAL_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.garmin_internal_test && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.3.9"]'), github.ref) && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@v4

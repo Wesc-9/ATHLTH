@@ -108,6 +108,17 @@ final class AppSessionStore: ObservableObject {
     /// Never report a failed training save as a successful data change.
     /// Keep the in-memory edits visible so the athlete can retry.
     @Published private(set) var trainingStorageError: String?
+    /// True when the account's plans have been read from the server since
+    /// sign-in. Before that, an empty list says nothing about the account.
+    private(set) var accountPlansLoaded = false
+    /// False when the plans stored on this phone could not be read.
+    var localPlansAreReadable: Bool { blockedCorruptAccountID != profile.userID }
+
+    func markAccountPlansLoaded(for userID: UUID) {
+        guard signedIn, localAccountID == userID else { return }
+        accountPlansLoaded = true
+    }
+
     @Published var activePlan: TrainingPlan? {
         didSet {
             planSessionIndexes.clear()
@@ -757,6 +768,7 @@ final class AppSessionStore: ObservableObject {
         ATHLTHManualTimedCapture.switchAccount(nil, defaults: defaults)
         ATHLTHStructuredCaptureAdmission.switchAccount(nil, defaults: defaults)
         localAccountID = nil
+        accountPlansLoaded = false
         loadingAccountContent = true
         activePlan = nil
         scheduledPlans = []
@@ -6289,6 +6301,7 @@ final class AppSessionStore: ObservableObject {
         persistAccountContent(immediate: true)
         loadingAccountContent = true
         localAccountID = userID
+        accountPlansLoaded = false
         // Restore a single per-account manual timer before any new workout
         // admission on this installation. A valid checkpoint occupies the
         // same universal recording slot as running and strength.

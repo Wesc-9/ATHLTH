@@ -533,145 +533,73 @@ struct ATHLTHGhostUpdatesSettingsView: View {
     }
 }
 
+/// Which message is heard first when several arrive together. The order is
+/// fixed. The switches for voice and vibration are on the page before.
 struct ATHLTHGuidancePrioritySettingsView: View {
-    @EnvironmentObject private var settings:
-        AppSettingsStore
-    @EnvironmentObject private var watchConnection:
-        AppleWatchConnectionStore
+    @EnvironmentObject private var settings: AppSettingsStore
 
-    @State private var liveConfiguration =
-        ATHLTHLiveWorkoutPreferencesStore
-            .load()
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var order: [(title: String, detail: String)] {
+        [
+            (tr("Navigation", "Navigasjon"), tr("When you leave the route or are back on it", "Når du går feil, eller er tilbake på ruten")),
+            (tr("Workout target", "Mål for økten"), tr("Heart rate or pace", "Puls eller tempo")),
+            (tr("Next part", "Neste del"), tr("A new interval or step", "Nytt intervall eller steg")),
+            (tr("Ghost race, important", "Ghost race, viktig"), tr("New leader or a big change", "Ny leder eller stor endring")),
+            (tr("Ghost race, status", "Ghost race, status"), tr("How you are doing along the way", "Hvordan du ligger an underveis")),
+            (tr("Audio Coach", "Lydcoach"), tr("Distance, time and other numbers", "Distanse, tid og andre tall"))
+        ]
+    }
 
     var body: some View {
-        Form {
-            Section("Master delivery") {
-                Toggle(
-                    "Haptic alerts",
-                    isOn:
-                        $liveConfiguration
-                            .hapticsEnabled
-                )
-
-                Toggle(
-                    "Voice alerts",
-                    isOn:
-                        $liveConfiguration
-                            .audioAlertsEnabled
-                )
-
-                Text(
-                    ATHLTHLocalization.choose(english: "These master switches control Navigation, target and Ghost alerts. Routine Audio Coach has its own on/off setting.", norwegian: "Hovedbryterne styrer varsler for navigasjon, mål og Ghost. Vanlig Lydcoach har sin egen av- og på-knapp.")
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Section("Priority order") {
-                priorityRow(
-                    "1",
-                    ATHLTHLocalization.choose(english: "Navigation", norwegian: "Navigasjon"),
-                    ATHLTHLocalization.choose(english: "Off-route and return-to-route", norwegian: "Utenfor ruten og tilbake til ruten")
-                )
-                priorityRow(
-                    "2",
-                    ATHLTHLocalization.choose(english: "Workout target", norwegian: "Mål for økten"),
-                    ATHLTHLocalization.choose(english: "Heart-rate or pace target alerts", norwegian: "Varsler om mål for puls eller tempo")
-                )
-                priorityRow(
-                    "3",
-                    ATHLTHLocalization.choose(english: "Workout step", norwegian: "Øktsteg"),
-                    ATHLTHLocalization.choose(english: "Interval and structured-step changes", norwegian: "Bytte av intervall og steg")
-                )
-                priorityRow(
-                    "4",
-                    "Important Ghost",
-                    ATHLTHLocalization.choose(english: "Lead flips and large changes", norwegian: "Lederbytter og store endringer")
-                )
-                priorityRow(
-                    "5",
-                    "Ghost status",
-                    "Periodic race comparison"
-                )
-                priorityRow(
-                    "6",
-                    "Audio Coach",
-                    ATHLTHLocalization.choose(english: "Routine workout metrics", norwegian: "Vanlige tall underveis")
-                )
-            }
-
-            Section("After an important cue") {
-                Picker(
-                    "Quiet period",
-                    selection:
-                        $settings
-                            .guidanceQuietPeriodSeconds
-                ) {
-                    Text("5 sec").tag(5)
-                    Text("8 sec").tag(8)
-                    Text("10 sec").tag(10)
-                    Text("12 sec").tag(12)
-                    Text("15 sec").tag(15)
+        ATHLTHSettingsScreen(
+            title: tr("Order of messages", "Rekkefølge på beskjeder"),
+            subtitle: tr("What you hear first when several come at the same time.",
+                         "Hva du hører først når flere kommer samtidig.")
+        ) {
+            PremiumSettingsCard {
+                ForEach(Array(order.enumerated()), id: \.offset) { index, item in
+                    row(index + 1, item.title, item.detail)
+                    if index < order.count - 1 { SettingsDivider() }
                 }
-
-                Text(
-                    "Routine Audio Coach and periodic Ghost updates are dropped during this period instead of being queued and played late."
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
-        }
-        .athlthBrandedForm()
-        .navigationTitle("Alert Priority")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            liveConfiguration =
-                ATHLTHLiveWorkoutPreferencesStore
-                    .load()
-        }
-        .onChange(
-            of: liveConfiguration
-        ) { _, configuration in
-            ATHLTHLiveWorkoutPreferencesStore
-                .save(configuration)
-            watchConnection
-                .sendLiveSurfaceConfiguration(
-                    configuration
-                )
+            ATHLTHSettingsGroup(title: tr("After an important message", "Etter en viktig beskjed")) {
+                PremiumSettingsCard {
+                    PremiumSettingsRow(icon: "speaker.slash", iconTint: ATHLTHTheme.accentDeep,
+                                       iconBackground: ATHLTHTheme.premiumGoldSoft,
+                                       title: tr("Quiet for", "Stille i"),
+                                       subtitle: tr("Less important messages are skipped, not saved up",
+                                                    "Mindre viktige beskjeder hoppes over, de samles ikke opp")) {
+                        Menu {
+                            Picker(tr("Quiet for", "Stille i"), selection: $settings.guidanceQuietPeriodSeconds) {
+                                ForEach([5, 8, 10, 12, 15], id: \.self) { Text("\($0) s").tag($0) }
+                            }
+                        } label: {
+                            ATHLTHSettingsMenuValue(text: "\(settings.guidanceQuietPeriodSeconds) s")
+                        }
+                    }
+                }
+            }
         }
     }
 
-    @ViewBuilder
-    private func priorityRow(
-        _ number: String,
-        _ title: String,
-        _ subtitle: String
-    ) -> some View {
-        HStack(spacing: 12) {
-            Text(number)
-                .font(
-                    .caption.weight(.bold)
-                )
-                .frame(width: 26, height: 26)
-                .background(
-                    ATHLTHTheme
-                        .surfaceSage,
-                    in: Circle()
-                )
-
-            VStack(
-                alignment: .leading,
-                spacing: 2
-            ) {
-                Text(title)
-                    .font(
-                        .subheadline
-                            .weight(.semibold)
-                    )
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    private func row(_ number: Int, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 14) {
+            Text("\(number)")
+                .font(.system(size: 17, weight: .semibold, design: .serif))
+                .foregroundStyle(ATHLTHTheme.accentDeep)
+                .frame(width: 44, height: 44)
+                .background(ATHLTHTheme.premiumGoldSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 16.5, weight: .medium)).foregroundStyle(ATHLTHTheme.primaryText)
+                Text(detail).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .accessibilityElement(children: .combine)
     }
 }

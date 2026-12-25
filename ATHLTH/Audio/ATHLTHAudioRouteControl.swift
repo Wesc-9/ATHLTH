@@ -55,7 +55,7 @@ struct ATHLTHAudioRouteControl: View {
                 english:
                     "Choose where ATHLTH Audio Coach is played.",
                 norwegian:
-                    "Velg hvor ATHLTH Audio Coach skal spilles."
+                    "Velg hvor ATHLTH Lydcoach skal spilles."
             )
         )
     }

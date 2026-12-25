@@ -1,50 +1,57 @@
+import Combine
 import EventKit
 import Foundation
 import UIKit
 
+/// Everything one calendar update is made from.
+struct AppleCalendarSnapshot: Equatable {
+    var ownerID: UUID
+    var plans: [TrainingPlan] = []
+    var standaloneSessions: [PlannedSession] = []
+    var workoutStatuses: [UUID: ATHLTHCalendarWorkoutStatus] = [:]
+    var communityEvents: [CommunityEventItem] = []
+    var groupEvents: [CommunityGroupEventRecord] = []
+    var groupEventRSVPs: [CommunityGroupEventRSVPRecord] = []
+    var clubChallenges: [CommunityGroupChallengeRecord] = []
+    var clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = []
+    var challenges: [ATHLTHChallenge] = []
+    var tournamentExercises: [ATHLTHTournamentCalendarItem] = []
+    var socialSessions: [SocialWorkoutSessionRecord] = []
+    var socialParticipants: [SocialWorkoutParticipantRecord] = []
+    /// Used for workouts without a time of their own.
+    var defaultStartMinuteOfDay = 1_080
+    /// What this phone has loaded for the account. Nothing else is removed.
+    var loaded: Set<ATHLTHCalendarOwnership.Source> = []
+}
+
+/// Keeps the ATHLTH calendar up to date. The choice to use it follows the
+/// account. Calendar access is given by iOS and is separate on every phone.
 @MainActor
 final class AppleCalendarSyncStore: ObservableObject {
-    @Published private(set) var authorizationStatus:
-        EKAuthorizationStatus
-    @Published private(set) var isEnabled: Bool
+    struct Trigger: Equatable {
+        let enabled: Bool
+        let request: Int
+        let defaultStartMinuteOfDay: Int
+    }
+
+    @Published private(set) var authorizationStatus: EKAuthorizationStatus
+    @Published private(set) var isEnabled = false
     @Published private(set) var isSyncing = false
     @Published private(set) var calendarIdentifier: String?
     @Published private(set) var lastSyncedAt: Date?
-    @Published private(set) var lastSyncWorkoutCount: Int? = nil
-    @Published private(set) var lastSyncTentativeCount: Int? = nil
-    @Published private(set) var lastSyncEventCount: Int? = nil
-    @Published private(set) var defaultStartHour: Int
-    @Published private(set) var defaultStartMinute: Int
+    @Published private(set) var request = 0
     @Published var errorMessage: String?
 
     let calendarName = "ATHLTH"
 
     private let eventStore = EKEventStore()
     private let defaults: UserDefaults
-    private var pendingSnapshot: CalendarSyncSnapshot?
-
-    private struct CalendarSyncSnapshot {
-        let plan: TrainingPlan?
-        let additionalPlans: [TrainingPlan]
-        let standaloneSessions: [PlannedSession]
-        let workoutStatuses: [UUID: ATHLTHCalendarWorkoutStatus]
-        let communityEvents: [CommunityEventItem]
-        let groupEvents: [CommunityGroupEventRecord]
-        let groupEventRSVPs: [CommunityGroupEventRSVPRecord]
-        let clubChallenges: [CommunityGroupChallengeRecord]
-        let clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord]
-        let challenges: [ATHLTHChallenge]
-        let tournamentExercises: [ATHLTHTournamentCalendarItem]?
-        let socialSessions: [SocialWorkoutSessionRecord]
-        let socialParticipants: [SocialWorkoutParticipantRecord]
-        let currentUserID: UUID?
-    }
-
-    private struct SyncSummary {
-        let workouts: Int
-        let tentative: Int
-        let total: Int
-    }
+    private var accountID: UUID?
+    private var downloads: AnyCancellable?
+    private var isUpdating = false
+    private var needsAnotherUpdate = false
+    private var written: AppleCalendarSnapshot?
+    private var writtenAt: Date?
 
     private enum CalendarAttendanceState {
         case going
@@ -65,425 +72,237 @@ final class AppleCalendarSyncStore: ObservableObject {
         var noteLabel: String {
             switch self {
             case .going:
-                return "Going"
+                return ATHLTHLocalization.choose(english: "Going", norwegian: "Kommer")
             case .maybe:
-                return "Maybe"
+                return ATHLTHLocalization.choose(english: "Maybe", norwegian: "Kanskje")
             case .unanswered:
                 return ATHLTHLocalization.choose(english: "No response", norwegian: "Ikke svart")
             case .waitlist:
-                return "Waitlist"
+                return ATHLTHLocalization.choose(english: "Waitlist", norwegian: "Venteliste")
             }
         }
     }
 
     private enum Key {
-        static let enabled =
-            "calendarSync.enabled"
-        static let calendarIdentifier =
-            "calendarSync.calendarIdentifier"
-        static let lastSyncedAt =
-            "calendarSync.lastSyncedAt"
-        static let defaultStartHour =
-            "calendarSync.defaultStartHour"
-        static let defaultStartMinute =
-            "calendarSync.defaultStartMinute"
+        static let calendarIdentifier = "calendarSync.calendarIdentifier"
+        /// The account that used the calendar on this phone before events were
+        /// marked with their owner.
+        static let phoneOwner = "calendarSync.phoneOwner.v1"
+        // Stored once per phone until 3.3.9.
+        static let phoneEnabled = "calendarSync.enabled"
+        static let phoneLastSyncedAt = "calendarSync.lastSyncedAt"
     }
+
+    /// Synced with the account, see ATHLTHAccountPreferenceKeys.
+    static let enabledName = "calendarSyncEnabled"
+    private static let lastSyncedName = "calendarLastSyncedAt"
+    private static let writtenPlansName = "calendarWrittenPlanWorkouts"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        authorizationStatus =
-            EKEventStore.authorizationStatus(
-                for: .event
-            )
-        isEnabled =
-            defaults.object(
-                forKey: Key.enabled
-            ) as? Bool ?? false
-        calendarIdentifier =
-            defaults.string(
-                forKey: Key.calendarIdentifier
-            )
-        lastSyncedAt =
-            defaults.object(
-                forKey: Key.lastSyncedAt
-            ) as? Date
-        defaultStartHour =
-            defaults.object(
-                forKey: Key.defaultStartHour
-            ) as? Int ?? 18
-        defaultStartMinute =
-            defaults.object(
-                forKey: Key.defaultStartMinute
-            ) as? Int ?? 0
-
-        recoverCalendarStateIfNeeded()
+        authorizationStatus = EKEventStore.authorizationStatus(for: .event)
+        calendarIdentifier = defaults.string(forKey: Key.calendarIdentifier)
+        downloads = NotificationCenter.default.publisher(for: ATHLTHAccountPreferencesStore.didDownload)
+            .sink { [weak self] note in
+                let userID = note.object as? UUID
+                Task { @MainActor [weak self] in
+                    guard let self, let userID, userID == self.accountID else { return }
+                    self.readAccountChoice()
+                }
+            }
     }
+
+    // MARK: Account
+
+    /// Signing out never touches the calendar. The next sign-in reads the
+    /// choice from the account again.
+    func switchAccount(_ userID: UUID?) {
+        guard accountID != userID else { return }
+        if let accountID {
+            defaults.removeObject(forKey: AccountLocalStorage.key(Self.writtenPlansName, userID: accountID))
+        }
+        accountID = userID
+        written = nil
+        writtenAt = nil
+        needsAnotherUpdate = false
+        if errorMessage != nil { errorMessage = nil }
+        if isSyncing { isSyncing = false }
+        if let userID { takeOverPhoneChoice(for: userID) }
+        readAccountChoice()
+        refreshAuthorizationStatus()
+    }
+
+    /// Only a connection that was on is carried over. Another phone where it
+    /// was off must not turn it off for the whole account.
+    private func takeOverPhoneChoice(for userID: UUID) {
+        guard defaults.string(forKey: Key.phoneOwner) == nil else { return }
+        defaults.set(userID.uuidString, forKey: Key.phoneOwner)
+        guard defaults.bool(forKey: Key.phoneEnabled),
+              AccountLocalStorage.read(Bool.self, name: Self.enabledName, userID: userID, defaults: defaults) == nil
+        else { return }
+        AccountLocalStorage.write(true, name: Self.enabledName, userID: userID, defaults: defaults)
+        if let date = defaults.object(forKey: Key.phoneLastSyncedAt) as? Date {
+            AccountLocalStorage.write(date, name: Self.lastSyncedName, userID: userID, defaults: defaults)
+        }
+    }
+
+    private func readAccountChoice() {
+        let enabled = accountID.flatMap {
+            AccountLocalStorage.read(Bool.self, name: Self.enabledName, userID: $0, defaults: defaults)
+        } ?? false
+        let date = accountID.flatMap {
+            AccountLocalStorage.read(Date.self, name: Self.lastSyncedName, userID: $0, defaults: defaults)
+        }
+        if isEnabled != enabled { isEnabled = enabled }
+        if lastSyncedAt != date { lastSyncedAt = date }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        guard let accountID else { return }
+        AccountLocalStorage.write(enabled, name: Self.enabledName, userID: accountID, defaults: defaults)
+        if isEnabled != enabled { isEnabled = enabled }
+    }
+
+    private var claimsUnmarkedEvents: Bool {
+        accountID != nil && accountID?.uuidString == defaults.string(forKey: Key.phoneOwner)
+    }
+
+    // MARK: Access
 
     var hasFullAccess: Bool {
         switch authorizationStatus {
-        case .authorized, .fullAccess:
-            return true
-        default:
-            return false
+        case .authorized, .fullAccess: return true
+        default: return false
         }
     }
 
-    var authorizationTitle: String {
-        switch authorizationStatus {
-        case .notDetermined:
-            return ATHLTHLocalization.choose(english: "Not connected", norwegian: "Ikke tilkoblet")
-        case .restricted:
-            return "Restricted"
-        case .denied:
-            return "Access denied"
-        case .writeOnly:
-            return ATHLTHLocalization.choose(english: "Write only", norwegian: "Bare skrivetilgang")
-        case .authorized, .fullAccess:
-            return "Connected"
-        @unknown default:
-            return "Unknown"
-        }
+    /// On for the account, but iOS has not given this phone access yet.
+    var needsAccessOnThisPhone: Bool { isEnabled && !hasFullAccess }
+
+    /// Access was declined earlier, so only iOS Settings can change it.
+    var accessIsBlocked: Bool {
+        authorizationStatus == .denied || authorizationStatus == .restricted
     }
 
     var calendarExists: Bool {
-        guard let calendarIdentifier else {
-            return false
-        }
-
-        return eventStore.calendar(
-            withIdentifier: calendarIdentifier
-        ) != nil
+        guard let calendarIdentifier else { return false }
+        return eventStore.calendar(withIdentifier: calendarIdentifier) != nil
     }
 
     func refreshAuthorizationStatus() {
-        authorizationStatus =
-            EKEventStore.authorizationStatus(
-                for: .event
-            )
-
-        recoverCalendarStateIfNeeded()
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if authorizationStatus != status { authorizationStatus = status }
+        guard hasFullAccess, !calendarExists, let existing = existingCalendar() else { return }
+        saveCalendarIdentifier(existing.calendarIdentifier)
     }
 
-    private func recoverCalendarStateIfNeeded() {
-        guard hasFullAccess else {
-            return
+    private func existingCalendar() -> EKCalendar? {
+        eventStore.calendars(for: .event).first {
+            $0.title == calendarName && $0.allowsContentModifications
         }
-
-        let existingCalendar: EKCalendar?
-
-        if let calendarIdentifier,
-           let calendar =
-                eventStore.calendar(
-                    withIdentifier:
-                        calendarIdentifier
-                ),
-           calendar.allowsContentModifications {
-            existingCalendar = calendar
-        } else {
-            existingCalendar =
-                eventStore
-                    .calendars(for: .event)
-                    .first(where: {
-                        $0.title == calendarName &&
-                        $0.allowsContentModifications
-                    })
-
-            if let existingCalendar {
-                saveCalendarIdentifier(
-                    existingCalendar
-                        .calendarIdentifier
-                )
-            }
-        }
-
-        // Respect an explicit user choice to turn Calendar sync off.
-        // Only self-heal when the preference key itself disappeared while
-        // iOS still has full access and the ATHLTH calendar still exists.
-        guard defaults.object(
-            forKey: Key.enabled
-        ) == nil,
-        existingCalendar != nil
-        else {
-            return
-        }
-
-        isEnabled = true
-        persistEnabled()
     }
 
-    func enable(
-        plan: TrainingPlan?,
-        additionalPlans: [TrainingPlan] = [],
-        standaloneSessions: [PlannedSession] = [],
-        workoutStatuses: [UUID: ATHLTHCalendarWorkoutStatus] = [:],
-        communityEvents: [CommunityEventItem] = [],
-        groupEvents: [CommunityGroupEventRecord] = [],
-        groupEventRSVPs: [CommunityGroupEventRSVPRecord] = [],
-        clubChallenges: [CommunityGroupChallengeRecord] = [],
-        clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = [],
-        challenges: [ATHLTHChallenge] = [],
-        tournamentExercises: [ATHLTHTournamentCalendarItem]? = nil,
-        socialSessions: [SocialWorkoutSessionRecord] = [],
-        socialParticipants: [SocialWorkoutParticipantRecord] = [],
-        currentUserID: UUID? = nil
-    ) async {
+    // MARK: Choices
+
+    /// Asks for access when needed. Saying no on one phone does not change the
+    /// account, so the other phones keep their calendar.
+    func enable() async {
         errorMessage = nil
-
+        let owner = accountID
         do {
-            let granted =
-                try await requestFullAccessIfNeeded()
-
-            guard granted else {
-                isEnabled = false
-                persistEnabled()
-                return
-            }
-
+            guard try await requestFullAccessIfNeeded(), owner != nil, accountID == owner else { return }
             _ = try ensureCalendar()
-            isEnabled = true
-            persistEnabled()
-
-            await sync(
-                plan: plan,
-                additionalPlans: additionalPlans,
-                standaloneSessions: standaloneSessions,
-            workoutStatuses: workoutStatuses,
-                communityEvents: communityEvents,
-                groupEvents: groupEvents,
-                groupEventRSVPs: groupEventRSVPs,
-                clubChallenges: clubChallenges,
-                clubChallengeParticipations: clubChallengeParticipations,
-                challenges: challenges,
-                tournamentExercises: tournamentExercises,
-            socialSessions: socialSessions,
-            socialParticipants: socialParticipants,
-                currentUserID: currentUserID
-            )
+            setEnabled(true)
+            requestUpdate()
         } catch {
-            isEnabled = false
-            persistEnabled()
-            errorMessage =
-                error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 
-    func disable() {
-        isEnabled = false
-        persistEnabled()
-    }
+    func disable() { setEnabled(false) }
 
-    var defaultStartTime: Date {
-        let calendar = Calendar.current
-        let base = calendar.startOfDay(for: Date())
-
-        return calendar.date(
-            bySettingHour: defaultStartHour,
-            minute: defaultStartMinute,
-            second: 0,
-            of: base
-        ) ?? base
-    }
-
-    func setDefaultStartTime(_ date: Date) {
-        let components = Calendar.current.dateComponents(
-            [.hour, .minute],
-            from: date
-        )
-
-        defaultStartHour = components.hour ?? 18
-        defaultStartMinute = components.minute ?? 0
-
-        defaults.set(
-            defaultStartHour,
-            forKey: Key.defaultStartHour
-        )
-        defaults.set(
-            defaultStartMinute,
-            forKey: Key.defaultStartMinute
-        )
-    }
-
-    func syncIfEnabled(
-        plan: TrainingPlan?,
-        additionalPlans: [TrainingPlan] = [],
-        standaloneSessions: [PlannedSession] = [],
-        workoutStatuses: [UUID: ATHLTHCalendarWorkoutStatus] = [:],
-        communityEvents: [CommunityEventItem] = [],
-        groupEvents: [CommunityGroupEventRecord] = [],
-        groupEventRSVPs: [CommunityGroupEventRSVPRecord] = [],
-        clubChallenges: [CommunityGroupChallengeRecord] = [],
-        clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = [],
-        challenges: [ATHLTHChallenge] = [],
-        tournamentExercises: [ATHLTHTournamentCalendarItem]? = nil,
-        socialSessions: [SocialWorkoutSessionRecord] = [],
-        socialParticipants: [SocialWorkoutParticipantRecord] = [],
-        currentUserID: UUID? = nil
-    ) async {
-        guard isEnabled else {
-            return
-        }
-
-        refreshAuthorizationStatus()
-
-        guard hasFullAccess else {
-            errorMessage =
-                ATHLTHLocalization.choose(english: "Calendar access is no longer available. Reconnect it in Settings.", norwegian: "Kalendertilgangen er borte. Koble til på nytt i innstillingene.")
-            return
-        }
-
-        await sync(
-            plan: plan,
-            additionalPlans: additionalPlans,
-            standaloneSessions: standaloneSessions,
-            workoutStatuses: workoutStatuses,
-            communityEvents: communityEvents,
-            groupEvents: groupEvents,
-            groupEventRSVPs: groupEventRSVPs,
-            clubChallenges: clubChallenges,
-            clubChallengeParticipations: clubChallengeParticipations,
-            challenges: challenges,
-            tournamentExercises: tournamentExercises,
-            socialSessions: socialSessions,
-            socialParticipants: socialParticipants,
-            currentUserID: currentUserID
-        )
-    }
-
-    func sync(
-        plan: TrainingPlan?,
-        additionalPlans: [TrainingPlan] = [],
-        standaloneSessions: [PlannedSession] = [],
-        workoutStatuses: [UUID: ATHLTHCalendarWorkoutStatus] = [:],
-        communityEvents: [CommunityEventItem] = [],
-        groupEvents: [CommunityGroupEventRecord] = [],
-        groupEventRSVPs: [CommunityGroupEventRSVPRecord] = [],
-        clubChallenges: [CommunityGroupChallengeRecord] = [],
-        clubChallengeParticipations: [CommunityGroupChallengeParticipantRecord] = [],
-        challenges: [ATHLTHChallenge] = [],
-        tournamentExercises: [ATHLTHTournamentCalendarItem]? = nil,
-        socialSessions: [SocialWorkoutSessionRecord] = [],
-        socialParticipants: [SocialWorkoutParticipantRecord] = [],
-        currentUserID: UUID? = nil
-    ) async {
-        let snapshot = CalendarSyncSnapshot(
-            plan: plan,
-            additionalPlans: additionalPlans,
-            standaloneSessions: standaloneSessions,
-            workoutStatuses: workoutStatuses,
-            communityEvents: communityEvents,
-            groupEvents: groupEvents,
-            groupEventRSVPs: groupEventRSVPs,
-            clubChallenges: clubChallenges,
-            clubChallengeParticipations: clubChallengeParticipations,
-            challenges: challenges,
-            tournamentExercises: tournamentExercises,
-            socialSessions: socialSessions,
-            socialParticipants: socialParticipants,
-            currentUserID: currentUserID
-        )
-
-        if isSyncing {
-            pendingSnapshot = snapshot
-            return
-        }
-
+    /// The app gathers workouts and events, then calls `update`.
+    func requestUpdate() {
+        guard isEnabled, hasFullAccess else { return }
         isSyncing = true
-        errorMessage = nil
+        written = nil
+        request += 1
+    }
 
-        do {
-            refreshAuthorizationStatus()
-            guard hasFullAccess else {
-                throw AppleCalendarSyncError.calendarAccessRequired
-            }
-            let calendar = try ensureCalendar()
-            let summary = try synchronize(
-                snapshot: snapshot,
-                calendar: calendar
-            )
-            lastSyncWorkoutCount = summary.workouts
-            lastSyncTentativeCount = summary.tentative
-            lastSyncEventCount = summary.total
-            lastSyncedAt = Date()
-            defaults.set(
-                lastSyncedAt,
-                forKey: Key.lastSyncedAt
-            )
-        } catch {
-            errorMessage =
-                error.localizedDescription
+    /// Nothing could be gathered, for example because the membership has ended.
+    func stopProgress() {
+        if isSyncing, !isUpdating { isSyncing = false }
+    }
+
+    func trigger(defaultStartMinuteOfDay: Int) -> Trigger {
+        Trigger(enabled: isEnabled, request: request, defaultStartMinuteOfDay: defaultStartMinuteOfDay)
+    }
+
+    // MARK: Update
+
+    /// Several changes often arrive at once. Only one update is gathered at a
+    /// time, and one more afterwards if something changed meanwhile.
+    func beginUpdate() -> Bool {
+        guard isEnabled, hasFullAccess else { return false }
+        if isUpdating {
+            needsAnotherUpdate = true
+            return false
         }
+        isUpdating = true
+        needsAnotherUpdate = false
+        return true
+    }
 
-        isSyncing = false
+    /// Returns true when the update should run once more.
+    func endUpdate() -> Bool {
+        isUpdating = false
+        let again = needsAnotherUpdate && isEnabled
+        needsAnotherUpdate = false
+        if !again, isSyncing { isSyncing = false }
+        return again
+    }
 
-        if let pendingSnapshot {
-            self.pendingSnapshot = nil
-            await sync(
-                plan: pendingSnapshot.plan,
-                additionalPlans: pendingSnapshot.additionalPlans,
-                standaloneSessions: pendingSnapshot.standaloneSessions,
-                workoutStatuses: pendingSnapshot.workoutStatuses,
-                communityEvents:
-                    pendingSnapshot.communityEvents,
-                groupEvents:
-                    pendingSnapshot.groupEvents,
-                groupEventRSVPs:
-                    pendingSnapshot.groupEventRSVPs,
-                clubChallenges:
-                    pendingSnapshot.clubChallenges,
-                clubChallengeParticipations:
-                    pendingSnapshot.clubChallengeParticipations,
-                challenges:
-                    pendingSnapshot.challenges,
-                tournamentExercises:
-                    pendingSnapshot.tournamentExercises,
-                socialSessions: pendingSnapshot.socialSessions,
-                socialParticipants: pendingSnapshot.socialParticipants,
-                currentUserID:
-                    pendingSnapshot.currentUserID
-            )
+    func update(_ snapshot: AppleCalendarSnapshot) {
+        guard isEnabled, snapshot.ownerID == accountID else { return }
+        refreshAuthorizationStatus()
+        guard hasFullAccess else { return }
+        // Reading and writing the calendar is slow and happens on the main
+        // thread, so an unchanged plan must not repeat it.
+        if snapshot == written, let writtenAt, Date().timeIntervalSince(writtenAt) < 1_800, calendarExists { return }
+        do {
+            try synchronize(snapshot: snapshot, calendar: ensureCalendar())
+            let now = Date()
+            written = snapshot
+            writtenAt = now
+            lastSyncedAt = now
+            AccountLocalStorage.write(now, name: Self.lastSyncedName, userID: snapshot.ownerID, defaults: defaults)
+            if errorMessage != nil { errorMessage = nil }
+        } catch {
+            // Drop half-finished changes, so they are not saved by a later update.
+            eventStore.reset()
+            errorMessage = error.localizedDescription
         }
     }
 
     func removeATHLTHCalendar() async {
         errorMessage = nil
-
         do {
             refreshAuthorizationStatus()
-
-            guard hasFullAccess else {
-                throw AppleCalendarSyncError
-                    .calendarAccessRequired
+            guard hasFullAccess else { throw AppleCalendarSyncError.calendarAccessRequired }
+            if let calendarIdentifier, let calendar = eventStore.calendar(withIdentifier: calendarIdentifier) {
+                try eventStore.removeCalendar(calendar, commit: true)
             }
-
-            if let calendarIdentifier,
-               let calendar =
-                eventStore.calendar(
-                    withIdentifier:
-                        calendarIdentifier
-                ) {
-                try eventStore.removeCalendar(
-                    calendar,
-                    commit: true
-                )
+            calendarIdentifier = nil
+            defaults.removeObject(forKey: Key.calendarIdentifier)
+            if let accountID {
+                defaults.removeObject(forKey: AccountLocalStorage.key(Self.lastSyncedName, userID: accountID))
+                defaults.removeObject(forKey: AccountLocalStorage.key(Self.writtenPlansName, userID: accountID))
             }
-
-            self.calendarIdentifier = nil
             lastSyncedAt = nil
-            lastSyncWorkoutCount = nil
-            lastSyncEventCount = nil
-            lastSyncTentativeCount = nil
-            isEnabled = false
-
-            defaults.removeObject(
-                forKey: Key.calendarIdentifier
-            )
-            defaults.removeObject(
-                forKey: Key.lastSyncedAt
-            )
-            persistEnabled()
+            written = nil
+            setEnabled(false)
         } catch {
-            errorMessage =
-                error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -527,13 +346,7 @@ final class AppleCalendarSyncStore: ObservableObject {
         // If iOS kept the calendar but UserDefaults was lost,
         // prefer reusing an editable ATHLTH calendar instead of
         // creating a duplicate.
-        if let existing =
-            eventStore
-                .calendars(for: .event)
-                .first(where: {
-                    $0.title == calendarName &&
-                    $0.allowsContentModifications
-                }) {
+        if let existing = existingCalendar() {
             saveCalendarIdentifier(
                 existing.calendarIdentifier
             )
@@ -598,23 +411,24 @@ final class AppleCalendarSyncStore: ObservableObject {
     }
 
     private func synchronize(
-        snapshot: CalendarSyncSnapshot,
+        snapshot: AppleCalendarSnapshot,
         calendar: EKCalendar
-    ) throws -> SyncSummary {
-        let existingEvents =
-            managedEvents(in: calendar)
+    ) throws {
+        let currentUserID = snapshot.ownerID
+        let ownerTag = ATHLTHCalendarOwnership.tag(for: currentUserID)
+        let claimsUnmarked = claimsUnmarkedEvents
+        // Events from another account in the same calendar are left alone.
+        let existingEvents = managedEvents(in: calendar).filter {
+            ATHLTHCalendarOwnership.belongs(
+                owner: ATHLTHCalendarOwnership.owner(in: $0.notes),
+                to: ownerTag, claimsUnmarked: claimsUnmarked
+            )
+        }
 
-        var existingByKey:
-            [String: EKEvent] = [:]
-        var duplicateEvents:
-            [EKEvent] = []
-
+        var existingByKey: [String: EKEvent] = [:]
+        var duplicateEvents: [EKEvent] = []
         for event in existingEvents {
-            guard let key = managedKey(from: event)
-            else {
-                continue
-            }
-
+            guard let key = managedKey(from: event) else { continue }
             if existingByKey[key] == nil {
                 existingByKey[key] = event
             } else {
@@ -623,48 +437,34 @@ final class AppleCalendarSyncStore: ObservableObject {
         }
 
         var activeKeys = Set<String>()
-        var syncedWorkouts = 0
-        var tentativeEvents = 0
+        func save(_ event: EKEvent, span: EKSpan = .thisEvent) throws {
+            event.notes = [event.notes ?? "", ATHLTHCalendarOwnership.marker(for: ownerTag)]
+                .joined(separator: "\n")
+            try eventStore.save(event, span: span, commit: false)
+        }
 
         // Scheduled competition exercises belong to the same user-managed
         // ATHLTH calendar. Stable marker keys update both opening and deadline
         // entries without duplicates, while avoiding multi-day busy blocks.
-        if snapshot.tournamentExercises == nil {
-            // Older Settings callers omit Arena items. Preserve previously
-            // synced tournament keys until the authoritative app-wide sync
-            // supplies an explicit roster snapshot, including explicit [].
-            activeKeys.formUnion(existingByKey.keys.filter {
-                $0.hasPrefix("tournament-exercise:") ||
-                    $0.hasPrefix("tournament-deadline:")
-            })
-        }
-        if snapshot.currentUserID != nil,
-           let tournamentExercises = snapshot.tournamentExercises {
-            let now = Date()
-            for item in tournamentExercises where item.deadlineAt >= now {
-                if item.opensAt >= now.addingTimeInterval(-3_600) {
-                    let key = managedKey(type: "tournament-exercise", id: item.id)
-                    activeKeys.insert(key)
-                    let event = existingByKey[key] ?? EKEvent(eventStore: eventStore)
-                    configure(event, tournamentExercise: item,
-                              isDeadline: false, calendar: calendar)
-                    try eventStore.save(event, span: .thisEvent, commit: false)
-                    syncedWorkouts += 1
-                }
-                let cutoffKey = managedKey(type: "tournament-deadline", id: item.id)
-                activeKeys.insert(cutoffKey)
-                let cutoffEvent = existingByKey[cutoffKey] ??
-                    EKEvent(eventStore: eventStore)
-                configure(cutoffEvent, tournamentExercise: item,
-                          isDeadline: true, calendar: calendar)
-                try eventStore.save(cutoffEvent, span: .thisEvent, commit: false)
+        let now = Date()
+        for item in snapshot.tournamentExercises where item.deadlineAt >= now {
+            if item.opensAt >= now.addingTimeInterval(-3_600) {
+                let key = managedKey(type: "tournament-exercise", id: item.id)
+                activeKeys.insert(key)
+                let event = existingByKey[key] ?? EKEvent(eventStore: eventStore)
+                configure(event, tournamentExercise: item, isDeadline: false, calendar: calendar)
+                try save(event)
             }
+            let cutoffKey = managedKey(type: "tournament-deadline", id: item.id)
+            activeKeys.insert(cutoffKey)
+            let cutoffEvent = existingByKey[cutoffKey] ?? EKEvent(eventStore: eventStore)
+            configure(cutoffEvent, tournamentExercise: item, isDeadline: true, calendar: calendar)
+            try save(cutoffEvent)
         }
 
+        let defaultStart = min(1_439, max(0, snapshot.defaultStartMinuteOfDay))
         var syncedPlanIDs = Set<UUID>()
-        let plans = (snapshot.plan.map { [$0] } ?? []) +
-            snapshot.additionalPlans
-        for plan in plans where syncedPlanIDs.insert(plan.id).inserted {
+        for plan in snapshot.plans where syncedPlanIDs.insert(plan.id).inserted {
             for (weekIndex, week) in plan.weeks.enumerated() {
                 for day in week.days {
                     for session in day.sessions {
@@ -690,12 +490,10 @@ final class AppleCalendarSyncStore: ObservableObject {
                             plan: plan, dayDate: dayDate, calendar: calendar,
                             status: snapshot.workoutStatuses[session.id] ??
                                 ATHLTHCalendarWorkoutStatus(),
-                            partners: calendarPartners(for: session, snapshot: snapshot)
+                            partners: calendarPartners(for: session, snapshot: snapshot),
+                            defaultStartMinuteOfDay: defaultStart
                         )
-                        try eventStore.save(
-                            event, span: .thisEvent, commit: false
-                        )
-                        syncedWorkouts += 1
+                        try save(event)
                     }
                 }
             }
@@ -714,208 +512,175 @@ final class AppleCalendarSyncStore: ObservableObject {
                 plan: nil, dayDate: start, calendar: calendar,
                 status: snapshot.workoutStatuses[session.id] ??
                     ATHLTHCalendarWorkoutStatus(),
-                partners: calendarPartners(for: session, snapshot: snapshot)
+                partners: calendarPartners(for: session, snapshot: snapshot),
+                defaultStartMinuteOfDay: defaultStart
             )
-            try eventStore.save(
-                event, span: .thisEvent, commit: false
-            )
-            syncedWorkouts += 1
+            try save(event)
         }
 
-        if let currentUserID = snapshot.currentUserID {
-            let now = Date()
+        // A public event must belong to the athlete. An unanswered
+        // public discovery item is not an invitation.
+        for item in snapshot.communityEvents {
+            let record = item.event
+            let participant = item.participantRows.first {
+                $0.userID == currentUserID
+            }
+            guard let decision = ATHLTHCalendarParticipationPolicy.community(
+                eventStatus: record.status,
+                endsAt: record.endsAt ??
+                    record.startsAt.addingTimeInterval(3_600),
+                attendance: participant?.attendanceStatus,
+                isCreator: record.creatorID == currentUserID,
+                now: now
+            ) else { continue }
+            let key = managedKey(type: "event", id: record.id)
+            activeKeys.insert(key)
+            let event = existingByKey[key] ?? EKEvent(eventStore: eventStore)
+            configure(
+                event, communityEvent: item,
+                attendance: decision.isTentative ? .maybe : .going,
+                calendar: calendar
+            )
+            try save(event)
+        }
 
-            // A public event must belong to the athlete. An unanswered
-            // public discovery item is not an invitation.
-            for item in snapshot.communityEvents {
-                let record = item.event
-                let participant = item.participantRows.first {
-                    $0.userID == currentUserID
+        // Members with no response are shown as tentative, not as
+        // confirmed attendees. A declined RSVP removes the old entry.
+        for record in snapshot.groupEvents {
+            let response = snapshot.groupEventRSVPs.first {
+                $0.eventID == record.id &&
+                $0.userID == currentUserID
+            }?.status
+            guard let decision = ATHLTHCalendarParticipationPolicy.club(
+                eventStatus: record.status,
+                endsAt: record.endsAt ??
+                    record.startsAt.addingTimeInterval(3_600),
+                rsvp: response,
+                now: now
+            ) else { continue }
+
+            let attendance: CalendarAttendanceState
+            if !decision.isTentative {
+                attendance = .going
+            } else {
+                switch response {
+                case "maybe": attendance = .maybe
+                case "waitlist": attendance = .waitlist
+                default: attendance = .unanswered
                 }
-                guard let decision = ATHLTHCalendarParticipationPolicy.community(
-                    eventStatus: record.status,
-                    endsAt: record.endsAt ??
-                        record.startsAt.addingTimeInterval(3_600),
-                    attendance: participant?.attendanceStatus,
-                    isCreator: record.creatorID == currentUserID,
-                    now: now
-                ) else { continue }
-                let key = managedKey(type: "event", id: record.id)
-                activeKeys.insert(key)
-                let event = existingByKey[key] ?? EKEvent(eventStore: eventStore)
-                configure(
-                    event, communityEvent: item,
-                    attendance: decision.isTentative ? .maybe : .going,
-                    calendar: calendar
-                )
-                try eventStore.save(event, span: .thisEvent, commit: false)
-                if decision.isTentative { tentativeEvents += 1 }
             }
 
-            // Members with no response are shown as tentative, not as
-            // confirmed attendees. A declined RSVP removes the old entry.
-            for record in snapshot.groupEvents {
-                let response = snapshot.groupEventRSVPs.first {
-                    $0.eventID == record.id &&
-                    $0.userID == currentUserID
-                }?.status
-                guard let decision = ATHLTHCalendarParticipationPolicy.club(
-                    eventStatus: record.status,
-                    endsAt: record.endsAt ??
-                        record.startsAt.addingTimeInterval(3_600),
-                    rsvp: response,
-                    now: now
-                ) else { continue }
+            let key = managedKey(type: "group-event", id: record.id)
+            activeKeys.insert(key)
+            let event = existingByKey[key] ?? EKEvent(eventStore: eventStore)
+            let wasRecurring = event.recurrenceRules?.isEmpty == false
+            configure(
+                event, groupEvent: record,
+                attendance: attendance, calendar: calendar
+            )
+            try save(event, span: wasRecurring ? .futureEvents : .thisEvent)
+        }
 
-                let attendance: CalendarAttendanceState
-                if !decision.isTentative {
-                    attendance = .going
-                } else {
-                    switch response {
-                    case "maybe": attendance = .maybe
-                    case "waitlist": attendance = .waitlist
-                    default: attendance = .unanswered
-                    }
-                }
+        // Club challenges require an explicit joined/accepted record.
+        // Simply being a club member never confirms participation.
+        for record in snapshot.clubChallenges {
+            guard (record.status == "upcoming" ||
+                   record.status == "active" ||
+                   record.status == "live"),
+                  record.endsAt >= now,
+                  snapshot.clubChallengeParticipations.contains(where: {
+                      $0.challengeID == record.id &&
+                      $0.userID == currentUserID &&
+                      $0.status == "joined"
+                  })
+            else { continue }
 
-                let key = managedKey(type: "group-event", id: record.id)
-                activeKeys.insert(key)
-                let event = existingByKey[key] ?? EKEvent(eventStore: eventStore)
-                let wasRecurring = event.recurrenceRules?.isEmpty == false
-                configure(
-                    event, groupEvent: record,
-                    attendance: attendance, calendar: calendar
-                )
-                try eventStore.save(
-                    event,
-                    span: wasRecurring ? .futureEvents : .thisEvent,
-                    commit: false
-                )
-                if decision.isTentative { tentativeEvents += 1 }
+            let key = managedKey(type: "club-challenge", id: record.id)
+            activeKeys.insert(key)
+            let event = existingByKey[key] ??
+                EKEvent(eventStore: eventStore)
+            configure(
+                event, clubChallenge: record, calendar: calendar
+            )
+            try save(event)
+        }
+
+        for challenge in snapshot.challenges {
+            let participant = challenge.participants.first {
+                $0.userID == currentUserID
             }
+            guard let decision = ATHLTHCalendarParticipationPolicy.challenge(
+                status: challenge.status,
+                participantState: participant?.state,
+                isCreator: challenge.creatorID == currentUserID
+            ) else { continue }
+            let attendance: CalendarAttendanceState =
+                decision.isTentative ? .unanswered : .going
 
-            // Club challenges require an explicit joined/accepted record.
-            // Simply being a club member never confirms participation.
-            for record in snapshot.clubChallenges {
-                guard (record.status == "upcoming" ||
-                       record.status == "active" ||
-                       record.status == "live"),
-                      record.endsAt >= now,
-                      snapshot.clubChallengeParticipations.contains(where: {
-                          $0.challengeID == record.id &&
-                          $0.userID == currentUserID &&
-                          $0.status == "joined"
-                      })
-                else { continue }
-
-                let key = managedKey(type: "club-challenge", id: record.id)
+            // An actual meetup has its own precise scheduled time and
+            // place, separate from the challenge competition window.
+            if let meetup = challenge.rules.meetup,
+               meetup.scheduledAt.addingTimeInterval(3_600) >= now {
+                let key = managedKey(
+                    type: "challenge-meetup", id: challenge.id
+                )
                 activeKeys.insert(key)
                 let event = existingByKey[key] ??
                     EKEvent(eventStore: eventStore)
                 configure(
-                    event, clubChallenge: record, calendar: calendar
-                )
-                try eventStore.save(
-                    event, span: .thisEvent, commit: false
-                )
-            }
-
-            for challenge in snapshot.challenges {
-                let participant = challenge.participants.first {
-                    $0.userID == currentUserID
-                }
-                guard let decision = ATHLTHCalendarParticipationPolicy.challenge(
-                    status: challenge.status,
-                    participantState: participant?.state,
-                    isCreator: challenge.creatorID == currentUserID
-                ) else { continue }
-                let attendance: CalendarAttendanceState =
-                    decision.isTentative ? .unanswered : .going
-
-                // An actual meetup has its own precise scheduled time and
-                // place, separate from the challenge competition window.
-                if let meetup = challenge.rules.meetup,
-                   meetup.scheduledAt.addingTimeInterval(3_600) >= now {
-                    let key = managedKey(
-                        type: "challenge-meetup", id: challenge.id
-                    )
-                    activeKeys.insert(key)
-                    let event = existingByKey[key] ??
-                        EKEvent(eventStore: eventStore)
-                    configure(
-                        event, challengeMeetup: challenge,
-                        attendance: attendance, calendar: calendar
-                    )
-                    try eventStore.save(
-                        event, span: .thisEvent, commit: false
-                    )
-                    if decision.isTentative { tentativeEvents += 1 }
-                }
-
-                // Avoid two duplicate events if the workout and meetup
-                // have essentially the same starting time.
-                let overlapsMeetup = challenge.rules.meetup.map {
-                    abs($0.scheduledAt.timeIntervalSince(
-                        challenge.rules.startsAt
-                    )) < 1_800
-                } ?? false
-                guard !overlapsMeetup,
-                      ATHLTHCalendarParticipationPolicy.challengeEnd(
-                        start: challenge.rules.startsAt,
-                        explicitEnd: challenge.rules.endsAt
-                      ) >= now
-                else { continue }
-
-                let key = managedKey(type: "challenge", id: challenge.id)
-                activeKeys.insert(key)
-                let event = existingByKey[key] ??
-                    EKEvent(eventStore: eventStore)
-                configure(
-                    event, challenge: challenge,
+                    event, challengeMeetup: challenge,
                     attendance: attendance, calendar: calendar
                 )
-                try eventStore.save(event, span: .thisEvent, commit: false)
-                if decision.isTentative { tentativeEvents += 1 }
-            }
-        }
-
-        // Keep completed, already-past competition reminders as calendar
-        // history. Future invitations/fixtures withdrawn from the schedule
-        // are still removed by reconciliation below.
-        let nowForHistory = Date()
-        for (key, oldEvent) in existingByKey {
-            guard key.hasPrefix("tournament-exercise:") ||
-                    key.hasPrefix("tournament-deadline:") else { continue }
-            if oldEvent.endDate <= nowForHistory {
-                activeKeys.insert(key)
-            }
-        }
-
-        for event in existingEvents {
-            guard let key = managedKey(from: event),
-                  !activeKeys.contains(key)
-            else {
-                continue
+                try save(event)
             }
 
-            try eventStore.remove(
-                event,
-                span: event.recurrenceRules?.isEmpty == false
-                    ? .futureEvents : .thisEvent,
-                commit: false
+            // Avoid two duplicate events if the workout and meetup
+            // have essentially the same starting time.
+            let overlapsMeetup = challenge.rules.meetup.map {
+                abs($0.scheduledAt.timeIntervalSince(
+                    challenge.rules.startsAt
+                )) < 1_800
+            } ?? false
+            guard !overlapsMeetup,
+                  ATHLTHCalendarParticipationPolicy.challengeEnd(
+                    start: challenge.rules.startsAt,
+                    explicitEnd: challenge.rules.endsAt
+                  ) >= now
+            else { continue }
+
+            let key = managedKey(type: "challenge", id: challenge.id)
+            activeKeys.insert(key)
+            let event = existingByKey[key] ??
+                EKEvent(eventStore: eventStore)
+            configure(
+                event, challenge: challenge,
+                attendance: attendance, calendar: calendar
             )
+            try save(event)
         }
 
-        for duplicate in duplicateEvents {
-            try eventStore.remove(
-                duplicate,
-                span: duplicate.recurrenceRules?.isEmpty == false
-                    ? .futureEvents : .thisEvent,
-                commit: false
-            )
+        // Keep past competition exercises as calendar history. Everything else
+        // that is no longer planned goes, but only when this phone has loaded
+        // where it comes from. An empty list right after sign-in is not an answer.
+        let writtenHere = Set(AccountLocalStorage.read(
+            [String].self, name: Self.writtenPlansName, userID: currentUserID, defaults: defaults
+        ) ?? [])
+        for (key, event) in existingByKey where !activeKeys.contains(key) {
+            let isHistory = ATHLTHCalendarOwnership.Source(key: key) == .tournaments &&
+                event.endDate <= now
+            guard !isHistory, ATHLTHCalendarOwnership.mayRemove(
+                key: key, loaded: snapshot.loaded, writtenHere: writtenHere
+            ) else { continue }
+            try remove(event)
         }
+        for duplicate in duplicateEvents { try remove(duplicate) }
 
         try eventStore.commit()
+
+        AccountLocalStorage.write(
+            activeKeys.filter { ATHLTHCalendarOwnership.Source(key: $0) == .plans }.sorted(),
+            name: Self.writtenPlansName, userID: currentUserID, defaults: defaults
+        )
 
         // A successful EventKit commit is necessary but doesn't prove that
         // the expected workouts and invitations were actually written.
@@ -927,10 +692,13 @@ final class AppleCalendarSyncStore: ObservableObject {
         guard missingCount == 0 else {
             throw AppleCalendarSyncError.verificationFailed(missingCount)
         }
-        return SyncSummary(
-            workouts: syncedWorkouts,
-            tentative: tentativeEvents,
-            total: activeKeys.count
+    }
+
+    private func remove(_ event: EKEvent) throws {
+        try eventStore.remove(
+            event,
+            span: event.recurrenceRules?.isEmpty == false ? .futureEvents : .thisEvent,
+            commit: false
         )
     }
 
@@ -966,7 +734,7 @@ final class AppleCalendarSyncStore: ObservableObject {
             ATHLTHLocalization.choose(english: "Deadline: \(item.deadlineAt.formatted(date: .abbreviated, time: .shortened))", norwegian: "Siste frist: \(item.deadlineAt.formatted(date: .abbreviated, time: .shortened))"),
             ATHLTHLocalization.choose(english: "Open ATHLTH → Arena to record your result.", norwegian: "Åpne ATHLTH → Arena for å registrere gjennomføring."),
             "",
-            "Synced from ATHLTH",
+            ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"),
             managedMarker(
                 type: isDeadline ? "tournament-deadline" : "tournament-exercise",
                 id: item.id
@@ -1004,8 +772,8 @@ final class AppleCalendarSyncStore: ObservableObject {
             : record.meetingName
 
         var lines = [
-            "ATHLTH · Community Event",
-            "RSVP: \(attendance.noteLabel)"
+            ATHLTHLocalization.choose(english: "ATHLTH · Community event", norwegian: "ATHLTH · Arrangement"),
+            Self.answerLine(attendance)
         ]
 
         if !record.summary
@@ -1021,18 +789,18 @@ final class AppleCalendarSyncStore: ObservableObject {
            !pace.trimmingCharacters(
                 in: .whitespacesAndNewlines
            ).isEmpty {
-            lines.append("Pace: \(pace)")
+            lines.append(ATHLTHLocalization.choose(english: "Pace: \(pace)", norwegian: "Tempo: \(pace)"))
         }
 
         if let route = record.routeTitle,
            !route.trimmingCharacters(
                 in: .whitespacesAndNewlines
            ).isEmpty {
-            lines.append("Route: \(route)")
+            lines.append(ATHLTHLocalization.choose(english: "Route: \(route)", norwegian: "Rute: \(route)"))
         }
 
         lines.append("")
-        lines.append("Synced from ATHLTH")
+        lines.append(ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"))
         lines.append(
             managedMarker(
                 type: "event",
@@ -1086,13 +854,13 @@ final class AppleCalendarSyncStore: ObservableObject {
         }
 
         var lines = [
-            "ATHLTH · Club Event",
-            "RSVP: \(attendance.noteLabel)"
+            ATHLTHLocalization.choose(english: "ATHLTH · Club event", norwegian: "ATHLTH · Klubbarrangement"),
+            Self.answerLine(attendance)
         ]
 
         if attendance == .unanswered {
             lines.append(
-                "Open ATHLTH to respond."
+                ATHLTHLocalization.choose(english: "Open ATHLTH to respond.", norwegian: "Åpne ATHLTH for å svare.")
             )
         }
 
@@ -1106,7 +874,7 @@ final class AppleCalendarSyncStore: ObservableObject {
         }
 
         lines.append("")
-        lines.append("Synced from ATHLTH")
+        lines.append(ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"))
         lines.append(
             managedMarker(
                 type: "group-event",
@@ -1134,13 +902,10 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.isAllDay = false
         event.availability = .busy
         event.notes = [
-            "ATHLTH · Club Challenge",
-            "Participation: Joined",
-            "Metric: \(record.metric.rawValue)",
-            "Target: \(record.targetValue)",
+            ATHLTHLocalization.choose(english: "ATHLTH · Club challenge", norwegian: "ATHLTH · Klubbutfordring"),
             record.summary,
             "",
-            "Synced from ATHLTH",
+            ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"),
             managedMarker(type: "club-challenge", id: record.id)
         ].joined(separator: "\n")
     }
@@ -1154,7 +919,7 @@ final class AppleCalendarSyncStore: ObservableObject {
         resetManagedEvent(event)
         event.calendar = calendar
         event.title = titled(
-            "Challenge · \(challenge.title)",
+            ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordring") + " · " + challenge.title,
             attendance: attendance
         )
         event.startDate = challenge.rules.startsAt
@@ -1166,32 +931,28 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.availability = attendance == .going ? .busy : .tentative
 
         var lines = [
-            "ATHLTH · Challenge",
-            "Response: \(attendance.noteLabel)"
+            ATHLTHLocalization.choose(english: "ATHLTH · Challenge", norwegian: "ATHLTH · Utfordring"),
+            Self.answerLine(attendance)
         ]
 
         if attendance == .unanswered {
             lines.append(
-                "Open ATHLTH to accept or decline the challenge."
+                ATHLTHLocalization.choose(english: "Open ATHLTH to accept or decline.", norwegian: "Åpne ATHLTH for å takke ja eller nei.")
             )
         }
 
-        lines.append(
-            "Sport: \(challenge.sport.rawValue.capitalized)"
-        )
+        lines.append(challenge.sport.title)
 
         if let distance =
             challenge.rules.targetDistanceMeters {
             lines.append(
-                String(
-                    format: "Target: %.1f km",
-                    distance / 1_000
-                )
+                ATHLTHLocalization.choose(english: "Target: ", norwegian: "Mål: ") +
+                    String(format: "%.1f km", distance / 1_000)
             )
         }
 
         lines.append("")
-        lines.append("Synced from ATHLTH")
+        lines.append(ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"))
         lines.append(
             managedMarker(
                 type: "challenge",
@@ -1223,13 +984,17 @@ final class AppleCalendarSyncStore: ObservableObject {
         event.availability = attendance == .going ? .busy : .tentative
         event.location = meetup.placeName
         event.notes = [
-            "ATHLTH · Challenge Meetup",
-            "Response: \(attendance.noteLabel)",
-            "Challenge: \(challenge.title)",
+            ATHLTHLocalization.choose(english: "ATHLTH · Challenge meetup", norwegian: "ATHLTH · Samling til utfordring"),
+            Self.answerLine(attendance),
+            challenge.title,
             "",
-            "Synced from ATHLTH",
+            ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"),
             managedMarker(type: "challenge-meetup", id: challenge.id)
         ].joined(separator: "\n")
+    }
+
+    private static func answerLine(_ attendance: CalendarAttendanceState) -> String {
+        ATHLTHLocalization.choose(english: "Your answer: ", norwegian: "Svaret ditt: ") + attendance.noteLabel
     }
 
     private func titled(
@@ -1269,8 +1034,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         }
     }
 
-    private func calendarPartners(for session: PlannedSession, snapshot: CalendarSyncSnapshot) -> CalendarPartners {
-        guard let userID = snapshot.currentUserID else { return CalendarPartners() }
+    private func calendarPartners(for session: PlannedSession, snapshot: AppleCalendarSnapshot) -> CalendarPartners {
+        let userID = snapshot.ownerID
         let matches = snapshot.socialSessions.filter {
             $0.status != .cancelled &&
             ($0.sourceWorkoutID == session.id ||
@@ -1298,7 +1063,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         dayDate: Date,
         calendar: EKCalendar,
         status: ATHLTHCalendarWorkoutStatus,
-        partners: CalendarPartners = CalendarPartners()
+        partners: CalendarPartners,
+        defaultStartMinuteOfDay: Int
     ) {
         let calendarAPI = Calendar.current
 
@@ -1311,8 +1077,8 @@ final class AppleCalendarSyncStore: ObservableObject {
         // replace its date with the session's old plan-day offset.
         event.startDate = session.scheduledStart ??
             calendarAPI.date(
-                bySettingHour: defaultStartHour,
-                minute: defaultStartMinute,
+                bySettingHour: defaultStartMinuteOfDay / 60,
+                minute: defaultStartMinuteOfDay % 60,
                 second: 0,
                 of: dayDate
             ) ?? dayDate
@@ -1347,9 +1113,9 @@ final class AppleCalendarSyncStore: ObservableObject {
             notes += "\n" + ATHLTHLocalization.choose(english: "Training partners: ", norwegian: "Treningspartnere: ") + partners.names.joined(separator: ", ")
         }
         if status.completed {
-            notes += "\nResult: Completed"
+            notes += "\n" + ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført")
         } else if status.cancelled {
-            notes += "\nResult: Cancelled"
+            notes += "\n" + ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst")
         }
         event.notes = notes
     }
@@ -1362,13 +1128,13 @@ final class AppleCalendarSyncStore: ObservableObject {
         if let plan {
             lines.append("Plan: \(plan.title)")
         } else {
-            lines.append("Individually planned workout")
+            lines.append(ATHLTHLocalization.choose(english: "Planned on its own", norwegian: "Planlagt som enkeltøkt"))
         }
 
         if let minutes =
                 session.durationMinutes {
             lines.append(
-                "Duration: \(minutes) min"
+                ATHLTHLocalization.choose(english: "Duration: \(minutes) min", norwegian: "Varighet: \(minutes) min")
             )
         }
 
@@ -1376,11 +1142,8 @@ final class AppleCalendarSyncStore: ObservableObject {
                 session
                     .targetDistanceKilometers {
             lines.append(
-                String(
-                    format:
-                        "Distance: %.1f km",
-                    distance
-                )
+                ATHLTHLocalization.choose(english: "Distance: ", norwegian: "Distanse: ") +
+                    String(format: "%.1f km", distance)
             )
         }
 
@@ -1395,7 +1158,7 @@ final class AppleCalendarSyncStore: ObservableObject {
         }
 
         lines.append("")
-        lines.append("Synced from ATHLTH")
+        lines.append(ATHLTHLocalization.choose(english: "Synced from ATHLTH", norwegian: "Lagt inn av ATHLTH"))
         lines.append(
             managedMarker(
                 type: plan == nil ? "standalone-session" : "session",
@@ -1574,13 +1337,6 @@ final class AppleCalendarSyncStore: ObservableObject {
         defaults.set(
             identifier,
             forKey: Key.calendarIdentifier
-        )
-    }
-
-    private func persistEnabled() {
-        defaults.set(
-            isEnabled,
-            forKey: Key.enabled
         )
     }
 }

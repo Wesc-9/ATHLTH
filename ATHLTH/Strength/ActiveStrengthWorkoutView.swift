@@ -1341,7 +1341,7 @@ struct ActiveStrengthWorkoutView: View {
                 english:
                     "Audio Coach is ready for your strength workout.",
                 norwegian:
-                    "Audio Coach er klar for styrkeøkten din.",
+                    "Lydcoach er klar for styrkeøkten din.",
                 configuration:
                     configuration.audioCoach,
                 cueKind: .workoutStart

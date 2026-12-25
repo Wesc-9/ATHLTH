@@ -1525,7 +1525,7 @@ struct WatchActiveWorkoutView: View {
                         Label(
                             ATHLTHLocalization.choose(
                                 english: "Audio Coach settings",
-                                norwegian: "Audio Coach-innstillinger"
+                                norwegian: "Lydcoach-innstillinger"
                             ),
                             systemImage: "slider.horizontal.3"
                         )
@@ -3014,7 +3014,7 @@ struct WatchAudioCoachLiveSettingsView: View {
                         .accessibilityIdentifier("athlth-watch-live-coach-session-toggle")
                     Text(ATHLTHLocalization.choose(
                         english: "Only this workout. Voice requires Audio Coach.",
-                        norwegian: "Kun denne økten. Tale krever Audio Coach."))
+                        norwegian: "Kun denne økten. Tale krever Lydcoach."))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

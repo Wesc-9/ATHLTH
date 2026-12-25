@@ -703,6 +703,24 @@ final class AppSettingsStore: ObservableObject {
     }
     @Published var plannedWorkoutStartMinuteOfDay: Int { didSet { persist() } }
 
+    /// The calendar had its own start time until 3.3.9. A time chosen there is
+    /// kept when nothing else has been chosen for planned workouts.
+    static func storedWorkoutStartMinuteOfDay(_ defaults: UserDefaults) -> Int {
+        let key = "settings.plannedWorkoutStartMinuteOfDay"
+        let hourKey = "calendarSync.defaultStartHour", minuteKey = "calendarSync.defaultStartMinute"
+        let stored = defaults.object(forKey: key) as? Int
+        if let hour = defaults.object(forKey: hourKey) as? Int {
+            let earlier = min(1439, max(0, hour * 60 + (defaults.object(forKey: minuteKey) as? Int ?? 0)))
+            defaults.removeObject(forKey: hourKey)
+            defaults.removeObject(forKey: minuteKey)
+            if stored == nil || stored == 1080 {
+                defaults.set(earlier, forKey: key)
+                return earlier
+            }
+        }
+        return min(1439, max(0, stored ?? 1080))
+    }
+
     func defaultPlannedWorkoutStart(on date: Date, calendar: Calendar = .current) -> Date {
         let minutes = min(1439, max(0, plannedWorkoutStartMinuteOfDay))
         return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60,
@@ -1294,8 +1312,7 @@ final class AppSettingsStore: ObservableObject {
                 defaults.object(forKey: "settings.dailyCheckInReminderMinuteOfDay")
                     as? Int ?? ATHLTHDailyCheckInReminderScheduler.defaultMinuteOfDay
             )
-        plannedWorkoutStartMinuteOfDay = min(1439, max(0,
-            defaults.object(forKey: "settings.plannedWorkoutStartMinuteOfDay") as? Int ?? 1080))
+        plannedWorkoutStartMinuteOfDay = Self.storedWorkoutStartMinuteOfDay(defaults)
         workoutRemindersEnabled = defaults.object(forKey: "settings.workoutReminders") as? Bool ?? true
         friendActivityNotificationsEnabled = defaults.object(forKey: "settings.friendActivityNotifications") as? Bool ?? true
         challengeNotificationsEnabled = defaults.object(forKey: "settings.challengeNotifications") as? Bool ?? true

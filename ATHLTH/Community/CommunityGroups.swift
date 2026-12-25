@@ -2036,6 +2036,10 @@ final class CommunityGroupStore: ObservableObject {
     private let client: SupabaseClient
     private var lastRefreshAt: Date?
     private var lastClubRefreshOwner: UUID?
+    /// The account the club calendar was last fully loaded for. Nil after a
+    /// failed load, so missing events are not taken for cancelled ones.
+    private(set) var calendarEventsOwner: UUID?
+    private(set) var calendarChallengesOwner: UUID?
     private var activeClubRefresh: (owner: UUID, token: UUID)?
     private var homeEventMemberships = Set<UUID>()
     private var lastHomeEventsRefreshAt: Date?
@@ -3050,6 +3054,7 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func refreshCalendarContent() async {
+        calendarEventsOwner = nil
         guard let userID = currentUserID else {
             calendarClubChallenges = []
             calendarChallengeParticipations = []
@@ -3061,6 +3066,8 @@ final class CommunityGroupStore: ObservableObject {
         guard !groupIDs.isEmpty else {
             calendarClubChallenges = []
             calendarChallengeParticipations = []
+            // No clubs is only an answer when memberships have been loaded.
+            if lastClubRefreshOwner == userID { calendarEventsOwner = userID }
             return
         }
 
@@ -3136,6 +3143,7 @@ final class CommunityGroupStore: ObservableObject {
             // Publish at most once per collection, and never on a no-op.
             if nextEvents != eventsByGroup { eventsByGroup = nextEvents }
             if nextRSVPs != eventRSVPsByGroup { eventRSVPsByGroup = nextRSVPs }
+            if lastClubRefreshOwner == userID { calendarEventsOwner = userID }
             for groupID in groupIDs where currentUserID == userID {
                 await syncClubEventReminders(groupID)
             }
@@ -3154,6 +3162,7 @@ final class CommunityGroupStore: ObservableObject {
     /// Separate request from event calendars: if Club challenge access fails,
     /// upcoming events must still refresh and existing challenge data remains.
     func refreshCalendarChallenges() async {
+        calendarChallengesOwner = nil
         guard let userID = currentUserID else {
             calendarClubChallenges = []
             calendarChallengeParticipations = []
@@ -3164,6 +3173,7 @@ final class CommunityGroupStore: ObservableObject {
         guard !groupIDs.isEmpty else {
             calendarClubChallenges = []
             calendarChallengeParticipations = []
+            if lastClubRefreshOwner == userID { calendarChallengesOwner = userID }
             return
         }
 
@@ -3192,6 +3202,7 @@ final class CommunityGroupStore: ObservableObject {
             guard !Task.isCancelled, currentUserID == userID else { return }
             calendarClubChallenges = loadedChallenges
             calendarChallengeParticipations = loadedParticipations
+            if lastClubRefreshOwner == userID { calendarChallengesOwner = userID }
             for groupID in groupIDs where currentUserID == userID {
                 await syncClubChallengeReminders(groupID)
             }

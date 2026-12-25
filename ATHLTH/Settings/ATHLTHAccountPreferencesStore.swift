@@ -74,7 +74,8 @@ enum ATHLTHAccountPreferenceKeys {
         "libraryColumnPreferenceV1",
         "strengthBarDefaultMassV1",
         "strengthBarExerciseMassV1",
-        "spotifyMusicPresets"
+        "spotifyMusicPresets",
+        "calendarSyncEnabled"
     ]
 
     /// Stored once per phone until now.

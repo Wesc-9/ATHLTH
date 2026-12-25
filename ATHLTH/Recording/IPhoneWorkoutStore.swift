@@ -1318,7 +1318,7 @@ final class IPhoneWorkoutStore:
             speak(
                 localizedCoachPhrase(
                     english: "Audio Coach ready. Workout started.",
-                    norwegian: "Audio Coach er klar. Økten er startet.",
+                    norwegian: "Lydcoach er klar. Økten er startet.",
                     configuration: audioCoach
                 ),
                 configuration: audioCoach,
@@ -1483,7 +1483,7 @@ final class IPhoneWorkoutStore:
             speak(
                 localizedCoachPhrase(
                     english: "Audio Coach is on.",
-                    norwegian: "Audio Coach er på.",
+                    norwegian: "Lydcoach er på.",
                     configuration: configuration
                 ),
                 configuration: configuration,

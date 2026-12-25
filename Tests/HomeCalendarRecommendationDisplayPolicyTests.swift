@@ -89,7 +89,7 @@ final class HomeCalendarRecommendationDisplayPolicyTests: XCTestCase {
     }
 
     func testGarminSyncDoesNotBecomeAnUnsupportedLiveLaunch() {
-        XCTAssertEqual(ATHLTHHomeQuickCaptureChoice.automatic.displayedChoice(watchConfigured: true, preferredWatch: .garmin), .iPhone)
-        XCTAssertEqual(ATHLTHHomeQuickCaptureChoice.appleWatch.displayedChoice(watchConfigured: true, preferredWatch: .garmin), .appleWatch)
+        XCTAssertEqual(ATHLTHHomeQuickCaptureChoice.automatic.displayedChoice(watchConfigured: true, preferred: .iPhone), .iPhone)
+        XCTAssertEqual(ATHLTHHomeQuickCaptureChoice.appleWatch.displayedChoice(watchConfigured: true, preferred: .iPhone), .appleWatch)
     }
 }

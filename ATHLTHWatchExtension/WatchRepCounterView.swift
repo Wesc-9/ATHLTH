@@ -287,7 +287,7 @@ struct WatchMotionSettingsView: View {
                         Text(tr("Milestones", "Milepæler")).tag(ATHLTHRepMotionVoiceLevel.milestones.rawValue)
                         Text(tr("Every rep", "Hver rep")).tag(ATHLTHRepMotionVoiceLevel.everyRep.rawValue)
                     }
-                    Text(tr("Minimal: last three seconds and count at review. Requires Audio Coach. Other Coach settings are unchanged.", "Minimal: de siste tre sekundene og antall ved kontroll. Krever Audio Coach. Øvrige Coach-innstillinger er uendret."))
+                    Text(tr("Minimal: last three seconds and count at review. Requires Audio Coach. Other Coach settings are unchanged.", "Minimal: de siste tre sekundene og antall ved kontroll. Krever Lydcoach. Øvrige Coach-innstillinger er uendret."))
                         .font(.caption2).foregroundStyle(WatchTheme.muted)
                 }
                 Text(automatic
