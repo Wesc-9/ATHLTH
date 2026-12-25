@@ -99,7 +99,11 @@ struct WatchHomeView: View {
                     homePages
                 }
             }
-            .background(WatchNightTheme.canvas.ignoresSafeArea())
+            .background {
+                // The home pages bring their own full-screen backgrounds.
+                // A colour here would cover them.
+                if !showsHomePages { WatchNightTheme.canvas.ignoresSafeArea() }
+            }
             .foregroundStyle(WatchNightTheme.ink)
             .navigationDestination(for: WatchShortcutDestination.self) { target in
                 switch target {
@@ -216,6 +220,10 @@ struct WatchHomeView: View {
         .environment(\.watchNight, true)
         .environment(\.colorScheme, .dark)
         .tint(WatchNightTheme.action)
+    }
+
+    private var showsHomePages: Bool {
+        !workoutManager.saveNeedsRetry && !workoutManager.prioritizesCheckpointRecovery
     }
 
     private var homePages: some View {
