@@ -142,6 +142,9 @@ struct RecoveryCoachMessage:
     var evidenceIDs: [String]? = nil
     var evidencePolicyVersion: String? = nil
     var personalDistanceAssessment: Bool? = nil
+    /// Made without any health or training data, so the coach may read it
+    /// again to explain more. Missing on older messages, which counts as no.
+    var isGeneralAnswer: Bool? = nil
 
     init(
         id: UUID = UUID(),
@@ -159,7 +162,8 @@ struct RecoveryCoachMessage:
         followUpQuestions: [String]? = nil,
         evidenceIDs: [String]? = nil,
         evidencePolicyVersion: String? = nil,
-        personalDistanceAssessment: Bool? = nil
+        personalDistanceAssessment: Bool? = nil,
+        isGeneralAnswer: Bool? = nil
     ) {
         self.id = id
         self.role = role
@@ -177,6 +181,14 @@ struct RecoveryCoachMessage:
         self.evidenceIDs = evidenceIDs
         self.evidencePolicyVersion = evidencePolicyVersion
         self.personalDistanceAssessment = personalDistanceAssessment
+        self.isGeneralAnswer = isGeneralAnswer
+    }
+}
+
+extension RecoveryCoachMessage {
+    static func answerToContinue(in history: [RecoveryCoachMessage]) -> String? {
+        guard let last = history.last, last.role == .assistant, last.isGeneralAnswer == true else { return nil }
+        return String(last.text.prefix(1200))
     }
 }
 
@@ -185,6 +197,8 @@ struct RecoveryCoachReply: Hashable {
     let quickQuestions: [String]
     let proposal: RecoveryCoachProposal?
     var evidenceIDs: [String]? = nil
+    /// A real answer without personal data, not a "try something else" text.
+    var isGeneralAnswer = false
 }
 
 struct RecoveryCoachConversationState:
@@ -914,12 +928,14 @@ final class RecoveryAIService {
                 RecoveryCoachHealthSharingPreferences.effectiveMode(userID: owner) != .off) else {
             throw RecoveryInsightAIConsentError.notAuthorized
         }
-        // Only user-authored questions, never previous assistant replies
-        // (which may contain scoped health data), are eligible for context.
+        // User-authored questions are eligible for context. Of the coach's own
+        // replies only the latest is, and only when it was made without any
+        // health or training data.
         // Scoped reviews pass an empty history at the call site.
         let recentQuestions = shareHealthData ? [] : history.suffix(8)
             .filter { $0.role == .user && $0.text.count <= 1000 && !ATHLTHCoachSmallTalk.isSmallTalk($0.text) }
             .suffix(3).map { String($0.text.prefix(350)) }
+        let previousAnswer = shareHealthData ? nil : RecoveryCoachMessage.answerToContinue(in: history)
         let norwegian = ATHLTHCoachMessageLanguage.responseCode(for: question) != "en"
         let reply: RecoveryCoachReply
         if shareHealthData {
@@ -933,7 +949,7 @@ final class RecoveryAIService {
         } else {
             reply = try await ATHLTHPrivateHealthInsights.coach(
                 question: question, context: nil, norwegian: norwegian,
-                recentQuestions: recentQuestions)
+                recentQuestions: recentQuestions, previousAnswer: previousAnswer)
         }
         try Task.checkCancellation()
         guard client.auth.currentUser?.id == owner,

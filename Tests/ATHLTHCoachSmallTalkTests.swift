@@ -57,4 +57,16 @@ final class ATHLTHCoachSmallTalkTests: XCTestCase {
         XCTAssertFalse(ATHLTHCoachAnswerQuality.isOnlyQuestions("Tren styrke to ganger i uken. Vil du ha en plan?"))
         XCTAssertFalse(ATHLTHCoachAnswerQuality.isOnlyQuestions("Hvile er viktig."))
     }
+
+    func testOnlyAGeneralAnswerIsReadAgain() throws {
+        let question = RecoveryCoachMessage(role: .user, text: "Hvordan blir jeg sterkere?")
+        let general = RecoveryCoachMessage(role: .assistant, text: "Tren styrke jevnlig.", isGeneralAnswer: true)
+        let personal = RecoveryCoachMessage(role: .assistant, text: "Du sov 6 timer.")
+        XCTAssertEqual(RecoveryCoachMessage.answerToContinue(in: [question, general]), "Tren styrke jevnlig.")
+        XCTAssertNil(RecoveryCoachMessage.answerToContinue(in: [question, personal]), "Personal data is never sent on")
+        XCTAssertNil(RecoveryCoachMessage.answerToContinue(in: [general, personal]))
+        XCTAssertNil(RecoveryCoachMessage.answerToContinue(in: []))
+        let decoded = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(general))
+        XCTAssertEqual(decoded.isGeneralAnswer, true)
+    }
 }

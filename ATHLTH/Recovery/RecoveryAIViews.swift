@@ -2411,8 +2411,11 @@ struct RecoveryCoachView: View {
         guard let index = messages.firstIndex(where: { $0.id == answer.id }) else { return [] }
         let history = messages.prefix(index)
         let source = history.last(where: { $0.role == .user })?.text ?? ""
+        // An answer built on personal data is not read again by the model, so
+        // the coach must not offer to explain it further.
         return ATHLTHCoachFollowUpAction.suggestions(for: answer, question: source,
             previousIntake: history.last?.workoutIntake)
+            .filter { answer.isGeneralAnswer == true || ($0 != .explain && $0 != .otherIdeas) }
     }
 
     @MainActor
@@ -3108,7 +3111,8 @@ struct RecoveryCoachView: View {
                     proposal: reply.proposal,
                     followUpQuestions: normalizedQuestions(reply.quickQuestions),
                     evidenceIDs: reply.evidenceIDs,
-                    evidencePolicyVersion: reply.evidenceIDs == nil ? nil : ATHLTHUniversalCoachPolicy.evidenceVersion
+                    evidencePolicyVersion: reply.evidenceIDs == nil ? nil : ATHLTHUniversalCoachPolicy.evidenceVersion,
+                    isGeneralAnswer: reply.isGeneralAnswer
                 )
             )
 
