@@ -2526,17 +2526,8 @@ struct AroundYouExploreView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 9)
                     .padding(.trailing, 6)
+                if session.signedIn { ExploreRouteFavoriteButton(route: route) }
                 ExploreRoutePreviewSizeControl(level: $routePreviewLevel)
-                if route.ownerID != session.profile.userID {
-                    Button { toggleSavedRoute(route) } label: {
-                        routeHeaderIcon(saved ? "bookmark.fill" : "bookmark")
-                            .foregroundStyle(saved ? ATHLTHTheme.vitality : ATHLTHTheme.mutedText)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(saved
-                        ? ATHLTHLocalization.choose(english: "Remove saved route", norwegian: "Fjern lagret rute")
-                        : ATHLTHLocalization.choose(english: "Save route", norwegian: "Lagre rute"))
-                }
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) { selectedRoute = nil }
                 } label: {
@@ -2558,6 +2549,18 @@ struct AroundYouExploreView: View {
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .lineLimit(1)
                 Spacer(minLength: 6)
+                if route.ownerID != session.profile.userID {
+                    Button { toggleSavedRoute(route) } label: {
+                        routeHeaderIcon(saved ? "bookmark.fill" : "bookmark")
+                            .foregroundStyle(saved ? ATHLTHTheme.vitality : ATHLTHTheme.mutedText)
+                    }
+                    .buttonStyle(.plain)
+                    // A full touch area without a taller row.
+                    .padding(.vertical, -11)
+                    .accessibilityLabel(saved
+                        ? ATHLTHLocalization.choose(english: "Remove saved route", norwegian: "Fjern lagret rute")
+                        : ATHLTHLocalization.choose(english: "Save route", norwegian: "Lagre rute"))
+                }
                 ExploreRouteVisibilityBadge(visibility: route.visibility)
             }
             if route.ownerID == session.profile.userID,

@@ -551,3 +551,41 @@ struct ExploreRouteActionLabel: View {
         .contentShape(RoundedRectangle(cornerRadius: 15))
     }
 }
+
+/// The same star, and the same favourites on the account, as in the libraries.
+struct ExploreRouteFavoriteButton: View {
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
+    let route: TrainingRoute
+
+    /// A saved copy may have been marked through the original route.
+    private var itemID: String {
+        if let source = route.sharedSourceRouteID?.uuidString, favorites.isFavorite(.route, itemID: source) {
+            return source
+        }
+        return route.id.uuidString
+    }
+
+    var body: some View {
+        let id = itemID
+        let isFavorite = favorites.isFavorite(.route, itemID: id)
+        Button {
+            favorites.toggle(
+                .route, itemID: id, title: route.title,
+                subtitle: ATHLTHMetricText.kilometers(route.distanceKilometers), icon: "map.fill")
+        } label: {
+            Image(systemName: isFavorite ? "star.fill" : "star")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isFavorite ? ATHLTHTheme.premiumGold : ATHLTHTheme.mutedText)
+                .frame(width: 30, height: 30)
+                .background(Color.primary.opacity(0.055), in: Circle())
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isFavorite)
+        .accessibilityLabel(isFavorite
+            ? ATHLTHLocalization.choose(english: "Remove from favorites", norwegian: "Fjern fra favoritter")
+            : ATHLTHLocalization.choose(english: "Add to favorites", norwegian: "Legg til i favoritter"))
+        .accessibilityIdentifier("athlth-explore-route-favorite")
+    }
+}
