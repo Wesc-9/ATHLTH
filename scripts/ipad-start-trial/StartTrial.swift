@@ -93,10 +93,45 @@ final class StartTrial: XCTestCase {
             if item.isHittable, item.frame.minX > 290 { item.tap(); break }
         }
         sleep(4)
+        // Coach asks about privacy before the first chat.
+        let allow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tillat AI-chat'")).firstMatch
+        for _ in 0..<5 where !(allow.exists && allow.isHittable) {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch
+                    .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+            sleep(1)
+        }
+        if allow.exists, allow.isHittable { allow.tap(); sleep(4) } else { note("31: no privacy button to tap") }
         look(app, "31-conversation")
-        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
-        if field.exists, field.isHittable { field.tap(); sleep(3) } else { note("32: no text field to tap") }
-        look(app, "32-writing")
+        let write = messageField(app)
+        if let write { write.tap(); sleep(3); write.typeText("Hei") } else { note("32: no text field to tap") }
+        lookAtWriting(app, "32-writing")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        if !app.keyboards.firstMatch.exists { messageField(app)?.tap(); sleep(3) }
+        lookAtWriting(app, "33-writing-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(4)
+        look(app, "34-turned-back")
+    }
+
+    @MainActor
+    private func messageField(_ app: XCUIApplication) -> XCUIElement? {
+        for kind in [app.textViews, app.textFields] {
+            for index in 0..<kind.count {
+                let field = kind.element(boundBy: index)
+                // The search field of the menu lies to the left of the messages.
+                if field.exists, field.isHittable, field.frame.minX > 290 { return field }
+            }
+        }
+        return nil
+    }
+
+    @MainActor
+    private func lookAtWriting(_ app: XCUIApplication, _ name: String) {
+        let keyboard = app.keyboards.firstMatch
+        note("\(name): keyboard \(keyboard.exists ? "\(keyboard.frame)" : "none"), field \(messageField(app).map { "\($0.frame)" } ?? "none")")
+        look(app, name)
     }
 
     /// Messages are left open, then the app is closed completely and opened again.

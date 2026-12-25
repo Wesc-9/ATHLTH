@@ -233,7 +233,15 @@ else
   test -n "$PHONE"; test -n "$PAD"
   # [ipad start] tries which panels an iPad opens with, with real taps.
   if titled "ipad start"; then
-    rm -f "$OUT"/ipad-start-* "$OUT"/ipad-start.txt "$OUT"/trial-*
+    # [writing] beside it only opens a conversation and writes in it.
+    ONLY=()
+    if titled "writing"; then
+      rm -f "$OUT"/trial-*-3[0-9]-* "$OUT"/trial-*.txt
+      ONLY=(-only-testing:StartTrial/StartTrial/test3Conversation)
+    else
+      rm -f "$OUT"/ipad-start-* "$OUT"/ipad-start.txt "$OUT"/trial-*
+    fi
+    defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
     MINI=$(pick iOS "iPad mini")
     (cd "$HERE/ipad-start-trial" && xcodegen generate --quiet) || true
     for pair in "ipad|$PAD" "mini|$MINI"; do
@@ -246,7 +254,7 @@ else
       (cd "$HERE/ipad-start-trial" && TEST_RUNNER_OUT="$OUT" TEST_RUNNER_APP="$BUNDLE" TEST_RUNNER_DEVICE_LABEL="$label" \
         bounded 2100 xcodebuild test \
         -project StartTrial.xcodeproj -scheme StartTrial -destination "id=$udid" -parallel-testing-enabled NO \
-        -derivedDataPath "${RUNNER_TEMP:-/tmp}/StartTrial" 2>&1 | grep -E "Test Case|error:|Executed|\*\*" | tail -60) || true
+        ${ONLY[@]+"${ONLY[@]}"} -derivedDataPath "${RUNNER_TEMP:-/tmp}/StartTrial" 2>&1 | grep -E "Test Case|error:|Executed|\*\*" | tail -60) || true
       bounded 60 xcrun simctl spawn "$udid" log show --last 45m --style compact \
         --predicate 'category == "StartTrial"' 2>/dev/null | tail -300 > "$OUT/trial-$label-log.txt" || true
       save "iPad start trial, $label"
