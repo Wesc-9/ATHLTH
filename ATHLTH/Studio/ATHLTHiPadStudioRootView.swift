@@ -32,10 +32,10 @@ private enum ATHLTHStudioDestination: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .overview: return ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
+        case .overview: return ATHLTHLocalization.choose(english: "Home", norwegian: "Hjem")
         case .train: return ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå")
         case .planner: return ATHLTHLocalization.choose(english: "Plan Studio", norwegian: "Plan Studio")
-        case .insights: return ATHLTHLocalization.choose(english: "Insights Lab", norwegian: "Innsiktslab")
+        case .insights: return ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt")
         case .history: return ATHLTHLocalization.choose(english: "Workout history", norwegian: "Treningshistorikk")
         case .explore: return ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk")
         case .community: return ATHLTHLocalization.choose(english: "Community", norwegian: "Fellesskap")
@@ -59,6 +59,20 @@ private enum ATHLTHStudioDestination: String, CaseIterable, Identifiable {
     }
 }
 
+/// Every row has the same icon column. Wide symbols, such as three people,
+/// are scaled down to fit instead of standing larger than the others.
+private struct ATHLTHStudioSidebarIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(symbol == "person.3"
+                ? .system(size: 12.5, weight: .medium) : .system(size: 17))
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Intent thresholds for the iPad message-panel grip and header.
 /// The conversation area never installs these gestures: it must retain
 /// exactly the same horizontal scroll, attachments and interactions as iPhone.
@@ -71,6 +85,18 @@ enum ATHLTHStudioInboxPanelGesturePolicy {
     static func shouldClose(translation: CGSize) -> Bool {
         translation.width >= 85 &&
             abs(translation.height) <= abs(translation.width) * 0.55
+    }
+}
+
+/// Moves content aside for the window buttons iPadOS shows in the corner of a
+/// window that does not fill the screen. Full screen is unchanged.
+private struct ATHLTHWindowControlsClearance: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.containerCornerOffset(.leading, sizeToFit: true)
+        } else {
+            content
+        }
     }
 }
 
@@ -90,13 +116,11 @@ private struct ATHLTHStudioInboxSidebarButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 17))
-                    .frame(width: 24)
+                ATHLTHStudioSidebarIcon(symbol: "bubble.left.and.bubble.right")
 
                 Text(ATHLTHLocalization.choose(
-                    english: "Inbox",
-                    norwegian: "Innboks"
+                    english: "Messages",
+                    norwegian: "Meldinger"
                 ))
                 .font(.subheadline.weight(selected ? .semibold : .regular))
                 .lineLimit(1)
@@ -122,7 +146,7 @@ private struct ATHLTHStudioInboxSidebarButton: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())
@@ -238,7 +262,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingPresentation = false
 
     private let resetNavigationOnLaunch: Bool
-    private let canvas = ATHLTHSidebarPalette.canvas
+    private var canvas: Color { ATHLTHSidebarPalette.canvas }
     private var ink: Color { ATHLTHTheme.primaryText }
     private var gold: Color { ATHLTHTheme.premiumGold }
 
@@ -782,8 +806,8 @@ struct ATHLTHiPadStudioRootView: View {
                     .buttonStyle(.plain)
                     .transition(.opacity)
                     .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "Hide Inbox",
-                        norwegian: "Skjul innboks"
+                        english: "Hide messages",
+                        norwegian: "Skjul meldinger"
                     ))
                     .accessibilityIdentifier("athlth-ipad-message-backdrop")
                 }
@@ -867,13 +891,13 @@ struct ATHLTHiPadStudioRootView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ATHLTHLocalization.choose(
-            english: "Open Inbox",
-            norwegian: "Åpne innboks"
+            english: "Open messages",
+            norwegian: "Åpne meldinger"
         ))
         .accessibilityIdentifier("athlth-ipad-message-edge")
         .accessibilityHint(ATHLTHLocalization.choose(
-            english: "Tap or swipe left on this handle to open Inbox",
-            norwegian: "Trykk eller sveip mot venstre på håndtaket for å åpne Innboks"
+            english: "Tap or swipe left on this handle to open your messages",
+            norwegian: "Trykk eller sveip mot venstre på håndtaket for å åpne meldingene"
         ))
         .simultaneousGesture(
             DragGesture(minimumDistance: 15)
@@ -934,24 +958,22 @@ struct ATHLTHiPadStudioRootView: View {
     /// iPhone Home menu, but opens the real iPad destinations and inspectors.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("ATHLTH")
-                    .font(.system(size: 24, weight: .semibold))
-                    .tracking(3)
-                    .foregroundStyle(ink)
-                Text("STUDIO")
-                    .font(.caption.weight(.medium))
-                    .tracking(2)
-                    .foregroundStyle(gold)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 26)
-            .padding(.bottom, 17)
+            sidebarBrand
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 24)
+                // Room for the system's own sidebar button on the same row.
+                .padding(.trailing, 62)
+                .modifier(ATHLTHWindowControlsClearance())
+                // Up beside that button, with clear air on all sides: search
+                // and the rows start lower so the brand stands on its own.
+                .padding(.top, -43)
+                .padding(.bottom, 34)
 
-            // Keep the top area dedicated to ATHLTH navigation.
-            // The signed-in athlete profile is pinned below Settings,
-            // matching the iPhone side menu.
-            Divider().padding(.horizontal, 18)
+            // Same place as in the iPhone menu: always visible above the
+            // scrolling rows, so the results open right below the field.
+            sidebarSearch()
+                .padding(.horizontal, 11)
+                .padding(.bottom, 6)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
@@ -962,7 +984,8 @@ struct ATHLTHiPadStudioRootView: View {
                     sidebarProgressRows()
                 }
                 .padding(.horizontal, 11)
-                .padding(.vertical, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
             }
             .scrollIndicators(.hidden)
 
@@ -1005,7 +1028,48 @@ struct ATHLTHiPadStudioRootView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 12)
         }
+        // The logo and search field stay put while typing; the keyboard lies
+        // over the footer instead of pushing the whole panel up.
+        .frame(maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .background(canvas)
+    }
+
+    /// The approved logo from the iPhone menu, with the Studio name beside it.
+    private var sidebarBrand: some View {
+        HStack(spacing: 13) {
+            Image("ATHLTHSideMenuMark")
+                .renderingMode(.template)
+                .resizable()
+                .frame(width: 50, height: 50 * 34 / 44)
+                .foregroundStyle(ink)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("ATHLTH")
+                    .font(.system(size: 21, weight: .semibold))
+                    .tracking(3)
+                    .foregroundStyle(ink)
+                Text("STUDIO")
+                    .font(.caption.weight(.medium))
+                    .tracking(2.4)
+                    .foregroundStyle(gold)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("ATHLTH Studio")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("athlth-ipad-sidebar-brand")
+    }
+
+    @inline(never)
+    private func sidebarSearch() -> AnyView {
+        AnyView(ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: { query in
+            sidebarSearchQuery = query
+            openSidebarPage(.search)
+        })
+        .id("studio-quick-search"))
     }
 
     // Keep each fixed sidebar section behind a small, non-inlined view boundary.
@@ -1044,12 +1108,6 @@ struct ATHLTHiPadStudioRootView: View {
                 symbol: "bell",
                 selected: sidebarPage == .notifications
             ) { openSidebarPage(.notifications) }
-
-            ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: { query in
-                sidebarSearchQuery = query
-                openSidebarPage(.search)
-            })
-            .id("studio-quick-search")
         }.frame(maxWidth: .infinity, alignment: .leading))
     }
 
@@ -1098,7 +1156,7 @@ struct ATHLTHiPadStudioRootView: View {
             .accessibilityIdentifier("athlth-ipad-sidebar-ghost-race")
 
             sidebarAction(
-                ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"),
+                ATHLTHLocalization.choose(english: "Club", norwegian: "Klubb"),
                 symbol: "person.3",
                 selected: sidebarPage == .clubs
             ) { openSidebarPage(.clubs) }
@@ -1118,7 +1176,7 @@ struct ATHLTHiPadStudioRootView: View {
     private func sidebarProgressRows() -> AnyView {
         AnyView(VStack(alignment: .leading, spacing: 4) {
             sidebarAction(
-                ATHLTHLocalization.choose(english: "Progress", norwegian: "Fremgang"),
+                ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt"),
                 symbol: "chart.xyaxis.line",
                 selected: selection == .insights && libraryPage == nil &&
                     sidebarPage == nil
@@ -1132,13 +1190,6 @@ struct ATHLTHiPadStudioRootView: View {
             ) { openStudio(.history) }
             .keyboardShortcut("9", modifiers: [.command])
             .accessibilityIdentifier("athlth-ipad-sidebar-history")
-
-            sidebarAction("ATHLTH Coach", symbol: "sparkles",
-                          selected: selection == .coach &&
-                               libraryPage == nil && sidebarPage == nil) {
-                openStudio(.coach)
-            }
-            .keyboardShortcut("8", modifiers: [.command])
         }.frame(maxWidth: .infinity, alignment: .leading))
     }
 
@@ -1150,9 +1201,7 @@ struct ATHLTHiPadStudioRootView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17))
-                    .frame(width: 24)
+                ATHLTHStudioSidebarIcon(symbol: symbol)
                 Text(title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
@@ -1164,7 +1213,7 @@ struct ATHLTHiPadStudioRootView: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())
@@ -1262,7 +1311,7 @@ struct ATHLTHiPadStudioRootView: View {
                     openLibrary(.overview)
                 } label: {
                     Label(ATHLTHLocalization.choose(
-                        english: "Training library", norwegian: "Treningsbibliotek"
+                        english: "Library", norwegian: "Bibliotek"
                     ), systemImage: "books.vertical")
                         .font(.subheadline)
                         .foregroundStyle(libraryPage == .overview ? gold : ink)
@@ -1284,15 +1333,15 @@ struct ATHLTHiPadStudioRootView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Expand personal library",
-                    norwegian: "Vis snarveier til mitt bibliotek"
+                    english: "Show library shortcuts",
+                    norwegian: "Vis snarveier til biblioteket"
                 ))
                 .accessibilityIdentifier("athlth-ipad-library-expand")
             }
             if libraryExpanded {
                 libraryLink(.exercises, "Exercises", "Øvelser", symbol: "dumbbell")
-                libraryLink(.routes, ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter"), "Ruter", symbol: "map")
-                libraryLink(.trainingPlans, ATHLTHLocalization.choose(english: "Training plans", norwegian: "Treningsplaner"), "Treningsplaner", symbol: "calendar")
+                libraryLink(.routes, "Routes", "Ruter", symbol: "map")
+                libraryLink(.trainingPlans, "Training plans", "Treningsplaner", symbol: "calendar")
                 libraryLink(.workouts, "Workouts", "Treningsøkter", symbol: "bookmark")
             }
         }
@@ -1330,7 +1379,7 @@ struct ATHLTHiPadStudioRootView: View {
                 .background {
                     if libraryPage == section.studioLibraryPage {
                         RoundedRectangle(cornerRadius: 11)
-                            .fill(Color.white.opacity(0.92))
+                            .fill(ATHLTHSidebarPalette.selectedSurface)
                     }
                 }
         }

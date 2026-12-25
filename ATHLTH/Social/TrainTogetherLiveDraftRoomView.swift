@@ -1300,7 +1300,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .font(.caption2.weight(.semibold)).tracking(1.1)
                 Spacer(minLength: 8)
                 Image(systemName: workout.kind.systemImage).font(.title2.weight(.medium))
-            }.foregroundStyle(Color(red: 0.92, green: 0.83, blue: 0.65))
+            }.foregroundStyle(ATHLTHTheme.onDarkAccent)
             Text(workout.title)
                 .font(.system(.largeTitle, design: .serif).weight(.semibold))
                 .foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)

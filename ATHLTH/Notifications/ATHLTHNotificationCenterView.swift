@@ -1892,7 +1892,7 @@ struct ATHLTHNotificationCenterView: View {
                     LinearGradient(
                         colors: [
                             item.kind == .dailyCheckIn
-                                ? Color(red: 0.98, green: 0.94, blue: 0.84).opacity(0.75)
+                                ? ATHLTHTheme.planPaleGold.opacity(0.6)
                                 : tint.opacity(0.055),
                             .clear
                         ],
@@ -2095,9 +2095,9 @@ struct ATHLTHNotificationCenterView: View {
             return ATHLTHPlanDesign.accentInk
         }
         if item.kind == .dailyCheckIn {
-            // A gentle champagne-gold accent for unread daily check-ins.
+            // The theme accent for unread daily check-ins.
             // Read notifications are still rendered in neutral gray.
-            return Color(red: 0.70, green: 0.52, blue: 0.25)
+            return ATHLTHTheme.planGoldInk
         }
         if isChallengeItem(item) {
             return .orange

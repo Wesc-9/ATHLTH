@@ -127,7 +127,7 @@ struct ATHLTHStudioWorkoutEntryView: View {
                 .minimumScaleFactor(0.76)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            Text(date.athlthText(.dateTime.weekday(.wide).day().month(.wide)))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(gold)
         }
@@ -319,7 +319,7 @@ struct ATHLTHStudioWorkoutEntryView: View {
                             .foregroundStyle(ink)
                         Spacer()
                         if !workout.isExplicitRestDay, let time = workout.scheduledStart {
-                            Text(time.formatted(date: .omitted, time: .shortened))
+                            Text(time.athlthText(date: .omitted, time: .shortened))
                                 .font(.caption.monospacedDigit())
                         }
                         if !workout.isExplicitRestDay, let minutes = workout.durationMinutes {
@@ -360,7 +360,7 @@ struct ATHLTHStudioWorkoutEntryView: View {
                                     Text(draft.title.isEmpty ? draft.activity.title : draft.title)
                                         .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
                                         .lineLimit(2)
-                                    Text(draft.date.formatted(date: .abbreviated, time: .shortened))
+                                    Text(draft.date.athlthText(date: .abbreviated, time: .shortened))
                                         .font(.caption2).foregroundStyle(.secondary)
                                     Text(tr("\(draft.blockCount) steps", "\(draft.blockCount) deløkter"))
                                         .font(.caption2).foregroundStyle(gold)

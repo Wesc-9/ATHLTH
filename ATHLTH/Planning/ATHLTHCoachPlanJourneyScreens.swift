@@ -116,8 +116,10 @@ struct ATHLTHCoachPlanGeneratingScreen: View {
             ZStack {
                 Circle()
                     .fill(RadialGradient(
-                        colors: [Color(red: 0.99, green: 0.92, blue: 0.72),
-                                 Color(red: 0.79, green: 0.57, blue: 0.29), .clear],
+                        colors: ATHLTHTheme.isMidnight
+                            ? [ATHLTHTheme.champagne, ATHLTHTheme.accent.opacity(0.75), .clear]
+                            : [Color(red: 0.99, green: 0.92, blue: 0.72),
+                               Color(red: 0.79, green: 0.57, blue: 0.29), .clear],
                         center: .center, startRadius: 7, endRadius: 115))
                     .frame(width: 230, height: 230)
                 Circle()
@@ -486,9 +488,10 @@ struct ATHLTHCoachPlanReadyScreen: View {
             Spacer(minLength: 27)
             ZStack {
                 Circle().fill(RadialGradient(
-                    colors: [Color(red: 1.0, green: 0.94, blue: 0.78),
-                             Color(red: 0.75, green: 0.53, blue: 0.27),
-                             .clear],
+                    colors: ATHLTHTheme.isMidnight
+                        ? [ATHLTHTheme.champagne, ATHLTHTheme.accent, .clear]
+                        : [Color(red: 1.0, green: 0.94, blue: 0.78),
+                           Color(red: 0.75, green: 0.53, blue: 0.27), .clear],
                     center: .center, startRadius: 0, endRadius: 94))
                     .frame(width: 192, height: 192)
                 Image(systemName: "checkmark")

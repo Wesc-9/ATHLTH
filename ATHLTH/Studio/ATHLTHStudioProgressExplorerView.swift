@@ -175,13 +175,13 @@ struct ATHLTHStudioProgressExplorerView: View {
                     ATHLTHStudioMetricCard(
                         title: tr("First in period", "Første i perioden"),
                         value: valueText(points[0].value),
-                        note: points[0].date.formatted(date: .abbreviated,
+                        note: points[0].date.athlthText(date: .abbreviated,
                                                         time: .omitted)
                     )
                     ATHLTHStudioMetricCard(
                         title: tr("Most recent", "Siste økt"),
                         value: valueText(points[points.count - 1].value),
-                        note: points[points.count - 1].date.formatted(
+                        note: points[points.count - 1].date.athlthText(
                             date: .abbreviated, time: .omitted)
                     )
                 }

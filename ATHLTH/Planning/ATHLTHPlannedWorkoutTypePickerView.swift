@@ -39,7 +39,7 @@ struct ATHLTHPlannedWorkoutTypePickerView: View {
 
     private let ink = Color(red: 0.075, green: 0.10, blue: 0.17)
     private let muted = Color(red: 0.47, green: 0.50, blue: 0.58)
-    private let canvas = Color(red: 0.988, green: 0.984, blue: 0.973)
+    private let canvas = ATHLTHPlanDesign.canvas
 
     var body: some View {
         NavigationStack {

@@ -3481,7 +3481,7 @@ struct AroundYouExploreView: View {
                         }
                 }
                 HStack {
-                    Text("Maks. \(customMaximum, specifier: "%.0f") km")
+                    Text(ATHLTHLocalization.choose(english: "Max.", norwegian: "Maks.") + String(format: " %.0f km", customMaximum))
                     Slider(value: $customMaximum, in: 0...100, step: 1)
                         .onChange(of: customMaximum) { _, value in
                             if customMinimum > value { customMinimum = value }

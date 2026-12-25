@@ -17,7 +17,7 @@ enum ATHLTHStudioLibraryPage: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .overview:
             return ATHLTHLocalization.choose(
-                english: "Training library", norwegian: "Treningsbibliotek"
+                english: "Library", norwegian: "Bibliotek"
             )
         case .exercises:
             return ATHLTHLocalization.choose(

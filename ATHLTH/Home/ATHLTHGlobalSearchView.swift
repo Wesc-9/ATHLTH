@@ -28,7 +28,7 @@ enum ATHLTHGlobalSearchScope: String, CaseIterable, Identifiable {
                 norwegian: "Brukere"
             )
         case .library:
-            return ATHLTHLocalization.choose(english: "Training library", norwegian: "Treningsbibliotek")
+            return ATHLTHLocalization.choose(english: "Library", norwegian: "Bibliotek")
         case .exercises:
             return ATHLTHLocalization.format(
                 english: "Exercises",
@@ -346,7 +346,7 @@ struct ATHLTHGlobalSearchView: View {
             }
             if embeddedInSideMenu {
                 Button(action: expandSearch) {
-                    Image(systemName: "arrow.up.right.and.arrow.down.left")
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHSidebarPalette.gold)
                         .frame(width: 44, height: 44)

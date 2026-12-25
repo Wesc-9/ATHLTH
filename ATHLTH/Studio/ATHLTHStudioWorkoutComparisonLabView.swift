@@ -267,7 +267,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                 HStack {
                     Circle().fill(index == 0 ? ATHLTHTrainDesign.gold : ATHLTHTrainDesign.ink)
                         .frame(width: 9, height: 9)
-                    Text(record.completedAt.formatted(date: .abbreviated, time: .shortened))
+                    Text(record.completedAt.athlthText(date: .abbreviated, time: .shortened))
                     Spacer()
                     if let speed = record.averageWorkSpeed {
                         Text(String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), speed)).monospacedDigit()
@@ -294,7 +294,7 @@ struct ATHLTHStudioWorkoutComparisonLabView: View {
                     .fill(index == 0
                         ? ATHLTHTrainDesign.gold : ATHLTHTrainDesign.ink)
                     .frame(width: 10, height: 10)
-                Text(workout.startDate.formatted(
+                Text(workout.startDate.athlthText(
                     date: .abbreviated, time: .shortened
                 ))
                 .font(.headline)

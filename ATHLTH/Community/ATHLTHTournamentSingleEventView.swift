@@ -979,7 +979,7 @@ private struct ATHLTHSharedExerciseReportSheet: View {
         source = nil
         suggestedID = suggestion.id
         score = String(suggestion.value)
-        note = "Måling hentet fra lokal økthistorikk: " + suggestion.title + " · " + suggestion.date.formatted(date: .abbreviated, time: .shortened)
+        note = ATHLTHLocalization.choose(english: "Reading from workout history on this device: ", norwegian: "Måling hentet fra lokal økthistorikk: ") + suggestion.title + " · " + suggestion.date.formatted(date: .abbreviated, time: .shortened)
     }
     private var eligible: [ATHLTHTournamentEligibleWorkout] {
         guard ownsReport, venue == .any else { return [] } // Remote source rows lack venue provenance.

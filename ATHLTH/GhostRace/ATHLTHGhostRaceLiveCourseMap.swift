@@ -20,7 +20,7 @@ struct ATHLTHGhostRaceLiveCourseMap: View {
 
     private let runnerInk = Color(red: 0.13, green: 0.22, blue: 0.33)
     private let ghostGold = Color(red: 0.76, green: 0.47, blue: 0.22)
-    private let cream = Color(red: 0.983, green: 0.978, blue: 0.964)
+    private let cream = ATHLTHPlanDesign.canvas
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)

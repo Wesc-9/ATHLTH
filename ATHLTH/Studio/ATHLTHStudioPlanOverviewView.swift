@@ -240,7 +240,7 @@ struct ATHLTHStudioPlanOverviewView: View {
                                 .foregroundStyle(.secondary)
                             }
                             if let deadline = goal.deadline {
-                                Label(deadline.formatted(date: .abbreviated, time: .omitted),
+                                Label(deadline.athlthText(date: .abbreviated, time: .omitted),
                                       systemImage: "calendar")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -395,7 +395,7 @@ struct ATHLTHStudioPlanOverviewView: View {
             onSelect(week.id, day.id)
         } label: {
             HStack(spacing: 10) {
-                Text(date?.formatted(.dateTime.weekday(.abbreviated))
+                Text(date?.athlthText(.dateTime.weekday(.abbreviated))
                      ?? "\(day.dayIndex)")
                     .font(.caption.weight(.semibold))
                     .frame(width: 36, alignment: .leading)

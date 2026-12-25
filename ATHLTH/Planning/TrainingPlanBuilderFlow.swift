@@ -1361,9 +1361,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     }
 
     private func coachBalanceColor(_ index: Int) -> Color {
-        [ATHLTHTrainDesign.bronze, Color(red: 0.69, green: 0.58, blue: 0.38),
-         Color(red: 0.82, green: 0.75, blue: 0.60), Color(red: 0.44, green: 0.40, blue: 0.34),
-         Color(red: 0.88, green: 0.82, blue: 0.70)][index % 5]
+        ATHLTHTheme.accentShades[index % ATHLTHTheme.accentShades.count]
     }
 
     private func coachBalanceButton(_ mode: ATHLTHCoachMode, delta: Int) -> some View {

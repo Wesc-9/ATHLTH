@@ -8776,19 +8776,19 @@ struct FreestyleExercisePrescriptionView: View {
     }
 
     private var premiumInk: Color {
-        Color(red: 0.20, green: 0.21, blue: 0.23)
+        ATHLTHTheme.primaryText
     }
 
     private var premiumBronze: Color {
-        Color(red: 0.63, green: 0.47, blue: 0.27)
+        ATHLTHTheme.planGoldInk
     }
 
     private var premiumCanvas: Color {
-        Color(red: 0.974, green: 0.969, blue: 0.962)
+        ATHLTHTheme.canvasTop
     }
 
     private var premiumOutline: Color {
-        Color(red: 0.88, green: 0.86, blue: 0.83)
+        ATHLTHTheme.planGoldRule
     }
 
     private func tr(_ en: String, _ no: String) -> String {

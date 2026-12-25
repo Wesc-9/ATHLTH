@@ -262,7 +262,7 @@ struct TrainingLibraryHomeView: View {
                     Text("ATHLTH COLLECTION")
                         .font(.caption2.weight(.semibold))
                         .tracking(2)
-                        .foregroundStyle(Color(red: 0.85, green: 0.75, blue: 0.58))
+                        .foregroundStyle(ATHLTHTheme.onDarkAccent)
                     Text(tr("Train with purpose.", "Tren med et mål."))
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .foregroundStyle(.white)

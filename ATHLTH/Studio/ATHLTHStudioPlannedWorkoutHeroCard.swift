@@ -46,7 +46,7 @@ struct ATHLTHStudioPlannedWorkoutHeroCard: View {
 
     private var facts: [Fact] {
         let startText = workout.scheduledStart.map {
-            $0.formatted(date: .omitted, time: .shortened)
+            $0.athlthText(date: .omitted, time: .shortened)
         } ?? tr("Time not set", "Uten klokkeslett")
         var values = [Fact(id: "start", icon: "clock", text: startText)]
 

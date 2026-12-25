@@ -1201,7 +1201,7 @@ struct ATHLTHTrainWorkoutBuilderView: View {
                                 .foregroundStyle(bronze)
                                 .frame(width: 29, height: 29)
                                 .background(
-                                    Color(red: 0.94, green: 0.92, blue: 0.88),
+                                    ATHLTHTheme.planPaleGold.opacity(0.6),
                                     in: Circle()
                                 )
                             if index < blocks.count - 1 {
@@ -1236,7 +1236,7 @@ struct ATHLTHTrainWorkoutBuilderView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
                         block.kind == .rest
-                            ? Color(red: 0.953, green: 0.934, blue: 0.901)
+                            ? ATHLTHTheme.planPaleGold.opacity(0.5)
                             : Color.white,
                         in: RoundedRectangle(cornerRadius: 13)
                     )

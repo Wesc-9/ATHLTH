@@ -43,7 +43,7 @@ struct ATHLTHSideMenuUtilitiesView: View {
             )
         case .inbox:
             return ATHLTHLocalization.choose(
-                english: "Inbox", norwegian: "Innboks"
+                english: "Messages", norwegian: "Meldinger"
             )
         case .notifications:
             return ATHLTHLocalization.choose(

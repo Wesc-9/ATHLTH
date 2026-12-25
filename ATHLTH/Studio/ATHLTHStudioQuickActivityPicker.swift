@@ -148,7 +148,7 @@ struct ATHLTHStudioTrainLandingView: View {
                 sectionTitle(tr("Choose activity", "Velg treningsform"))
                 Spacer(minLength: 5)
                 Button(action: onAll) {
-                    Label(tr("See all workouts", "Se alle økter"), systemImage: "arrow.right")
+                    ATHLTHTrailingChevronLabel(title: tr("See all workouts", "Se alle økter"), symbol: "arrow.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(gold)
                         .frame(minHeight: 44)

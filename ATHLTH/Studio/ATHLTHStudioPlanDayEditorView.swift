@@ -93,12 +93,12 @@ struct ATHLTHStudioPlanDayEditorView: View {
             .tracking(2.0)
             .foregroundStyle(ATHLTHStudioStyle.gold)
 
-            Text(date?.formatted(.dateTime.weekday(.wide)) ?? day.title)
+            Text(date?.athlthText(.dateTime.weekday(.wide)) ?? day.title)
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .foregroundStyle(ATHLTHStudioStyle.ink)
 
             if let date {
-                Text(date.formatted(date: .abbreviated, time: .omitted))
+                Text(date.athlthText(date: .abbreviated, time: .omitted))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {

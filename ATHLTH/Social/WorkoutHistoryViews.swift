@@ -2226,18 +2226,10 @@ struct PostWorkoutReviewView: View {
                 .activations.isEmpty {
             ZStack {
                 LinearGradient(
-                    colors: [
-                        Color(
-                            red: 0.31,
-                            green: 0.24,
-                            blue: 0.17
-                        ),
-                        Color(
-                            red: 0.10,
-                            green: 0.09,
-                            blue: 0.09
-                        )
-                    ],
+                    colors: ATHLTHTheme.isMidnight
+                        ? [ATHLTHTheme.accent, ATHLTHTheme.accentDeep]
+                        : [Color(red: 0.31, green: 0.24, blue: 0.17),
+                           Color(red: 0.10, green: 0.09, blue: 0.09)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

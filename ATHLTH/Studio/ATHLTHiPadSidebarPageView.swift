@@ -89,7 +89,7 @@ struct ATHLTHiPadSidebarPageView: View {
             )
         case .clubs:
             return ATHLTHLocalization.choose(
-                english: "Clubs", norwegian: "Klubber"
+                english: "Club", norwegian: "Klubb"
             )
         default:
             return "ATHLTH"

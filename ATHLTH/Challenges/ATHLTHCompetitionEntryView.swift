@@ -217,7 +217,7 @@ struct ATHLTHCompetitionEntryView: View {
                 HStack(alignment: .center, spacing: 26) {
                     studioDashboardHeading
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Rectangle().fill(Color(red: 0.72, green: 0.63, blue: 0.49).opacity(0.45)).frame(width: 1, height: 66)
+                    Rectangle().fill(ATHLTHTheme.planGoldInk.opacity(0.25)).frame(width: 1, height: 66)
                         .accessibilityHidden(true)
                     studioDashboardMetrics
                         .frame(maxWidth: 390)
@@ -233,8 +233,7 @@ struct ATHLTHCompetitionEntryView: View {
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [Color(red: 0.94, green: 0.89, blue: 0.80),
-                                    Color(red: 0.98, green: 0.96, blue: 0.92)],
+            LinearGradient(colors: [ATHLTHTheme.planPaleGold, ATHLTHTheme.canvasTop],
                            startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 24, style: .continuous)
         )
@@ -377,7 +376,7 @@ struct ATHLTHCompetitionEntryView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(participants, systemImage: symbol)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color(red: 0.97, green: 0.88, blue: 0.68))
+                        .foregroundStyle(ATHLTHTheme.onDarkAccent)
                     Text(title)
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .foregroundStyle(.white)

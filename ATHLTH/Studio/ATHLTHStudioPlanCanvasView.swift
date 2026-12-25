@@ -1000,10 +1000,10 @@ struct ATHLTHStudioPlanCanvasView: View {
                 }
                 if let start = plan.startDate {
                     Text(
-                        start.formatted(date: .abbreviated, time: .omitted) +
+                        start.athlthText(date: .abbreviated, time: .omitted) +
                         " – " +
                         (session.trainingPlanEndDate(plan) ?? start)
-                            .formatted(date: .abbreviated, time: .omitted)
+                            .athlthText(date: .abbreviated, time: .omitted)
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1352,7 +1352,7 @@ struct ATHLTHStudioPlanCanvasView: View {
                     for: firstDay, inWeekIndex: index,
                     planStart: plan.startDate
                    ) {
-                    Text(date.formatted(date: .abbreviated, time: .omitted))
+                    Text(date.athlthText(date: .abbreviated, time: .omitted))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -1468,14 +1468,14 @@ struct ATHLTHStudioPlanCanvasView: View {
                 selectedDayID = day.id
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "—")
+                    Text(date?.athlthText(.dateTime.weekday(.abbreviated)) ?? "—")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHStudioStyle.gold)
-                    Text(date?.formatted(.dateTime.day()) ?? "\(day.dayIndex)")
+                    Text(date?.athlthText(.dateTime.day()) ?? "\(day.dayIndex)")
                         .font(.system(size: 25, weight: .medium, design: .rounded))
                         .foregroundStyle(ATHLTHStudioStyle.ink)
                     if let date {
-                        Text(date.formatted(.dateTime.month(.abbreviated)))
+                        Text(date.athlthText(.dateTime.month(.abbreviated)))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -2010,8 +2010,8 @@ struct ATHLTHStudioPlanCanvasView: View {
                                     value: weekIndex * 7 + dayIndex,
                                     to: Calendar.current.startOfDay(for: newPlanStart)
                                 ) {
-                                    Text(date.formatted(.dateTime.weekday(.narrow)))
-                                    Text(date.formatted(.dateTime.day()))
+                                    Text(date.athlthText(.dateTime.weekday(.narrow)))
+                                    Text(date.athlthText(.dateTime.day()))
                                         .fontWeight(.semibold)
                                 }
                             }

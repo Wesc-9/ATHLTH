@@ -65,14 +65,15 @@ enum CommunityInterest: String, CaseIterable, Identifiable {
 
 
 private enum CommunityReferenceStyle {
-    static let gold = ATHLTHInsightsStyle.accent
-    static let darkGold = ATHLTHInsightsStyle.accent
+    // Computed: a stored colour would keep the theme it was first read in.
+    static var gold: Color { ATHLTHInsightsStyle.accent }
+    static var darkGold: Color { ATHLTHInsightsStyle.accent }
     static let ink = Color(red: 0.11, green: 0.12, blue: 0.16)
     static let muted = Color(red: 0.43, green: 0.44, blue: 0.48)
-    static let canvas = ATHLTHInsightsStyle.canvas
+    static var canvas: Color { ATHLTHInsightsStyle.canvas }
     static let paper = Color.white
-    static let edge = Color(red: 0.91, green: 0.90, blue: 0.88)
-    static let cream = ATHLTHInsightsStyle.accent.opacity(0.09)
+    static var edge: Color { ATHLTHTheme.isMidnight ? ATHLTHTheme.planPaleGold : Color(red: 0.91, green: 0.90, blue: 0.88) }
+    static var cream: Color { ATHLTHInsightsStyle.accent.opacity(0.09) }
 }
 
 private struct CommunityReferenceCard: ViewModifier {
@@ -272,7 +273,7 @@ struct ATHLTHCommunityV5View: View {
                 AnyView(MessageInboxDestinationView())
             } label: {
                 let count = unreadMessages
-                headerIcon("envelope", tr("Inbox", "Innboks"))
+                headerIcon("envelope", tr("Messages", "Meldinger"))
                     .overlay(alignment: .topTrailing) {
                         if count > 0 {
                             Text(count > 99 ? "99+" : String(count))
@@ -804,7 +805,7 @@ struct ATHLTHCommunityV5View: View {
                     NavigationLink {
                         AnyView(ATHLTHClubsHubView(showsNavigationBack: true, startInDiscovery: memberships.isEmpty))
                     } label: {
-                        Label(tr("See all", "Se alle"), systemImage: "chevron.right")
+                        ATHLTHTrailingChevronLabel(title: tr("See all", "Se alle"))
                             .font(.caption.weight(.semibold)).foregroundStyle(CommunityReferenceStyle.darkGold)
                         .frame(minHeight: 44)
                     }.buttonStyle(.plain)
@@ -1100,7 +1101,7 @@ private struct CommunityFriendActivity: View {
                 NavigationLink {
                     AnyView(SocialHubView(initialTab: .feed))
                 } label: {
-                    Label(tr("See all", "Se alle"), systemImage: "chevron.right")
+                    ATHLTHTrailingChevronLabel(title: tr("See all", "Se alle"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(CommunityReferenceStyle.darkGold)
                         .frame(minHeight: 44)

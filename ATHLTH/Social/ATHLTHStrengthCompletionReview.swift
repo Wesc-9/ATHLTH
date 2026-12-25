@@ -12,11 +12,11 @@ struct ATHLTHStrengthCompletionReview: View {
 
     @State private var expandedExerciseIDs: Set<UUID> = []
 
-    private let ink = Color(red: 0.16, green: 0.18, blue: 0.20)
-    private let muted = Color(red: 0.43, green: 0.44, blue: 0.45)
-    private let border = Color(red: 0.89, green: 0.89, blue: 0.88)
-    private let soft = Color(red: 0.96, green: 0.955, blue: 0.947)
-    private let bronze = Color(red: 0.60, green: 0.48, blue: 0.33)
+    private let ink = ATHLTHTheme.primaryText
+    private let muted = ATHLTHTheme.mutedText
+    private let border = ATHLTHTheme.planGoldRule.opacity(0.7)
+    private let soft = ATHLTHTheme.surfaceStone
+    private let bronze = ATHLTHTheme.planGoldInk
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -145,9 +145,9 @@ struct ATHLTHStrengthCompletionReview: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.25),
-                        .init(color: Color(red: 0.98, green: 0.967, blue: 0.95)
+                        .init(color: ATHLTHTheme.canvasTop
                             .opacity(0.64), location: 0.66),
-                        .init(color: Color(red: 0.98, green: 0.967, blue: 0.95)
+                        .init(color: ATHLTHTheme.canvasTop
                             .opacity(0.96), location: 1)
                     ],
                     startPoint: .top,

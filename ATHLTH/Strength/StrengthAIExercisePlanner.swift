@@ -251,10 +251,10 @@ struct StrengthAIExercisePlannerView: View {
     @State private var inspectingEntry: ExerciseLibraryEntry?
     @State private var showingLibrary = false
 
-    private let ink = Color(red: 0.18, green: 0.19, blue: 0.21)
-    private let accent = Color(red: 0.57, green: 0.47, blue: 0.37)
-    private let separator = Color(red: 0.90, green: 0.89, blue: 0.87)
-    private let canvas = Color(red: 0.976, green: 0.972, blue: 0.966)
+    private let ink = ATHLTHTheme.primaryText
+    private let accent = ATHLTHTheme.planGoldInk
+    private let separator = ATHLTHTheme.planGoldRule.opacity(0.7)
+    private let canvas = ATHLTHTheme.canvasTop
     @State private var isGenerating = false
     @State private var errorMessage: String?
     @State private var plan:

@@ -301,7 +301,7 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
                 .font(.caption2.weight(.bold))
                 .tracking(1.6)
                 .foregroundStyle(ATHLTHStudioStyle.gold)
-                Text(selectedDate.formatted(
+                Text(selectedDate.athlthText(
                     .dateTime.weekday(.wide).day().month(.wide)
                 ))
                 .font(.subheadline.weight(.semibold))
@@ -363,8 +363,8 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
 
     private var weekDateRangeLabel: String {
         let range = ATHLTHStudioHomeWeek.weekRange(containing: navigation.displayedWeekDate)
-        return range.start.formatted(.dateTime.day()) + "–" +
-            range.end.formatted(.dateTime.day().month(.abbreviated))
+        return range.start.athlthText(.dateTime.day()) + "–" +
+            range.end.athlthText(.dateTime.day().month(.abbreviated))
     }
 
     private var dayRail: some View {
@@ -436,12 +436,12 @@ struct ATHLTHStudioFocusedWeekPlannerView: View {
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 4) {
-                    Text(day.date.formatted(.dateTime.weekday(.wide)))
+                    Text(day.date.athlthText(.dateTime.weekday(.wide)))
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                     Spacer(minLength: 0)
-                    Text(day.date.formatted(.dateTime.day()))
+                    Text(day.date.athlthText(.dateTime.day()))
                         .font(.headline.weight(.semibold))
                 }
                 .foregroundStyle(ATHLTHStudioStyle.ink)

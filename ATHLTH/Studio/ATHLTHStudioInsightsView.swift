@@ -90,7 +90,7 @@ struct ATHLTHStudioInsightsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Insights Lab")
+                        Text(ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt"))
                             .font(.system(size: 30, weight: .semibold, design: .rounded))
                         Text(ATHLTHLocalization.choose(
                             english: "Trends from completed ATHLTH and Apple Health workouts.",

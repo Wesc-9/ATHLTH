@@ -150,7 +150,7 @@ struct ATHLTHCommunityActionCenterView: View {
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .navigationTitle(ATHLTHLocalization.choose(
-            english: "Inbox", norwegian: "Innboks"
+            english: "Messages", norwegian: "Meldinger"
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
