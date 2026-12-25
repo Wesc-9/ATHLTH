@@ -3869,7 +3869,7 @@ struct HomePersonalActivityHistoryView:
         if forceRefresh &&
             health
                 .hasRequestedAuthorization {
-            await health.refreshAll()
+            await health.refreshAfterUserRequest()
         }
 
         let healthSummaries:

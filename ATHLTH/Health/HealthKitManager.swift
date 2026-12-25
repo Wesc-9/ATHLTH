@@ -4,6 +4,20 @@ import Foundation
 import UIKit
 @preconcurrency import HealthKit
 
+/// What an interrupted Health read means at the next launch. iOS often ends an
+/// app that is in the background, so one interruption is not a crash loop.
+enum ATHLTHHealthLaunchPolicy {
+    /// Interrupted reads in a row, counted at launch.
+    static func interruptions(previous: Int, wasInterrupted: Bool) -> Int {
+        wasInterrupted ? max(previous, 0) + 1 : max(previous, 0)
+    }
+
+    /// Only repeated interruptions keep Health reading off for a whole launch.
+    static func pausesWholeLaunch(interruptions: Int, wasInterrupted: Bool) -> Bool {
+        wasInterrupted && interruptions >= 2
+    }
+}
+
 /// Prevent an older, still-running all-history query from repopulating a
 /// cache invalidated by a newly received HealthKit workout or memory pressure.
 /// HealthKitManager owns this value on the main actor.
@@ -238,10 +252,17 @@ final class HealthKitManager: ObservableObject {
         enabled && available && requested
     }
 
-    // True only for the one-time safe-launch migration path. If the previous
-    // process actually died during a Health refresh, keep the stricter
-    // next-launch recovery behavior to avoid recreating a crash loop.
+    // True for the one-time safe-launch migration and after a single
+    // interrupted read. If the process died during a Health refresh several
+    // launches in a row, keep the stricter next-launch recovery behavior to
+    // avoid recreating a crash loop.
     private var canResumeDeferredHealthWorkThisLaunch = false
+    private var pausedAfterRepeatedInterruptions = false
+
+    /// Home explains the empty cards and offers to read Health again.
+    var isHealthReadingPaused: Bool {
+        pausedAfterRepeatedInterruptions && deferFullRefreshUntilNextLaunch
+    }
 
     var hasTrainingHealthData: Bool {
         !workouts.isEmpty ||
@@ -342,6 +363,7 @@ final class HealthKitManager: ObservableObject {
     private var backgroundRefreshNeedsFull = false
     private var backgroundRefreshPending = false
     private var healthReadRetryNeeded = false
+    private var backgroundMarkerObserver: (any NSObjectProtocol)?
 
     var hasPendingHealthRead: Bool {
         healthReadRetryNeeded || backgroundRefreshPending || workoutImportError != nil
@@ -405,6 +427,7 @@ final class HealthKitManager: ObservableObject {
     }
 
     private let refreshInProgressKey = "athlth.healthRefreshInProgress"
+    private let refreshInterruptionsKey = "athlth.healthRefreshInterruptions"
     private let safeRefreshVersionKey = "athlth.healthSafeRefreshVersion"
     private let currentSafeRefreshVersion = 2
     private let lastSuccessfulRefreshKey = "athlth.healthLastSuccessfulRefreshAt"
@@ -500,13 +523,28 @@ final class HealthKitManager: ObservableObject {
 
         automaticRefreshSuspended = shouldUseSafeLaunch
         deferFullRefreshUntilNextLaunch = shouldUseSafeLaunch
+        let interruptions = ATHLTHHealthLaunchPolicy.interruptions(
+            previous: defaults.integer(forKey: refreshInterruptionsKey),
+            wasInterrupted: interruptedRefresh
+        )
+        pausedAfterRepeatedInterruptions = ATHLTHHealthLaunchPolicy.pausesWholeLaunch(
+            interruptions: interruptions, wasInterrupted: interruptedRefresh
+        )
         canResumeDeferredHealthWorkThisLaunch =
-            needsSafeLaunchMigration && !interruptedRefresh
+            shouldUseSafeLaunch && !pausedAfterRepeatedInterruptions
+        defaults.set(interruptions, forKey: refreshInterruptionsKey)
 
         // A process termination during a Health refresh must never create an
         // endless crash loop. The next launch starts with automatic Health
         // work suspended and lets the product UI become usable first.
         defaults.set(false, forKey: refreshInProgressKey)
+        // iOS may end a suspended app at any time. That is not a crash, so a
+        // read that is still running in the background leaves no mark.
+        backgroundMarkerObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { _ in
+            UserDefaults.standard.set(false, forKey: "athlth.healthRefreshInProgress")
+        }
         defaults.set(
             currentSafeRefreshVersion,
             forKey: safeRefreshVersionKey
@@ -1442,7 +1480,9 @@ final class HealthKitManager: ObservableObject {
         }
 
         let defaults = UserDefaults.standard
-        defaults.set(true, forKey: refreshInProgressKey)
+        if UIApplication.shared.applicationState != .background {
+            defaults.set(true, forKey: refreshInProgressKey)
+        }
 
         isRefreshing = true
         authorizationError = nil
@@ -1461,6 +1501,7 @@ final class HealthKitManager: ObservableObject {
                 forKey:
                     refreshInProgressKey
             )
+            defaults.set(0, forKey: refreshInterruptionsKey)
         }
 
         // Reconcile anchored additions before filtering accepted workouts.
@@ -1735,6 +1776,13 @@ final class HealthKitManager: ObservableObject {
         )
         objectWillChange.send()
         return true
+    }
+
+    /// The athlete asked for fresh numbers. That always lifts the pause
+    /// after interrupted reads, but never disturbs a running Watch workout.
+    func refreshAfterUserRequest() async {
+        resumeUserInitiatedHealthSync()
+        await refreshAll()
     }
 
     func resumeUserInitiatedHealthSync() {
