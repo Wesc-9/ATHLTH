@@ -122,12 +122,9 @@ private struct ATHLTHShareArtwork: View {
                 if let code {
                     profileCode(code)
                 } else if let kind = payload.recordKind {
-                    award(label: payload.kindLabel, heading: payload.value, headingSize: 68, title: payload.title, note: payload.details) {
-                        ATHLTHRecordMark(kind: kind, size: 268)
-                            .shadow(color: .black.opacity(0.45), radius: 15, y: 11)
-                    }
+                    record(kind)
                 } else if let trophy = payload.trophy {
-                    award(label: payload.kindLabel, heading: payload.title, headingSize: 36, title: payload.value, note: nil) {
+                    award(label: payload.kindLabel, heading: payload.title, headingSize: 30, title: payload.value, note: nil) {
                         ATHLTHTrophyCoreView(trophy: trophy, size: 250)
                     }
                 } else {
@@ -158,7 +155,24 @@ private struct ATHLTHShareArtwork: View {
         .clipped()
     }
 
-    /// Records, medals and trophies: the piece itself is the picture.
+    /// The result and its name are struck into the piece, so only a quiet line
+    /// about what it is stands below.
+    private func record(_ kind: ProfileFeaturedRecordKind) -> some View {
+        VStack(spacing: 0) {
+            ATHLTHRecordMark(kind: kind, size: 304, value: payload.value)
+                .shadow(color: .black.opacity(0.45), radius: 15, y: 11)
+                .padding(.bottom, 32)
+            Text(payload.kindLabel.uppercased())
+                .font(.system(size: 12, weight: .semibold)).tracking(3).opacity(0.8)
+            if let details = payload.details {
+                Text(details).font(.system(size: 16, weight: .medium)).opacity(0.92)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    /// Medals and trophies: the piece itself is the picture.
     private func award<Piece: View>(label: String, heading: String, headingSize: CGFloat, title: String, note: String?,
                                     @ViewBuilder piece: () -> Piece) -> some View {
         VStack(spacing: 0) {
@@ -170,7 +184,7 @@ private struct ATHLTHShareArtwork: View {
                 .monospacedDigit().lineLimit(2).minimumScaleFactor(0.45)
                 .padding(.top, 5)
             Text(title)
-                .font(.system(size: 21, weight: .medium, design: .serif))
+                .font(.system(size: 18, weight: .medium, design: .serif))
                 .lineLimit(2).minimumScaleFactor(0.65)
                 .padding(.top, 3)
             if let note {

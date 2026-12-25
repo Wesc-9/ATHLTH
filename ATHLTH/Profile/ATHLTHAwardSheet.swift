@@ -37,6 +37,8 @@ extension ProfileFeaturedRecordKind {
 struct ATHLTHRecordMark: View {
     let kind: ProfileFeaturedRecordKind
     var size: CGFloat = 44
+    /// Struck into the large piece, with the name of the record along its edge.
+    var value: String?
 
     private var isLarge: Bool { size >= 80 }
     private static let gold = LinearGradient(
@@ -50,7 +52,13 @@ struct ATHLTHRecordMark: View {
             .interpolation(.high)
             .scaledToFit()
             .clipShape(Circle())
-            .overlay { content.foregroundStyle(Self.gold) }
+            .overlay {
+                if isLarge, let value {
+                    inscription(value)
+                } else {
+                    content.foregroundStyle(Self.gold)
+                }
+            }
             .frame(width: size, height: size)
             .overlay(alignment: .topTrailing) {
                 if !isLarge, kind.distanceMark != nil {
@@ -64,7 +72,53 @@ struct ATHLTHRecordMark: View {
                         .offset(x: size * 0.12, y: -size * 0.08)
                 }
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(value.map { kind.showcaseTitle + ", " + $0 } ?? "")
+            .accessibilityHidden(value == nil)
+    }
+
+    private func inscription(_ value: String) -> some View {
+        ZStack {
+            VStack(spacing: size * 0.025) {
+                HStack(spacing: size * 0.03) {
+                    hairline(from: .leading)
+                    inscribedMark
+                    hairline(from: .trailing)
+                }
+                Text(ATHLTHRecordInscription.text(value, size: size))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .frame(maxWidth: size * 0.62)
+                    .shadow(color: .black.opacity(0.6), radius: 0, y: size * 0.003)
+            }
+            .foregroundStyle(Self.gold)
+            // The figures weigh more than the mark above them.
+            .offset(y: -size * 0.01)
+            ATHLTHArcText(text: kind.showcaseTitle.uppercased(), diameter: size)
+                .foregroundStyle(Self.gold)
+        }
+    }
+
+    private func hairline(from edge: UnitPoint) -> some View {
+        LinearGradient(
+            colors: [Color(red: 0.91, green: 0.74, blue: 0.44).opacity(0), Color(red: 0.91, green: 0.74, blue: 0.44)],
+            startPoint: edge, endPoint: edge == .leading ? .trailing : .leading)
+            .frame(width: size * 0.13, height: max(1, size * 0.004))
+    }
+
+    @ViewBuilder private var inscribedMark: some View {
+        if let mark = kind.distanceMark {
+            HStack(spacing: size * 0.02) {
+                Image(systemName: "stopwatch.fill").font(.system(size: size * 0.055, weight: .semibold))
+                Text(mark.number + " " + mark.unit).font(.system(size: size * 0.065, weight: .bold, design: .rounded))
+            }
+        } else if let lift = kind.lift {
+            ATHLTHLiftFigure(lift: lift).frame(width: size * 0.17, height: size * 0.17)
+        } else if kind == .strengthEstimatedOneRM {
+            Text("1RM").font(.system(size: size * 0.075, weight: .bold, design: .rounded))
+        } else {
+            Image(systemName: kind.icon).font(.system(size: size * 0.08, weight: .semibold))
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -134,6 +188,7 @@ struct ATHLTHAwardSheet: View {
     @EnvironmentObject private var strength: StrengthWorkoutStore
     @EnvironmentObject private var social: SocialStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var item: ATHLTHShowcaseItem?
     @State private var step: Step
     @State private var values: [ProfileFeaturedRecordKind: String]
@@ -142,7 +197,7 @@ struct ATHLTHAwardSheet: View {
     @State private var changes = 0
     @State private var trail: ATHLTHRecordTrail?
 
-    private static let compact = PresentationDetent.height(640)
+    private static let compact = PresentationDetent.height(690)
 
     init(target: Target, knownValues: [ProfileFeaturedRecordKind: String], stats: ProfilePerformanceStats?,
          healthRecords: [HealthPersonalRecord], performanceWorkouts: [WorkoutSummary]) {
@@ -220,7 +275,10 @@ struct ATHLTHAwardSheet: View {
 
     private var navigationTitle: String {
         switch step {
-        case .detail: return tr("Achievement", "Utmerkelse")
+        case .detail:
+            // Also written along the edge of the piece, where it is small.
+            if case .record(let kind)? = item { return kind.showcaseTitle }
+            return tr("Achievement", "Utmerkelse")
         case .swap: return tr("Swap with", "Bytt til")
         case .place: return tr("Replace which?", "Hvilken skal ut?")
         case .add: return tr("Choose achievement", "Velg utmerkelse")
@@ -234,15 +292,9 @@ struct ATHLTHAwardSheet: View {
             VStack(spacing: 8) {
                 switch item {
                 case .record(let kind):
-                    ATHLTHRecordMark(kind: kind, size: 176)
+                    ATHLTHRecordMark(kind: kind, size: 218, value: values[kind] ?? "—")
                         .shadow(color: .black.opacity(0.28), radius: 14, y: 9)
-                        .padding(.bottom, 12)
-                    Text(values[kind] ?? "—")
-                        .font(.system(size: 42, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text(kind.showcaseTitle).font(.athlthProfileCardTitle)
+                        .padding(.bottom, 8)
                     if let text = recordDetail(kind) { secondary(text) }
                     recordStory(kind)
                 case .award(let id):
@@ -262,7 +314,7 @@ struct ATHLTHAwardSheet: View {
             .multilineTextAlignment(.center)
             .foregroundStyle(ATHLTHPlanDesign.ink)
             .padding(.horizontal, 24)
-            .padding(.top, 22)
+            .padding(.top, 8)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity)
         }
@@ -287,21 +339,46 @@ struct ATHLTHAwardSheet: View {
     }
 
     @ViewBuilder private func recordStory(_ kind: ProfileFeaturedRecordKind) -> some View {
-        if let record = healthRecord(kind) {
-            VStack(alignment: .leading, spacing: 11) {
-                storyRow("calendar", tr("Set ", "Satt ") + dateText(record.date))
-                if let text = record.improvementText { storyRow("arrow.up.right", text) }
-                if let text = record.nextTargetText { storyRow("flag.checkered", text) }
+        let record = healthRecord(kind)
+        let facts = ATHLTHRecordFact.facts(
+            date: record.map { tr("Set ", "Satt ") + dateText($0.date) } ?? trail?.dateText,
+            improvement: record?.improvementText ?? trail?.improvementText,
+            toBeat: kind.isRunningTotal ? nil : values[kind],
+            lowerIsBetter: kind.lowerIsBetter,
+            target: record?.nextTargetText ?? trail?.nextTargetText)
+        if !facts.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(facts) { fact in
+                    if fact.id != facts.first?.id { Divider().padding(.leading, 30) }
+                    factRow(fact)
+                }
             }
-            .storyCard()
-        } else if let trail {
-            VStack(alignment: .leading, spacing: 11) {
-                if let text = trail.dateText { storyRow("calendar", text) }
-                if let text = trail.improvementText { storyRow("arrow.up.right", text) }
-                if let text = trail.nextTargetText { storyRow("flag.checkered", text) }
-            }
+            .padding(.vertical, -9)
             .storyCard()
         }
+    }
+
+    private func factRow(_ fact: ATHLTHRecordFact) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: fact.icon)
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text(fact.label).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(fact.value).fontWeight(.semibold).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(fact.label).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Text(fact.value).fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(minHeight: 37)
+        .accessibilityElement(children: .combine)
     }
 
     private func loadTrail() {
@@ -387,35 +464,49 @@ struct ATHLTHAwardSheet: View {
             }
             .accessibilityIdentifier("athlth-award-share")
 
-            Button {
-                if isShown {
-                    show(.swap)
-                } else if showcase.count < ATHLTHShowcaseItem.limit {
-                    save(ATHLTHShowcaseItem.toggled(item, in: showcase))
-                } else {
-                    show(.place)
+            // Side by side leaves room for the facts; very large text needs a row each.
+            let pair = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            pair {
+                Button {
+                    if isShown {
+                        show(.swap)
+                    } else if showcase.count < ATHLTHShowcaseItem.limit {
+                        save(ATHLTHShowcaseItem.toggled(item, in: showcase))
+                    } else {
+                        show(.place)
+                    }
+                } label: {
+                    quietLabel(isShown ? tr("Swap for another", "Bytt mot en annen") : tr("Show on profile", "Vis på profilen"),
+                               icon: isShown ? "arrow.left.arrow.right" : "plus")
                 }
-            } label: {
-                Label(isShown ? tr("Swap for another", "Bytt mot en annen") : tr("Show on profile", "Vis på profilen"),
-                      systemImage: isShown ? "arrow.left.arrow.right" : "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .accessibilityIdentifier("athlth-award-swap")
+                .accessibilityIdentifier("athlth-award-swap")
 
-            if isShown {
-                Button(tr("Remove from profile", "Fjern fra profilen")) {
-                    save(showcase.filter { $0 != item })
-                    dismiss()
+                if isShown {
+                    Button {
+                        save(showcase.filter { $0 != item })
+                        dismiss()
+                    } label: {
+                        quietLabel(tr("Remove from profile", "Fjern fra profilen"), icon: "minus")
+                    }
+                    .accessibilityIdentifier("athlth-award-remove")
                 }
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .frame(minHeight: 32)
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private func quietLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.footnote.weight(.semibold)).accessibilityHidden(true)
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(Rectangle())
     }
 
     // MARK: - Choosing another
