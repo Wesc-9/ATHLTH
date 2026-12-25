@@ -19,8 +19,12 @@ final class ATHLTHPlanVisualsTests: XCTestCase {
         }
         blocks.append(step(.run, "Nedjogg", seconds: 300, phase: .cooldown))
         let shape = try XCTUnwrap(ATHLTHPlanWorkoutShape.segments(for: blocks, kind: .running))
-        XCTAssertEqual(shape.filter { $0.effort > 0.8 }.count, 4)
-        XCTAssertEqual(shape.reduce(0) { $0 + $1.seconds }, 600 + 4 * 240 + 3 * 180 + 300)
+        let hardEfforts = shape.filter { $0.effort > 0.8 }
+        XCTAssertEqual(hardEfforts.count, 4)
+        // 10 min warm-up, 4 x 4 min, 3 x 3 min and 5 min cool-down.
+        var total: Double = 0
+        for segment in shape { total += segment.seconds }
+        XCTAssertEqual(total, 2_400)
         XCTAssertEqual(shape.first?.seconds, 600)
         XCTAssertLessThan(try XCTUnwrap(shape.first).effort, 0.5)
     }

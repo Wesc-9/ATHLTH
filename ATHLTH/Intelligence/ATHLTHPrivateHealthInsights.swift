@@ -239,20 +239,21 @@ enum ATHLTHPrivateHealthInsights {
     }
 
     static func coach(question: String, context: RecoveryAIContext?, norwegian: Bool,
-                      recentQuestions: [String] = []) async throws -> RecoveryCoachReply {
+                      recentQuestions: [String] = [], previousAnswer: String? = nil) async throws -> RecoveryCoachReply {
         let general = tr(norwegian,
-            "For training decisions, use your existing plan, recent workload and how you feel. I cannot verify a medical condition or prescribe a new plan in this private mode.",
-            "Bruk treningsplanen, nylig belastning og hvordan du føler deg når du tar treningsvalg. Jeg kan ikke vurdere en medisinsk tilstand eller lage en ny plan i denne private modusen.")
+            "I don't have a good answer to that right now. I can plan a workout, create a training plan or go through the plan you have. For symptoms, pain or illness, contact qualified healthcare personnel. What would you like help with?",
+            "Det har jeg ikke et godt svar på akkurat nå. Jeg kan planlegge en økt, lage en treningsplan eller gå gjennom planen du har. Ved symptomer, smerter eller sykdom bør du kontakte helsepersonell. Hva vil du ha hjelp med?")
         let alternate = tr(norwegian,
             "For questions about symptoms, pain or illness, seek qualified healthcare advice. For exercise planning, use ATHLTH's plan tools and adjust intensity to how you feel.",
             "Ved spørsmål om symptomer, smerter eller sykdom, søk råd fra kvalifisert helsepersonell. Bruk planverktøyene i ATHLTH til treningsplanlegging og tilpass intensiteten etter dagsformen.")
         if context == nil, let reviewed = ATHLTHUniversalCoachPolicy.educationAnswer(question, norwegian: norwegian) {
             return RecoveryCoachReply(answer: reviewed.answer, quickQuestions: reviewed.questions,
-                                      proposal: nil, evidenceIDs: reviewed.ids)
+                                      proposal: nil, evidenceIDs: reviewed.ids, isGeneralAnswer: true)
         }
         if context == nil, let answer = try await ATHLTHIntelligenceEngine.localGeneralCoachAnswer(
-            question: question, norwegian: norwegian, recentQuestions: recentQuestions) {
-            return RecoveryCoachReply(answer: answer, quickQuestions: [], proposal: nil)
+            question: question, norwegian: norwegian, recentQuestions: recentQuestions,
+            previousAnswer: previousAnswer) {
+            return RecoveryCoachReply(answer: answer, quickQuestions: [], proposal: nil, isGeneralAnswer: true)
         }
         var answer = try await ATHLTHIntelligenceEngine.privateWording(feature: .coachQuestion,
             options: [general, alternate], question: question)

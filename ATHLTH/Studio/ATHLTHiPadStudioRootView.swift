@@ -203,8 +203,11 @@ struct ATHLTHiPadStudioRootView: View {
     // Recreating the detail stack when a sidebar item is tapped guarantees
     // that a deep Settings/Widgets page cannot remain above the new destination.
     @State private var detailNavigationIdentity = UUID()
-    /// The right inspector is for Messages only; Activity remains in Notifications.
+    /// The right panel is for Messages only; Activity remains in Notifications.
+    /// It is the app's own panel: the system inspector on a split view restores
+    /// itself, so iPad opened with menu and messages on top of Home.
     @State private var showingInspector = false
+    @State private var messagesLayout = ATHLTHStudioMessagesPanelLayout(pageWidth: 1_032)
     /// Secondary Studio tools also replace the detail column, not modal sheets.
     @State private var sidebarPage: ATHLTHSideMenuDestination?
     @State private var sidebarSearchQuery = ""
@@ -212,32 +215,6 @@ struct ATHLTHiPadStudioRootView: View {
     // A user-controlled, per-window preference independent of the active page.
     @SceneStorage("athlth.studio.sidebarUserVisible") private var sidebarUserVisible = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
-    /// Trial on the picture branch only: which value opens the menu.
-    private static let startTrial = ProcessInfo.processInfo.arguments
-        .first { $0.hasPrefix("--athlth-ipad-start=") }
-        .map { String($0.dropFirst("--athlth-ipad-start=".count)) }
-    private static var sidebarOpen: NavigationSplitViewVisibility {
-        switch startTrial {
-        case "detail", "own": .doubleColumn
-        case "detailauto": .automatic
-        default: .all
-        }
-    }
-    /// Every change the system itself asks for is written down with its caller.
-    private var messagesShown: Binding<Bool> {
-        Binding(
-            get: { showingInspector },
-            set: { shown in
-                let caller = Thread.callStackSymbols.dropFirst().prefix(14)
-                    .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst().joined(separator: " ").prefix(140) }
-                    .joined(separator: " <- ")
-                Logger(subsystem: "com.wesc9.athlth", category: "StartTrial")
-                    .notice("system sets messages \(shown ? "open" : "closed", privacy: .public) from \(caller, privacy: .public)")
-                if Self.startTrial == "closure", shown { return }
-                showingInspector = shown
-            }
-        )
-    }
     @State private var focusedPlanningDate: Date?
     @AppStorage(ATHLTHShortcutNavigation.preferenceKey) private var shortcutNavigationToken = ""
     @State private var trainRequest: ATHLTHTrainNavigationRequest?
@@ -326,7 +303,7 @@ struct ATHLTHiPadStudioRootView: View {
         _focusedPlanningDate = State(initialValue: !resetNavigationOnLaunch && plannerPreview
             ? Calendar.current.startOfDay(for: .now) : nil)
         // Plan Studio and every other destination start with the same menu.
-        _sidebarVisibility = State(initialValue: Self.sidebarOpen)
+        _sidebarVisibility = State(initialValue: .all)
     }
 
     @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
@@ -343,39 +320,32 @@ struct ATHLTHiPadStudioRootView: View {
     // Preserve modifier order, bindings and dismissal handlers.
     @inline(never)
     private func studioInspectorPresentation(_ content: AnyView) -> AnyView {
-        let shown: AnyView = switch Self.startTrial {
-        case "detail", "detailauto", "own": content
-        case nil, "today": AnyView(content.inspector(isPresented: $showingInspector) { messagesPanel() })
-        default: AnyView(content.inspector(isPresented: messagesShown) { messagesPanel() })
-        }
-        return AnyView(shown
+        AnyView(content
         .athlthStablePresentationBoundary()
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         .background { GarminPersonalAccountBoundary().frame(width: 0, height: 0) }
         #endif
+        .overlay(alignment: .trailing) {
+            if showingInspector {
+                messagesPanel
+                    .frame(maxWidth: messagesLayout.width)
+                    .transition(.move(edge: .trailing))
+            }
+        }
         )
     }
 
-    @ViewBuilder
-    private func messagesPanel() -> some View {
-        // The message view now owns its back, search and compose controls.
-        // Removing the separate "Inbox panel" bar gives the messages
-        // their full height and prevents duplicate navigation chrome.
+    // The message view owns its back, search and compose controls.
+    // A separate "Inbox panel" bar would duplicate navigation chrome.
+    private var messagesPanel: some View {
         NavigationStack {
-            MessageInboxDestinationView(
-                onBack: {
-                    withAnimation(messagePanelAnimation) {
-                        showingInspector = false
-                    }
-                },
-                isInspectorPanel: true
-            )
+            MessageInboxDestinationView(onBack: closeMessages, isInspectorPanel: true)
         }
         // Ensure a previous account's open thread cannot be reused.
         .id(session.profile.userID)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(canvas)
-        .inspectorColumnWidth(min: 340, ideal: 420, max: 510)
+        .accessibilityAction(.escape, closeMessages)
     }
 
     @inline(never)
@@ -653,7 +623,7 @@ struct ATHLTHiPadStudioRootView: View {
                 // Restore exactly once per scene/view identity, not again
                 // when closing an inspector or returning from background.
                 sidebarVisibility = studioAutoFocus
-                    ? .detailOnly : (sidebarUserVisible ? Self.sidebarOpen : .detailOnly)
+                    ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
                 let compatibilityLaunch = ProcessInfo.processInfo.arguments
                     .contains {
                          $0.hasPrefix("--athlth-compatibility-tab=") ||
@@ -668,7 +638,7 @@ struct ATHLTHiPadStudioRootView: View {
                     // Do not replay a stale detail path that may have caused a crash.
                     clearAccountBoundStudioSelection()
                     communityTab = .overview
-                    sidebarVisibility = Self.sidebarOpen
+                    sidebarVisibility = .all
                     Logger(subsystem: "com.wesc9.athlth", category: "Startup")
                         .notice("Studio navigation reset after interrupted launches")
                 } else if !compatibilityLaunch {
@@ -697,13 +667,13 @@ struct ATHLTHiPadStudioRootView: View {
                 }
             }
             #if targetEnvironment(simulator)
-            if ATHLTHStoreDemo.isActive, Self.startTrial == nil {
-                // Store pictures in portrait: the whole home screen, no panels.
+            if ATHLTHStoreDemo.isActive,
+               !ProcessInfo.processInfo.arguments.contains("--athlth-store-menu") {
+                // Store pictures in portrait: the whole home screen, no menu.
                 sidebarVisibility = .detailOnly
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(4))
                     sidebarVisibility = .detailOnly
-                    showingInspector = false
                 }
             }
             if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-preview"),
@@ -796,13 +766,7 @@ struct ATHLTHiPadStudioRootView: View {
             // not erase the last valid foreground checkpoint.
             checkpointDetailPathIfPossible()
         }
-        .onChange(of: showingInspector) { _, shown in
-            Logger(subsystem: "com.wesc9.athlth", category: "StartTrial")
-                .notice("messages \(shown ? "open" : "closed", privacy: .public)")
-        }
         .onChange(of: sidebarVisibility) { _, visibility in
-            Logger(subsystem: "com.wesc9.athlth", category: "StartTrial")
-                .notice("menu \(String(describing: visibility), privacy: .public)")
             persistSidebarVisibility(visibility)
         }
         )
@@ -831,7 +795,7 @@ struct ATHLTHiPadStudioRootView: View {
             if page != nil { savedSidebarPage = "" }
         }
         .onChange(of: studioAutoFocus) { _, focused in
-            sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? Self.sidebarOpen : .detailOnly)
+            sidebarVisibility = focused ? .detailOnly : (sidebarUserVisible ? .all : .detailOnly)
         }
         )
     }
@@ -895,7 +859,7 @@ struct ATHLTHiPadStudioRootView: View {
                     max: ATHLTHStudioSidebarLayoutPolicy.fixedWidth
                 )
         } detail: {
-            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailWithMessages() })
+            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailColumn() })
         })
     }
 
@@ -904,23 +868,35 @@ struct ATHLTHiPadStudioRootView: View {
         AnyView(sidebar)
     }
 
+    /// The page makes room for the messages when both fit. In a narrow window
+    /// they lie over it, and a tap on the dimmed page closes them.
     @inline(never)
-    private func makeStudioDetailWithMessages() -> AnyView {
-        switch Self.startTrial {
-        case "detail", "detailauto":
-            AnyView(makeStudioDetailStack().inspector(isPresented: messagesShown) { messagesPanel() })
-        case "own":
-            AnyView(HStack(spacing: 0) {
-                makeStudioDetailStack().frame(maxWidth: .infinity, maxHeight: .infinity)
-                if showingInspector {
-                    messagesPanel()
-                        .frame(width: 380)
-                        .transition(.move(edge: .trailing))
+    private func makeStudioDetailColumn() -> AnyView {
+        let covered = showingInspector && !messagesLayout.isBesidePage
+        return AnyView(makeStudioDetailStack()
+            .accessibilityHidden(covered)
+            .padding(.trailing, showingInspector && !covered ? messagesLayout.width : 0)
+            .overlay {
+                if covered {
+                    Button(action: closeMessages) {
+                        Color.black.opacity(0.22).ignoresSafeArea()
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Hide Inbox",
+                        norwegian: "Skjul innboks"
+                    ))
+                    .accessibilityIdentifier("athlth-ipad-message-backdrop")
                 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: ATHLTHStudioMessagesPanelLayout.self) { proxy in
+                ATHLTHStudioMessagesPanelLayout(pageWidth: proxy.size.width)
+            } action: { layout in
+                // A page that is not on screen yet has no width to go by.
+                if layout.width > 0 { messagesLayout = layout }
             })
-        default:
-            makeStudioDetailStack()
-        }
     }
 
     @inline(never)
@@ -1016,6 +992,12 @@ struct ATHLTHiPadStudioRootView: View {
     private func openMessageHub() {
         withAnimation(messagePanelAnimation) {
             showingInspector = true
+        }
+    }
+
+    private func closeMessages() {
+        withAnimation(messagePanelAnimation) {
+            showingInspector = false
         }
     }
 

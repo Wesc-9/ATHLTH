@@ -1,25 +1,20 @@
 import XCTest
 
-/// Starts the installed app on an iPad and writes down which panels are open.
-/// One test for each way of showing the messages, so one failure stops only itself.
+/// Starts the installed app on an iPad, uses the menu and the messages with
+/// real taps, and writes down which panels are open and where.
 final class StartTrial: XCTestCase {
     private var out: String { ProcessInfo.processInfo.environment["OUT"] ?? "/tmp" }
     private var bundle: String { ProcessInfo.processInfo.environment["APP"] ?? "" }
     private var device: String { ProcessInfo.processInfo.environment["DEVICE_LABEL"] ?? "ipad" }
 
-    @MainActor func test1Detail() { walk("detail") }
-    @MainActor func test2DetailAuto() { walk("detailauto") }
-    @MainActor func test3Closure() { walk("closure") }
-    @MainActor func test4Own() { walk("own") }
-    @MainActor func test5DetailOpenedAgain() { openAgain("detail") }
-    @MainActor func test6OwnOpenedAgain() { openAgain("own") }
+    override func setUp() { continueAfterFailure = true }
 
     @MainActor
-    private func start(_ trial: String, _ side: UIDeviceOrientation) -> XCUIApplication {
+    private func start(_ side: UIDeviceOrientation) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: bundle)
         app.launchArguments = [
-            "--athlth-compatibility-preview", "--athlth-store-demo",
-            "--athlth-iphone-production-root-smoke", "--athlth-ipad-start=\(trial)",
+            "--athlth-compatibility-preview", "--athlth-store-demo", "--athlth-store-menu",
+            "--athlth-iphone-production-root-smoke",
             "-AppleLanguages", "(nb)", "-AppleLocale", "nb_NO", "-settings.language", "nb",
         ]
         app.terminate()
@@ -27,55 +22,93 @@ final class StartTrial: XCTestCase {
         sleep(2)
         app.launch()
         _ = app.scrollViews["athlth-ipad-home-scroll"].waitForExistence(timeout: 90)
-        sleep(1)
+        sleep(5)
         return app
     }
 
-    @MainActor
-    private func walk(_ trial: String) {
-        continueAfterFailure = true
-        var app = start(trial, .portrait)
-        look(app, "\(trial)-01-portrait-start")
-        sleep(5)
-        look(app, "\(trial)-02-portrait-settled")
-        toggleMenu(app, trial)
-        look(app, "\(trial)-03-portrait-menu-tapped")
-        toggleMenu(app, trial)
-        look(app, "\(trial)-04-portrait-menu-tapped-again")
-        openMessages(app, trial)
-        look(app, "\(trial)-05-portrait-messages")
-        closeMessages(app, trial)
-        look(app, "\(trial)-06-portrait-messages-closed")
-        openMessages(app, trial)
-        look(app, "\(trial)-07-portrait-messages-second-time")
+    /// Upright: menu and messages alone and together, several times over.
+    @MainActor func test1Portrait() {
+        let app = start(.portrait)
+        look(app, "01-start")
+        openMessages(app)
+        look(app, "02-menu-and-messages")
+        closeMessages(app)
+        look(app, "03-messages-closed")
+        openMessages(app)
+        look(app, "04-messages-second-time")
+        let page = app.buttons["athlth-ipad-message-backdrop"].firstMatch
+        if page.exists {
+            // The strip of the page that shows beside the messages.
+            let window = app.windows.firstMatch
+            window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: window.frame.width - 440, dy: 700)).tap()
+            sleep(2)
+            look(app, "05-tapped-the-page")
+        } else {
+            note("05: the page is not covered here")
+            closeMessages(app)
+        }
+        toggleMenu(app)
+        look(app, "06-menu-closed")
+        openMessages(app)
+        look(app, "07-messages-without-menu")
+        toggleMenu(app)
+        look(app, "08-menu-opened-beside-messages")
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(4)
-        look(app, "\(trial)-08-turned-landscape")
-        closeMessages(app, trial)
-        look(app, "\(trial)-09-landscape-messages-closed")
-        toggleMenu(app, trial)
-        look(app, "\(trial)-10-landscape-menu-tapped")
+        look(app, "09-turned-landscape")
+        closeMessages(app)
+        look(app, "10-landscape-messages-closed")
         XCUIDevice.shared.orientation = .portrait
         sleep(4)
-        look(app, "\(trial)-11-turned-portrait")
-        app = start(trial, .landscapeLeft)
-        sleep(4)
-        look(app, "\(trial)-12-landscape-start")
+        look(app, "11-turned-back")
+    }
+
+    /// On its side, then turned upright with both open.
+    @MainActor func test2Landscape() {
+        let app = start(.landscapeLeft)
+        look(app, "20-landscape-start")
+        openMessages(app)
+        look(app, "21-landscape-menu-and-messages")
+        toggleMenu(app)
+        look(app, "22-landscape-messages-without-menu")
+        toggleMenu(app)
         XCUIDevice.shared.orientation = .portrait
+        sleep(4)
+        look(app, "23-turned-portrait-both-open")
+        closeMessages(app)
+        look(app, "24-closed")
+    }
+
+    /// The menu's own row opens the messages, and a conversation stays in the panel.
+    @MainActor func test3Conversation() {
+        let app = start(.portrait)
+        let row = app.descendants(matching: .any)["athlth-ipad-sidebar-inbox"].firstMatch
+        if row.exists, row.isHittable { row.tap(); sleep(2) } else { note("30: no inbox row to tap") }
+        look(app, "30-opened-from-menu")
+        let coach = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'ATHLTH Coach' AND identifier != 'athlth-ipad-sidebar-coach'"))
+        for index in stride(from: coach.count - 1, through: 0, by: -1) {
+            let item = coach.element(boundBy: index)
+            if item.isHittable, item.frame.minX > 290 { item.tap(); break }
+        }
+        sleep(4)
+        look(app, "31-conversation")
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        if field.exists, field.isHittable { field.tap(); sleep(3) } else { note("32: no text field to tap") }
+        look(app, "32-writing")
     }
 
     /// Messages are left open, then the app is closed completely and opened again.
-    @MainActor
-    private func openAgain(_ trial: String) {
-        continueAfterFailure = true
-        let app = start(trial, .portrait)
-        openMessages(app, trial)
-        look(app, "\(trial)-20-messages-left-open")
+    @MainActor func test4OpenedAgain() {
+        let app = start(.portrait)
+        openMessages(app)
+        look(app, "40-messages-left-open")
         XCUIDevice.shared.press(.home)
         sleep(4)
         app.activate()
         sleep(4)
-        look(app, "\(trial)-21-back-from-background")
+        look(app, "41-back-from-background")
         XCUIDevice.shared.press(.home)
         sleep(4)
         app.terminate()
@@ -84,11 +117,11 @@ final class StartTrial: XCTestCase {
         app.launch()
         _ = app.scrollViews["athlth-ipad-home-scroll"].waitForExistence(timeout: 90)
         sleep(5)
-        look(app, "\(trial)-22-opened-again")
+        look(app, "42-opened-again")
     }
 
     @MainActor
-    private func toggleMenu(_ app: XCUIApplication, _ trial: String) {
+    private func toggleMenu(_ app: XCUIApplication) {
         let named = app.buttons.matching(NSPredicate(
             format: "identifier == 'ToggleSidebar' OR label CONTAINS[c] 'sidebar' OR label CONTAINS[c] 'sidepanel'"
         ))
@@ -96,20 +129,20 @@ final class StartTrial: XCTestCase {
             let button = named.element(boundBy: index)
             if button.isHittable { button.tap(); sleep(2); return }
         }
-        note("\(trial): no menu button to tap")
+        note("no menu button to tap")
     }
 
     @MainActor
-    private func openMessages(_ app: XCUIApplication, _ trial: String) {
+    private func openMessages(_ app: XCUIApplication) {
         let handle = app.buttons["athlth-ipad-message-edge"].firstMatch
-        if !(handle.exists && handle.isHittable) { toggleMenu(app, trial) }
-        if handle.exists, handle.isHittable { handle.tap(); sleep(2) } else { note("\(trial): no message handle to tap") }
+        if !(handle.exists && handle.isHittable) { toggleMenu(app) }
+        if handle.exists, handle.isHittable { handle.tap(); sleep(2) } else { note("no message handle to tap") }
     }
 
     @MainActor
-    private func closeMessages(_ app: XCUIApplication, _ trial: String) {
+    private func closeMessages(_ app: XCUIApplication) {
         let close = app.buttons["athlth-ipad-hide-inspector"].firstMatch
-        if close.exists, close.isHittable { close.tap(); sleep(2) } else { note("\(trial): no button that closes the messages") }
+        if close.exists, close.isHittable { close.tap(); sleep(2) } else { note("no button that closes the messages") }
     }
 
     @MainActor
@@ -118,9 +151,9 @@ final class StartTrial: XCTestCase {
         let handle = app.buttons["athlth-ipad-message-edge"].firstMatch
         let messages = app.buttons["athlth-ipad-hide-inspector"].firstMatch
         let home = app.scrollViews["athlth-ipad-home-scroll"].firstMatch
-        note("\(name): menu \(menu.exists && menu.isHittable), messages \(messages.exists && messages.isHittable), handle \(handle.exists && handle.isHittable), home \(home.exists ? "\(home.frame)" : "none"), window \(app.windows.firstMatch.frame.size)")
+        note("\(name): menu \(menu.exists && menu.isHittable), messages \(messages.exists && messages.isHittable), covered \(app.buttons["athlth-ipad-message-backdrop"].exists), handle \(handle.exists && handle.isHittable), home \(home.exists ? "\(home.frame)" : "none"), window \(app.windows.firstMatch.frame.size)")
         let picture = XCUIScreen.main.screenshot().image
-        let size = CGSize(width: picture.size.width / 2, height: picture.size.height / 2)
+        let size = picture.size
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in

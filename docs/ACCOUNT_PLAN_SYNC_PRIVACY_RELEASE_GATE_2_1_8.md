@@ -66,3 +66,8 @@ Status: CODE STAGED, NOT APPROVED FOR DEPLOYMENT. This is an engineering assessm
 5. Production migration only after the preceding gates pass.
 
 Sources: GDPR Arts. 5, 6, 9, 25, 28, 32, 35; Datatilsynet guidance on lawful basis and privacy by default; Supabase RLS/security documentation.
+
+## Training places on the account (2026-12-25)
+- At the owner's request, favorite training places and the places and meeting points in the athlete's own plans, single workouts and saved workouts follow the account, so that a new phone has them.
+- The plan document is unchanged: `accountCopy(of:)` still excludes meeting points and training places. Places are stored in `athlth_account_library` as `training_place` and `plan_places`, readable by the owner only, and are removed with the account.
+- Own exercise videos and the private cycle diary remain on the device.

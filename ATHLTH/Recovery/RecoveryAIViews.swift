@@ -2411,8 +2411,11 @@ struct RecoveryCoachView: View {
         guard let index = messages.firstIndex(where: { $0.id == answer.id }) else { return [] }
         let history = messages.prefix(index)
         let source = history.last(where: { $0.role == .user })?.text ?? ""
+        // An answer built on personal data is not read again by the model, so
+        // the coach must not offer to explain it further.
         return ATHLTHCoachFollowUpAction.suggestions(for: answer, question: source,
             previousIntake: history.last?.workoutIntake)
+            .filter { answer.isGeneralAnswer == true || ($0 != .explain && $0 != .otherIdeas) }
     }
 
     @MainActor
@@ -2769,6 +2772,12 @@ struct RecoveryCoachView: View {
             return
         }
 
+        // A greeting needs no health data and no question about sharing it.
+        if ATHLTHCoachSmallTalk.isSmallTalk(clean) {
+            Task { await ask(clean, shareHealthData: false) }
+            return
+        }
+
         if shareHealthForNextQuestion && !healthConsentApproved {
             incomingQuestionAwaitingConsent = clean
             pendingShareAfterConsent = true
@@ -2850,6 +2859,13 @@ struct RecoveryCoachView: View {
         }
 
         do {
+            if let smallTalk = ATHLTHCoachSmallTalk.reply(
+                to: clean, appIsNorwegian: ATHLTHLocalization.isNorwegian) {
+                messages.append(RecoveryCoachMessage(role: .assistant, text: smallTalk.text,
+                    followUpQuestions: smallTalk.questions))
+                persistConversation()
+                return
+            }
             if ATHLTHCoachLocalGoalReview.isRequest(clean) {
                 guard shareHealthData else {
                     messages.append(RecoveryCoachMessage(role: .assistant, text: recoveryAIText(
@@ -3095,7 +3111,8 @@ struct RecoveryCoachView: View {
                     proposal: reply.proposal,
                     followUpQuestions: normalizedQuestions(reply.quickQuestions),
                     evidenceIDs: reply.evidenceIDs,
-                    evidencePolicyVersion: reply.evidenceIDs == nil ? nil : ATHLTHUniversalCoachPolicy.evidenceVersion
+                    evidencePolicyVersion: reply.evidenceIDs == nil ? nil : ATHLTHUniversalCoachPolicy.evidenceVersion,
+                    isGeneralAnswer: reply.isGeneralAnswer
                 )
             )
 

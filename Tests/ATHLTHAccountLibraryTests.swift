@@ -69,11 +69,87 @@ final class ATHLTHAccountLibraryTests: XCTestCase {
         XCTAssertNil(Document.mediaName("athlth-media:///../secret"))
     }
 
-    func testMeetingPointsStayOnThePhone() {
-        let local = ATHLTHPreferenceValue.object(["title": .string("Økt"), "meetingPoint": .string("hjemme")])
+    func testASavedWorkoutKeepsItsPlacesButNotRecoverySnapshots() {
+        let local = ATHLTHPreferenceValue.object([
+            "title": .string("Økt"), "meetingPoint": .string("hjemme"), "recoveryAdjustedAt": .number(1)])
         let sent = Document.accountForm(local, kind: .savedWorkout)
-        XCTAssertEqual(sent, .object(["title": .string("Økt")]))
+        XCTAssertEqual(sent, .object(["title": .string("Økt"), "meetingPoint": .string("hjemme")]))
         XCTAssertEqual(Document.phoneForm(sent, keeping: local, mediaDirectory: nil), local)
+    }
+
+    private func workout(_ id: UUID, place: String? = nil, meeting: String? = nil) -> PlannedSession {
+        var result = PlannedSession(id: id, title: "Økt", kind: .running, scheduledStart: nil, durationMinutes: 40,
+                                    targetDistanceKilometers: nil, targetPaceSecondsPerKilometer: nil, routeID: nil,
+                                    exercises: [], notes: "Eget notat")
+        result.plannedTrainingPlace = place.map { ATHLTHTrainingPlace(kind: .gym, name: $0, address: "Testgata 1") }
+        result.meetingPoint = meeting.map {
+            PlannedWorkoutMeetingPoint(name: $0, address: "Testgata 2", latitude: 59.9139, longitude: 10.7522)
+        }
+        return result
+    }
+
+    private func plan(_ workouts: [PlannedSession]) -> TrainingPlan {
+        TrainingPlan(id: UUID(), ownerID: UUID(), title: "Plan", summary: "", visibility: .privateOnly, version: 1,
+                     weeks: [TrainingPlanWeek(id: UUID(), weekNumber: 1, title: "", days: [
+                        TrainingPlanDay(id: UUID(), dayIndex: 1, title: "", sessions: workouts)])],
+                     tags: [], createdAt: Date(), updatedAt: Date())
+    }
+
+    @MainActor func testPlacesReachAnotherPhoneWithoutBeingInThePlan() throws {
+        let first = UUID(), second = UUID(), third = UUID()
+        let source = plan([workout(first, place: "Gymmet"), workout(second, meeting: "Parken"), workout(third)])
+        let places = ATHLTHAccountPlanPlaces(source)
+        XCTAssertEqual(places.workouts.count, 2)
+
+        let cloud = ATHLTHStudioPlanSyncStore.accountCopy(of: source)
+        XCTAssertTrue(ATHLTHAccountPlanPlaces(cloud).workouts.isEmpty, "The plan document holds no addresses")
+        let value = try XCTUnwrap(Document.value(of: places))
+        let received = try XCTUnwrap(Document.decode(ATHLTHAccountPlanPlaces.self, from: Document.accountForm(value, kind: .planPlaces)))
+        XCTAssertEqual(received, places)
+        XCTAssertEqual(ATHLTHAccountPlanPlaces(received.applied(to: cloud)), places)
+        let back = received.applied(to: source).weeks[0].days[0].sessions
+        XCTAssertEqual(back, source.weeks[0].days[0].sessions, "Only the places are touched")
+    }
+
+    func testRemovedAndMergedPlaces() {
+        let id = UUID()
+        var empty = ATHLTHAccountPlanPlaces()
+        XCTAssertNil(empty.applied(to: workout(id, place: "Gymmet", meeting: "Parken")).meetingPoint)
+        let mine = ATHLTHAccountPlanPlaces(plan([workout(id, place: "Mitt")]))
+        let theirs = ATHLTHAccountPlanPlaces(plan([workout(id, place: "Annet", meeting: "Parken")]))
+        empty = mine.merged(with: theirs)
+        let place = empty.workouts.values.first
+        XCTAssertEqual(place?.trainingPlace?.name, "Mitt")
+        XCTAssertEqual(place?.meetingPoint?.name, "Parken")
+    }
+
+    func testAMissingPlanNeverRemovesPlacesFromTheAccount() {
+        func places(_ local: String?, here: Bool, deleted: Bool = false, remote: String?, remoteDeleted: Bool = false,
+                    agreed: ATHLTHAccountLibraryAgreement? = nil) -> Action {
+            Action.choosePlaces(local: local, planIsHere: here, deletedHere: deleted, remoteStamp: remote,
+                                remoteDeleted: remoteDeleted, agreed: agreed)
+        }
+        XCTAssertEqual(places(nil, here: false, remote: "1"), .none, "Waits for the plan")
+        XCTAssertEqual(places(nil, here: false, remote: "1", agreed: agreed), .forget)
+        XCTAssertEqual(places(nil, here: true, remote: "1"), .download)
+        XCTAssertEqual(places("empty", here: true, remote: "1", agreed: agreed), .upload, "The athlete removed the place")
+        XCTAssertEqual(places(nil, here: false, deleted: true, remote: "2", agreed: agreed), .deleteOnAccount)
+        XCTAssertEqual(places("a", here: true, remote: "2", remoteDeleted: true, agreed: agreed), .none)
+    }
+
+    func testTheSameFavoriteFromTwoPhonesBecomesOne() {
+        let low = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let high = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let a = ATHLTHTrainingPlace(id: low, kind: .gym, name: "Gymmet", address: "Testgata 1")
+        let b = ATHLTHTrainingPlace(id: high, kind: .gym, name: "gymmet", address: "Testgata 1")
+        let onFirst = ATHLTHTrainingPlaceFavorites.combined([a], with: [b])
+        let onSecond = ATHLTHTrainingPlaceFavorites.combined([b], with: [a])
+        XCTAssertEqual(onFirst.places, onSecond.places)
+        XCTAssertEqual(onFirst.places, [a])
+        XCTAssertEqual(onFirst.removed, [high])
+        XCTAssertEqual(onSecond.removed, [high])
+        let park = ATHLTHTrainingPlace(kind: .park, name: "Parken", address: "")
+        XCTAssertEqual(ATHLTHTrainingPlaceFavorites.combined([a], with: [park]).places, [a, park])
     }
 
     func testARouteSurvivesTheTrip() throws {
