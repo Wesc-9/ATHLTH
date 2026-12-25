@@ -2,6 +2,7 @@
 - Current active development: `release/v3.3.9`, marketing version 3.3.9, build 176. All new code, fixes, tests and release workflow changes belong exclusively here.
 - 3.3.8 build 175 was uploaded to Apple (internal-only, TestFlight run 51560608708) with a user-authorized one-time exception without the acceptance tests. The full test suite has not passed on that code; run it on 3.3.9. It is frozen at `7854608076e059882de1b0db5490dc01288fe0f2` in `release/v3.3.8`, `locked/v3.3.8` and `backup/v3.3.8-locked`. Never move or modify these refs.
 - No inherited TestFlight exceptions. Do not upload 3.3.9 without new explicit user authorization and the ordinary release gates.
+- 2026-12-25: The owner explicitly asked for one TestFlight upload of 3.3.9 build 176 as an exception without tests. Internal-only, exact parent 683ab607aa84c8305b635e911f8f99f495a27a34, first attempt only. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. All later uploads need new authorization and the ordinary gates.
 
 ---
 

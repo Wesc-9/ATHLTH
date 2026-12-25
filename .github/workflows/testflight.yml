@@ -138,6 +138,12 @@ jobs:
           node supabase/functions/_shared/recovery-privacy.test.ts
           node supabase/functions/_shared/account-storage-cleanup.test.ts
           node supabase/functions/_shared/ai-request-budget.test.ts
+      - name: Minimal privacy and storage checks for internal 3.3.9 exception
+        if: ${{ (github.ref == 'refs/heads/release/v3.3.9' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '683ab607aa84c8305b635e911f8f99f495a27a34' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.9 build 176 without tests')) }}
+        run: |
+          node supabase/functions/_shared/recovery-privacy.test.ts
+          node supabase/functions/_shared/account-storage-cleanup.test.ts
+          node supabase/functions/_shared/ai-request-budget.test.ts
       - name: Minimal privacy and storage checks for internal 3.3.8 exception
         if: ${{ (github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) }}
         run: |
@@ -170,7 +176,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_testflight_release_gate.sh
       - name: Verify full release gate before legacy signing and archive
-        if: ${{ !(github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && !(github.ref == 'refs/heads/release/v3.3.7' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '8958370f5597899546d45ff6df67def267d3ee61' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.7 build 174 without the last iPad test')) && !((github.ref == 'refs/heads/release/v3.2.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'c345e9bf6d4bd103714f9f51adea11359ba4bf6a' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.2.4 build 164 without acceptance tests') || (github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'a59d9bbedb6b987cc4ebea41aa7a157b99f44d50' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 retry with sleep goal')) && !(github.ref == 'refs/heads/release/v3.3.6' && github.event_name == 'push' && github.event.head_commit.message == 'Trigger repaired internal TestFlight queue for build 173') && contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2","refs/heads/release/v3.2.3","refs/heads/release/v3.2.4","refs/heads/release/v3.3.0","refs/heads/release/v3.3.1","refs/heads/release/v3.3.2","refs/heads/release/v3.3.3","refs/heads/release/v3.3.4","refs/heads/release/v3.3.6","refs/heads/release/v3.3.7","refs/heads/release/v3.3.8","refs/heads/release/v3.3.9"]'), github.ref) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') }}
+        if: ${{ !(github.ref == 'refs/heads/release/v3.3.9' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '683ab607aa84c8305b635e911f8f99f495a27a34' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.9 build 176 without tests')) && !(github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && !(github.ref == 'refs/heads/release/v3.3.7' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '8958370f5597899546d45ff6df67def267d3ee61' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.7 build 174 without the last iPad test')) && !((github.ref == 'refs/heads/release/v3.2.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'c345e9bf6d4bd103714f9f51adea11359ba4bf6a' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.2.4 build 164 without acceptance tests') || (github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'a59d9bbedb6b987cc4ebea41aa7a157b99f44d50' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 retry with sleep goal')) && !(github.ref == 'refs/heads/release/v3.3.6' && github.event_name == 'push' && github.event.head_commit.message == 'Trigger repaired internal TestFlight queue for build 173') && contains(fromJSON('["refs/heads/release/v2.2.5","refs/heads/release/v2.2.6","refs/heads/release/v2.2.7","refs/heads/release/v2.2.8","refs/heads/release/v2.2.9","refs/heads/release/v2.3.0","refs/heads/release/v3.0.0","refs/heads/release/v3.0.1","refs/heads/release/v3.0.2","refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2","refs/heads/release/v3.2.3","refs/heads/release/v3.2.4","refs/heads/release/v3.3.0","refs/heads/release/v3.3.1","refs/heads/release/v3.3.2","refs/heads/release/v3.3.3","refs/heads/release/v3.3.4","refs/heads/release/v3.3.6","refs/heads/release/v3.3.7","refs/heads/release/v3.3.8","refs/heads/release/v3.3.9"]'), github.ref) && !contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4"]'), github.ref) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -195,6 +201,8 @@ jobs:
       ATHLTH_INTERNAL_ONCE_173: ${{ (github.ref == 'refs/heads/release/v3.3.6' && github.event_name == 'push' && github.event.head_commit.message == 'Trigger repaired internal TestFlight queue for build 173' && github.run_attempt == '1') && '1' || '0' }}
       # Owner request 2026-12-24: internal testing only, build 175, exact parent, first attempt only.
       ATHLTH_INTERNAL_ONCE_175: ${{ (github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && '1' || '0' }}
+      # Owner request 2026-12-25: internal testing only, build 176, exact parent, first attempt only.
+      ATHLTH_INTERNAL_ONCE_176: ${{ (github.ref == 'refs/heads/release/v3.3.9' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '683ab607aa84c8305b635e911f8f99f495a27a34' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.9 build 176 without tests')) && '1' || '0' }}
       # Owner request 2026-12-23: 3.3.7 is exported for internal testing only. The full release gate still applies.
       ATHLTH_INTERNAL_337: ${{ github.ref == 'refs/heads/release/v3.3.7' && '1' || '0' }}
       # Owner request 2026-12-23: skip only the last iPad test for this one push.
@@ -353,7 +361,7 @@ jobs:
         run: xcodegen generate
 
       - name: Verify internal-only TestFlight export option exists
-        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_ONCE_164 == '1' || env.ATHLTH_INTERNAL_ONCE_169 == '1' || env.ATHLTH_INTERNAL_ONCE_170 == '1' || env.ATHLTH_INTERNAL_ONCE_173 == '1' || env.ATHLTH_INTERNAL_ONCE_175 == '1' || env.ATHLTH_INTERNAL_337 == '1' || env.ATHLTH_INTERNAL_314 == '1'
+        if: env.ATHLTH_GARMIN_INTERNAL_TEST == '1' || env.ATHLTH_INTERNAL_ONCE_152 == '1' || env.ATHLTH_INTERNAL_ONCE_164 == '1' || env.ATHLTH_INTERNAL_ONCE_169 == '1' || env.ATHLTH_INTERNAL_ONCE_170 == '1' || env.ATHLTH_INTERNAL_ONCE_173 == '1' || env.ATHLTH_INTERNAL_ONCE_175 == '1' || env.ATHLTH_INTERNAL_ONCE_176 == '1' || env.ATHLTH_INTERNAL_337 == '1' || env.ATHLTH_INTERNAL_314 == '1'
         shell: bash
         run: |
           xcodebuild -help > "$RUNNER_TEMP/xcodebuild-help.txt" 2>&1 || true
@@ -366,7 +374,7 @@ jobs:
         run: bash scripts/archive_testflight_release.sh
 
       - name: Verify full exact-commit release gate before signing
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_164 != '1' && env.ATHLTH_INTERNAL_ONCE_169 != '1' && env.ATHLTH_INTERNAL_ONCE_170 != '1' && env.ATHLTH_INTERNAL_ONCE_173 != '1' && env.ATHLTH_INTERNAL_ONCE_175 != '1' && env.ATHLTH_ONCE_174_NO_IPAD != '1' && env.ATHLTH_EXTERNAL_ONCE_171 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2","refs/heads/release/v3.2.3","refs/heads/release/v3.2.4","refs/heads/release/v3.3.0","refs/heads/release/v3.3.1","refs/heads/release/v3.3.2","refs/heads/release/v3.3.3","refs/heads/release/v3.3.4","refs/heads/release/v3.3.6","refs/heads/release/v3.3.7","refs/heads/release/v3.3.8","refs/heads/release/v3.3.9"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_164 != '1' && env.ATHLTH_INTERNAL_ONCE_169 != '1' && env.ATHLTH_INTERNAL_ONCE_170 != '1' && env.ATHLTH_INTERNAL_ONCE_173 != '1' && env.ATHLTH_INTERNAL_ONCE_175 != '1' && env.ATHLTH_INTERNAL_ONCE_176 != '1' && env.ATHLTH_ONCE_174_NO_IPAD != '1' && env.ATHLTH_EXTERNAL_ONCE_171 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2","refs/heads/release/v3.2.3","refs/heads/release/v3.2.4","refs/heads/release/v3.3.0","refs/heads/release/v3.3.1","refs/heads/release/v3.3.2","refs/heads/release/v3.3.3","refs/heads/release/v3.3.4","refs/heads/release/v3.3.6","refs/heads/release/v3.3.7","refs/heads/release/v3.3.8","refs/heads/release/v3.3.9"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -651,7 +659,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_164" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_169" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_170" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_173" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_175" = "1" ] || [ "$ATHLTH_INTERNAL_337" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_164" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_169" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_170" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_173" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_175" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_176" = "1" ] || [ "$ATHLTH_INTERNAL_337" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ValidationExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ValidationExportOptions.plist")" = true
           elif [ "$ATHLTH_EXTERNAL_ONCE_171" = "1" ]; then
@@ -826,7 +834,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_164" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_169" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_170" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_173" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_175" = "1" ] || [ "$ATHLTH_INTERNAL_337" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
+          if [ "$ATHLTH_GARMIN_INTERNAL_TEST" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_152" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_164" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_169" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_170" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_173" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_175" = "1" ] || [ "$ATHLTH_INTERNAL_ONCE_176" = "1" ] || [ "$ATHLTH_INTERNAL_337" = "1" ] || [ "$ATHLTH_INTERNAL_314" = "1" ]; then
             /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$RUNNER_TEMP/ExportOptions.plist"
             test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/ExportOptions.plist")" = true
           elif [ "$ATHLTH_EXTERNAL_ONCE_171" = "1" ]; then
@@ -887,7 +895,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_testflight_release_gate.sh
       - name: Recheck full exact-commit release gate before upload
-        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_164 != '1' && env.ATHLTH_INTERNAL_ONCE_169 != '1' && env.ATHLTH_INTERNAL_ONCE_170 != '1' && env.ATHLTH_INTERNAL_ONCE_173 != '1' && env.ATHLTH_INTERNAL_ONCE_175 != '1' && env.ATHLTH_ONCE_174_NO_IPAD != '1' && env.ATHLTH_EXTERNAL_ONCE_171 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2","refs/heads/release/v3.2.3","refs/heads/release/v3.2.4","refs/heads/release/v3.3.0","refs/heads/release/v3.3.1","refs/heads/release/v3.3.2","refs/heads/release/v3.3.3","refs/heads/release/v3.3.4","refs/heads/release/v3.3.6","refs/heads/release/v3.3.7","refs/heads/release/v3.3.8","refs/heads/release/v3.3.9"]'), github.ref)
+        if: env.ATHLTH_INTERNAL_ONCE_152 != '1' && env.ATHLTH_INTERNAL_ONCE_164 != '1' && env.ATHLTH_INTERNAL_ONCE_169 != '1' && env.ATHLTH_INTERNAL_ONCE_170 != '1' && env.ATHLTH_INTERNAL_ONCE_173 != '1' && env.ATHLTH_INTERNAL_ONCE_175 != '1' && env.ATHLTH_INTERNAL_ONCE_176 != '1' && env.ATHLTH_ONCE_174_NO_IPAD != '1' && env.ATHLTH_EXTERNAL_ONCE_171 != '1' && contains(fromJSON('["refs/heads/release/v3.0.3","refs/heads/release/v3.0.4","refs/heads/release/v3.0.5","refs/heads/release/v3.0.6","refs/heads/release/v3.0.7","refs/heads/release/v3.0.8","refs/heads/release/v3.0.9","refs/heads/release/v3.1.0","refs/heads/release/v3.1.2","refs/heads/release/v3.1.3","refs/heads/release/v3.1.4","refs/heads/release/v3.1.5","refs/heads/release/v3.1.6","refs/heads/release/v3.1.8","refs/heads/release/v3.1.9","refs/heads/release/v3.2.0","refs/heads/release/v3.2.1","refs/heads/release/v3.2.2","refs/heads/release/v3.2.3","refs/heads/release/v3.2.4","refs/heads/release/v3.3.0","refs/heads/release/v3.3.1","refs/heads/release/v3.3.2","refs/heads/release/v3.3.3","refs/heads/release/v3.3.4","refs/heads/release/v3.3.6","refs/heads/release/v3.3.7","refs/heads/release/v3.3.8","refs/heads/release/v3.3.9"]'), github.ref)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1037,6 +1045,32 @@ jobs:
             test "$uploads" = '0'
           done <<< "$runs"
           echo 'Internal-only build 174 verified; release evidence was checked before signing.'
+
+      - name: Verify one-time internal-only build 176 before upload
+        if: env.ATHLTH_INTERNAL_ONCE_176 == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'Wesc-9/ATHLTH'
+          test "$GITHUB_REF" = 'refs/heads/release/v3.3.9'
+          test "$GITHUB_EVENT_NAME" = 'push'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          test "$current" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          plist="$RUNNER_TEMP/ATHLTH.xcarchive/Products/Applications/ATHLTH.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'com.wesc9.athlth'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = '3.3.9'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = '176'
+          for options in ExportOptions ValidationExportOptions; do
+            test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/$options.plist")" = true
+          done
+          # Refuse if any other TestFlight run exists for this version.
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?branch=release%2Fv3.3.9&per_page=100" --jq '.workflow_runs[] | select(.path == ".github/workflows/testflight.yml") | [.id,.status] | @tsv')
+          printf '%s\n' "$runs" | awk -v id="$GITHUB_RUN_ID" 'NF && $1 != id { duplicate=1 } END { exit duplicate }'
+          echo 'Authorized one-time internal-only build 176; privacy checks and archive/signing validation retained; full acceptance suite not asserted passed.'
 
       - name: Verify one-time internal-only build 175 before upload
         if: env.ATHLTH_INTERNAL_ONCE_175 == '1'
