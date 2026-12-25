@@ -4611,13 +4611,24 @@ private struct ExploreBottomActionDock: View {
             placeSearch.reset()
         }
         .onChange(of: isSearching) { _, searching in
-            guard !searching else { return }
+            guard !searching else {
+                // The field has its final place now, so it can take the keyboard
+                // also when the tap was on the icon and not on the text.
+                if !isFieldFocused { isFieldFocused = true }
+                return
+            }
             isFieldFocused = false
             query = ""
             compared = []
             placeSearch.reset()
         }
         .onDisappear { isSearching = false }
+    }
+
+    /// The search opens by the tap itself, not only once the keyboard answers.
+    private func openSearch() {
+        isSearching = true
+        isFieldFocused = true
     }
 
     private func searchPlaces() {
@@ -4661,7 +4672,7 @@ private struct ExploreBottomActionDock: View {
             .frame(maxWidth: .infinity, minHeight: 46)
             // The icon and the space around the text open the field too.
             .contentShape(Rectangle())
-            .onTapGesture { isFieldFocused = true }
+            .onTapGesture(perform: openSearch)
 
             if isSearching {
                 rowButton("xmark") { isSearching = false }

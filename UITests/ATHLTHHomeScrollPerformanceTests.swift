@@ -22,11 +22,17 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         XCTAssertTrue(search.isHittable && discover.isHittable)
         XCTAssertLessThanOrEqual(search.frame.maxY, discover.frame.minY + 2)
         XCTAssertGreaterThanOrEqual(discover.frame.height, 44)
+        let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
         // The icon in front of the text opens the field too.
         search.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
             .withOffset(CGVector(dx: -16, dy: 0)).tap()
-        let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
-        XCTAssertTrue(closeSearch.waitForExistence(timeout: 15))
+        XCTAssertTrue(closeSearch.waitForExistence(timeout: 15),
+                      "The search icon did not open the search\n" + app.debugDescription)
+        closeSearch.tap()
+        XCTAssertTrue(closeSearch.waitForNonExistence(timeout: 15))
+        search.tap()
+        XCTAssertTrue(closeSearch.waitForExistence(timeout: 15),
+                      "The search field did not open the search\n" + app.debugDescription)
         // The athlete writes in the field itself, and no sheet opens.
         search.typeText("qzx")
         XCTAssertEqual(search.value as? String, "qzx")
