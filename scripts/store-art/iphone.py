@@ -4,14 +4,14 @@ def u(p,m): return f'data:{m};base64,'+base64.b64encode(open(p,'rb').read()).dec
 SE=u(glob.glob('../x_*serif*/package/files/source-serif-4-latin-opsz-normal.woff2')[0],'font/woff2'); IN=u(glob.glob('../x_*inter*/package/files/inter-latin-opsz-normal.woff2')[0],'font/woff2')
 P=[ # name, app picture, photo, eyebrow nb/en, headline nb/en
 ('1_hjem','iphone-home',dict(n='OnboardingHeroTall',s=.9167,x=0,y=-66,bgdim=.95,blur=2.2,warm=.35,top=(-500,900),bot=(1500,2250)),('ATHLTH','ATHLTH'),('Din sterkeste<br>versjon.','Your strongest<br>self.')),
-('2_ghost_race','shot-ghost',dict(n='GhostRaceHero',s=1.60,x=-372,y=610,sat=.42,warm=.1,bgdim=1.22,cut=False,top=(400,760),bot=(1500,2100)),('GHOST RACE','GHOST RACE'),('Løp mot en venn.<br>Når som helst.','Race a friend.<br>Any time.')),
+('2_ghost_race','shot-ghost',dict(n='GhostRaceHero',s=1.60,x=-372,y=610,sat=.42,warm=.1,bgdim=1.22,cut=False,top=(400,760),bot=(1500,2100)),('GHOST RACE','GHOST RACE'),('Løp mot en venn.<br>Når som helst.','Race a friend.<br>Anytime.')),
 ('3_plan','plan-ready',dict(n='GhostHeaderFreeRun',s=1.50,x=-190,y=430,bgdim=.86,sat=.9,warm=1.2,blur=7),('TRENINGSPLAN','TRAINING PLAN'),('Planen som tar<br>deg i mål.','The plan that<br>gets you there.')),
 ('4_styrke','shot-strength',dict(n='ATHLTHStrengthTeam',s=1.26,x=-34,y=650,bgdim=.8,warm=.5,blur=5),('STYRKE','STRENGTH'),('Hvert sett.<br>Hver rep.','Every set.<br>Every rep.')),
 ('5_innsikt','shot-insights',dict(n='ATHLTHHybridSled',s=1.55,x=-520,y=590,bgdim=.72,warm=1,blur=7),('INNSIKT','INSIGHTS'),('Vit når du skal<br>gi alt.','Know when to<br>go all in.')),
 ('6_konkurranse','shot-compete',dict(n='ATHLTHTrackRace',s=1.45,x=-440,y=620,bgdim=.75,warm=.7,blur=6),('KONKURRANSE','COMPETE'),('Utfordre<br>hele gjengen.','Challenge<br>the whole crew.')),
 ('7_ruten','shot-share',dict(n='ATHLTHTrailEndurance',s=1.36,x=-110,y=590,bgdim=.8,warm=.6,blur=6),('RUTEN DIN','YOUR ROUTE'),('Vis hvor<br>du løp.','Show where<br>you ran.')),
 ('8_ovelser','shot-library',dict(n='ConversationGymHero',s=1.78,x=-764,y=560,bgdim=1.05,warm=.2,cut=False,top=(330,860)),('ØVELSER','EXERCISES'),('Over 700<br>øvelser.','Over 700<br>exercises.')),
-('9_profil','shot-profile',dict(n='ATHLTHPrestigeCup',s=1.22,x=221,y=628,bgdim=1.06,sat=1,warm=.1,cut=False,top=(560,632),bot=(1500,2000)),('PROFIL','PROFILE'),('Alt du har<br>oppnådd.','Everything<br>you achieved.'))]
+('9_profil','shot-profile',dict(n='ATHLTHPrestigeCup',s=1.22,x=221,y=628,bgdim=1.06,sat=1,warm=.1,cut=False,top=(560,632),bot=(1500,2000)),('PROFIL','PROFILE'),('Alt du har<br>oppnådd.','Everything<br>you’ve achieved.'))]
 def grain(c,k=.0075,seed=3): g=np.random.default_rng(seed).normal(0,k,c.shape[:2]).astype(np.float32); return c+cv2.GaussianBlur(g,(0,0),.7)[...,None]*1.5
 def phone_on(C,app):
     w,h=1120,2420; b,q=body(w,h); s=np.array(screen(app)).astype(np.float32)/255; s[...,:3]*=s[...,3:]; K=3; hh,ww=s.shape[:2]
