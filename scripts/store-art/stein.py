@@ -3,14 +3,14 @@ from PIL import Image,ImageDraw
 import lib
 D=lib.D; R=lib.R
 TONE=dict(wall=[.76,.695,.61],stone=[.80,.74,.66],metal=[.62,.53,.42],sky=[.97,.935,.89],fill=.74)
-SUN=dict(dir=[-.62,.72,.80],power=3.3,soft=1.2,col=[1,.875,.71],at=[0,5,-2],window=[(-60,-3.2,-60,60),(3.6,60,-60,60),(-3.2,3.6,7.5,60),(-3.2,3.6,-60,-6.5)])
+SUN=dict(dir=[-.62,.72,.80],power=3.05,soft=1.2,col=[1,.875,.71],at=[0,5,-2],window=[(-60,-3.2,-60,60),(3.6,60,-60,60),(-3.2,3.6,7.5,60),(-3.2,3.6,-60,-6.5)])
 S=dict(
-phone=dict(TONE,kind='phone',w=1320,h=2868,app='iphone-home-en.png',unit=1.9,rot=[-3,-15,0],loc=[0,8.13,0],view=29.4,mid=11.3,eye=14,floor=-1.05,arch=[3.05,6.1,-3.0],depth=2.6,blocks=[(-3.1,3.1,-.52,0,-1.6,1.6),(-4.9,4.9,-1.05,-.52,-2.7,2.7)],sun=SUN),
-pad=dict(TONE,kind='pad',w=2064,h=2752,app='ipad-home-en.png',unit=3.3,rot=[-3,-13,0],loc=[0,14.02,0],view=52,mid=20.6,eye=23,floor=-.95,arch=[4.15,4.9,-2.6],depth=2.6,blocks=[(-4.2,4.2,-.48,0,-1.4,1.4),(-6.2,6.2,-.95,-.48,-2.3,2.3)],sun=dict(SUN,at=[.3,4.4,-2],window=[(-60,-4,-60,60),(4.4,60,-60,60),(-4,4.4,7.2,60),(-4,4.4,-60,-6.5)])),
-watch=dict(TONE,kind='watch',w=1320,h=2868,app='watch-home-en.png',unit=.86,rot=[-4,-20,0],loc=[-.28,3.36,1.2],view=14.6,mid=5.45,eye=6.3,floor=-1.05,arch=[2.95,5.5,-4.6],depth=2.6,blocks=[(-3.0,3.0,-.52,0,-3.9,2.6),(-4.9,4.9,-1.05,-.52,-4.4,3.6)],sun=dict(SUN,at=[0,4.6,-3])),
+phone=dict(TONE,kind='phone',w=1320,h=2868,app='iphone-home-en.png',unit=1.9,rot=[-3,-15,0],loc=[0,8.13,0],view=27.6,mid=10.4,eye=14,floor=-1.05,back=-3.0,rest=1,blocks=[(-3.1,3.1,-.52,0,-1.6,1.6),(-4.9,4.9,-1.05,-.52,-2.7,2.7)],sun=SUN),
+pad=dict(TONE,kind='pad',w=2064,h=2752,app='ipad-home-en.png',unit=3.3,rot=[-3,-13,0],loc=[0,14.02,0],view=48,mid=19.0,eye=23,floor=-.95,back=-3.0,rest=1,blocks=[(-4.2,4.2,-.48,0,-1.4,1.4),(-6.2,6.2,-.95,-.48,-2.3,2.3)],sun=dict(SUN,at=[.3,4.4,-2],window=[(-60,-4,-60,60),(4.4,60,-60,60),(-4,4.4,7.2,60),(-4,4.4,-60,-6.5)])),
+watch=dict(TONE,kind='watch',band=[.006,.006,.007],w=1320,h=2868,app='watch-home-en.png',unit=.86,rot=[-4,-20,0],loc=[-.42,3.36,1.2],view=14.6,mid=5.45,eye=6.3,floor=-1.05,back=-6.2,rest=1,blocks=[(-3.0,3.0,-.52,0,-5.2,2.6),(-4.9,4.9,-1.05,-.52,-6.1,3.6)],sun=dict(SUN,at=[0,4.6,-3])),
 )
 def go(k,scale=1,samples=24,**over):
-    j={**S[k],**over}; app=j.pop('app'); im=Image.open(R+app).convert('RGB'); im.save(f'{D}/tex_{k}.png'); j.update(tex=f'{D}/tex_{k}.png',out=f'{D}/rom_{k}.png',w=int(j['w']*scale),h=int(j['h']*scale),samples=samples)
+    j={**S[k],**over}; app=j.pop('app'); im=Image.open(D+'/home_stian.png' if k=='phone' else R+app).convert('RGB'); im.save(f'{D}/tex_{k}.png'); j.update(tex=f'{D}/tex_{k}.png',out=f'{D}/rom_{k}.png',w=int(j['w']*scale),h=int(j['h']*scale),samples=samples)
     json.dump(j,open(f'{D}/rom_{k}.job','w')); r=subprocess.run([D+'/bl/bin/python',D+'/rom.py',f'{D}/rom_{k}.job'],capture_output=True,text=True)
     if r.returncode or not os.path.exists(j['out']): print(r.stderr[-1500:])
     m=json.load(open(j['out']+'.json')); a=np.array(Image.open(j['out']).convert('RGB')).astype(np.float32)

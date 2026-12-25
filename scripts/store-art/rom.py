@@ -37,7 +37,7 @@ def mat(name,col,metal,rough,bump=0,scale=1,var=0):
             mx=t.nodes.new('ShaderNodeVectorMath'); mx.operation='SCALE'; mx.inputs[0].default_value=col; t.links.new(r.outputs[0],mx.inputs['Scale']); t.links.new(mx.outputs[0],b.inputs['Base Color'])
     return m
 WALL=mat('wall',J.get('wall',[.66,.56,.45]),0,.92,.22,J.get('grain',1.1),.05); STONE=mat('stone',J.get('stone',[.70,.61,.50]),0,.75,.12,J.get('grain',1.1)*2,.06)
-TI=mat('ti',J.get('metal',[.72,.58,.42]),1,.25); GL=mat('glass',(.002,.002,.002),0,.22); GL.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value=.12; BAND=mat('band',J.get('band',[.62,.52,.41]),0,.62)
+TI=mat('ti',J.get('metal',[.72,.58,.42]),1,.25); GL=mat('glass',(.002,.002,.002),0,.22); GL.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value=.12; BAND=mat('band',J.get('band',[.62,.52,.41]),0,.58); BAND.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value=.22
 def device():
     e=bpy.data.objects.new('dev',None); COL.objects.link(e); P=[]; pr=[(E*(1-math.sin(i/10*math.pi/2)),-T/2+E*(1-math.cos(i/10*math.pi/2))) for i in range(11)]
     gd=.135 if K!='watch' else .17
@@ -59,37 +59,53 @@ def device():
         bpy.ops.mesh.primitive_cylinder_add(vertices=96,radius=.37,depth=.34,location=(W/2+.13,.92,0),rotation=(0,math.pi/2,0)); b=bpy.context.object; q=b.modifiers.new('b','BEVEL'); q.width=.05; q.segments=4; b.data.materials.append(TI); bpy.ops.object.shade_smooth(); P.append(b)
         box(W/2+.0,-.62,0,.09,1.15,.26,TI,.04)
         # the band is one soft loop behind the case
-        ay,bz,cz=J.get('loop',[3.35,2.75,-2.75]); n=90; a0=math.asin((H/2-.42)/ay); R_=[]
+        ay,bz,cz=J.get('loop',[3.42,2.75,-2.5]); n=140; a0=math.asin((H/2-.40)/ay); OUT=[];INN=[]; pw=lambda v,k: math.copysign(abs(v)**k,v)
+        WHITE=mat('white',(.86,.85,.83),0,.55)
+        pts=[]
         for i in range(n+1):
-            a=a0+(2*math.pi-2*a0)*i/n; y=ay*math.sin(a); z=cz+bz*math.cos(a)*1.0; s=min(i,n-i)/n; w=2.95-.75*min(1,s/.22); th=.24
-            ny,nz=math.sin(a)/ay,math.cos(a)/bz; l=math.hypot(ny,nz); ny/=l; nz/=l; sec=[]
-            for j in range(28):
-                b=j/28*2*math.pi; cx=abs(math.cos(b))**.22*math.copysign(1,math.cos(b))*w/2; h=abs(math.sin(b))**.75*math.copysign(1,math.sin(b))*th/2; sec.append((cx,y+ny*h,z+nz*h))
-            R_.append(sec)
-        P.append(loft('band',R_,BAND))
+            a=a0+(2*math.pi-2*a0)*i/n; low=max(0,-math.sin(a)); k=1-.22*low
+            pts.append((ay*pw(math.sin(a),k),cz+bz*pw(math.cos(a),1-.12*low)))
+        def strip(off,th,grow,mt,name):
+            rr=[]
+            for i,(y,z) in enumerate(pts):
+                y0,z0=pts[max(0,i-1)]; y1,z1=pts[min(n,i+1)]; ty,tz=y1-y0,z1-z0; l=math.hypot(ty,tz); ny,nz=tz/l,-ty/l
+                if ny*y+nz*(z-cz)<0: ny,nz=-ny,-nz
+                s_=min(i,n-i)/n; w=3.0-.7*min(1,s_/.20)+grow; sec=[]
+                for j in range(32):
+                    b=j/32*2*math.pi; cx=pw(math.cos(b),.2)*w/2; h=off+pw(math.sin(b),.6)*th/2; sec.append((cx,y+ny*h,z+nz*h))
+                rr.append(sec)
+            return loft(name,rr,mt)
+        P.append(strip(.06,.15,0,BAND,'band')); P.append(strip(-.075,.13,-.02,WHITE,'lining'))
     for q in P: q.parent=e
-    e.rotation_euler=Euler([math.radians(a) for a in J['rot']],'XYZ'); e.location=J['loc']; bpy.context.view_layer.update(); return e,zs
+    e.rotation_euler=Euler([math.radians(a) for a in J['rot']],'XYZ'); e.location=J['loc']; bpy.context.view_layer.update()
+    if J.get('rest'):   # stand exactly on the plinth
+        low=min((q.matrix_world@v.co).y for q in P for v in q.data.vertices); e.location.y-=low-.004; bpy.context.view_layer.update()
+    return e,zs
 e,zs=device()
 # room
 u=J['unit']   # size of the room follows the device
 def rbox(x0,x1,y0,y1,z0,z1,mt,bv):
     bpy.ops.mesh.primitive_cube_add(size=1); b=bpy.context.object; b.scale=(x1-x0,y1-y0,z1-z0); b.location=((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     q=b.modifiers.new('b','BEVEL'); q.width=bv; q.segments=5; b.data.materials.append(mt); bpy.ops.object.shade_smooth(); return b
-aw,ah,zw=[v*u for v in J['arch']]; fl=J['floor']*u; N=48
-arc=[(aw,fl)]+[(aw*math.cos(i/N*math.pi),ah+aw*math.sin(i/N*math.pi)) for i in range(N+1)]+[(-aw,fl)]
-B=60*u; v=[];f=[]
-# wall with an arch: strips from the arch out to a large frame
-out=[(B,fl)]+[(B if math.cos(i/N*math.pi)>.7 else (-B if math.cos(i/N*math.pi)<-.7 else B*math.cos(i/N*math.pi)/.7),(B if abs(math.cos(i/N*math.pi))<=.7 else ah+(B-ah)*math.sin(i/N*math.pi)/.714)) for i in range(N+1)]+[(-B,fl)]
-z=zw
-for a,o in zip(arc,out): v+=[(a[0],a[1],z),(o[0],o[1],z)]
-for i in range(len(arc)-1): f.append((2*i,2*i+1,2*i+3,2*i+2))
-mesh('wall',v,f,WALL,False)
-dp=J['depth']*u; r=.35*u; prof=[(0,0)]; v=[];f=[]
-for a in arc: v+=[(a[0],a[1],z),(a[0],a[1],z-dp)]
-for i in range(len(arc)-1): f.append((2*i,2*i+2,2*i+3,2*i+1))
-mesh('niche',v,f,WALL,True)
-mesh('back',[(x,y,z-dp) for x,y in arc],[tuple(range(len(arc)))],WALL,False)
-mesh('floor',[(-B,fl,40*u),(B,fl,40*u),(B,fl,z-dp),(-B,fl,z-dp)],[(0,1,2,3)],STONE,False)
+fl=J['floor']*u; B=60*u
+if J.get('arch'):
+    aw,ah,zw=[v*u for v in J['arch']]; fl=J['floor']*u; N=48
+    arc=[(aw,fl)]+[(aw*math.cos(i/N*math.pi),ah+aw*math.sin(i/N*math.pi)) for i in range(N+1)]+[(-aw,fl)]
+    B=60*u; v=[];f=[]
+    # wall with an arch: strips from the arch out to a large frame
+    out=[(B,fl)]+[(B if math.cos(i/N*math.pi)>.7 else (-B if math.cos(i/N*math.pi)<-.7 else B*math.cos(i/N*math.pi)/.7),(B if abs(math.cos(i/N*math.pi))<=.7 else ah+(B-ah)*math.sin(i/N*math.pi)/.714)) for i in range(N+1)]+[(-B,fl)]
+    z=zw
+    for a,o in zip(arc,out): v+=[(a[0],a[1],z),(o[0],o[1],z)]
+    for i in range(len(arc)-1): f.append((2*i,2*i+1,2*i+3,2*i+2))
+    mesh('wall',v,f,WALL,False)
+    dp=J['depth']*u; r=.35*u; prof=[(0,0)]; v=[];f=[]
+    for a in arc: v+=[(a[0],a[1],z),(a[0],a[1],z-dp)]
+    for i in range(len(arc)-1): f.append((2*i,2*i+2,2*i+3,2*i+1))
+    mesh('niche',v,f,WALL,True)
+    mesh('back',[(x,y,z-dp) for x,y in arc],[tuple(range(len(arc)))],WALL,False)
+    mesh('floor',[(-B,fl,40*u),(B,fl,40*u),(B,fl,z-dp),(-B,fl,z-dp)],[(0,1,2,3)],STONE,False)
+else:
+    z=J['back']*u; mesh('wall',[(-B,fl,z),(B,fl,z),(B,B,z),(-B,B,z)],[(0,1,2,3)],WALL,False); mesh('floor',[(-B,fl,40*u),(B,fl,40*u),(B,fl,z),(-B,fl,z)],[(0,1,2,3)],STONE,False)
 for x0,x1,y0,y1,z0,z1 in J['blocks']: rbox(x0*u,x1*u,y0*u,y1*u,z0*u,z1*u,STONE,.10*u)
 # sun through a tall window
 s=J['sun']; d=Vector(s['dir']).normalized(); l=bpy.data.lights.new('sun','SUN'); l.energy=s['power']; l.angle=math.radians(s.get('soft',1.6)); l.color=s.get('col',[1,.83,.62]); o=bpy.data.objects.new('sun',l); o.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler(); COL.objects.link(o)
