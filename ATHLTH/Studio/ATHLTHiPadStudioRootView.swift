@@ -32,10 +32,10 @@ private enum ATHLTHStudioDestination: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .overview: return ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
+        case .overview: return ATHLTHLocalization.choose(english: "Home", norwegian: "Hjem")
         case .train: return ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå")
         case .planner: return ATHLTHLocalization.choose(english: "Plan Studio", norwegian: "Plan Studio")
-        case .insights: return ATHLTHLocalization.choose(english: "Insights Lab", norwegian: "Innsiktslab")
+        case .insights: return ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt")
         case .history: return ATHLTHLocalization.choose(english: "Workout history", norwegian: "Treningshistorikk")
         case .explore: return ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk")
         case .community: return ATHLTHLocalization.choose(english: "Community", norwegian: "Fellesskap")
@@ -56,6 +56,20 @@ private enum ATHLTHStudioDestination: String, CaseIterable, Identifiable {
         case .coach: "sparkles"
         case .settings: "gearshape"
         }
+    }
+}
+
+/// Every row has the same icon column. Wide symbols, such as three people,
+/// are scaled down to fit instead of standing larger than the others.
+private struct ATHLTHStudioSidebarIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(symbol == "person.3"
+                ? .system(size: 12.5, weight: .medium) : .system(size: 17))
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
     }
 }
 
@@ -102,13 +116,11 @@ private struct ATHLTHStudioInboxSidebarButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 17))
-                    .frame(width: 24)
+                ATHLTHStudioSidebarIcon(symbol: "bubble.left.and.bubble.right")
 
                 Text(ATHLTHLocalization.choose(
-                    english: "Inbox",
-                    norwegian: "Innboks"
+                    english: "Messages",
+                    norwegian: "Meldinger"
                 ))
                 .font(.subheadline.weight(selected ? .semibold : .regular))
                 .lineLimit(1)
@@ -134,7 +146,7 @@ private struct ATHLTHStudioInboxSidebarButton: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())
@@ -250,7 +262,7 @@ struct ATHLTHiPadStudioRootView: View {
     @State private var showingPresentation = false
 
     private let resetNavigationOnLaunch: Bool
-    private let canvas = ATHLTHSidebarPalette.canvas
+    private var canvas: Color { ATHLTHSidebarPalette.canvas }
     private var ink: Color { ATHLTHTheme.primaryText }
     private var gold: Color { ATHLTHTheme.premiumGold }
 
@@ -794,8 +806,8 @@ struct ATHLTHiPadStudioRootView: View {
                     .buttonStyle(.plain)
                     .transition(.opacity)
                     .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "Hide Inbox",
-                        norwegian: "Skjul innboks"
+                        english: "Hide messages",
+                        norwegian: "Skjul meldinger"
                     ))
                     .accessibilityIdentifier("athlth-ipad-message-backdrop")
                 }
@@ -879,13 +891,13 @@ struct ATHLTHiPadStudioRootView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ATHLTHLocalization.choose(
-            english: "Open Inbox",
-            norwegian: "Åpne innboks"
+            english: "Open messages",
+            norwegian: "Åpne meldinger"
         ))
         .accessibilityIdentifier("athlth-ipad-message-edge")
         .accessibilityHint(ATHLTHLocalization.choose(
-            english: "Tap or swipe left on this handle to open Inbox",
-            norwegian: "Trykk eller sveip mot venstre på håndtaket for å åpne Innboks"
+            english: "Tap or swipe left on this handle to open your messages",
+            norwegian: "Trykk eller sveip mot venstre på håndtaket for å åpne meldingene"
         ))
         .simultaneousGesture(
             DragGesture(minimumDistance: 15)
@@ -1143,7 +1155,7 @@ struct ATHLTHiPadStudioRootView: View {
             .accessibilityIdentifier("athlth-ipad-sidebar-ghost-race")
 
             sidebarAction(
-                ATHLTHLocalization.choose(english: "Clubs", norwegian: "Klubber"),
+                ATHLTHLocalization.choose(english: "Club", norwegian: "Klubb"),
                 symbol: "person.3",
                 selected: sidebarPage == .clubs
             ) { openSidebarPage(.clubs) }
@@ -1163,7 +1175,7 @@ struct ATHLTHiPadStudioRootView: View {
     private func sidebarProgressRows() -> AnyView {
         AnyView(VStack(alignment: .leading, spacing: 4) {
             sidebarAction(
-                ATHLTHLocalization.choose(english: "Progress", norwegian: "Fremgang"),
+                ATHLTHLocalization.choose(english: "Insights", norwegian: "Innsikt"),
                 symbol: "chart.xyaxis.line",
                 selected: selection == .insights && libraryPage == nil &&
                     sidebarPage == nil
@@ -1195,9 +1207,7 @@ struct ATHLTHiPadStudioRootView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17))
-                    .frame(width: 24)
+                ATHLTHStudioSidebarIcon(symbol: symbol)
                 Text(title)
                     .font(.subheadline.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
@@ -1209,7 +1219,7 @@ struct ATHLTHiPadStudioRootView: View {
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Color.white)
+                        .fill(ATHLTHSidebarPalette.selectedSurface)
                 }
             }
             .contentShape(Rectangle())
@@ -1307,7 +1317,7 @@ struct ATHLTHiPadStudioRootView: View {
                     openLibrary(.overview)
                 } label: {
                     Label(ATHLTHLocalization.choose(
-                        english: "Training library", norwegian: "Treningsbibliotek"
+                        english: "Library", norwegian: "Bibliotek"
                     ), systemImage: "books.vertical")
                         .font(.subheadline)
                         .foregroundStyle(libraryPage == .overview ? gold : ink)
@@ -1329,15 +1339,15 @@ struct ATHLTHiPadStudioRootView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Expand personal library",
-                    norwegian: "Vis snarveier til mitt bibliotek"
+                    english: "Show library shortcuts",
+                    norwegian: "Vis snarveier til biblioteket"
                 ))
                 .accessibilityIdentifier("athlth-ipad-library-expand")
             }
             if libraryExpanded {
                 libraryLink(.exercises, "Exercises", "Øvelser", symbol: "dumbbell")
-                libraryLink(.routes, ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter"), "Ruter", symbol: "map")
-                libraryLink(.trainingPlans, ATHLTHLocalization.choose(english: "Training plans", norwegian: "Treningsplaner"), "Treningsplaner", symbol: "calendar")
+                libraryLink(.routes, "Routes", "Ruter", symbol: "map")
+                libraryLink(.trainingPlans, "Training plans", "Treningsplaner", symbol: "calendar")
                 libraryLink(.workouts, "Workouts", "Treningsøkter", symbol: "bookmark")
             }
         }
@@ -1375,7 +1385,7 @@ struct ATHLTHiPadStudioRootView: View {
                 .background {
                     if libraryPage == section.studioLibraryPage {
                         RoundedRectangle(cornerRadius: 11)
-                            .fill(Color.white.opacity(0.92))
+                            .fill(ATHLTHSidebarPalette.selectedSurface)
                     }
                 }
         }
@@ -1518,6 +1528,10 @@ struct ATHLTHiPadStudioRootView: View {
                     else { self.root.selectedStandaloneWorkout = entry.workout }
                 },
                 onStartWorkout: { self.root.openStudioWorkoutStart($0) },
+                onStartActivity: { kind in
+                    self.root.trainRequest = .quick(kind)
+                    self.root.showingTrain = true
+                },
                 onSendToWatch: { self.root.relayStudioWorkout($0, device: .appleWatch) },
                 onStartAfter: { entry, seconds in
                     guard let planID = entry.planID else { return }

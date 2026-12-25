@@ -3370,8 +3370,7 @@ struct AIProgramBuilderView: View {
         let visible: [ATHLTHCoachMode] = isSingleWorkout ? ATHLTHAIProgramIntake.singleWorkoutActivityChoices :
             (standaloneShowsAllModes ? ATHLTHCoachMode.allCases :
             primary + ordered.filter { !primary.contains($0) })
-        let colors: [Color] = [ATHLTHTrainDesign.bronze, Color(red: 0.70, green: 0.59, blue: 0.40),
-            Color(red: 0.83, green: 0.77, blue: 0.65), Color(red: 0.49, green: 0.45, blue: 0.39)]
+        let colors = Array(ATHLTHTheme.accentShades.prefix(4))
         return VStack(alignment: .leading, spacing: 10) {
             Text(ATHLTHLocalization.choose(english: isSingleWorkout ? "Choose the main activity for this workout." : "Choose one or more activities for your plan.",
                 norwegian: isSingleWorkout ? "Velg hovedaktiviteten for denne økten." : "Velg én eller flere treningsformer for planen."))
@@ -3996,11 +3995,11 @@ struct AIProgramBuilderView: View {
     private var coachHero: some View {
         ZStack(alignment: .bottomLeading) {
             LinearGradient(
-                colors: [
-                    Color(red: 0.97, green: 0.93, blue: 0.84),
-                    Color(red: 0.88, green: 0.92, blue: 0.82),
-                    Color(red: 0.75, green: 0.84, blue: 0.70)
-                ],
+                colors: ATHLTHTheme.isMidnight
+                    ? [ATHLTHTheme.cardWarm, ATHLTHTheme.planPaleGold, ATHLTHTheme.planGoldRule]
+                    : [Color(red: 0.97, green: 0.93, blue: 0.84),
+                       Color(red: 0.88, green: 0.92, blue: 0.82),
+                       Color(red: 0.75, green: 0.84, blue: 0.70)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

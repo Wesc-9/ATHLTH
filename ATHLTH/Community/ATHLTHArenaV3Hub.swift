@@ -943,8 +943,8 @@ struct ATHLTHArenaV3HomeView: View {
                     Text("Alt du deltar i. På ett sted.")
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
-                    Rectangle().fill(LinearGradient(colors: [Color(red: 0.58, green: 0.38, blue: 0.13),
-                        Color(red: 0.94, green: 0.79, blue: 0.45)], startPoint: .leading, endPoint: .trailing))
+                    Rectangle().fill(LinearGradient(colors: [ATHLTHTheme.planGoldInk,
+                        ATHLTHTheme.onDarkAccent], startPoint: .leading, endPoint: .trailing))
                         .frame(width: 36, height: 1.5).padding(.top, 8)
                 }
                 Spacer(minLength: 0)
@@ -980,7 +980,7 @@ struct ATHLTHArenaV3HomeView: View {
                         startPoint: .bottomLeading, endPoint: .topTrailing),
                         in: RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(Color(red: 0.82, green: 0.68, blue: 0.43).opacity(0.65), lineWidth: 0.7))
+                .strokeBorder(ATHLTHTheme.onDarkAccent.opacity(0.55), lineWidth: 0.7))
         }
         .buttonStyle(.plain)
     }

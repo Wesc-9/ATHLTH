@@ -145,13 +145,13 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
 
             if let start = workout.scheduledStart {
                 Label(
-                    start.formatted(date: .complete, time: .shortened),
+                    start.athlthText(date: .complete, time: .shortened),
                     systemImage: "calendar"
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             }
-            Text(shared ? tr("Train together", "Tren sammen") : tr(
+            Text(shared ? tr("Train Together", "Tren sammen") : tr(
                 "Scheduled separately from training programs",
                 "Planlagt utenfor treningsprogrammene"
             ))
@@ -180,7 +180,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
                 summaryMetric(title: tr("Duration", "Varighet"), value: ATHLTHPlannedWorkoutPresentation.duration(for: workout) ?? "—", symbol: "clock")
                 summaryMetric(title: tr("Distance / format", "Distanse / format"),
                     value: workout.targetDistanceKilometers.map { ATHLTHMetricText.kilometers($0) }
-                        ?? (shared ? tr("Train together", "Tren sammen") : tr("Individual", "Egen økt")), symbol: "map")
+                        ?? (shared ? tr("Train Together", "Tren sammen") : tr("Individual", "Egen økt")), symbol: "map")
                 if let start = workout.scheduledStart, Calendar.current.isDateInToday(start) {
                     Button { showingCheckIn = true } label: {
                         summaryMetric(title: tr("Check-in", "Innsjekk"), value: dailyEntry == nil ? tr("Check in", "Sjekk inn") : tr("Completed", "Registrert"),

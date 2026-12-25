@@ -7,14 +7,14 @@ enum ATHLTHStudioRecordedWorkouts {
     /// Only show a finish time when the recording actually contains one.
     /// Crossing midnight also includes the finish date to avoid ambiguity.
     static func timeRange(_ workout: WorkoutSummary) -> String {
-        let start = workout.startDate.formatted(date: .omitted, time: .shortened)
+        let start = workout.startDate.athlthText(date: .omitted, time: .shortened)
         guard workout.duration.isFinite, workout.duration > 0,
               workout.endDate > workout.startDate else { return start }
 
         let sameDay = Calendar.current.isDate(
             workout.startDate, inSameDayAs: workout.endDate
         )
-        let finish = workout.endDate.formatted(
+        let finish = workout.endDate.athlthText(
             date: sameDay ? .omitted : .abbreviated, time: .shortened
         )
         return "\(start)–\(finish)"

@@ -1,12 +1,24 @@
 import SwiftUI
 
-/// Studio styling intentionally stays independent of the existing iPhone cards.
+/// Studio follows the theme chosen in Settings, with the same tokens as iPhone.
+/// Computed, never stored: a stored colour would keep the theme it was first read in.
 enum ATHLTHStudioStyle {
-    static let canvas = Color(red: 0.985, green: 0.979, blue: 0.965)
+    static var canvas: Color { ATHLTHSidebarPalette.canvas }
     static let paper = Color.white
-    static let ink = Color(red: 0.19, green: 0.18, blue: 0.16)
-    static let gold = Color(red: 0.69, green: 0.54, blue: 0.32)
-    static let outline = Color(red: 0.88, green: 0.85, blue: 0.80)
+    static var ink: Color { ATHLTHTheme.primaryText }
+    /// Readable on light surfaces. Dark cards and photographs use `onDark`.
+    static var gold: Color { ATHLTHTheme.planGoldInk }
+    static var outline: Color { ATHLTHTheme.planGoldRule }
+    static var onDark: Color { ATHLTHTheme.onDarkAccent }
+    static var onDarkMuted: Color {
+        ATHLTHTheme.isMidnight ? Color(red: 0.66, green: 0.73, blue: 0.80) : Color(red: 0.68, green: 0.69, blue: 0.66)
+    }
+    static var darkCard: Color {
+        ATHLTHTheme.isMidnight ? ATHLTHTheme.accentDeep : Color(red: 0.105, green: 0.115, blue: 0.11)
+    }
+    static var darkCardLift: Color {
+        ATHLTHTheme.isMidnight ? ATHLTHTheme.accent : Color(red: 0.14, green: 0.155, blue: 0.14)
+    }
 }
 
 struct ATHLTHStudioMetricCard: View {

@@ -34,9 +34,14 @@ enum ATHLTHStudioReportRenderer {
 
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         let renderer = UIGraphicsPDFRenderer(bounds: page)
-        let ink = UIColor(red: 0.19, green: 0.18, blue: 0.16, alpha: 1)
-        let gold = UIColor(red: 0.69, green: 0.54, blue: 0.32, alpha: 1)
-        let muted = UIColor(red: 0.43, green: 0.41, blue: 0.38, alpha: 1)
+        // The report follows the chosen theme and language, like the app.
+        let ink = UIColor(ATHLTHStudioStyle.ink)
+        let gold = UIColor(ATHLTHStudioStyle.gold)
+        let muted = UIColor(ATHLTHTheme.mutedText)
+        let canvas = UIColor(ATHLTHStudioStyle.canvas)
+        func tr(_ english: String, _ norwegian: String) -> String {
+            ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+        }
 
         let minutes = rows.reduce(0.0) { $0 + $1.duration / 60 }
         let distance = rows.reduce(0.0) {
@@ -70,56 +75,59 @@ enum ATHLTHStudioReportRenderer {
 
             func header(_ pageNumber: Int) {
                 context.beginPage()
-                UIColor(red: 0.984, green: 0.976, blue: 0.96, alpha: 1).setFill()
+                canvas.setFill()
                 UIRectFill(page)
                 put("ATHLTH", 36, 26, size: 15, color: gold, bold: true)
                 put("YOUR BODY. YOUR DATA. YOUR PROGRESS.", 132, 31,
                     width: 350, size: 9, color: muted)
                 gold.setFill()
                 UIRectFill(CGRect(x: 36, y: 55, width: 523, height: 2))
-                put("PERSONAL TRAINING REPORT", 36, 72,
+                put(tr("PERSONAL TRAINING REPORT", "PERSONLIG TRENINGSRAPPORT"), 36, 72,
                     size: 23, bold: true)
-                put("\(from.formatted(date: .abbreviated, time: .omitted)) — " +
-                    now.formatted(date: .abbreviated, time: .omitted),
+                put("\(from.athlthText(date: .abbreviated, time: .omitted)) — " +
+                    now.athlthText(date: .abbreviated, time: .omitted),
                     36, 110, size: 11, color: muted)
-                put("Page \(pageNumber)", 492, 31, width: 70, size: 9, color: muted)
-                put("Generated locally from available recorded workouts. " +
-                    "Missing Health permission or data may affect coverage.",
+                put(tr("Page \(pageNumber)", "Side \(pageNumber)"), 492, 31, width: 70, size: 9, color: muted)
+                put(tr("Generated locally from available recorded workouts. Missing Health permission or data may affect coverage.",
+                       "Laget på enheten fra tilgjengelige registrerte økter. Manglende tilgang til Helse eller manglende data kan påvirke innholdet."),
                     36, 796, width: 525, size: 8, color: muted)
             }
 
             header(1)
-            put("WORKOUT SUMMARY", 36, 153, size: 12, color: gold, bold: true)
-            put("Recorded workouts", 36, 184, size: 11, color: muted)
+            put(tr("WORKOUT SUMMARY", "OPPSUMMERING"), 36, 153, size: 12, color: gold, bold: true)
+            put(tr("Recorded workouts", "Registrerte økter"), 36, 184, size: 11, color: muted)
             put("\(rows.count)", 195, 180, size: 16, bold: true)
-            put("Training time", 36, 218, size: 11, color: muted)
+            put(tr("Training time", "Treningstid"), 36, 218, size: 11, color: muted)
             put((ATHLTHMetricText.decimal(minutes / 60, digits: 1) + " " + ATHLTHMetricText.hourUnit), 195, 214,
                 size: 16, bold: true)
-            put("Distance", 36, 252, size: 11, color: muted)
+            put(tr("Distance", "Distanse"), 36, 252, size: 11, color: muted)
             put(ATHLTHMetricText.kilometers(distance, digits: 2), 195, 248,
                 size: 16, bold: true)
-            put("Running / strength", 36, 286, size: 11, color: muted)
+            put(tr("Running / strength", "Løping / styrke"), 36, 286, size: 11, color: muted)
             put("\(running.count) / \(strength.count)", 195, 282,
                 size: 16, bold: true)
 
-            put("PERIOD HIGHLIGHTS", 36, 332, size: 12, color: gold, bold: true)
+            put(tr("PERIOD HIGHLIGHTS", "HØYDEPUNKTER I PERIODEN"), 36, 332, size: 12, color: gold, bold: true)
             if let bestPace {
                 let rounded = Int(bestPace.rounded())
-                put("Best recorded run average pace in this period:",
+                put(tr("Best recorded run average pace in this period:",
+                       "Beste registrerte snittempo på en løpetur i perioden:"),
                     36, 362, size: 10, color: muted)
                 put(String(format: "%d:%02d min/km",
                            rounded / 60, rounded % 60), 36, 384,
                     size: 16, bold: true)
             } else {
-                put("Insufficient running data for a valid pace comparison.",
+                put(tr("Insufficient running data for a valid pace comparison.",
+                       "For lite løpedata til å sammenligne tempo."),
                     36, 364, width: 500, size: 10, color: muted)
             }
-            put("These are observations for the selected dates, not lifetime " +
-                "personal records, clinical recovery results or injury forecasts.",
+            put(tr("These are observations for the selected dates, not lifetime personal records, clinical recovery results or injury forecasts.",
+                   "Dette er observasjoner for valgt periode, ikke personlige rekorder, medisinske vurderinger eller varsler om skade."),
                 36, 430, width: 518, size: 10, color: muted)
 
             guard includeDetails else {
-                put("Workout-by-workout details were excluded by your selection.",
+                put(tr("Workout-by-workout details were excluded by your selection.",
+                       "Du valgte å ikke ta med detaljer om hver økt."),
                     36, 478, width: 520, size: 10, color: muted)
                 return
             }
@@ -130,13 +138,13 @@ enum ATHLTHStudioReportRenderer {
             let pageSize = 22
             for offset in stride(from: 0, to: rows.count, by: pageSize) {
                 header(2 + offset / pageSize)
-                put("RECORDED SESSIONS", 36, 153, size: 13, color: gold, bold: true)
-                put("Date", 36, 189, size: 10, bold: true)
-                put("Activity", 145, 189, size: 10, bold: true)
-                put("Time", 302, 189, size: 10, bold: true)
-                put("Distance", 375, 189, size: 10, bold: true)
+                put(tr("RECORDED SESSIONS", "REGISTRERTE ØKTER"), 36, 153, size: 13, color: gold, bold: true)
+                put(tr("Date", "Dato"), 36, 189, size: 10, bold: true)
+                put(tr("Activity", "Aktivitet"), 145, 189, size: 10, bold: true)
+                put(tr("Time", "Tid"), 302, 189, size: 10, bold: true)
+                put(tr("Distance", "Distanse"), 375, 189, size: 10, bold: true)
                 if includeEnergy {
-                    put("Energy", 467, 189, size: 10, bold: true)
+                    put(tr("Energy", "Energi"), 467, 189, size: 10, bold: true)
                 }
                 for (index, row) in rows.dropFirst(offset).prefix(pageSize).enumerated() {
                     let y = CGFloat(217 + index * 24)
@@ -144,10 +152,10 @@ enum ATHLTHStudioReportRenderer {
                         UIColor.white.withAlphaComponent(0.65).setFill()
                         UIRectFill(CGRect(x: 34, y: y - 3, width: 526, height: 23))
                     }
-                    put(row.startDate.formatted(date: .abbreviated,
+                    put(row.startDate.athlthText(date: .abbreviated,
                                                 time: .omitted),
                         36, y, width: 105, size: 9)
-                    put(row.activity.rawValue, 145, y, width: 150, size: 9)
+                    put(HomeCompletedWorkoutPresentation.title(for: row.activity), 145, y, width: 150, size: 9)
                     put("\(Int(row.duration / 60)) min",
                         302, y, width: 70, size: 9)
                     put(row.distanceKilometers.map {

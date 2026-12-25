@@ -11,8 +11,9 @@ struct ATHLTHStudioPrivateGhostSpectatorCard: View {
     @State private var following = true
 
     private let runnerInk = Color(red: 0.13, green: 0.22, blue: 0.33)
+    // Runner blue and Ghost amber tell the two apart on the map in every theme.
     private let ghostAmber = Color(red: 0.77, green: 0.48, blue: 0.23)
-    private let cream = Color(red: 0.978, green: 0.972, blue: 0.96)
+    private let cream = ATHLTHStudioStyle.canvas
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -48,7 +49,7 @@ struct ATHLTHStudioPrivateGhostSpectatorCard: View {
                 ))
                 Text(
                     Date(timeIntervalSince1970: snapshot.capturedAtEpoch)
-                        .formatted(date: .omitted, time: .standard)
+                        .athlthText(date: .omitted, time: .standard)
                 )
             }
             .font(.caption2)

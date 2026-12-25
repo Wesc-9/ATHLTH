@@ -278,7 +278,7 @@ private struct ATHLTHPTProfileBadgeView: View {
                 HStack(spacing: 5) {
                     Label("PT", systemImage: "checkmark.seal.fill")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(red: 0.92, green: 0.78, blue: 0.48))
+                        .foregroundStyle(ATHLTHTheme.onDarkAccent)
                     Button {
                         if eligible { showingRating = true }
                     } label: {

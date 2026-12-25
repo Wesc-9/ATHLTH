@@ -542,6 +542,8 @@ struct HomeActiveFriendsStrip: View {
     var showsAll: Bool = false
     var showsFriendsOnlyHeading: Bool = false
     var compactHome: Bool = false
+    /// Room below the names. iPad stands the row at the bottom of a taller column.
+    var compactBottomInset: CGFloat = 4
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var social: SocialStore
@@ -754,7 +756,8 @@ struct HomeActiveFriendsStrip: View {
             }
         }
         .padding(.horizontal, ATHLTHFriendsStripLayout.compactHorizontalInset)
-        .padding(.vertical, 4)
+        .padding(.top, max(4, compactBottomInset - 2))
+        .padding(.bottom, compactBottomInset)
         // The width on offer, never the width of the friends themselves. The
         // row otherwise measures its own size and stays wider than its place.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -834,7 +837,7 @@ struct HomeActiveFriendsStrip: View {
                                 .toolbar(.visible, for: .navigationBar)
                             )
                         } label: {
-                            Label(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"), systemImage: "chevron.right")
+                            ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         }.buttonStyle(.plain)
@@ -1249,7 +1252,7 @@ private struct HomeFriendQuickActionsPopover: View {
         .padding(14)
         .frame(width: 328)
         .background(
-            Color(red: 0.995, green: 0.99, blue: 0.978),
+            ATHLTHTheme.card,
             in: RoundedRectangle(cornerRadius: 25, style: .continuous)
         )
         .presentationBackground(.clear)

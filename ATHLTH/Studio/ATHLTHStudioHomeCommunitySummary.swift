@@ -268,7 +268,7 @@ struct ATHLTHStudioHomeCommunitySummary: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(ink)
                                     .lineLimit(2)
-                                Text(event.startsAt.formatted(
+                                Text(event.startsAt.athlthText(
                                     .dateTime.weekday(.wide).day().month(.abbreviated).hour().minute()
                                 ))
                                 .font(.caption)
@@ -291,7 +291,7 @@ struct ATHLTHStudioHomeCommunitySummary: View {
             HStack(spacing: 11) {
                 symbolTile("figure.run")
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("Train together", "Tren sammen"))
+                    Text(tr("Train Together", "Tren sammen"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)
                     Text(social.mutualFollows.isEmpty

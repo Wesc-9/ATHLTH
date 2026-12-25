@@ -42,7 +42,7 @@ struct ATHLTHStrengthCompletedHeroCard: View {
 
     private let ink = Color(red: 0.14, green: 0.15, blue: 0.16)
     private let secondaryInk = Color(red: 0.35, green: 0.38, blue: 0.42)
-    private let warmAccent = Color(red: 0.48, green: 0.34, blue: 0.21)
+    private let warmAccent = ATHLTHTheme.planGoldInk
     private let muscleAccent = Color(red: 0.82, green: 0.44, blue: 0.22)
 
     private var focus: String {
@@ -142,7 +142,7 @@ struct ATHLTHStrengthCompletedHeroCard: View {
                         stops: [
                             .init(color: Color.white.opacity(recentActivityStrip ? 0.30 : 0.64), location: 0),
                             .init(color: Color.white.opacity(recentActivityStrip ? 0.22 : 0.36), location: 0.42),
-                            .init(color: Color(red: 0.98, green: 0.97, blue: 0.95)
+                            .init(color: ATHLTHTheme.canvasTop
                                 .opacity(recentActivityStrip ? 0.52 : 0.79), location: 1)
                         ],
                         startPoint: .topLeading,

@@ -5860,7 +5860,7 @@ struct CommunityGroupDetailView: View {
                     NavigationLink {
                         CommunityGroupMembersView(group: currentGroup)
                     } label: {
-                        Label(ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"), systemImage: "chevron.right")
+                        ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.accentInk)
                             .frame(minHeight: 44)

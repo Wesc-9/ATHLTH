@@ -1188,7 +1188,7 @@ struct ATHLTHGymModeDisplay: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let canvas = Color(red: 0.07, green: 0.075, blue: 0.085)
-    static let gold = Color(red: 0.84, green: 0.72, blue: 0.49)
+    static var gold: Color { ATHLTHTheme.onDarkAccent }
     private let panel = Color(red: 0.13, green: 0.14, blue: 0.16)
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -1483,7 +1483,7 @@ private struct ATHLTHGymExercisePanel: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(LinearGradient(colors: [Color(red: 0.16, green: 0.15, blue: 0.14),
+        .background(LinearGradient(colors: [ATHLTHTheme.isMidnight ? ATHLTHTheme.accentDeep : Color(red: 0.16, green: 0.15, blue: 0.14),
                                             Color(red: 0.10, green: 0.11, blue: 0.13)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 26))

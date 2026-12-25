@@ -143,7 +143,7 @@ struct ATHLTHTrainBlockEditorView: View {
                         .foregroundStyle(ink)
                         .padding(14)
                         .background(
-                            Color(red: 0.98, green: 0.94, blue: 0.88),
+                            ATHLTHTheme.planPaleGold.opacity(0.6),
                             in: RoundedRectangle(cornerRadius: 12)
                         )
                     }

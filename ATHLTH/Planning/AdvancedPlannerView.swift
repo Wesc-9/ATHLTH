@@ -281,7 +281,7 @@ struct AdvancedPlannerView: View {
                                 Text("PLANLAGT ØKT")
                                     .font(.system(size: 10, weight: .semibold))
                                     .tracking(2)
-                                    .foregroundStyle(Color(red: 0.52, green: 0.39, blue: 0.22))
+                                    .foregroundStyle(ATHLTHTheme.planGoldInk)
                                 Text(workout.title)
                                     .font(.system(size: 30, weight: .semibold, design: .serif))
                                     .foregroundStyle(ATHLTHTheme.primaryText)
@@ -301,7 +301,7 @@ struct AdvancedPlannerView: View {
                                         .font(.caption.weight(.medium))
                                 }
                             }
-                            .foregroundStyle(Color(red: 0.49, green: 0.36, blue: 0.19))
+                            .foregroundStyle(ATHLTHTheme.planGoldInk)
 
                             ATHLTHReleasePlanTimeline(workout: workout)
 
@@ -314,14 +314,14 @@ struct AdvancedPlannerView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 15)
                                     .foregroundStyle(.white)
-                                    .background(Color(red: 0.55, green: 0.40, blue: 0.22),
+                                    .background(ATHLTHTheme.planGoldInk,
                                                 in: RoundedRectangle(cornerRadius: 15))
                             }
                             .buttonStyle(.plain)
                         }
                         .padding(20)
                     }
-                    .background(Color(red: 0.985, green: 0.979, blue: 0.965).ignoresSafeArea())
+                    .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
                     .navigationTitle("Øktoversikt")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -1629,7 +1629,7 @@ struct AdvancedPlannerView: View {
                         Text("DAGENS PLAN")
                             .font(.system(size: 10, weight: .semibold))
                             .tracking(2)
-                            .foregroundStyle(Color(red: 0.52, green: 0.39, blue: 0.22))
+                            .foregroundStyle(ATHLTHTheme.planGoldInk)
                         Text(displayDayTitle(day, week: week, plan: plan))
                             .font(.system(size: 25, weight: .semibold, design: .serif))
                             .foregroundStyle(ATHLTHTheme.primaryText)
@@ -1645,10 +1645,10 @@ struct AdvancedPlannerView: View {
                     } label: {
                         Label("Legg til", systemImage: "plus")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color(red: 0.42, green: 0.32, blue: 0.20))
+                            .foregroundStyle(ATHLTHTheme.planGoldInk)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
-                            .background(Color(red: 0.95, green: 0.92, blue: 0.86),
+                            .background(ATHLTHTheme.planPaleGold.opacity(0.6),
                                         in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -1665,7 +1665,7 @@ struct AdvancedPlannerView: View {
                             .foregroundStyle(ATHLTHTheme.primaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(18)
-                            .background(Color(red: 0.97, green: 0.96, blue: 0.94),
+                            .background(ATHLTHTheme.surfaceStone,
                                         in: RoundedRectangle(cornerRadius: 18))
                     }
                     .buttonStyle(.plain)
@@ -1679,12 +1679,12 @@ struct AdvancedPlannerView: View {
                                         .foregroundStyle(ATHLTHTheme.mutedText)
                                         .frame(width: 48, alignment: .leading)
                                     Circle()
-                                        .strokeBorder(Color(red: 0.60, green: 0.44, blue: 0.25), lineWidth: 2)
+                                        .strokeBorder(ATHLTHTheme.planGoldInk, lineWidth: 2)
                                         .background(Circle().fill(Color.white))
                                         .frame(width: 10, height: 10)
                                     if index < ordered.count - 1 {
                                         Rectangle()
-                                            .fill(Color(red: 0.76, green: 0.70, blue: 0.60))
+                                            .fill(ATHLTHTheme.planGoldRule)
                                             .frame(width: 1, height: 18)
                                     }
                                 }
@@ -1727,7 +1727,7 @@ struct AdvancedPlannerView: View {
                             )
                     )
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.50, green: 0.36, blue: 0.20))
+                    .foregroundStyle(ATHLTHTheme.planGoldInk)
                 }
 
                 VStack(spacing: 0) {
@@ -1821,7 +1821,7 @@ struct AdvancedPlannerView: View {
                         .buttonStyle(.plain)
 
                         if index < week.days.count - 1 {
-                            Divider().overlay(Color(red: 0.82, green: 0.78, blue: 0.72).opacity(0.5))
+                            Divider().overlay(ATHLTHTheme.planGoldRule.opacity(0.6))
                         }
                     }
                 }
@@ -11504,9 +11504,9 @@ private extension String {
 // Restrained ivory/stone/gold palette avoids category-based pastel cards.
 private struct ATHLTHReleasePlanTimeline: View {
     let workout: PlannedSession
-    private let bronze = Color(red: 0.49, green: 0.36, blue: 0.19)
-    private let paper = Color(red: 0.975, green: 0.967, blue: 0.949)
-    private let line = Color(red: 0.77, green: 0.72, blue: 0.64)
+    private let bronze = ATHLTHTheme.planGoldInk
+    private let paper = ATHLTHPlanDesign.warmSurface
+    private let line = ATHLTHTheme.planGoldRule
 
     var body: some View {
         // Legacy strength / running plans may have exercises or run phases
@@ -11525,7 +11525,7 @@ private struct ATHLTHReleasePlanTimeline: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(bronze)
                                 .frame(width: 28, height: 28)
-                                .background(Color(red: 0.94, green: 0.92, blue: 0.88), in: Circle())
+                                .background(ATHLTHTheme.planPaleGold.opacity(0.6), in: Circle())
                             if index < blocks.count - 1 {
                                 Rectangle().fill(line).frame(width: 1, height: 16)
                             }
@@ -11552,7 +11552,7 @@ private struct ATHLTHReleasePlanTimeline: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(block.kind == .rest
-                        ? Color(red: 0.952, green: 0.931, blue: 0.894)
+                        ? ATHLTHTheme.planPaleGold.opacity(0.5)
                         : Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 11))
                     .padding(.bottom, 5)
                 }

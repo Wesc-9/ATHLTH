@@ -559,7 +559,7 @@ struct ATHLTHTournamentLiveDetailView: View {
                 Text((current.displayFormatTitle + " · " + statusLabel).uppercased())
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.8)
-                    .foregroundStyle(Color(red: 0.92, green: 0.83, blue: 0.65))
+                    .foregroundStyle(ATHLTHTheme.onDarkAccent)
                 Text(current.title)
                     .font(.system(size: 33, weight: .regular, design: .serif))
                     .foregroundStyle(.white)

@@ -90,7 +90,7 @@ struct ATHLTHStudioPlanSyncPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if let date = sync.lastSuccessfulSync {
                             Text(tr("Last successful check: ", "Sist kontrollert: ") +
-                                 date.formatted(date: .abbreviated, time: .shortened))
+                                 date.athlthText(date: .abbreviated, time: .shortened))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

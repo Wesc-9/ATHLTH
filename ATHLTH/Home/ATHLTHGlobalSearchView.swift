@@ -28,7 +28,7 @@ enum ATHLTHGlobalSearchScope: String, CaseIterable, Identifiable {
                 norwegian: "Brukere"
             )
         case .library:
-            return ATHLTHLocalization.choose(english: "Training library", norwegian: "Treningsbibliotek")
+            return ATHLTHLocalization.choose(english: "Library", norwegian: "Bibliotek")
         case .exercises:
             return ATHLTHLocalization.format(
                 english: "Exercises",

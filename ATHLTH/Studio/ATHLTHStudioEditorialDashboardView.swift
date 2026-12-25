@@ -95,6 +95,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
     let onOpenNotifications: () -> Void
     let onOpenWorkout: (ATHLTHStudioSchedule.Occurrence) -> Void
     let onStartWorkout: (ATHLTHStudioSchedule.Occurrence) -> Void
+    let onStartActivity: (WorkoutKind) -> Void
     let onSendToWatch: (ATHLTHStudioSchedule.Occurrence) -> Void
     let onStartAfter: (ATHLTHStudioSchedule.Occurrence, TimeInterval) -> Void
     @Binding var focusedPlanningDate: Date?
@@ -120,7 +121,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
     @State private var homeProjection: ATHLTHStudioHomeProjection?
     @State private var pendingProjectionTask: Task<Void, Never>?
 
-    private let cream = Color(red: 0.984, green: 0.978, blue: 0.966)
+    private var cream: Color { ATHLTHStudioStyle.canvas }
     private var ink: Color { ATHLTHTheme.primaryText }
     private var bronze: Color { ATHLTHTheme.planGoldInk }
     private var outline: Color { ATHLTHTheme.planGoldRule }
@@ -469,7 +470,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                     Text("A T H L T H")
                         .font(.caption.weight(.semibold))
                         .tracking(2.6)
-                        .foregroundStyle(Color(red: 0.88, green: 0.70, blue: 0.43))
+                        .foregroundStyle(ATHLTHStudioStyle.onDark)
 
                     Text(tr("Your training plan", "Din treningsplan"))
                         .font(.system(size: geometry.size.width < 620 ? 33 : 47,
@@ -480,7 +481,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                         .shadow(color: .black.opacity(0.2), radius: 4)
 
                     Rectangle()
-                        .fill(Color(red: 0.83, green: 0.64, blue: 0.36))
+                        .fill(ATHLTHStudioStyle.onDark)
                         .frame(width: 55, height: 3)
                         .padding(.top, 1)
 
@@ -571,7 +572,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                     .foregroundStyle(ink)
                 Spacer(minLength: 8)
                 if let next {
-                    Text(next.date.formatted(
+                    Text(next.date.athlthText(
                         .dateTime.weekday(.abbreviated).day().month(.abbreviated)
                     ))
                     .font(.caption.weight(.semibold))
@@ -630,8 +631,10 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                // The week calendar already offers planning; avoid a duplicate
-                // call to action in the compact, empty next-session card.
+                .fixedSize(horizontal: false, vertical: true)
+                // The week calendar already offers planning, so this empty
+                // card offers the other choice: start something now.
+                startTiles
                 Spacer(minLength: 0)
             }
         }
@@ -641,6 +644,50 @@ struct ATHLTHStudioEditorialDashboardView: View {
         .overlay(RoundedRectangle(cornerRadius: 20)
             .stroke(outline.opacity(0.45), lineWidth: 0.6))
         .accessibilityIdentifier("athlth-ipad-next-workout")
+    }
+
+    /// The same quick starts as on iPhone. Setup, permissions and a workout
+    /// already in progress are handled by the shared Train flow.
+    private var startTiles: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 9) {
+            Text(tr("Start now", "Start nå"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(bronze)
+                .accessibilityAddTraits(.isHeader)
+            layout {
+                startTile(.running, tr("Running", "Løping"))
+                startTile(.strength, tr("Strength", "Styrke"))
+                startTile(.walking, tr("Walk", "Gåtur"))
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func startTile(_ kind: WorkoutKind, _ title: String) -> some View {
+        Button { onStartActivity(kind) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: kind.systemImage)
+                    .font(.system(size: 20, weight: .medium))
+                    .frame(height: 24)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 14)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(.white)
+            .padding(13)
+            .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+            .background(ATHLTHTheme.primaryAction,
+                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 15))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Start " + title.lowercased())
+        .accessibilityIdentifier("athlth-ipad-start-" + kind.rawValue)
     }
 
     private func weekCard(_ week: ATHLTHStudioHomeWeek.Snapshot,
@@ -660,9 +707,9 @@ struct ATHLTHStudioEditorialDashboardView: View {
                         .font(.system(size: 23, weight: .medium, design: .serif))
                         .foregroundStyle(ink)
                     let range = ATHLTHStudioHomeWeek.weekRange(containing: selectedDate)
-                    Text(range.start.formatted(.dateTime.day().month(.abbreviated)) +
+                    Text(range.start.athlthText(.dateTime.day().month(.abbreviated)) +
                          " – " +
-                         range.end.formatted(.dateTime.day().month(.abbreviated)))
+                         range.end.athlthText(.dateTime.day().month(.abbreviated)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -823,7 +870,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(outline, lineWidth: 1))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(day.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                Text(day.date.athlthText(.dateTime.weekday(.wide).day().month(.wide)))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(bronze)
                 Text(weekSelectionSummary(day, isPast: isPast))
@@ -852,7 +899,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 HStack(spacing: 4) {
                     compactFinishedRow(
                         title: entry.workout.title,
-                        time: entry.workout.scheduledStart?.formatted(date: .omitted, time: .shortened),
+                        time: entry.workout.scheduledStart?.athlthText(date: .omitted, time: .shortened),
                         duration: entry.workout.durationMinutes.map { "\($0) min" },
                         status: isPast ? tr("Not completed", "Ikke fullført") : ATHLTHStudioSharedWorkoutStatus.isShared(entry.workout) ? tr("Shared workout", "Fellesøkt") : tr("Planned", "Planlagt"),
                         symbol: entry.workout.kind.systemImage,
@@ -896,8 +943,8 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 let ids = linkedRecordingIDs(for: entry)
                 let recording = day.recorded.first { ids.contains($0.id) }
                 let time = recording.map(ATHLTHStudioRecordedWorkouts.timeRange)
-                    ?? receipt?.startedAt.formatted(date: .omitted, time: .shortened)
-                    ?? entry.workout.scheduledStart?.formatted(date: .omitted, time: .shortened)
+                    ?? receipt?.startedAt.athlthText(date: .omitted, time: .shortened)
+                    ?? entry.workout.scheduledStart?.athlthText(date: .omitted, time: .shortened)
                 let duration: String? = {
                     if let recording { return "\(Int(recording.duration / 60)) min" }
                     if let receipt, let end = receipt.endedAt, end >= receipt.startedAt {
@@ -944,7 +991,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
         case .walking, .hiking: return ATHLTHPlannedWorkoutType.walking.title
         case .cycling: return ATHLTHPlannedWorkoutType.cycling.title
         case .yoga: return tr("Yoga", "Yoga")
-        default: return workout.activity.rawValue.capitalized
+        default: return HomeCompletedWorkoutPresentation.title(for: workout.activity)
         }
     }
 
@@ -1062,7 +1109,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                          identifier: "library", action: onOpenWorkoutLibrary)
         planningShortcut(tr("Coach", "Coach"), symbol: "sparkles",
                          identifier: "coach", action: onOpenCoach)
-        planningShortcut(tr("Train together", "Tren sammen"), symbol: "person.2",
+        planningShortcut(tr("Train Together", "Tren sammen"), symbol: "person.2",
                          identifier: "together", action: onOpenTrainTogether)
     }
 
@@ -1113,7 +1160,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
             day.planned.count > 1 ? pluralWorkoutLabel :
             planned?.workout.title ??
             (isRest ? tr("Rest day", "Hviledag") :
-             firstRecorded?.activity.rawValue.capitalized ??
+             firstRecorded.map { recordedActivityTitle($0) } ??
              tr("No workout", "Ingen økt"))
         let iconName: String =
             (isPlanCompleted || (planned == nil && firstRecorded != nil))
@@ -1129,7 +1176,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
         } label: {
             VStack(spacing: 8) {
                 HStack {
-                    Text(day.date.formatted(.dateTime.weekday(.abbreviated)))
+                    Text(day.date.athlthText(.dateTime.weekday(.abbreviated)))
                         .font(.caption)
                     Spacer(minLength: 3)
                     if isToday {
@@ -1137,7 +1184,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
                             .frame(width: 5, height: 5)
                     }
                 }
-                Text(day.date.formatted(.dateTime.day()))
+                Text(day.date.athlthText(.dateTime.day()))
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
                 Spacer(minLength: 0)
@@ -1188,7 +1235,7 @@ struct ATHLTHStudioEditorialDashboardView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            day.date.formatted(date: .complete, time: .omitted) + ", " +
+            day.date.athlthText(date: .complete, time: .omitted) + ", " +
             shortLabel
         )
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1536,14 +1583,15 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 }.frame(maxWidth: .infinity, minHeight: 98, alignment: .leading)
             } else if hasHealth, let diagnostics = health.recovery.diagnostics {
                 VStack(alignment: .leading, spacing: 7) {
-                    Label(tr("Building your baseline", "Kartlegger dagsformen"),
-                          systemImage: "chart.xyaxis.line")
+                    Text(missingReadinessTitle(diagnostics))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)
-                    Text("\(diagnostics.completeDays)/\(diagnostics.requiredDays) " +
-                         tr("complete days", "dager med fullstendige data"))
+                        .fixedSize(horizontal: false, vertical: true)
+                    // The same explanation as iPhone: which readings are missing.
+                    Text(health.recovery.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, minHeight: 98,
                        alignment: .leading)
@@ -1609,6 +1657,17 @@ struct ATHLTHStudioEditorialDashboardView: View {
                 .allowsHitTesting(false)
         }
         .accessibilityIdentifier("athlth-ipad-readiness-compact")
+    }
+
+    /// Enough days on file does not mean there is a score: that also needs
+    /// sleep, HRV and resting heart rate from the last two days.
+    private func missingReadinessTitle(_ diagnostics: RecoveryReadinessDiagnostics) -> String {
+        if !diagnostics.failedSignals.isEmpty {
+            return tr("Could not read health data", "Fikk ikke lest helsedata")
+        }
+        return diagnostics.completeDays >= diagnostics.requiredDays
+            ? tr("Needs new readings", "Mangler nye målinger")
+            : tr("Building your baseline", "Kartlegger dagsformen")
     }
 
     private func displayReading(_ metric: ATHLTHInsightHealthMetric, fallback: String) -> String {
@@ -1689,7 +1748,8 @@ private struct StudioHomeCalendarAndFriendsColumn: View {
             HomeActiveFriendsStrip(
                 isActive: isActive,
                 showsFriendsOnlyHeading: true,
-                compactHome: true
+                compactHome: true,
+                compactBottomInset: 12
             )
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("athlth-ipad-home-friends")
@@ -1739,7 +1799,7 @@ private struct ATHLTHStudioHomeAgendaCard: View {
                 Text(tr("Calendar", "Kalender")).font(.system(size: 23, weight: .medium, design: .serif))
                 Spacer()
                 Button { all = true } label: {
-                    Label(tr("See all", "Se alle"), systemImage: "chevron.right")
+                    ATHLTHTrailingChevronLabel(title: tr("See all", "Se alle"))
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHStudioStyle.gold)
                 }.buttonStyle(.plain)
             }
@@ -1794,8 +1854,8 @@ private struct ATHLTHStudioHomeAgendaCard: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                 if index == 0 || rows[index - 1].day != entry.day {
-                    Text((Calendar.current.isDateInToday(entry.day) ? tr("Today", "I dag") : entry.day.formatted(.dateTime.weekday(.wide)).capitalized)
-                         + " · " + entry.day.formatted(.dateTime.day().month(.abbreviated)))
+                    Text((Calendar.current.isDateInToday(entry.day) ? tr("Today", "I dag") : entry.day.athlthText(.dateTime.weekday(.wide)).capitalized)
+                         + " · " + entry.day.athlthText(.dateTime.day().month(.abbreviated)))
                         .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 }
                 row(entry, inSheet: inSheet)
@@ -1844,7 +1904,7 @@ private struct ATHLTHStudioHomeAgendaCard: View {
     }
     private func line(_ title: String, time: Date?, symbol: String, cancelled: Bool = false) -> some View {
         HStack(spacing: 9) {
-            Text(time?.formatted(date: .omitted, time: .shortened) ?? "—")
+            Text(time?.athlthText(date: .omitted, time: .shortened) ?? "—")
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 .lineLimit(1).minimumScaleFactor(0.75).frame(width: 50, alignment: .leading)
             Image(systemName: symbol).foregroundStyle(ATHLTHStudioStyle.gold).frame(width: 20)

@@ -59,7 +59,7 @@ struct ATHLTHStudioHistoryView: View {
                 && (activityFilter.isEmpty || workout.activity.rawValue == activityFilter)
                 && (query.isEmpty || workout.activity.rawValue.localizedCaseInsensitiveContains(query)
                     || workout.studioActivityTitle.localizedCaseInsensitiveContains(query)
-                    || workout.startDate.formatted(date: .abbreviated, time: .omitted).localizedCaseInsensitiveContains(query))
+                    || workout.startDate.athlthText(date: .abbreviated, time: .omitted).localizedCaseInsensitiveContains(query))
             }
         }
     }
@@ -157,7 +157,7 @@ struct ATHLTHStudioHistoryView: View {
                                 .frame(width: 32)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(workout.studioActivityTitle).font(.headline)
-                                Text(workout.startDate.formatted(
+                                Text(workout.startDate.athlthText(
                                     date: .abbreviated, time: .shortened
                                 ))
                                 .font(.caption).foregroundStyle(.secondary)
@@ -366,7 +366,7 @@ struct ATHLTHStudioHistoryView: View {
             return String(format: "%d:%02d /km", rounded / 60, rounded % 60)
         }()
         return VStack(alignment: .leading, spacing: 9) {
-            Text(workout.startDate.formatted(
+            Text(workout.startDate.athlthText(
                 date: .abbreviated, time: .shortened
             ))
             .font(.subheadline.weight(.semibold))

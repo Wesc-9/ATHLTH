@@ -19,8 +19,10 @@ struct ATHLTHStudioPlannerHomeView: View {
 
     private let ink = ATHLTHStudioStyle.ink
     private let gold = ATHLTHStudioStyle.gold
-    private let dark = Color(red: 0.105, green: 0.115, blue: 0.11)
-    private let muted = Color(red: 0.63, green: 0.64, blue: 0.61)
+    // The active plan card is dark, so it needs the light accent.
+    private let onDark = ATHLTHStudioStyle.onDark
+    private let dark = ATHLTHStudioStyle.darkCard
+    private let muted = ATHLTHStudioStyle.onDarkMuted
 
     var body: some View {
         GeometryReader { geometry in
@@ -107,7 +109,7 @@ struct ATHLTHStudioPlannerHomeView: View {
             RoundedRectangle(cornerRadius: 25, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [dark, Color(red: 0.14, green: 0.155, blue: 0.14)],
+                        colors: [dark, ATHLTHStudioStyle.darkCardLift],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -256,7 +258,7 @@ struct ATHLTHStudioPlannerHomeView: View {
 
                 ProgressView(value: fraction)
                     .progressViewStyle(.linear)
-                    .tint(gold)
+                    .tint(onDark)
 
                 Text(ATHLTHLocalization.choose(
                     english: "\(actual.totalCompleted) of \(actual.totalPlanned) planned workouts completed",
@@ -294,7 +296,7 @@ struct ATHLTHStudioPlannerHomeView: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "calendar")
-                    .foregroundStyle(gold)
+                    .foregroundStyle(onDark)
                     .accessibilityHidden(true)
                 Text(planPeriod(plan))
                     .lineLimit(1)
@@ -308,7 +310,7 @@ struct ATHLTHStudioPlannerHomeView: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: next.session.kind.systemImage)
                         .font(.system(size: 16))
-                        .foregroundStyle(gold)
+                        .foregroundStyle(onDark)
                         .frame(width: 31, height: 31)
                         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
 
@@ -328,7 +330,7 @@ struct ATHLTHStudioPlannerHomeView: View {
 
                     Spacer(minLength: 4)
 
-                    Text(next.date.formatted(.dateTime.day().month(.abbreviated)))
+                    Text(next.date.athlthText(.dateTime.day().month(.abbreviated)))
                         .font(.caption)
                         .foregroundStyle(Color.white.opacity(0.75))
                         .lineLimit(1)
@@ -387,13 +389,12 @@ struct ATHLTHStudioPlannerHomeView: View {
             Spacer()
 
             Button(action: onOpenMyPlans) {
-                Label(
-                    ATHLTHLocalization.choose(
+                ATHLTHTrailingChevronLabel(
+                    title: ATHLTHLocalization.choose(
                         english: "View my plans", norwegian: "Se mine planer"
                     ),
-                    systemImage: "arrow.right"
+                    symbol: "arrow.right"
                 )
-                .labelStyle(.titleAndIcon)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(dark)
                 .padding(.horizontal, 18)
@@ -409,7 +410,7 @@ struct ATHLTHStudioPlannerHomeView: View {
     private func statusPill(_ title: String) -> some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(gold)
+                .fill(onDark)
                 .frame(width: 7, height: 7)
             Text(title)
                 .font(.system(size: 10, weight: .semibold))
@@ -446,9 +447,9 @@ struct ATHLTHStudioPlannerHomeView: View {
                 english: "Start date not set", norwegian: "Startdato er ikke satt"
             )
         }
-        let startText = start.formatted(.dateTime.day().month(.abbreviated).year())
+        let startText = start.athlthText(.dateTime.day().month(.abbreviated).year())
         if let end = session.trainingPlanEndDate(plan) {
-            return "\(startText) – \(end.formatted(.dateTime.day().month(.abbreviated).year()))"
+            return "\(startText) – \(end.athlthText(.dateTime.day().month(.abbreviated).year()))"
         }
         return startText
     }
@@ -519,7 +520,7 @@ struct ATHLTHStudioPlannerHomeView: View {
                     libraryRow(
                         number: String(format: "%02d", index + 1),
                         title: record.draft.title,
-                        subtitle: record.draft.savedAt.formatted(date: .abbreviated, time: .shortened),
+                        subtitle: record.draft.savedAt.athlthText(date: .abbreviated, time: .shortened),
                         action: { onOpenDraft(record) }
                     )
                 }

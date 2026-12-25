@@ -57,7 +57,7 @@ struct ATHLTHStudioWorkoutInspectionView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text(workout.studioActivityTitle)
                     .font(.title2.weight(.semibold))
-                Text(workout.startDate.formatted(date: .complete, time: .shortened))
+                Text(workout.startDate.athlthText(date: .complete, time: .shortened))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 

@@ -1569,8 +1569,10 @@ struct HomeHealthMetricDetailView:
         String {
         switch kind {
         case .sleep:
-            return
-                "Registrert søvn fra Apple Health."
+            return ATHLTHLocalization.choose(
+                english: "Recorded sleep from Apple Health.",
+                norwegian: "Registrert søvn fra Apple Health."
+            )
         case .steps:
             return ATHLTHLocalization.choose(
                 english: "Recorded steps from Apple Health.",
@@ -3699,9 +3701,9 @@ private struct HomeWeeklyProgressDaySheet: View {
 
                     Image(systemName: "calendar.badge.minus")
                         .font(.system(size: 24, weight: .medium))
-                        .foregroundStyle(Color(red: 0.56, green: 0.37, blue: 0.24))
+                        .foregroundStyle(ATHLTHTheme.planGoldInk)
                         .frame(width: 58, height: 58)
-                        .background(Color(red: 0.97, green: 0.94, blue: 0.89), in: Circle())
+                        .background(ATHLTHTheme.planPaleGold.opacity(0.55), in: Circle())
 
                     VStack(spacing: 8) {
                         Text(ATHLTHLocalization.choose(

@@ -110,6 +110,15 @@ enum ATHLTHTheme {
     static var premiumGoldSoft: Color { premiumGold.opacity(0.14) }
     static var champagne: Color { isMidnight ? paletteColor(0xB7CFE6) : Color(red: 0.93, green: 0.87, blue: 0.76) }
     static var champagneSoft: Color { champagne.opacity(0.18) }
+    /// Small labels and lines on photographs and dark cards.
+    static var onDarkAccent: Color { isMidnight ? paletteColor(0xB7CFE6) : Color(red: 0.92, green: 0.80, blue: 0.56) }
+    /// Shades of the plan accent for charts with several parts, strongest first.
+    static var accentShades: [Color] {
+        isMidnight
+            ? [planGoldInk, paletteColor(0x5F7D9C), paletteColor(0xA4BBD2), paletteColor(0x43607D), paletteColor(0xCAD8E6)]
+            : [planGoldInk, Color(red: 0.70, green: 0.59, blue: 0.40), Color(red: 0.83, green: 0.77, blue: 0.65),
+               Color(red: 0.49, green: 0.45, blue: 0.39), Color(red: 0.88, green: 0.82, blue: 0.70)]
+    }
     static let vitality = Color(red: 0.24, green: 0.47, blue: 0.38)
     static let vitalitySoft = vitality.opacity(0.12)
     static let recoveryBlue = Color(red: 0.31, green: 0.52, blue: 0.72)
@@ -174,6 +183,21 @@ extension View {
                 .clipped()
         }
         .clipped()
+    }
+}
+
+/// "See all ›": the arrow points onward, so it stands after the words.
+struct ATHLTHTrailingChevronLabel: View {
+    let title: String
+    var symbol = "chevron.right"
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title)
+            Image(systemName: symbol)
+                .imageScale(.small)
+                .accessibilityHidden(true)
+        }
     }
 }
 

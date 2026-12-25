@@ -502,8 +502,8 @@ struct MessageInboxView: View {
                     .accessibilityLabel(
                         isInspectorPanel
                             ? ATHLTHLocalization.choose(
-                                english: "Hide Inbox",
-                                norwegian: "Skjul innboks"
+                                english: "Hide messages",
+                                norwegian: "Skjul meldinger"
                             )
                             : ATHLTHLocalization.choose(
                                 english: "Back to Home",

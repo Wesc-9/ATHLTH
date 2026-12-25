@@ -21,11 +21,11 @@ struct ATHLTHTrainBlockProgressionView: View {
     @State private var pendingWorkoutIDs: Set<UUID> = []
     @State private var resultMessage: String?
 
-    private let ink = Color(red: 0.17, green: 0.17, blue: 0.18)
-    private let muted = Color(red: 0.47, green: 0.45, blue: 0.43)
-    private let bronze = Color(red: 0.65, green: 0.53, blue: 0.37)
-    private let paper = Color(red: 0.986, green: 0.978, blue: 0.964)
-    private let line = Color(red: 0.88, green: 0.86, blue: 0.83)
+    private let ink = ATHLTHTrainDesign.ink
+    private let muted = ATHLTHTrainDesign.secondary
+    private let bronze = ATHLTHTrainDesign.bronze
+    private let paper = ATHLTHTheme.canvasTop
+    private let line = ATHLTHTrainDesign.rule
 
     private var plan: TrainingPlan? {
         session.trainingPlan(withID: planID)

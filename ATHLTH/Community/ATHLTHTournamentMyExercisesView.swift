@@ -471,7 +471,7 @@ private struct ATHLTHTournamentExerciseEvidenceSheet: View {
                         set: { id in
                             selectedLocalID = id
                             if let workout = localWorkouts.first(where: { $0.id == id }) {
-                                evidence = "Fra lokal økthistorikk: " + workout.title + " · " +
+                                evidence = ATHLTHLocalization.choose(english: "From workout history on this device: ", norwegian: "Fra lokal økthistorikk: ") + workout.title + " · " +
                                     workout.endDate.formatted(date: .abbreviated, time: .shortened)
                                 if let distance = workout.distanceMeters {
                                     evidence += " · " + (distance/1000).formatted() + " km"

@@ -1577,7 +1577,7 @@ struct ATHLTHTodayCompactCard: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(ATHLTHLocalization.choose(
-                        english: "Training library", norwegian: "Treningsbibliotek"
+                        english: "Library", norwegian: "Bibliotek"
                     ))
                     .accessibilityIdentifier("athlth-train-today-library")
                 }

@@ -15,12 +15,12 @@ struct ATHLTHTrainTrendsView: View {
     @State private var chosenMetric: Metric = .peakLoad
     @State private var chosenPeriod: Period = .all
 
-    private let ink = Color(red: 0.18, green: 0.18, blue: 0.17)
-    private let muted = Color(red: 0.47, green: 0.45, blue: 0.43)
-    private let champagne = Color(red: 0.65, green: 0.53, blue: 0.35)
+    private let ink = ATHLTHTrainDesign.ink
+    private let muted = ATHLTHTrainDesign.secondary
+    private let champagne = ATHLTHTrainDesign.bronze
     private let green = Color(red: 0.28, green: 0.53, blue: 0.43)
-    private let pale = Color(red: 0.986, green: 0.977, blue: 0.962)
-    private let hairline = Color(red: 0.89, green: 0.87, blue: 0.84)
+    private let pale = ATHLTHTheme.canvasTop
+    private let hairline = ATHLTHTrainDesign.rule
 
     private enum Metric: String, CaseIterable, Identifiable {
         case peakLoad, volume, sets, reps
