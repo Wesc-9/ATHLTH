@@ -3,6 +3,8 @@
 > `ATHLTHVoiceCoachView`). The server function stays until 3.3.8 is no longer in use, then it can be removed.
 > Groq still checks public pictures and route texts on the server (`publish-public-image`,
 > `moderate-community-routes`); that check must not run on the phone.
+> The weekly challenge cover is chosen with Apple AI on the administrator's phone; its server function is kept
+> without Groq for app versions before 3.3.9.
 
 # ATHLTH Groq Voice Coach — manual test pilot
 

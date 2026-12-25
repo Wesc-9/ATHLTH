@@ -217,14 +217,18 @@ enum OfficialWeeklyChallengeCountdown {
     }
 }
 
-private struct OfficialWeeklyChallengeCoverRequest: Encodable {
-    let challengeId: UUID
+private struct OfficialWeeklyChallengeCoverUpdate: Encodable {
+    let heroAsset: String
+    let updatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case heroAsset = "hero_asset"
+        case updatedAt = "updated_at"
+    }
 }
 
-private struct OfficialWeeklyChallengeCoverResponse: Decodable {
-    let generated: Bool
-    let heroAsset: String?
-    let reason: String?
+private struct OfficialWeeklyChallengeCoverRow: Decodable {
+    let id: UUID
 }
 
 private struct OfficialWeeklyChallengeWrite: Encodable {
@@ -864,30 +868,43 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
             return false
         }
 
+        // Apple AI on this phone chooses the look. Without it, every kind of
+        // challenge has a standard cover.
+        let standard = OfficialWeeklyCoverRecipe.standard(for: challenge.kind)
+        let choice = await ATHLTHIntelligenceEngine.localWeeklyCover(
+            title: challenge.title,
+            subtitle: challenge.subtitle,
+            kind: challenge.kind.rawValue,
+            target: challenge.targetValue
+        )
+        let recipe = choice.map { standard.applying($0) } ?? standard
+
         do {
-            let response: OfficialWeeklyChallengeCoverResponse =
-                try await client.functions.invoke(
-                    "generate-weekly-challenge-cover",
-                    options: FunctionInvokeOptions(
-                        body: OfficialWeeklyChallengeCoverRequest(
-                            challengeId: challengeID
-                        )
+            let updated: [OfficialWeeklyChallengeCoverRow] = try await client
+                .from("official_weekly_challenges")
+                .update(
+                    OfficialWeeklyChallengeCoverUpdate(
+                        heroAsset: recipe.asset,
+                        updatedAt: Date()
                     )
                 )
+                .eq("id", value: challengeID)
+                .select("id")
+                .execute()
+                .value
 
-            if response.generated,
-               response.heroAsset?.isEmpty == false {
-                errorMessage = nil
-                await refresh(force: true)
-                return true
+            guard !updated.isEmpty else {
+                if reportError {
+                    errorMessage = ATHLTHLocalization.choose(
+                        english: "The challenge was saved, but its cover could not be created.",
+                        norwegian: "Utfordringen er lagret, men forsiden kunne ikke lages."
+                    )
+                }
+                return false
             }
-
-            if reportError {
-                errorMessage =
-                    "The challenge was saved, but its cover could not be created."
-            }
-
-            return false
+            errorMessage = nil
+            await refresh(force: true)
+            return true
         } catch {
             if reportError {
                 errorMessage = error.localizedDescription
@@ -1020,39 +1037,6 @@ enum OfficialWeeklyChallengeProgress {
         }
 
         return best
-    }
-}
-
-private struct OfficialWeeklyCoverRecipe {
-    let palette: String
-    let scene: String
-    let light: String
-    let motif: String
-    let energy: String
-    let variant: Int
-
-    init?(asset: String) {
-        guard
-            let components = URLComponents(string: asset),
-            components.scheme == "athlth-cover",
-            components.host == "v1"
-        else {
-            return nil
-        }
-
-        let values = Dictionary(
-            uniqueKeysWithValues:
-                (components.queryItems ?? []).map {
-                    ($0.name, $0.value ?? "")
-                }
-        )
-
-        palette = values["palette"] ?? "sage"
-        scene = values["scene"] ?? "mountain"
-        light = values["light"] ?? "daylight"
-        motif = values["motif"] ?? "route"
-        energy = values["energy"] ?? "steady"
-        variant = Int(values["variant"] ?? "1") ?? 1
     }
 }
 

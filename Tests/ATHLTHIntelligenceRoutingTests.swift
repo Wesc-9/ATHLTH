@@ -16,6 +16,8 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .trainingProgram), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .recoveryInsight), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .recoveryInsight, localAvailable: true), .appleLocal)
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .weeklyChallengeCover), .rules)
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .weeklyChallengeCover, localAvailable: true), .appleLocal)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .pushToTalk), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .pushToTalk, localAvailable: true), .appleLocal)
         XCTAssertTrue(ATHLTHIntelligenceRoutingPolicy.cloudEnabled)
