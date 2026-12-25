@@ -934,24 +934,15 @@ struct ATHLTHiPadStudioRootView: View {
     /// iPhone Home menu, but opens the real iPad destinations and inspectors.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("ATHLTH")
-                    .font(.system(size: 24, weight: .semibold))
-                    .tracking(3)
-                    .foregroundStyle(ink)
-                Text("STUDIO")
-                    .font(.caption.weight(.medium))
-                    .tracking(2)
-                    .foregroundStyle(gold)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 26)
-            .padding(.bottom, 17)
+            sidebarBrand
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
 
-            // Keep the top area dedicated to ATHLTH navigation.
-            // The signed-in athlete profile is pinned below Settings,
-            // matching the iPhone side menu.
-            Divider().padding(.horizontal, 18)
+            // Same place as in the iPhone menu: always visible above the
+            // scrolling rows, so the results open right below the field.
+            sidebarSearch()
+                .padding(.horizontal, 11)
+                .padding(.bottom, 6)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
@@ -962,7 +953,8 @@ struct ATHLTHiPadStudioRootView: View {
                     sidebarProgressRows()
                 }
                 .padding(.horizontal, 11)
-                .padding(.vertical, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
             }
             .scrollIndicators(.hidden)
 
@@ -1005,7 +997,47 @@ struct ATHLTHiPadStudioRootView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 12)
         }
+        // The logo and search field stay put while typing; the keyboard lies
+        // over the footer instead of pushing the whole panel up.
+        .frame(maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .background(canvas)
+    }
+
+    /// The approved logo from the iPhone menu, with the Studio name beside it.
+    private var sidebarBrand: some View {
+        HStack(spacing: 13) {
+            Image("ATHLTHSideMenuMark")
+                .renderingMode(.template)
+                .resizable()
+                .frame(width: 50, height: 50 * 34 / 44)
+                .foregroundStyle(ink)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("ATHLTH")
+                    .font(.system(size: 21, weight: .semibold))
+                    .tracking(3)
+                    .foregroundStyle(ink)
+                Text("STUDIO")
+                    .font(.caption.weight(.medium))
+                    .tracking(2.4)
+                    .foregroundStyle(gold)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("ATHLTH Studio")
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("athlth-ipad-sidebar-brand")
+    }
+
+    @inline(never)
+    private func sidebarSearch() -> AnyView {
+        AnyView(ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: { query in
+            sidebarSearchQuery = query
+            openSidebarPage(.search)
+        })
+        .id("studio-quick-search"))
     }
 
     // Keep each fixed sidebar section behind a small, non-inlined view boundary.
@@ -1044,12 +1076,6 @@ struct ATHLTHiPadStudioRootView: View {
                 symbol: "bell",
                 selected: sidebarPage == .notifications
             ) { openSidebarPage(.notifications) }
-
-            ATHLTHGlobalSearchView(embeddedInSideMenu: true, onExpand: { query in
-                sidebarSearchQuery = query
-                openSidebarPage(.search)
-            })
-            .id("studio-quick-search")
         }.frame(maxWidth: .infinity, alignment: .leading))
     }
 
