@@ -2769,6 +2769,12 @@ struct RecoveryCoachView: View {
             return
         }
 
+        // A greeting needs no health data and no question about sharing it.
+        if ATHLTHCoachSmallTalk.isSmallTalk(clean) {
+            Task { await ask(clean, shareHealthData: false) }
+            return
+        }
+
         if shareHealthForNextQuestion && !healthConsentApproved {
             incomingQuestionAwaitingConsent = clean
             pendingShareAfterConsent = true
@@ -2850,6 +2856,13 @@ struct RecoveryCoachView: View {
         }
 
         do {
+            if let smallTalk = ATHLTHCoachSmallTalk.reply(
+                to: clean, appIsNorwegian: ATHLTHLocalization.isNorwegian) {
+                messages.append(RecoveryCoachMessage(role: .assistant, text: smallTalk.text,
+                    followUpQuestions: smallTalk.questions))
+                persistConversation()
+                return
+            }
             if ATHLTHCoachLocalGoalReview.isRequest(clean) {
                 guard shareHealthData else {
                     messages.append(RecoveryCoachMessage(role: .assistant, text: recoveryAIText(

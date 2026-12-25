@@ -428,7 +428,7 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         let answer = RecoveryCoachMessage(role: .assistant, text: "Hei", followUpQuestions: ["Hva er målet ditt?"])
         let decoded = try JSONDecoder().decode(RecoveryCoachMessage.self, from: JSONEncoder().encode(answer))
         XCTAssertEqual(decoded.followUpQuestions, answer.followUpQuestions)
-        XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: decoded, question: "Hei", previousIntake: nil),
+        XCTAssertEqual(ATHLTHCoachFollowUpAction.suggestions(for: decoded, question: "Hvordan blir jeg sterkere?", previousIntake: nil),
                        [.question("Hva er målet ditt?"), .explain])
     }
 

@@ -277,6 +277,8 @@ enum ATHLTHCoachFollowUpAction: Hashable, Identifiable {
             result.append(.question(text))
             if result.count == 2 { break }
         }
+        // There is nothing to explain about a greeting.
+        if ATHLTHCoachSmallTalk.isSmallTalk(question) { return result }
         return result.isEmpty ? [.explain, .otherIdeas] : result + [.explain]
     }
 }

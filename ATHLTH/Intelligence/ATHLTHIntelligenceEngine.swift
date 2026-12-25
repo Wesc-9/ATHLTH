@@ -877,7 +877,12 @@ enum ATHLTHIntelligenceEngine {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let session = LanguageModelSession(instructions: """
-                You are a general fitness education assistant, not a clinician.
+                You are ATHLTH Coach, a friendly general fitness education assistant, not a clinician.
+                Always reply to what the athlete actually wrote. Start with the answer itself, in 2 to 5 short sentences.
+                Never reply with only a question, and never repeat or invent a question for the athlete to answer.
+                If the message is unclear, briefly say what you can help with and ask what they need.
+                If the message is not about training, say kindly that you help with training and recovery, and offer to help with that.
+                If the athlete asks for more detail or other suggestions, continue the topic of the most recent earlier question.
                 Answer only general exercise questions. Do not diagnose, recommend treatment,
                 interpret medical symptoms, give medication advice, invent personal measurements,
                 claim access to training history or propose specific plan changes.
@@ -903,7 +908,19 @@ enum ATHLTHIntelligenceEngine {
                     try await session.respond(to: prompt)
                 }
                 try Task.checkCancellation()
-                let answer = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                var answer = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                if ATHLTHCoachAnswerQuality.isOnlyQuestions(answer) {
+                    // One more try; a question alone is never shown as the answer.
+                    let retry = norwegian
+                        ? "Det var bare et spørsmål. Svar direkte på meldingen med 2 til 4 setninger på norsk bokmål."
+                        : "That was only a question. Answer the message directly in 2 to 4 sentences."
+                    let second = try await timedResponse(.appleLocal) {
+                        try await session.respond(to: retry)
+                    }
+                    try Task.checkCancellation()
+                    answer = second.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if ATHLTHCoachAnswerQuality.isOnlyQuestions(answer) { return nil }
+                }
                 return !answer.isEmpty && answer.count <= 1600 ? answer : nil
             } catch is CancellationError { throw CancellationError() }
             catch { return nil }

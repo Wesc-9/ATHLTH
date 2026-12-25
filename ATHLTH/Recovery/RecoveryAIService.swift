@@ -918,7 +918,7 @@ final class RecoveryAIService {
         // (which may contain scoped health data), are eligible for context.
         // Scoped reviews pass an empty history at the call site.
         let recentQuestions = shareHealthData ? [] : history.suffix(8)
-            .filter { $0.role == .user && $0.text.count <= 1000 }
+            .filter { $0.role == .user && $0.text.count <= 1000 && !ATHLTHCoachSmallTalk.isSmallTalk($0.text) }
             .suffix(3).map { String($0.text.prefix(350)) }
         let norwegian = ATHLTHCoachMessageLanguage.responseCode(for: question) != "en"
         let reply: RecoveryCoachReply
