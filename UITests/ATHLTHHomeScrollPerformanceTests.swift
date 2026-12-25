@@ -326,6 +326,10 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 let search = app.buttons["athlth-explore-search"].firstMatch
                 XCTAssertFalse(search.exists && search.isHittable)
             }
+            // Challenges are in the expanded card, one step up from standard.
+            let expand = app.descendants(matching: .any)["athlth-explore-route-preview-size"].firstMatch
+            XCTAssertTrue(expand.waitForExistence(timeout: 15) && expand.isHittable)
+            expand.tap()
             let challenge = app.buttons.matching(NSPredicate(
                 format: "identifier == %@ OR label == %@",
                 "athlth-explore-route-challenge", "Utfordre venner"
