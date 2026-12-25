@@ -110,9 +110,16 @@ final class StartTrial: XCTestCase {
         sleep(4)
         if !app.keyboards.firstMatch.exists { messageField(app)?.tap(); sleep(3) }
         lookAtWriting(app, "33-writing-landscape")
+        // The send button stands just to the right of the field.
+        if let field = messageField(app) {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: field.frame.maxX + 46, dy: field.frame.midY)).tap()
+            sleep(6)
+        }
+        lookAtWriting(app, "34-answered-landscape")
         XCUIDevice.shared.orientation = .portrait
         sleep(4)
-        look(app, "34-turned-back")
+        look(app, "35-turned-back")
     }
 
     @MainActor
