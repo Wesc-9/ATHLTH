@@ -246,12 +246,20 @@ watch_pages() { # udid|name
     SMALLEST=9000 SETTLE=20 photograph "$udid" "watch-start-$language" "$language" "$locale" -athlth.debug.watchHomePage start || true
     SMALLEST=9000 SETTLE=20 photograph "$udid" "watch-workouts-$language" "$language" "$locale" -athlth.debug.watchHomePage workouts || true
     save "watch, $language"
-    # Today's form, opened the same way as from the watch face.
-    bounded 60 xcrun simctl openurl "$udid" athlth-watch://daily-form && sleep 12 &&
-      bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/watch-form-$language.png" || true
-    save "watch form, $language"
   done
   bounded 120 xcrun simctl shutdown "$udid" || true
+  # Why did a widget stop? Only the reason is printed, not the whole report.
+  python3 - <<'PY' || true
+import collections, glob, json, os, time
+seen = collections.Counter()
+for path in glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/ATHLTH*.ips")):
+    if time.time() - os.path.getmtime(path) > 7200: continue
+    try: report = json.loads(open(path).read().split("\n", 1)[1])
+    except Exception: continue
+    names = [f.get("symbol", "") for t in report.get("threads", []) if t.get("triggered") for f in t.get("frames", [])]
+    seen[(report.get("procName"), json.dumps(report.get("asi"))[:600], " < ".join(n for n in names if n)[:300])] += 1
+for key, count in seen.most_common(8): print("::notice::Stopped", count, "times:", *key)
+PY
 }
 
 if [ "$PLATFORM" = watch ]; then
