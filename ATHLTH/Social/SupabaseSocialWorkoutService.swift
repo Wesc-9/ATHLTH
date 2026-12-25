@@ -503,6 +503,41 @@ extension SupabaseSocialService {
             .value
     }
 
+    /// Older posts lack "is_indoor", so friends see an outdoor picture for a
+    /// treadmill run. Adds only that field, and only to the athlete's own posts.
+    func markOwnTreadmillPosts(treadmillRuns: Set<UUID>) async throws -> [SocialActivityRecord] {
+        guard let currentUserID else {
+            throw SocialServiceError.notAuthenticated
+        }
+        let posts: [SocialActivityRecord] = try await client
+            .from("social_activities")
+            .select()
+            .eq("actor_id", value: currentUserID)
+            .eq("kind", value: "workout")
+            .order("created_at", ascending: false)
+            .limit(300)
+            .execute()
+            .value
+        var updated: [SocialActivityRecord] = []
+        for post in posts where ATHLTHActivityCorrectionStore.needsTreadmill(
+            post, owner: currentUserID, treadmillRuns: treadmillRuns) {
+            try Task.checkCancellation()
+            var metadata = post.metadata ?? [:]
+            metadata["is_indoor"] = "true"
+            let saved: SocialActivityRecord = try await client
+                .from("social_activities")
+                .update(WorkoutActivityMetadataUpdate(metadata: metadata))
+                .eq("id", value: post.id)
+                .eq("actor_id", value: currentUserID)
+                .select()
+                .single()
+                .execute()
+                .value
+            updated.append(saved)
+        }
+        return updated
+    }
+
     func publishWorkoutActivity(
         eventKey: String,
         title: String,
@@ -734,6 +769,10 @@ private struct WorkoutActivityUpdate: Encodable {
 
 private struct WorkoutActivityKindUpdate: Encodable {
     let title: String
+    let metadata: [String: String]
+}
+
+private struct WorkoutActivityMetadataUpdate: Encodable {
     let metadata: [String: String]
 }
 

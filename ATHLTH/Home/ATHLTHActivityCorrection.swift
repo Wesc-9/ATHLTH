@@ -48,6 +48,24 @@ enum ATHLTHActivityCorrectionStore {
         insert([postID], "run", account, defaults)
     }
 
+    /// Treadmill runs whose older posts already have been completed.
+    static func treadmillPostsChecked(for account: UUID, defaults: UserDefaults = .standard) -> Set<UUID> {
+        load("treadmillPosts", account, defaults)
+    }
+
+    static func markTreadmillPostsChecked(_ ids: Set<UUID>, for account: UUID, defaults: UserDefaults = .standard) {
+        insert(ids, "treadmillPosts", account, defaults)
+    }
+
+    /// An own run post that does not say where the run took place, while the
+    /// athlete's own history says treadmill. An existing answer is never changed.
+    static func needsTreadmill(_ activity: SocialActivityRecord, owner: UUID, treadmillRuns: Set<UUID>) -> Bool {
+        activity.actorID == owner && activity.kind == "workout" &&
+            activity.metadata?["kind"]?.lowercased() == "running" &&
+            activity.metadata?["is_indoor"] == nil &&
+            !workoutIDs(in: activity).isDisjoint(with: treadmillRuns)
+    }
+
     /// Workout identities carried by one of the athlete's own posts.
     static func workoutIDs(in activity: SocialActivityRecord) -> Set<UUID> {
         var ids = Set<UUID>()

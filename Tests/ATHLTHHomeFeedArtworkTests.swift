@@ -93,6 +93,36 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
             owner: owner, ownEnvironments: [workout: true]), false)
     }
 
+    func testTreadmillRunsAreRememberedWhenHealthIsNotRead() throws {
+        let suite = "run-environment-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID(), treadmill = UUID(), outside = UUID()
+        _ = ATHLTHRunEnvironmentMemory.remember([treadmill: true, outside: false], userID: owner, defaults: defaults)
+        XCTAssertEqual(ATHLTHRunEnvironmentMemory.remember([:], userID: owner, defaults: defaults),
+                       [treadmill: true, outside: false], "An empty Health read forgets nothing")
+        XCTAssertEqual(ATHLTHRunEnvironmentMemory.remember([outside: true], userID: owner, defaults: defaults)[outside], true)
+        XCTAssertTrue(ATHLTHRunEnvironmentMemory.load(userID: UUID(), defaults: defaults).isEmpty)
+    }
+
+    func testOnlyOwnOlderTreadmillPostsAreCompleted() {
+        let owner = UUID(), other = UUID(), treadmill = UUID(), outside = UUID()
+        func needs(actor: UUID, workout: UUID, kind: String = "Running", indoor: String? = nil) -> Bool {
+            var metadata = ["kind": kind, "workout_id": workout.uuidString]
+            metadata["is_indoor"] = indoor
+            let post = SocialActivityRecord(id: UUID(), actorID: actor, kind: "workout",
+                title: "Running", subtitle: nil, metadata: metadata, visibility: "friends",
+                eventKey: nil, workoutSessionID: nil, createdAt: Date())
+            return ATHLTHActivityCorrectionStore.needsTreadmill(post, owner: owner, treadmillRuns: [treadmill])
+        }
+        XCTAssertTrue(needs(actor: owner, workout: treadmill))
+        XCTAssertTrue(needs(actor: owner, workout: treadmill, kind: "running"))
+        XCTAssertFalse(needs(actor: other, workout: treadmill), "Never another athlete's post")
+        XCTAssertFalse(needs(actor: owner, workout: outside))
+        XCTAssertFalse(needs(actor: owner, workout: treadmill, kind: "Walking"), "Corrected to a walk")
+        XCTAssertFalse(needs(actor: owner, workout: treadmill, indoor: "false"), "An answer is never changed")
+    }
+
     func testSportsFeedUsesBundledArtworkAndStableCategory() {
         XCTAssertNotNil(UIImage(named: ATHLTHHomeSportsFeedPhoto.assetName))
         XCTAssertEqual(ATHLTHSportCategory.title(from: ["sport_category": "cageball"]), "Cageball")

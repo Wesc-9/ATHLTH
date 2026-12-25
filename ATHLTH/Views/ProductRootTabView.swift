@@ -8414,25 +8414,16 @@ private struct ATHLTHProfilePhotoStrip: View {
     }
 }
 
+/// Reads the stores the profile needs only when it calculates, and hands them
+/// on without observing them inside. A running or strength recording publishes
+/// all the time; it must not redraw the whole profile, least of all from
+/// another tab. Finished workouts still arrive through `onReceive`.
 struct ATHLTHProfileView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
-    @EnvironmentObject private var accountService:
-        SupabaseAccountService
-    @EnvironmentObject private var trophyStore: TrophyStore
-    @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var phone: IPhoneWorkoutStore
-    @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var communityGroups: CommunityGroupStore
-    @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var pets: ATHLTHPetStore
     @EnvironmentObject private var goalStore: GoalStore
-    @EnvironmentObject private var strengthWorkout:
-        StrengthWorkoutStore
-    @EnvironmentObject private var challenges:
-        ChallengeStore
+    @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
+    @EnvironmentObject private var challenges: ChallengeStore
 
     var onClose: (() -> Void)? = nil
     var isActive: Bool
@@ -8442,6 +8433,63 @@ struct ATHLTHProfileView: View {
         self.onClose = onClose
         self.isActive = isActive
         self.showsCloseButton = showsCloseButton
+    }
+
+    var body: some View {
+        ATHLTHProfileContentView(
+            phone: phone, pets: pets, goalStore: goalStore, strengthWorkout: strengthWorkout,
+            challenges: challenges, onClose: onClose, isActive: isActive, showsCloseButton: showsCloseButton,
+            isNorwegian: ATHLTHLocalization.isNorwegian, appearance: ATHLTHAppearance.current)
+            .equatable()
+    }
+}
+
+private struct ATHLTHProfileContentView: View, Equatable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
+    @EnvironmentObject private var accountService:
+        SupabaseAccountService
+    @EnvironmentObject private var trophyStore: TrophyStore
+    @EnvironmentObject private var health: HealthKitManager
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var communityGroups: CommunityGroupStore
+    @EnvironmentObject private var gear: ProfileGearStore
+
+    let phone: IPhoneWorkoutStore
+    let pets: ATHLTHPetStore
+    let goalStore: GoalStore
+    let strengthWorkout: StrengthWorkoutStore
+    let challenges: ChallengeStore
+    let onClose: (() -> Void)?
+    let isActive: Bool
+    let showsCloseButton: Bool
+    /// Texts and colours are looked up while drawing, so a change of language
+    /// or theme must redraw the profile.
+    let isNorwegian: Bool
+    let appearance: ATHLTHAppearance
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isActive == rhs.isActive && lhs.showsCloseButton == rhs.showsCloseButton &&
+            lhs.isNorwegian == rhs.isNorwegian && lhs.appearance == rhs.appearance &&
+            lhs.phone === rhs.phone && lhs.pets === rhs.pets && lhs.goalStore === rhs.goalStore &&
+            lhs.strengthWorkout === rhs.strengthWorkout && lhs.challenges === rhs.challenges
+    }
+
+    init(phone: IPhoneWorkoutStore, pets: ATHLTHPetStore, goalStore: GoalStore,
+         strengthWorkout: StrengthWorkoutStore, challenges: ChallengeStore, onClose: (() -> Void)?,
+         isActive: Bool, showsCloseButton: Bool, isNorwegian: Bool, appearance: ATHLTHAppearance) {
+        self.phone = phone
+        self.pets = pets
+        self.goalStore = goalStore
+        self.strengthWorkout = strengthWorkout
+        self.challenges = challenges
+        self.onClose = onClose
+        self.isActive = isActive
+        self.showsCloseButton = showsCloseButton
+        self.isNorwegian = isNorwegian
+        self.appearance = appearance
     }
 
     private enum ProfileTool: String, Identifiable {
@@ -8457,6 +8505,8 @@ struct ATHLTHProfileView: View {
     @State private var layoutOwner: UUID?
     @State private var weeklyActivity: [ATHLTHProfileActivityDay] = []
     @State private var ownRunEnvironments: [UUID: Bool] = [:]
+    /// Keeps the last merged history, so unchanged workouts are not merged again.
+    @State private var recordingProjection = ATHLTHRecordedWorkoutProjection()
 
     @State private var performanceStats:
         ProfilePerformanceStats?
@@ -9121,9 +9171,8 @@ struct ATHLTHProfileView: View {
                 .frame(maxWidth: .infinity)
         }
         if currentLayout.visible.contains(.mostTrained) {
-            ATHLTHProfileTopFiveCard(rows: mostTrainedItems.prefix(5).map {
-                ATHLTHProfileTopRow(id: $0.id, title: $0.title, count: $0.count)
-            }).frame(maxWidth: .infinity)
+            ATHLTHProfileTopFiveCard(rows: ATHLTHProfileTopRow.own(mostTrainedItems))
+                .frame(maxWidth: .infinity)
         }
         if currentLayout.visible.contains(.clubs) {
             ATHLTHProfileCompactClubsCard(rows: profileClubRows)
@@ -9464,19 +9513,23 @@ struct ATHLTHProfileView: View {
             // Coalesce bursts of training/import notifications.
             do { try await Task.sleep(for: .milliseconds(180)) }
             catch { return }
-            guard !Task.isCancelled else { return }
-            refreshMostTrained()
+            // Decode the stored running history away from the main thread.
+            let owner = session.profile.userID
+            let running = await Task.detached(priority: .userInitiated) {
+                ATHLTHRunningPerformanceHistory.load(userID: owner)
+            }.value
+            guard !Task.isCancelled, session.profile.userID == owner else { return }
+            refreshMostTrained(running: running)
         }
     }
 
     @MainActor
-    private func refreshMostTrained() {
+    private func refreshMostTrained(running: [ATHLTHCompletedRunningPerformance]) {
         let signpost = ATHLTHPerformance.begin("ProfileMostTrainedCompute")
         defer { ATHLTHPerformance.end("ProfileMostTrainedCompute", id: signpost) }
         let accountID = session.profile.userID
         guard session.signedIn, strengthWorkout.isLoaded(for: accountID),
               phone.isHistoryLoaded(for: accountID) else { return }
-        let running = ATHLTHRunningPerformanceHistory.load(userID: accountID)
         let phone = self.phone.history
         let localItems = ATHLTHProfileHighlights.mostTrained(
             strength: strengthWorkout.workoutHistory,
@@ -9573,7 +9626,7 @@ struct ATHLTHProfileView: View {
             entry: RecoverySorenessStore(accountID: session.profile.userID).todayEntry,
             measuredScore: health.recovery.score
         )
-        let combined = ATHLTHRecordedWorkoutProjection().recordings(
+        let combined = recordingProjection.recordings(
             account: session.profile.userID,
             health: workouts + health.workouts,
             strength: strengthWorkout.workoutHistory,
@@ -9582,7 +9635,8 @@ struct ATHLTHProfileView: View {
         )
         let activityDays = ATHLTHProfileActivityDay.week(dates: combined.map(\.startDate))
         if weeklyActivity != activityDays { weeklyActivity = activityDays }
-        let runEnvironments = ATHLTHHomeRunningFeedPolicy.environments(combined)
+        let runEnvironments = ATHLTHRunEnvironmentMemory.remember(
+            ATHLTHHomeRunningFeedPolicy.environments(combined), userID: session.profile.userID)
         if ownRunEnvironments != runEnvironments { ownRunEnvironments = runEnvironments }
         let profile = ATHLTHDigitalTrainingProfile.build(
             workouts: combined,

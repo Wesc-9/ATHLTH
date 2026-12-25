@@ -41,4 +41,15 @@ final class ATHLTHProfileRefreshPolicyTests: XCTestCase {
             previousLocal: [], lastSyncedAt: nil, now: now
         ))
     }
+
+    func testAnUnchangedSummaryIsNotCheckedAgainRightAway() {
+        let owner = UUID(), start = Date(timeIntervalSince1970: 1_780_000_000)
+        let payload = ATHLTHProfileSummaryRevision.Payload(counts: #"{"running":4}"#, durations: #"{"running":120}"#)
+        let more = ATHLTHProfileSummaryRevision.Payload(counts: #"{"running":5}"#, durations: #"{"running":160}"#)
+        let confirmed = ATHLTHProfileSummaryConfirmation(owner: owner, payload: payload, date: start)
+        XCTAssertTrue(confirmed.covers(owner: owner, payload: payload, now: start.addingTimeInterval(60)))
+        XCTAssertFalse(confirmed.covers(owner: owner, payload: more, now: start.addingTimeInterval(60)), "A new workout is sent at once")
+        XCTAssertFalse(confirmed.covers(owner: UUID(), payload: payload, now: start.addingTimeInterval(60)))
+        XCTAssertFalse(confirmed.covers(owner: owner, payload: payload, now: start.addingTimeInterval(11 * 60)))
+    }
 }

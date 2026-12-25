@@ -108,9 +108,7 @@ struct ATHLTHInsightsView: View {
             }
             .refreshable {
                 guard isActive else { return }
-                if !health.shouldDeferAutomaticHealthWork {
-                    await health.refreshAll()
-                }
+                await health.refreshAfterUserRequest()
                 await loadRecoverySignals()
                 await loadTrend()
             }

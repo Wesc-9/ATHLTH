@@ -79,40 +79,15 @@ struct ATHLTHProfileWideTopCard: View {
     let rows: [ATHLTHProfileTopRow]
 
     var body: some View {
-        let top = Array(rows.prefix(3))
-        let highest = max(1, top.map(\.count).max() ?? 1)
         VStack(alignment: .leading, spacing: 11) {
             Text(ATHLTHProfileSharedSection.mostTrained.title)
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            if top.isEmpty {
+            if rows.isEmpty {
                 Text(ATHLTHLocalization.choose(english: "No workouts yet", norwegian: "Ingen økter ennå"))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             } else {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                    ForEach(top) { item in
-                        GridRow {
-                            Text(item.title).font(.footnote).lineLimit(1)
-                                .accessibilityHidden(true)
-                            Capsule()
-                                .fill(ATHLTHPlanDesign.accentInk.opacity(0.10))
-                                .frame(height: 5)
-                                .overlay {
-                                    GeometryReader { proxy in
-                                        Capsule()
-                                            .fill(ATHLTHPlanDesign.accentInk)
-                                            .frame(width: proxy.size.width * CGFloat(item.count) / CGFloat(highest))
-                                    }
-                                }
-                                .accessibilityHidden(true)
-                            Text(item.count.formatted())
-                                .font(.footnote.weight(.semibold).monospacedDigit())
-                                .accessibilityLabel(item.title)
-                                .accessibilityValue(item.count.formatted())
-                                .gridColumnAlignment(.trailing)
-                        }
-                    }
-                }
+                ATHLTHProfileTopList(rows: rows, font: .footnote, spacing: 10)
             }
         }
         .athlthProfileVisitorCard()

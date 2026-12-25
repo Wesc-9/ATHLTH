@@ -403,45 +403,89 @@ struct ATHLTHProfileTopRow: Identifiable {
     let count: Int
 }
 
+extension ATHLTHProfileTopRow {
+    /// The own card shows what was trained. Saved routes are left out: their
+    /// names are often two street addresses, which do not belong on a profile.
+    @MainActor
+    static func own(_ items: [ATHLTHProfileHighlights.TrainedItem], limit: Int = 5) -> [Self] {
+        items.filter { $0.kind != .route }.prefix(limit).map { item in
+            Self(id: item.id, title: item.kind == .exercise ? exerciseName(item.title) : item.title,
+                 count: item.count)
+        }
+    }
+
+    /// Workouts keep the exercise's English name. The reviewed Norwegian names
+    /// are stored by library id, which is the name written with hyphens.
+    @MainActor
+    static func exerciseName(_ name: String) -> String {
+        guard ATHLTHLocalization.isNorwegian else { return name }
+        let identifier = name.lowercased()
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .joined(separator: "-")
+        if let reviewed = NorwegianExerciseText.name(for: identifier), !reviewed.isEmpty { return reviewed }
+        let curated = ATHLTHExerciseNameLocalization.norwegianName(for: name)
+        if curated != name { return curated }
+        return NorwegianExerciseAutoTranslation.shared.translated(name) ?? name
+    }
+
+    static func workoutsLabel(_ count: Int) -> String {
+        count == 1
+            ? ATHLTHLocalization.choose(english: "workout", norwegian: "økt")
+            : ATHLTHLocalization.choose(english: "workouts", norwegian: "økter")
+    }
+}
+
+/// The five most trained, as one quiet list. No bars and no favourite.
 struct ATHLTHProfileTopFiveCard: View {
     let rows: [ATHLTHProfileTopRow]
+
     var body: some View {
-        let top = Array(rows.prefix(3))
-        let highest = max(1, top.map(\.count).max() ?? 1)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             ATHLTHProfileColumnHeader(title: ATHLTHProfileSharedSection.mostTrained.title, icon: "flame.fill")
-            if top.isEmpty {
+            if rows.isEmpty {
                 Text(ATHLTHLocalization.choose(english: "No workouts yet", norwegian: "Ingen økter ennå"))
                     .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            ForEach(Array(top.enumerated()), id: \.element.id) { index, item in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(.caption2.weight(index == 0 ? .bold : .medium))
-                        .lineLimit(2)
-                    HStack(spacing: 5) {
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(ATHLTHPlanDesign.accentInk.opacity(0.12))
-                                Capsule()
-                                    .fill(ATHLTHPlanDesign.accentInk.opacity(index == 0 ? 1 : 0.55))
-                                    .frame(width: proxy.size.width * CGFloat(item.count) / CGFloat(highest))
-                            }
-                        }
-                        .frame(height: 4)
-                        Text(item.count.formatted())
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item.title)
-                .accessibilityValue(item.count.formatted())
+                    .padding(.top, 11)
+            } else {
+                // The list stands midway between the heading and the edge of
+                // the card; the top padding matches the card's own.
+                Spacer(minLength: 0)
+                ATHLTHProfileTopList(rows: rows, font: .caption2, spacing: 11)
+                    .padding(.top, 10)
             }
             Spacer(minLength: 0)
         }
         .padding(10)
         .athlthProfileColumnCard()
+    }
+}
+
+struct ATHLTHProfileTopList: View {
+    static let limit = 5
+
+    let rows: [ATHLTHProfileTopRow]
+    let font: Font
+    let spacing: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(rows.prefix(Self.limit)) { item in
+                HStack(spacing: 5) {
+                    Text(item.title)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    Text(item.count.formatted())
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                }
+                .font(font)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(item.title)
+                .accessibilityValue("\(item.count.formatted()) \(ATHLTHProfileTopRow.workoutsLabel(item.count))")
+            }
+        }
     }
 }
 

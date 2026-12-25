@@ -177,7 +177,7 @@ struct WorkoutHistoryView: View {
         defer { loading = false }
 
         if forceRefresh && health.hasRequestedAuthorization {
-            await health.refreshAll()
+            await health.refreshAfterUserRequest()
         }
 
         let healthItems: [SocialPublishableWorkout]

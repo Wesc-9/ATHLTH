@@ -2098,9 +2098,9 @@ struct AppRootView: View {
 
         if health.needsHealthRefreshRecovery {
             // Give the UI a stable first render before touching HealthKit.
-            // One-time safe-launch migrations can then resume in this same
-            // process; a genuinely interrupted Health refresh keeps the
-            // stricter next-launch deferral to avoid a crash loop.
+            // One-time safe-launch migrations and a single interrupted read
+            // can then resume in this same process; repeated interruptions
+            // keep the stricter next-launch deferral to avoid a crash loop.
             do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
             _ = health.resumeDeferredHealthWorkAfterStableLaunch()
         }
@@ -4080,7 +4080,7 @@ struct AppRootView: View {
                 await health.configureBackgroundSync(allowed: settings.backgroundHealthSyncEnabled)
             }
         }
-        // A previous interrupted full read retains the existing crash-loop
+        // Repeated interrupted full reads retain the existing crash-loop
         // guard. A later clean launch automatically resumes normal reads.
         for delay in [0, 4, 15] {
             if delay > 0 {

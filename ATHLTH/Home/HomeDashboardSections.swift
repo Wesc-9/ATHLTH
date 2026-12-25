@@ -453,6 +453,7 @@ struct HomeHealthMetricStrip: View {
     }
     #endif
     @State private var stepHistory: [ATHLTHInsightHealthDay] = []
+    @State private var isReadingHealthAgain = false
 
     let snapshot: RecoveryTrendSnapshot
     let sleepText: String
@@ -504,6 +505,8 @@ struct HomeHealthMetricStrip: View {
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                     }.foregroundStyle(ATHLTHTheme.primaryText).padding(12).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard()
                 }.buttonStyle(.plain)
+            } else if healthSession.signedIn && !healthSession.previewModeEnabled && healthSettings.appleHealthIntegrationEnabled && health.hasRequestedAuthorization && (health.isHealthReadingPaused || isReadingHealthAgain) {
+                readHealthAgainButton
             }
         }
         #if ATHLTH_GARMIN_PERSONAL && DEBUG
@@ -524,6 +527,36 @@ struct HomeHealthMetricStrip: View {
             guard !Task.isCancelled, isActive else { return }
             stepHistory = readings
         }
+    }
+
+    /// Reading was paused after repeated interruptions. Empty cards without a
+    /// reason look like lost data.
+    private var readHealthAgainButton: some View {
+        Button {
+            guard !isReadingHealthAgain else { return }
+            isReadingHealthAgain = true
+            Task { @MainActor in
+                await health.refreshAfterUserRequest()
+                isReadingHealthAgain = false
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.clockwise").foregroundStyle(ATHLTHTheme.primaryText)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ATHLTHLocalization.choose(english: "Get today's numbers", norwegian: "Hent dagens tall")).font(.subheadline.weight(.semibold))
+                    Text(ATHLTHLocalization.choose(english: "Reading from Apple Health was paused. Your data is safe.", norwegian: "Lesing fra Apple Health er satt på pause. Dataene dine er trygge.")).font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                }
+                Spacer()
+                if isReadingHealthAgain { ProgressView() }
+            }
+            .foregroundStyle(ATHLTHTheme.primaryText)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .athlthPlanCard()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-home-read-health-again")
     }
 
     private func metricLink(
