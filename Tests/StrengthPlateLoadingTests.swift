@@ -57,6 +57,7 @@ final class StrengthPlateLoadingTests: XCTestCase {
         ]), "2 × 25 + 10")
     }
 
+    @MainActor
     func testChosenPlatesFollowTheAccount() {
         let first = UUID(), second = UUID()
         StrengthBarWeightPreferences.setAvailablePlates([20, 10], userID: first)
