@@ -246,6 +246,7 @@ final class AppSessionStore: ObservableObject {
             compatibilityPreview
 
         self.defaults = defaults
+        AccountLocalStorage.finishDeletions(defaults: defaults)
         self.usernameSeed = defaults.string(forKey: "session.usernameSeed") ?? resolvedProfile.displayName
 
         if let storedRole = defaults.string(forKey: "session.accountRole"),
@@ -738,13 +739,9 @@ final class AppSessionStore: ObservableObject {
         if let deletedID {
             try? WorkoutHistoryDatabase.remove(deletedID)
             GoalStore.removeAccountImagesAfterDeletion(deletedID)
-            defaults.removeObject(forKey: AccountLocalStorage.key("training", userID: deletedID))
-            defaults.removeObject(forKey: AccountLocalStorage.key("coach", userID: deletedID))
-            let healthSyncConsentKey = AccountLocalStorage.key("healthProfileSyncConsent.v1", userID: deletedID)
-            defaults.removeObject(forKey: healthSyncConsentKey)
-            UserDefaults.standard.removeObject(forKey: healthSyncConsentKey)
-            for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets", "removedRouteIDs.v1", "accountLibraryAgreements", ATHLTHAccountLibraryDeletions.storageName, "athleteTools", "workoutMainSections.v1"] {
-                defaults.removeObject(forKey: AccountLocalStorage.key(name, userID: deletedID))
+            AccountLocalStorage.removeAll(userID: deletedID, defaults: defaults)
+            if defaults !== UserDefaults.standard {
+                AccountLocalStorage.removeAll(userID: deletedID)
             }
             AccountLocalStorage.write([RunningWorkoutTemplate](), name: "runningLibrary", userID: deletedID, defaults: defaults)
             AccountLocalStorage.write([Exercise](), name: "exerciseLibrary", userID: deletedID, defaults: defaults)

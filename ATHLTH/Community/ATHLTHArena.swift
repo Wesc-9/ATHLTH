@@ -347,10 +347,6 @@ enum ATHLTHArenaDraftStorage {
         ) else { return }
         UserDefaults.standard.set(encoded, forKey: key(for: userID))
     }
-
-    static func removeForDeletedAccount(_ userID: UUID) {
-        UserDefaults.standard.removeObject(forKey: key(for: userID))
-    }
 }
 
 // MARK: - Community entry point

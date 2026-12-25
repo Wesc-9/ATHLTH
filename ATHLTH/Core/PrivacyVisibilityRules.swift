@@ -33,6 +33,40 @@ enum AccountLocalStorage {
         try? writeChecked(value, name: name, userID: userID, defaults: defaults)
     }
 
+    /// These must outlive the account. They stop late writers and files from
+    /// old versions from bringing deleted content back.
+    private static let keptAfterDeletion = ["deleted", "legacyMigrated"]
+    private static let unfinishedDeletionsKey = "accounts.unfinishedDeletions"
+
+    /// Removes everything stored under the account's id, whichever feature
+    /// wrote it, so a new feature never has to be added to a list here.
+    /// Repeated at the next launch, because a store that was still open can
+    /// save once more after this.
+    static func removeAll(userID: UUID, defaults: UserDefaults = .standard) {
+        sweep(userID, defaults: defaults)
+        let waiting = Set(defaults.stringArray(forKey: unfinishedDeletionsKey) ?? [])
+        defaults.set(
+            waiting.union([userID.uuidString]).sorted(), forKey: unfinishedDeletionsKey
+        )
+    }
+
+    static func finishDeletions(defaults: UserDefaults = .standard) {
+        guard let waiting = defaults.stringArray(forKey: unfinishedDeletionsKey) else { return }
+        for userID in waiting.compactMap(UUID.init(uuidString:)) {
+            sweep(userID, defaults: defaults)
+        }
+        defaults.removeObject(forKey: unfinishedDeletionsKey)
+    }
+
+    private static func sweep(_ userID: UUID, defaults: UserDefaults) {
+        let id = userID.uuidString.lowercased()
+        let kept = Set(keptAfterDeletion.map { key($0, userID: userID) })
+        for stored in defaults.dictionaryRepresentation().keys
+        where !kept.contains(stored) && stored.lowercased().contains(id) {
+            defaults.removeObject(forKey: stored)
+        }
+    }
+
     enum StorageError: Error {
         case readBackMismatch
     }
