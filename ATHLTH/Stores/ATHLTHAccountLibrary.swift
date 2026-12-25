@@ -9,6 +9,10 @@ enum ATHLTHAccountLibraryKind: String, Codable, CaseIterable {
     case savedWorkout = "saved_workout"
     case route
     case tools
+    case trainingPlace = "training_place"
+    /// Training places and meeting points in one plan or single workout. The
+    /// plan document itself never holds addresses, so a plan can be shared.
+    case planPlaces = "plan_places"
 }
 
 struct ATHLTHAccountLibraryKey: Hashable {
@@ -71,9 +75,9 @@ enum ATHLTHAccountLibraryAction: Equatable {
 enum ATHLTHAccountLibraryDocument {
     static let mediaPrefix = "athlth-media:///"
 
-    /// Meeting points, places and recovery snapshots, as for training plans.
+    /// Recovery snapshots, as for training plans.
     static let deviceOnlyKeys: Set<String> = [
-        "meetingPoint", "plannedTrainingPlace", "dailyAlternativeOriginal",
+        "dailyAlternativeOriginal",
         "recoveryOriginalExercises", "recoveryAdjustedExercises", "recoveryOriginalBlocks",
         "recoveryAdjustedBlocks", "recoveryOriginalDurationMinutes", "recoveryAdjustedDurationMinutes",
         "recoveryAdjustedAt"
@@ -170,6 +174,77 @@ enum ATHLTHAccountLibraryDocument {
         case .object(let fields): return .object(fields.compactMapValues { replacingStrings(in: $0, change) })
         case .null, .bool, .number: return value
         }
+    }
+}
+
+/// Where the workouts of one plan take place. Only the owner can read it.
+struct ATHLTHAccountPlanPlaces: Codable, Hashable {
+    struct Place: Codable, Hashable {
+        var meetingPoint: PlannedWorkoutMeetingPoint?
+        var trainingPlace: ATHLTHTrainingPlace?
+    }
+
+    /// The key is the workout's id.
+    var workouts: [String: Place] = [:]
+
+    init() {}
+
+    init(_ plan: TrainingPlan) {
+        for week in plan.weeks {
+            for day in week.days {
+                for workout in day.sessions where workout.meetingPoint != nil || workout.plannedTrainingPlace != nil {
+                    workouts[Self.key(workout.id)] = Place(
+                        meetingPoint: workout.meetingPoint, trainingPlace: workout.plannedTrainingPlace)
+                }
+            }
+        }
+    }
+
+    func applied(to workout: PlannedSession) -> PlannedSession {
+        let place = workouts[Self.key(workout.id)]
+        var result = workout
+        result.meetingPoint = place?.meetingPoint
+        result.plannedTrainingPlace = place?.trainingPlace
+        return result
+    }
+
+    func applied(to plan: TrainingPlan) -> TrainingPlan {
+        var result = plan
+        for week in result.weeks.indices {
+            for day in result.weeks[week].days.indices {
+                let workouts = result.weeks[week].days[day].sessions
+                result.weeks[week].days[day].sessions = workouts.map { applied(to: $0) }
+            }
+        }
+        return result
+    }
+
+    /// Changed on two phones: this phone's choice wins, and none is lost.
+    func merged(with account: Self) -> Self {
+        var result = self
+        result.workouts.merge(account.workouts) { own, other in
+            Place(meetingPoint: own.meetingPoint ?? other.meetingPoint,
+                  trainingPlace: own.trainingPlace ?? other.trainingPlace)
+        }
+        return result
+    }
+
+    private static func key(_ id: UUID) -> String { id.uuidString.lowercased() }
+}
+
+extension ATHLTHAccountLibraryAction {
+    /// Places belong to a plan. A plan that is missing on this phone, perhaps
+    /// because it has not arrived yet, never removes them from the account.
+    static func choosePlaces(local: String?, planIsHere: Bool, deletedHere: Bool, remoteStamp: String?,
+                             remoteDeleted: Bool, agreed: ATHLTHAccountLibraryAgreement?) -> Self {
+        guard planIsHere else {
+            if deletedHere, remoteStamp != nil, !remoteDeleted { return .deleteOnAccount }
+            return agreed != nil || deletedHere ? .forget : .none
+        }
+        let action = choose(local: local, deletedHere: false, remoteStamp: remoteStamp,
+                            remoteDeleted: remoteDeleted, agreed: agreed)
+        // The plan was deleted on another phone and is about to leave this one too.
+        return action == .deleteHere ? .none : action
     }
 }
 

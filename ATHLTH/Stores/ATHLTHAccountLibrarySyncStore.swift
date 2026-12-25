@@ -3,11 +3,11 @@ import CryptoKit
 import Foundation
 import Supabase
 
-/// Keeps own exercises, intervals, running workouts, saved workouts, routes and
-/// athlete tools on the account. The phone holds a copy that works offline.
+/// Keeps own exercises, intervals, running workouts, saved workouts, routes,
+/// training places and athlete tools on the account. The phone holds a copy that works offline.
 @MainActor
 final class ATHLTHAccountLibrarySyncStore: ObservableObject {
-    static let toolsDidChange = Notification.Name("athlthAthleteToolsDidChange")
+    nonisolated static let toolsDidChange = Notification.Name("athlthAthleteToolsDidChange")
 
     private typealias Key = ATHLTHAccountLibraryKey
     private typealias Document = ATHLTHAccountLibraryDocument
@@ -65,6 +65,8 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
     private var toolsChange: AnyCancellable?
     private var memo: [Key: (source: AnyHashable, item: LocalItem)] = [:]
     private var imageVersions: [String: (size: Int, date: Date, version: String)] = [:]
+    /// Plans and single workouts on this phone, as of the last `localItems`.
+    private var planIDs: Set<UUID> = []
     private weak var session: AppSessionStore?
     private weak var exercises: ExerciseLibraryStore?
     private weak var running: RunningWorkoutLibraryStore?
@@ -183,6 +185,13 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
                             incoming[key] = merged
                             outgoing.append(key)
                         }
+                    } else if key.kind == .planPlaces {
+                        if let mine = Document.decode(ATHLTHAccountPlanPlaces.self, from: own.body),
+                           let theirs = Document.decode(ATHLTHAccountPlanPlaces.self, from: body),
+                           let merged = Document.value(of: mine.merged(with: theirs)) {
+                            incoming[key] = merged
+                            outgoing.append(key)
+                        }
                     } else {
                         // The account keeps the version that is replaced.
                         outgoing.append(key)
@@ -253,6 +262,12 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
     private func action(_ key: Key, _ local: [Key: LocalItem], _ remote: [Key: IndexRow],
                         _ agreements: [String: ATHLTHAccountLibraryAgreement], _ deletions: Set<String>) -> ATHLTHAccountLibraryAction {
         let row = remote[key]
+        if key.kind == .planPlaces {
+            return ATHLTHAccountLibraryAction.choosePlaces(
+                local: local[key]?.fingerprint, planIsHere: planIDs.contains(key.id),
+                deletedHere: deletions.contains(key.text), remoteStamp: row?.updated_at,
+                remoteDeleted: row?.deleted ?? false, agreed: agreements[key.text])
+        }
         // A lost picture is fetched again rather than removed from the account.
         if local[key]?.lostImage == true, let row, !row.deleted { return .download }
         return ATHLTHAccountLibraryAction.choose(local: local[key]?.fingerprint, deletedHere: deletions.contains(key.text),
@@ -403,11 +418,25 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
             let key = Key(kind: .interval, id: interval.id)
             result[key] = makeItem(key, interval, image: interval.studioMetadata?.imageURL)
         }
+        for place in ATHLTHTrainingPlaceFavorites.load(userID: userID) {
+            let key = Key(kind: .trainingPlace, id: place.id)
+            result[key] = remember(key, place)
+        }
+        let agreements = loadAgreements(userID)
+        let plans = session.accountSyncDocuments.filter { !$0.weeks.isEmpty }
+        planIDs = Set(plans.map(\.id))
+        for plan in plans {
+            let key = Key(kind: .planPlaces, id: plan.id)
+            let places = ATHLTHAccountPlanPlaces(plan)
+            // A plan that has just arrived has no places yet; that is not a change.
+            guard !places.workouts.isEmpty || agreements[key.text] != nil else { continue }
+            result[key] = remember(key, places)
+        }
         if let tools = AccountLocalStorage.read(AthleteToolsData.self, name: "athleteTools", userID: userID) {
             let key = Key(kind: .tools, id: userID)
             let document = ATHLTHAccountToolsDocument(tools)
             // Untouched tools on a new phone must not replace the account's.
-            if document != ATHLTHAccountToolsDocument(AthleteToolsData()) || loadAgreements(userID)[key.text] != nil {
+            if document != ATHLTHAccountToolsDocument(AthleteToolsData()) || agreements[key.text] != nil {
                 result[key] = makeItem(key, document)
             }
         }
@@ -437,6 +466,15 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
         let routes = items(TrainingRoute.self, .route) { $0.id == $1 && $0.ownerID == userID }
         let workouts = items(PlannedSession.self, .savedWorkout) { $0.id == $1 }
         if !routes.isEmpty || !workouts.isEmpty { session.storeAccountCopies(routes: routes, workouts: workouts) }
+        let places = items(ATHLTHTrainingPlace.self, .trainingPlace) { $0.id == $1 }
+        if !places.isEmpty { ATHLTHTrainingPlaceFavorites.storeAccountCopies(places, userID: userID) }
+        var planPlaces: [UUID: ATHLTHAccountPlanPlaces] = [:]
+        _ = items(ATHLTHAccountPlanPlaces.self, .planPlaces) { document, id in
+            guard planIDs.contains(id) else { return false }
+            planPlaces[id] = document
+            return true
+        }
+        session.storeAccountPlaces(planPlaces)
         for tools in items(ATHLTHAccountToolsDocument.self, .tools, { _, id in id == userID }) {
             AthleteToolsStore.shared.storeAccountCopy(tools, userID: userID)
         }
@@ -451,7 +489,8 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
             case .runningWorkout: running?.delete(key.id)
             case .savedWorkout: session?.deleteSavedWorkoutTemplate(key.id)
             case .route: session?.deleteSavedRoute(key.id)
-            case .tools: break
+            case .trainingPlace: ATHLTHTrainingPlaceFavorites.remove(key.id, userID: userID)
+            case .tools, .planPlaces: break
             }
         }
     }

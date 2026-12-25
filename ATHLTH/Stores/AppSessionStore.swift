@@ -1387,6 +1387,29 @@ final class AppSessionStore: ObservableObject {
         persistSavedWorkoutTemplates()
     }
 
+    /// Training places and meeting points from the account, by plan or by
+    /// single workout. Nothing else in the plan is changed.
+    func storeAccountPlaces(_ places: [UUID: ATHLTHAccountPlanPlaces]) {
+        guard signedIn, !trainingStorageRequiresRecovery, !places.isEmpty else { return }
+        if let plan = activePlan, let own = places[plan.id] {
+            let updated = own.applied(to: plan)
+            if updated != plan { activePlan = updated }
+        }
+        scheduledPlans = scheduledPlans.map { plan in places[plan.id]?.applied(to: plan) ?? plan }
+        planTemplates = planTemplates.map { plan in places[plan.id]?.applied(to: plan) ?? plan }
+        for index in standalonePlannedSessions.indices {
+            let workout = standalonePlannedSessions[index]
+            guard let own = places[workout.id] else { continue }
+            let updated = own.applied(to: workout)
+            guard updated != workout else { continue }
+            standalonePlannedSessions[index] = updated
+            if updated.cancelledAt == nil, recordedTimes(for: updated.id) == nil {
+                PlannedWorkoutReminderScheduler.sync(updated)
+            }
+        }
+        persistAccountContent()
+    }
+
     func deleteSavedRoute(_ routeID: UUID) {
         if savedRoutes.contains(where: { $0.id == routeID }) {
             ATHLTHAccountLibraryDeletions.record(.route, routeID, userID: profile.userID, defaults: defaults)
@@ -2062,6 +2085,7 @@ final class AppSessionStore: ObservableObject {
     ) {
         if recordSyncDeletion && trainingPlan(withID: planID) != nil {
             pendingAccountPlanDeletions.insert(planID)
+            ATHLTHAccountLibraryDeletions.record(.planPlaces, planID, userID: profile.userID, defaults: defaults)
         }
         pausedTrainingPlanIDs.remove(planID)
         deactivatedTrainingPlanIDs.remove(planID)
@@ -4340,6 +4364,7 @@ final class AppSessionStore: ObservableObject {
     ) {
         if standalonePlannedSessions.contains(where: { $0.id == sessionID }) {
             standaloneWorkoutTombstones.insert(sessionID)
+            ATHLTHAccountLibraryDeletions.record(.planPlaces, sessionID, userID: profile.userID, defaults: defaults)
         }
         PlannedWorkoutReminderScheduler.cancel(sessionID)
         standalonePlannedSessions
@@ -5563,6 +5588,7 @@ final class AppSessionStore: ObservableObject {
     func deletePlanTemplate(_ templateID: UUID, recordSyncDeletion: Bool = true) {
         if recordSyncDeletion && planTemplates.contains(where: { $0.id == templateID }) {
             pendingAccountPlanDeletions.insert(templateID)
+            ATHLTHAccountLibraryDeletions.record(.planPlaces, templateID, userID: profile.userID, defaults: defaults)
         }
         planTemplates.removeAll { $0.id == templateID }
         persistPlanTemplates()

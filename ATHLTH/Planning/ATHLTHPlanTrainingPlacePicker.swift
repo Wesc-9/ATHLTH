@@ -48,7 +48,8 @@ final class ATHLTHTrainingPlaceSearch: NSObject, ObservableObject,
     }
 }
 
-/// Account-local favorites, not public map pins and never shared with other athletes.
+/// The athlete's own favorites. They follow the account, are not public map
+/// pins and are never shared with other athletes.
 enum ATHLTHTrainingPlaceFavorites {
     private static let storageName = "favoriteTrainingPlaces"
 
@@ -58,20 +59,59 @@ enum ATHLTHTrainingPlaceFavorites {
     }
 
     static func add(_ place: ATHLTHTrainingPlace, userID: UUID) {
-        var places = load(userID: userID)
-        places.removeAll {
-            $0.name.localizedCaseInsensitiveCompare(place.name) == .orderedSame &&
-            $0.address.localizedCaseInsensitiveCompare(place.address) == .orderedSame
+        let known = load(userID: userID)
+        let others = known.filter { !isSame($0, place) }
+        let places = Array(([place] + others).prefix(100))
+        AccountLocalStorage.write(places, name: storageName, userID: userID)
+        // A replaced favorite must not return from the account.
+        let kept = Set(places.map(\.id))
+        for old in known where !kept.contains(old.id) {
+            ATHLTHAccountLibraryDeletions.record(.trainingPlace, old.id, userID: userID)
         }
-        places.insert(place, at: 0)
-        AccountLocalStorage.write(Array(places.prefix(100)),
-                                  name: storageName, userID: userID)
+        NotificationCenter.default.post(name: ATHLTHAccountLibrarySyncStore.toolsDidChange, object: userID)
+    }
+
+    private static func isSame(_ first: ATHLTHTrainingPlace, _ second: ATHLTHTrainingPlace) -> Bool {
+        first.name.localizedCaseInsensitiveCompare(second.name) == .orderedSame &&
+            first.address.localizedCaseInsensitiveCompare(second.address) == .orderedSame
+    }
+
+    /// Favorites from the account. The same place saved on two phones becomes
+    /// one; both phones keep the same copy.
+    static func combined(_ own: [ATHLTHTrainingPlace], with incoming: [ATHLTHTrainingPlace])
+        -> (places: [ATHLTHTrainingPlace], removed: [UUID]) {
+        var places = own
+        var removed: [UUID] = []
+        for place in incoming {
+            if let index = places.firstIndex(where: { $0.id == place.id }) {
+                places[index] = place
+            } else if let index = places.firstIndex(where: { isSame($0, place) }) {
+                if place.id.uuidString < places[index].id.uuidString {
+                    removed.append(places[index].id)
+                    places[index] = place
+                } else {
+                    removed.append(place.id)
+                }
+            } else {
+                places.append(place)
+            }
+        }
+        return (places, removed)
+    }
+
+    static func storeAccountCopies(_ incoming: [ATHLTHTrainingPlace], userID: UUID) {
+        let result = combined(load(userID: userID), with: incoming)
+        AccountLocalStorage.write(result.places, name: storageName, userID: userID)
+        for id in result.removed { ATHLTHAccountLibraryDeletions.record(.trainingPlace, id, userID: userID) }
     }
 
     static func remove(_ id: UUID, userID: UUID) {
         var places = load(userID: userID)
+        guard places.contains(where: { $0.id == id }) else { return }
         places.removeAll { $0.id == id }
         AccountLocalStorage.write(places, name: storageName, userID: userID)
+        ATHLTHAccountLibraryDeletions.record(.trainingPlace, id, userID: userID)
+        NotificationCenter.default.post(name: ATHLTHAccountLibrarySyncStore.toolsDidChange, object: userID)
     }
 }
 
