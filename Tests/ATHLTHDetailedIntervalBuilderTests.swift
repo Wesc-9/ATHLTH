@@ -100,12 +100,6 @@ final class ATHLTHDetailedIntervalBuilderTests: XCTestCase {
         let steps = PlannedWorkoutWatchBuilder.runningTransfer(
             from: plan, routeAlerts: .standard
         ).steps
-        XCTAssertTrue(ATHLTHIntervalGhostPacer.followsRecovery(
-            step: steps[2], observedPaceSecondsPerKilometer: 420
-        ))
-        XCTAssertFalse(ATHLTHIntervalGhostPacer.followsRecovery(
-            step: steps[2], observedPaceSecondsPerKilometer: 315
-        ))
         XCTAssertNil(ATHLTHIntervalGhostPacer.leadMeters(
             step: steps[2], elapsedSeconds: 60, distanceMeters: 100
         ))
@@ -127,9 +121,6 @@ final class ATHLTHDetailedIntervalBuilderTests: XCTestCase {
         XCTAssertEqual(recovery.recoveryStyle, .passive)
         XCTAssertNotEqual(recovery.ghostFollowsRecovery, true)
         XCTAssertNil(recovery.ghostPaceSecondsPerKilometer)
-        XCTAssertFalse(ATHLTHIntervalGhostPacer.followsRecovery(
-            step: recovery, observedPaceSecondsPerKilometer: 420
-        ))
     }
 
     func testPassiveRecoveryPreservesUserChosenHeartRateZoneOnWatch() {

@@ -52,84 +52,6 @@ enum ATHLTHStudioDayCardPolicy {
     }
 }
 
-enum ATHLTHStudioDayWorkoutLayout {
-    static func contentWidth(viewport: CGFloat, accessibilityText: Bool) -> CGFloat {
-        let outerInset: CGFloat = viewport >= 730 && !accessibilityText ? 44 : 28
-        return max(0, min(1500, viewport - outerInset) - 40)
-    }
-
-    static func columns(contentWidth: CGFloat, count: Int, accessibilityText: Bool) -> Int {
-        count > 1 && contentWidth >= 780 && !accessibilityText ? 2 : 1
-    }
-}
-
-/// Recommendation derived only from observed workout categories and saved plans.
-/// No synthetic readiness, medical claims or inferred completion.
-enum ATHLTHStudioHomeRecommendation {
-    struct Result {
-        let titleEnglish: String
-        let titleNorwegian: String
-        let reasonEnglish: String
-        let reasonNorwegian: String
-    }
-
-    static func make(
-        nextWorkoutTitle: String?,
-        workouts: [WorkoutSummary],
-        now: Date = .now,
-        calendar: Calendar = .current
-    ) -> Result {
-        if let title = nextWorkoutTitle, !title.isEmpty {
-            return Result(
-                titleEnglish: title,
-                titleNorwegian: title,
-                reasonEnglish: "You already have a workout scheduled. Review your plan before starting.",
-                reasonNorwegian: "Du har allerede en planlagt økt. Se gjennom planen før du starter."
-            )
-        }
-        let start = calendar.date(byAdding: .day, value: -7, to: now) ?? now
-        var recentCount = 0
-        var strengthCount = 0
-        var runCount = 0
-        for workout in workouts where workout.startDate >= start &&
-            workout.startDate <= now {
-            recentCount += 1
-            if workout.activity == .strength { strengthCount += 1 }
-            if workout.activity == .running { runCount += 1 }
-        }
-        if recentCount == 0 {
-            return Result(
-                titleEnglish: "Start with a workout that suits you",
-                titleNorwegian: "Velg en økt som passer deg",
-                reasonEnglish: "No recent workout history is available. Pick a comfortable starting point.",
-                reasonNorwegian: "Ingen nylig treningshistorikk er tilgjengelig. Velg en passende start."
-            )
-        }
-        if strengthCount == 0 && runCount > 0 {
-            return Result(
-                titleEnglish: "Consider a strength session",
-                titleNorwegian: "Vurder en styrkeøkt",
-                reasonEnglish: "You have recorded running but no strength training in the last seven days.",
-                reasonNorwegian: "Du har registrert løping, men ingen styrkeøkt de siste sju dagene."
-            )
-        }
-        if runCount == 0 && strengthCount > 0 {
-            return Result(
-                titleEnglish: "Consider an easy walk or run",
-                titleNorwegian: "Vurder en rolig tur eller løpetur",
-                reasonEnglish: "You have recorded strength training but no running in the last seven days.",
-                reasonNorwegian: "Du har registrert styrketrening, men ingen løping de siste sju dagene."
-            )
-        }
-        return Result(
-            titleEnglish: "Choose based on how you feel today",
-            titleNorwegian: "Velg etter dagsformen",
-            reasonEnglish: "Your recent training is recorded. Adjust the next session to your energy and goals.",
-            reasonNorwegian: "Nylig trening er registrert. Tilpass neste økt til energi og mål."
-        )
-    }
-}
-
 /// A stable account-scoped projection is derived only when its source data
 /// changes. SwiftUI rendering, the live workout heartbeat and sidebar
 /// navigation can then reuse the same calendar/history/chart model.
@@ -184,7 +106,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
     /// Each iPad scene remembers whether the athlete deliberately browsed
     /// a different week; reopening must not silently jump back to today.
     @SceneStorage("athlth.studio.homeFollowsToday") private var followsToday = true
-    @State private var showingReadinessExplanation = false
     @State private var showingDailyCheckIn = false
     @State private var dailyFormEntry: RecoverySorenessEntry?
 
@@ -505,14 +426,6 @@ struct ATHLTHStudioEditorialDashboardView: View {
         }
         .sheet(isPresented: $showingDailyCheckIn) {
             NavigationStack { RecoverySorenessLogView(store: RecoverySorenessStore(accountID: session.profile.userID)) }
-        }
-        .sheet(isPresented: $showingReadinessExplanation) {
-            ATHLTHReadinessExplanationSheet(
-                recovery: health.recovery,
-                sleep: health.sleep,
-                heart: health.heart,
-                assessment: dailyFormAssessment
-            )
         }
     }
 

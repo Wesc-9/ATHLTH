@@ -1514,24 +1514,6 @@ struct RunRouteBuilderView: View {
         }
     }
 
-    private func addViaPoint(
-        at coordinate: CLLocationCoordinate2D
-    ) {
-        let placemark = MKPlacemark(
-            coordinate: coordinate
-        )
-        let item = MKMapItem(placemark: placemark)
-        item.name = coordinateName(coordinate)
-        addViaPoint(item)
-        if let id = viaPoints.last?.id {
-            Task {
-                await resolveMapPointAddress(
-                    coordinate: coordinate, role: .via, viaID: id,
-                    expectedItem: item)
-            }
-        }
-    }
-
     private func removeViaPoint(
         _ id: UUID
     ) {

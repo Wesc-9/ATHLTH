@@ -108,7 +108,6 @@ struct ATHLTHPetProfileSection: View {
 struct ATHLTHPetsSettingsView: View {
     @EnvironmentObject private var pets: ATHLTHPetStore
     @State private var showingCreate = false
-    @State private var editingPet: ATHLTHPet?
 
     var body: some View {
         ScrollView {

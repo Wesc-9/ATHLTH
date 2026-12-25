@@ -5253,21 +5253,6 @@ final class AppSessionStore: ObservableObject {
 
     func removeSession(
         _ sessionID: UUID,
-        fromDay dayID: UUID
-    ) {
-        guard let planID = activePlan?.id else {
-            return
-        }
-
-        removeSession(
-            sessionID,
-            fromDay: dayID,
-            inPlan: planID
-        )
-    }
-
-    func removeSession(
-        _ sessionID: UUID,
         fromDay dayID: UUID,
         inPlan planID: UUID
     ) {

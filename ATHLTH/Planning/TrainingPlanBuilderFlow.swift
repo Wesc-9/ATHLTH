@@ -114,7 +114,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var goal: TrainingPlanGoalType = .improveFitness
     @State private var goalDetail = ""
     @State private var planSummary = ""
-    @State private var isPlanDescriptionExpanded = false
 
     @State private var injuryFree = true
     @State private var injuriesOrLimitations = ""
@@ -135,7 +134,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var selectedAdvancedWeekDay: Int?
     /// Keys use weekIndex * 7 + weekday, so different weeks expand independently.
     @State private var expandedWeekPreviewDays: Set<Int> = []
-    @State private var guidedTrainingPlaceExpanded = false
     @State private var weekDayEdits: [Int: ATHLTHPlanWeekDayEdit] = [:]
     // New advanced plans default to Dagsplan, matching the former method
     // selector. Restored drafts still keep their explicitly saved choice.
@@ -181,8 +179,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     @State private var quickStudioOption: QuickDayOption?
     // Advanced Plan uses the same exercise picker and timeline editor as
     // Planlegg økt -> Avansert; no parallel strength configuration flow.
-    @State private var studioInitialQuickAdd: String?
-    @State private var studioInitialPhase: WorkoutPhaseKind?
     // Keep an open content picker across temporary scene deactivation.
     @State private var addingExtraWorkout = false
     @State private var editingWorkoutIndex = 0
@@ -271,7 +267,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     @State private var selectedGoalIDs: Set<UUID> = []
     @State private var planSleepTargetMinutes: Int?
-    @State private var showingNewGoalFromPlan = false
     @State private var goalIDsBeforeCreation: Set<UUID> = []
     @State private var varyWeekdays = false
     @State private var creationError: String?
@@ -286,7 +281,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     @State private var aiPlanAction = "fill"
     @State private var aiAdjustmentInstruction = ""
-    @State private var aiAdjustmentDate: Date?
     private struct GuidedAIFillPreview: Identifiable {
         let id = UUID()
         let draft: AIProgramDraft
@@ -903,7 +897,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         .onChange(of: prefersAIPlanBuild) { _, _ in schedulePlanCheckpoint() }
         .onChange(of: guidedDayCursor) { _, _ in
             selectedPlanWeekIndex = guidedCurrentWeek
-            guidedTrainingPlaceExpanded = false
             expandedWeekPreviewDays.insert(
                 weekDayKey(guidedCurrentWeekday, weekIndex: guidedCurrentWeek)
             )
@@ -1072,7 +1065,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     private var requestedStudioSheet: StudioPlanSheet? {
         guard studioFullscreenEditing else { return nil }
-        if showingNewGoalFromPlan { return .goal }
         if showingPlanDesignLab { return .design }
         if showingAIBuilder { return .coach }
         if showingGuidedAIConsent { return .consent }
@@ -1108,7 +1100,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         studioPresentedSheet = nil
         switch dismissed {
         case .goal:
-            showingNewGoalFromPlan = false
             // Link the actual newly created goal, not an illustrated preset.
             if let newGoal = goalStore.activeGoals.first(where: {
                 $0.status == .active && !goalIDsBeforeCreation.contains($0.id)
@@ -1763,17 +1754,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         } message: {
             Text(creationError ?? "")
         }
-        .sheet(isPresented: $showingNewGoalFromPlan.keepingPresentedWhenInactive(scenePhase), onDismiss: {
-            // Link the actual newly created goal, not an illustrated preset.
-            if let newGoal = goalStore.activeGoals.first(where: {
-                $0.status == .active && !goalIDsBeforeCreation.contains($0.id)
-            }) {
-                selectedGoalIDs = [newGoal.id]
-            }
-            goalIDsBeforeCreation.removeAll()
-        }) {
-            GoalCreationView()
-        }
         .sheet(isPresented: $showingPlanDesignLab.keepingPresentedWhenInactive(scenePhase)) {
             ATHLTHPlanDesignLabView()
         }
@@ -1897,8 +1877,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
 
     private func resetWorkoutComposerContext() {
         quickStudioOption = nil
-        studioInitialQuickAdd = nil
-        studioInitialPhase = nil
         editingFocusedBlockIndex = nil
         addingExtraWorkout = false
     }
@@ -1923,8 +1901,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                 initialBlocks: quickStudioOption.map { quickDaySeed($0) } ??
                     (addingExtraWorkout ? [] : (selectedWorkoutForEditor(day: selection.id)?.blocks ?? [])),
                 initialRouteID: addingExtraWorkout ? nil : selectedWorkoutForEditor(day: selection.id)?.routeID,
-                initialQuickAdd: studioInitialQuickAdd,
-                initialPhase: studioInitialPhase,
+                initialQuickAdd: nil,
+                initialPhase: nil,
                 initialFocusedBlockIndex: addingExtraWorkout ? nil : editingFocusedBlockIndex,
                 openFocusedStepEditor: !addingExtraWorkout && editingFocusedBlockIndex != nil,
                 initialExtras: ATHLTHWorkoutPlannerExtras(
@@ -3031,8 +3009,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
     // Advanced keeps the full profile and detailed week wizard.
     @State private var simpleMinutes = 30
     @State private var simpleActivities: Set<WorkoutKind> = [.walking]
-    @State private var showingSimpleDays = false
-    @State private var showingSimpleDuration = false
 
     private var orderedSimpleActivities: [WorkoutKind] {
         [.walking, .running, .strength].filter { simpleActivities.contains($0) }
@@ -5694,8 +5670,6 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
         editingFocusedBlockIndex = focusedBlockIndex
         addingExtraWorkout = false
         quickStudioOption = nil
-        studioInitialQuickAdd = nil
-        studioInitialPhase = nil
         composingAdvancedDay = WeekDayEditorSelection(id: day)
     }
 

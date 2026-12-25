@@ -397,30 +397,6 @@ final class ATHLTHPetStore: ObservableObject {
         persistPrepared()
     }
 
-    func updateActiveWorkoutPets(_ ids: Set<UUID>, distanceMeters: Double? = nil) {
-        guard let userID = currentUserID else { return }
-        let selected = ids.intersection(Set(pets.map(\.id)))
-        guard var entry = prepared, entry.userID == userID,
-              abs(entry.preparedAt.timeIntervalSinceNow) < 36 * 3600 else {
-            prepareNextWorkoutPets(selected)
-            return
-        }
-        let current = Set(entry.segments.filter { $0.exitedAt == nil }.map(\.petID))
-        for index in entry.segments.indices where
-            entry.segments[index].exitedAt == nil &&
-            !selected.contains(entry.segments[index].petID) {
-            entry.segments[index].exitedAt = Date()
-            entry.segments[index].exitedMeters = distanceMeters
-        }
-        for id in selected.subtracting(current) {
-            entry.segments.append(ATHLTHPetSegment(
-                petID: id, enteredAt: Date(), exitedAt: nil,
-                enteredMeters: distanceMeters, exitedMeters: nil))
-        }
-        prepared = entry
-        persistPrepared()
-    }
-
     func savePreparedPetUsage(for workout: SocialPublishableWorkout) async {
         guard let userID = currentUserID,
               let prepared, prepared.userID == userID,

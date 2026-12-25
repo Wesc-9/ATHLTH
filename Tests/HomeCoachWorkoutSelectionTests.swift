@@ -81,15 +81,6 @@ final class HomeCoachWorkoutSelectionTests: XCTestCase {
             isToday: true, limit: -1).isEmpty)
     }
 
-    func testCalendarThresholdCannotOverflow() {
-        XCTAssertFalse(HomeCalendarRecommendationDisplayPolicy.showsRecommendation(
-            plannedWorkoutCount: .max, personalEventCount: .max,
-            clubEventCount: .max, tournamentCount: .max))
-        XCTAssertTrue(HomeCalendarRecommendationDisplayPolicy.showsRecommendation(
-            plannedWorkoutCount: 1, personalEventCount: 0,
-            clubEventCount: 0, tournamentCount: 0))
-    }
-
     func testLimitAndStableTieBreak() {
         let a = workout(.walking, title: "Walk A")
         let b = workout(.walking, title: "Walk B")

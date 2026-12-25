@@ -379,12 +379,6 @@ enum ATHLTHWorkoutHealthKitContinuityPolicy {
         !supportsAutomaticPause(kind) &&
             !userPausedWholeWorkout && !finishing
     }
-
-    static func pausesWorkoutForInternalRecoveryOrRest(
-        kind: WatchWorkoutKind
-    ) -> Bool {
-        false
-    }
 }
 
 enum WatchWorkoutKind: String, Codable, CaseIterable, Hashable {

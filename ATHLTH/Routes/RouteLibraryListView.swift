@@ -6,33 +6,6 @@ enum RouteLibrarySource {
     case database, mine
 }
 
-/// The library has two explicit data sources. Public discovery must never
-/// be treated as the user's private, locally saved route collection.
-enum RouteLibraryCollection: String, CaseIterable, Identifiable {
-    case publicRoutes
-    case savedRoutes
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .publicRoutes:
-            return ATHLTHLocalization.choose(
-                english: "ATHLTH routes", norwegian: "ATHLTH-ruter")
-        case .savedRoutes:
-            return ATHLTHLocalization.choose(
-                english: "My saved routes", norwegian: "Mine lagrede")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .publicRoutes: return "globe.europe.africa"
-        case .savedRoutes: return "bookmark.fill"
-        }
-    }
-}
-
 // Shared visual language with My Routes, with public-only content in Routes.
 // Friends means mutually followed route owners, never friends-only visibility.
 enum PublicRouteBrowseFilter: String, CaseIterable, Identifiable {
@@ -683,7 +656,6 @@ struct RouteLibraryListView: View {
         let workouts = health.workouts
         return paceMemo.value(for: workouts) { RouteCardPaces(workouts: workouts) }
     }
-
 
 
     private func publicStartDistance(for route: TrainingRoute) -> Double? {

@@ -66,8 +66,6 @@ struct ActiveStrengthWorkoutView: View {
     @State private var pendingExercise: ExerciseLibraryEntry?
     @State private var editingSetResult:
         StrengthSetResultEditTarget?
-    @State private var showingExerciseSwap = false
-    @State private var showingExerciseGroupBuilder = false
     @State private var plateCalculator: StrengthPlateCalculatorTarget?
     @State private var availablePlates = StrengthPlateLoading.standardPlates
     @State private var editingBarMass: StrengthBarMassEditTarget?
@@ -105,10 +103,6 @@ struct ActiveStrengthWorkoutView: View {
     @State private var expandedLiveTrainingForms = false
     @State private var liveTrainingFormRequest: LiveStrengthTrainingFormRequest?
     @State private var showingStrengthAudioCoachSettings = false
-    @State private var showingNextExerciseDetails = false
-    @State private var showingOmitRemainingSetsConfirmation = false
-    @State private var showingSkipCurrentSetConfirmation = false
-    @State private var showingTrainingPlacePicker = false
 
     var body: some View {
         workoutAppearanceContent()
@@ -294,14 +288,6 @@ struct ActiveStrengthWorkoutView: View {
                         )
                     )
                 }
-            }
-            .sheet(isPresented: $showingTrainingPlacePicker.keepingPresentedWhenInactive(scenePhase)) {
-                ATHLTHPlanTrainingPlacePicker(
-                    initial: strength.activeWorkout?.plannedTrainingPlace
-                ) { place in
-                    strength.setWorkoutTrainingPlace(place)
-                }
-                .environmentObject(appSession)
             }
             .sheet(isPresented: $showingAppendWorkout.keepingPresentedWhenInactive(scenePhase)) {
                 ActiveHybridWorkoutPicker(freeTreadmillStartsOnWatch: strength.activeWorkout?.captureDevice == .appleWatch, onAppendFreeTreadmill: strength.supportsFreeTreadmillPart ? {
@@ -545,52 +531,6 @@ struct ActiveStrengthWorkoutView: View {
     private func workoutEditingSheets() -> AnyView {
         AnyView(
             workoutLibrarySheets()
-            .sheet(
-                isPresented:
-                    $showingExerciseSwap.keepingPresentedWhenInactive(scenePhase)
-            ) {
-                if let exercise =
-                        strength.currentExercise {
-                    StrengthExerciseSwapView(
-                        current: exercise,
-                        entries:
-                            exerciseLibrary
-                                .allExercises
-                    ) { selected in
-                        let changed = strength.substituteCurrentExercise(with: selected.exercise)
-                        if changed { showingExerciseSwap = false }
-                        return changed
-                    }
-                }
-            }
-            .sheet(
-                isPresented:
-                    $showingExerciseGroupBuilder.keepingPresentedWhenInactive(scenePhase)
-            ) {
-                if let workout =
-                        strength.activeWorkout,
-                   let exercise =
-                        strength.currentExercise {
-                    StrengthExerciseGroupBuilderView(
-                        workout: workout,
-                        currentExerciseID:
-                            exercise.id
-                    ) { ids, style in
-                        strength.groupExercises(
-                            ids: ids,
-                            style: style
-                        )
-                        showingExerciseGroupBuilder =
-                            false
-                    } onUngroup: {
-                        strength.ungroupExercise(
-                            exercise.id
-                        )
-                        showingExerciseGroupBuilder =
-                            false
-                    }
-                }
-            }
             .sheet(item: $plateCalculator.keepingPresentedItemWhenInactive(scenePhase)) { target in
                 StrengthPlateCalculatorView(
                     target: target,
@@ -1214,13 +1154,9 @@ struct ActiveStrengthWorkoutView: View {
                 active: strength.activeWorkout != nil && !finishInProgress && presentedCompletedWorkoutID == nil,
                 obstructed: showingLiveAddActions || showingFinishConfirmation || showingExerciseLibrary ||
                     showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
-                    pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
-                    showingExerciseGroupBuilder || plateCalculator != nil ||
+                    pendingExercise != nil || editingSetResult != nil || plateCalculator != nil ||
                     editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID == strength.activeWorkout?.id && activeSummaryWorkoutID != nil ||
-                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
-                    showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
-                    showingExerciseInstructions || showingNextExerciseDetails ||
-                    strength.currentTimedSetCountdown != nil ||
+                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingExerciseInstructions || strength.currentTimedSetCountdown != nil ||
                     strength.currentExercise?.isEmbeddedRunningInterval == true,
                 interval: 1
             ) { now in

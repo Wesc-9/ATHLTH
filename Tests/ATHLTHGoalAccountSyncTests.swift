@@ -137,42 +137,4 @@ final class ATHLTHGoalAccountSyncTests: XCTestCase {
         XCTAssertEqual(outcome.merged, [remote])
         XCTAssertTrue(outcome.conflictingIDs.isEmpty)
     }
-
-    func testConcurrentMeasurementEditsResolveBySaveDate() {
-        let id = UUID()
-        let base = ATHLTHBodyMeasurement(
-            id: id, metric: .weight, value: 70,
-            date: Date(timeIntervalSince1970: 1_800_000_000)
-        )
-        var local = base
-        local.value = 69
-        local.lastSavedAt = Date(timeIntervalSince1970: 1_800_000_100)
-        var remote = base
-        remote.value = 68
-        remote.lastSavedAt = Date(timeIntervalSince1970: 1_800_000_200)
-        let outcome = ATHLTHGoalMergePolicy.reconcileMeasurements(
-            base: [base], local: [local], remote: [remote]
-        )
-        XCTAssertEqual(outcome.merged, [remote])
-        XCTAssertTrue(outcome.conflictingIDs.isEmpty)
-    }
-
-    func testRemoteManualBodyMeasurementIsImportedToIPad() {
-        let reading = ATHLTHBodyMeasurement(metric: .weight, value: 68,
-                                            date: Date(timeIntervalSince1970: 1_800_000_000))
-        let result = ATHLTHGoalMergePolicy.reconcileMeasurements(
-            base: [], local: [], remote: [reading]
-        )
-        XCTAssertEqual(result.merged, [reading])
-        XCTAssertTrue(result.conflictingIDs.isEmpty)
-    }
-
-    func testDeletedManualBodyMeasurementStaysDeleted() {
-        let reading = ATHLTHBodyMeasurement(metric: .waist, value: 80, date: .now)
-        let result = ATHLTHGoalMergePolicy.reconcileMeasurements(
-            base: [reading], local: [], remote: [reading]
-        )
-        XCTAssertTrue(result.merged.isEmpty)
-        XCTAssertTrue(result.conflictingIDs.isEmpty)
-    }
 }

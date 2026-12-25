@@ -12,15 +12,6 @@ final class ATHLTHHomeSmartHelpersTests: XCTestCase {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
     }
 
-    func testStreakCountsWeeksAndIgnoresAnUnfinishedCurrentWeek() {
-        let now = day(2026, 12, 23) // Wednesday
-        let previousWeeks = [day(2026, 12, 20), day(2026, 12, 10), day(2026, 12, 1)]
-        XCTAssertEqual(HomeTrainingStreakPolicy.weeks(activeDays: previousWeeks, now: now, calendar: calendar), 3)
-        XCTAssertEqual(HomeTrainingStreakPolicy.weeks(activeDays: previousWeeks + [day(2026, 12, 21)], now: now, calendar: calendar), 4)
-        XCTAssertEqual(HomeTrainingStreakPolicy.weeks(activeDays: [day(2026, 12, 10)], now: now, calendar: calendar), 0)
-        XCTAssertEqual(HomeTrainingStreakPolicy.weeks(activeDays: [], now: now, calendar: calendar), 0)
-    }
-
     func testWalkQuestionOnlyAppearsAtWalkingPace() {
         XCTAssertTrue(ATHLTHWalkingPaceQuestion.isWalkingPace(duration: 53 * 60, distanceMeters: 4_030))
         XCTAssertFalse(ATHLTHWalkingPaceQuestion.isWalkingPace(duration: 30 * 60, distanceMeters: 5_000))

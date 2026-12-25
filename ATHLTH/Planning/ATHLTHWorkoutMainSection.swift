@@ -15,16 +15,6 @@ struct ATHLTHWorkoutMainSection: Codable, Identifiable {
     var originCompoundExerciseID: String? = nil
     var studioMetadata: ExerciseSnapshot? = nil
 
-    /// The running picker must remain running-only, while the shared library
-    /// can also index strength, cycling, mobility and hybrid main sections.
-    var isRunningOnly: Bool {
-        blocks.contains { $0.kind == .run && !$0.isActiveRecovery && $0.cardioActivity != .walking } &&
-        blocks.allSatisfy {
-            ($0.kind == .run && ($0.cardioActivity != .walking || $0.isActiveRecovery)) ||
-            $0.kind == .rest
-        }
-    }
-
     func blocksForReuse(in phase: WorkoutPhaseKind = .main) -> [WorkoutTemplateBlock] {
         var remappedGroups: [UUID: UUID] = [:]
         return blocks.enumerated().map { index, original in

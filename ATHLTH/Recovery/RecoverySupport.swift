@@ -656,21 +656,6 @@ struct MuscleRecoveryStatus: Identifiable, Equatable {
         return high
     }
 
-    var loadTitle: String {
-        switch currentLoadScore {
-        case 0.84...:
-            return recoveryText("Needs rest", "Trenger pause")
-        case 0.65..<0.84:
-            return recoveryText("High", "Høy")
-        case 0.44..<0.65:
-            return recoveryText("Moderate", "Moderat")
-        case 0.20..<0.44:
-            return recoveryText("Light", "Lett")
-        default:
-            return recoveryText("Ready", "Klar")
-        }
-    }
-
     var sourceSummary: String {
         var sources: [String] = []
 

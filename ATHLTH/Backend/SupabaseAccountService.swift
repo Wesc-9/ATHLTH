@@ -424,20 +424,6 @@ final class SupabaseAccountService: ObservableObject {
             .execute()
     }
 
-    func claimUsername(_ username: String) async throws {
-        guard let userID = currentUserID else {
-            throw SupabaseAccountError.notAuthenticated
-        }
-
-        let cleaned = Self.cleanedUsername(username)
-
-        try await client
-            .from("profiles")
-            .update(["username": cleaned])
-            .eq("id", value: userID)
-            .execute()
-    }
-
     func isUsernameAvailable(_ username: String) async throws -> Bool {
         guard currentUserID != nil else {
             throw SupabaseAccountError.notAuthenticated

@@ -384,7 +384,6 @@ struct AIProgramBuilderView: View {
 
     @State private var coachPreviewWeek = 1
     @State private var coachSavedPlan: TrainingPlan?
-    @State private var showingCoachGoalCreator = false
     @State private var coachGoalIDsBeforeCreation: Set<UUID> = []
     private var isStandaloneCoachJourney: Bool {
         mode == .generate && seed == nil
@@ -1032,16 +1031,6 @@ struct AIProgramBuilderView: View {
                 if singleTrainingPlace != place { singleGymEquipment = [] }
                 singleTrainingPlace = place
             }.environmentObject(session)
-        }
-        .sheet(isPresented: $showingCoachGoalCreator, onDismiss: {
-            if let created = goalStore.activeGoals.first(where: {
-                !coachGoalIDsBeforeCreation.contains($0.id) && $0.status == .active
-            }) {
-                selectedGoalIDs.insert(created.id)
-            }
-            coachGoalIDsBeforeCreation.removeAll()
-        }) {
-            GoalCreationView()
         }
         .sheet(item: $editingDraftWorkout.keepingPresentedItemWhenInactive(scenePhase)) { selection in
             if let draft = preview,

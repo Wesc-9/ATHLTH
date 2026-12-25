@@ -6,18 +6,6 @@ enum StrengthDraftMutationOrigin {
     case watch
 }
 
-/// iPhone time targets are edited as whole minutes while the engine, Watch
-/// synchronization and HealthKit history continue to use precise seconds.
-enum StrengthTimedSetMinuteInput {
-    static func minutes(for seconds: Int) -> Int {
-        min(max((max(seconds, 0) + 59) / 60, 1), 120)
-    }
-
-    static func seconds(for minutes: Int) -> Int {
-        min(max(minutes, 1), 120) * 60
-    }
-}
-
 /// Date-anchored and checkpointed; the displayed seconds do not depend on a
 /// foreground Timer continuing to run while the phone is locked.
 struct StrengthTimedSetCountdown: Codable, Equatable {
@@ -40,10 +28,6 @@ struct StrengthTimedSetCountdown: Codable, Equatable {
         Int(ceil(remaining(at: date)))
     }
 
-    func secondsCompleted(at date: Date = Date()) -> Int {
-        min(max(targetSeconds - secondsRemaining(at: date), 0), targetSeconds)
-    }
-
     /// Actual duration continues after the target reaches zero. A paused
     /// countdown retains negative secondsAtPause so overtime is not lost.
     func elapsedSeconds(at date: Date = Date()) -> Int {
@@ -53,10 +37,6 @@ struct StrengthTimedSetCountdown: Codable, Equatable {
             at: date
         )
         return max(Int((Double(targetSeconds) - remaining).rounded(.down)), 0)
-    }
-
-    func overtimeSeconds(at date: Date = Date()) -> Int {
-        max(elapsedSeconds(at: date) - targetSeconds, 0)
     }
 
     func isFinished(at date: Date = Date()) -> Bool {
@@ -668,18 +648,6 @@ final class StrengthWorkoutStore: ObservableObject {
         workoutHistory = combined
         ATHLTHTrainingDataChangeSignal.post(userID: owner)
         return newWorkouts.count
-    }
-
-    func restoreLegacyHistory() {
-        guard let accountID, hasLegacyHistory else { return }
-        let ids = Set(workoutHistory.map(\.id))
-        let deletedIDs = Self.deletedHistoryIDs(for: accountID)
-        workoutHistory += Self.loadWorkoutHistory().filter { !ids.contains($0.id) && !deletedIDs.contains($0.id) }
-        workoutHistory.sort { $0.startedAt > $1.startedAt }
-        repairInvalidTimedCoreHistory(for: accountID)
-        persistWorkoutHistory()
-        UserDefaults.standard.set(accountID.uuidString, forKey: "legacy.strengthClaimedBy")
-        hasLegacyHistory = false
     }
 
     private func repairInvalidTimedCoreHistory(for userID: UUID) {
@@ -5303,110 +5271,6 @@ final class StrengthWorkoutStore: ObservableObject {
         workout.requiresCompanionExecutionOrder = true
         activeWorkout = workout
         persistCheckpointNow()
-    }
-
-    @discardableResult
-    func substituteCurrentExercise(
-        with exercise: Exercise
-    ) -> Bool {
-        guard !isFollowingSharedOrder, currentSetEffortClock == nil,
-              currentTimedSetCountdown == nil, var workout = activeWorkout,
-              workout.exercises.indices
-                .contains(
-                    currentExerciseIndex
-                )
-        else { return false }
-
-        let source = workout.exercises[currentExerciseIndex]
-        guard source.groupID == nil, source.isEmbeddedRunningInterval != true else { return false }
-        let previous = source.exercise.name
-        // Keep resolved sets, including explicitly skipped sets, in the
-        // original history; only unresolved sets may move to a replacement.
-        let completedSets = source.sets.filter(\.isResolved)
-        let remainingSets = source.sets.filter { !$0.isResolved }
-        let cleared = remainingSets.compactMap { Self.clearedReplacementSet($0, for: exercise.snapshot) }
-        guard !remainingSets.isEmpty, cleared.count == remainingSets.count else { return false }
-
-        if completedSets.isEmpty {
-            return replacePendingStrengthExercise(source.id, with: exercise)
-        }
-
-        workout.exercises[
-            currentExerciseIndex
-        ].sets = completedSets
-        workout.exercises[
-            currentExerciseIndex
-        ].completedAt = Date()
-
-        let replacementSets =
-            cleared
-                .enumerated()
-                .map {
-                    offset,
-                    set in
-
-                    StrengthSetLog(
-                        id: UUID(),
-                        setNumber:
-                            offset + 1,
-                        plannedReps:
-                            set.plannedReps,
-                        plannedWeightKilograms: nil,
-                        completedReps: nil,
-                        completedWeightKilograms:
-                            nil,
-                        rpe: nil,
-                        completedAt: nil,
-                        restSeconds:
-                            set.restSeconds,
-                        rir: nil,
-                        isWarmUp:
-                            set.isWarmUp,
-                        targetKind:
-                            set.targetKind,
-                        plannedDurationSeconds:
-                            set.plannedDurationSeconds,
-                        recordsWeight: set.recordsWeight,
-                        loadKind: set.loadKind,
-                        plannedResistanceLevel: nil
-                    )
-                }
-
-        let replacement =
-            StrengthExerciseLog(
-                id: UUID(),
-                plannedExerciseID: nil,
-                exercise: exercise.snapshot,
-                sets: replacementSets,
-                completedAt: nil,
-                restSecondsOverride:
-                    source.restSecondsOverride,
-                groupID: source.groupID,
-                groupStyle:
-                    source.groupStyle,
-                substitutedFromExerciseName:
-                    previous
-            )
-
-        let insertionIndex =
-            min(
-                currentExerciseIndex + 1,
-                workout.exercises.count
-            )
-        workout.exercises.insert(
-            replacement,
-            at: insertionIndex
-        )
-
-        currentExerciseIndex =
-            insertionIndex
-        currentSetIndex = 0
-        restEndsAt = nil
-        restStartedAt = nil
-        activeWorkout = workout
-        reloadDraftFromCurrentSet()
-        persistCheckpointNow()
-        return true
     }
 
     func progressionSuggestion(

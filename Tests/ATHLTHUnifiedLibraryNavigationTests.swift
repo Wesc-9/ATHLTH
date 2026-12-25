@@ -68,13 +68,4 @@ final class ATHLTHUnifiedLibraryNavigationTests: XCTestCase {
         XCTAssertEqual(sorted, ["Biceps", "Chest", "Core", "Back", "Shoulders"])
         XCTAssertEqual(source.first, "Shoulders") // no mutation of catalog order
     }
-
-    func testBackMusclesUseTheBackAnatomyFigure() {
-        for group in ["Back", "Triceps", "Glutes", "Hamstrings", "Calves"] {
-            XCTAssertTrue(ATHLTHExerciseMuscleFilterPresentation.isBackMuscle(group))
-        }
-        for group in ["Chest", "Shoulders", "Core", "Biceps"] {
-            XCTAssertFalse(ATHLTHExerciseMuscleFilterPresentation.isBackMuscle(group))
-        }
-    }
 }

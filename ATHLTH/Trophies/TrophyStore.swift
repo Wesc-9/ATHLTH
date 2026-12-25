@@ -1148,68 +1148,6 @@ final class TrophyStore: ObservableObject {
         persist()
     }
 
-    func toggleShowcase(_ trophyID: String) {
-        guard trophies.contains(where: {
-            $0.id == trophyID &&
-            $0.isUnlocked && !$0.isPrivateGoalAward
-        }) else {
-            return
-        }
-
-        if let index = showcaseIDs.firstIndex(of: trophyID) {
-            showcaseIDs.remove(at: index)
-        } else {
-            guard showcaseIDs.count < Self.showcaseLimit else { return }
-            showcaseIDs.append(trophyID)
-        }
-
-        hasInitializedShowcase = true
-        showcaseUpdatedAt = Date()
-        pendingCabinetUpload = true
-        persist()
-        if let userID = activeUserID {
-            Task { @MainActor [weak self] in
-                await self?.flushCabinetEdit(for: userID)
-            }
-        }
-    }
-
-    func replaceShowcase(
-        _ currentTrophyID: String,
-        with replacementTrophyID: String
-    ) {
-        guard currentTrophyID != replacementTrophyID,
-              let index =
-                showcaseIDs.firstIndex(
-                    of: currentTrophyID
-                ),
-              !showcaseIDs.contains(
-                    replacementTrophyID
-              ),
-              trophies.contains(
-                    where: {
-                        $0.id ==
-                            replacementTrophyID &&
-                        $0.isUnlocked && !$0.isPrivateGoalAward
-                    }
-              )
-        else {
-            return
-        }
-
-        showcaseIDs[index] =
-            replacementTrophyID
-        hasInitializedShowcase = true
-        showcaseUpdatedAt = Date()
-        pendingCabinetUpload = true
-        persist()
-        if let userID = activeUserID {
-            Task { @MainActor [weak self] in
-                await self?.flushCabinetEdit(for: userID)
-            }
-        }
-    }
-
     /// Never lose an offline cabinet edit. The original choice is persisted
     /// before upload and replayed on foreground/account refresh.
     private func flushCabinetEdit(for userID: UUID) async {

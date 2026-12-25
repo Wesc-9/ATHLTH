@@ -151,12 +151,6 @@ final class ATHLTHWidgetPresentationPolicyTests: XCTestCase {
         let marker = ATHLTHSurfaceWorkoutTerminalMarker(
             workout: older, finishedAt: start.addingTimeInterval(95)
         )
-        XCTAssertFalse(ATHLTHSurfaceWorkoutOrdering.shouldClearActive(
-            active, for: marker
-        ))
-        XCTAssertTrue(ATHLTHSurfaceWorkoutOrdering.shouldClearActive(
-            older, for: marker
-        ))
         var shared = ATHLTHSurfaceSnapshot.empty
         shared.activeWorkout = active
         ATHLTHSurfaceWorkoutOrdering.rememberFinished(marker, in: &shared)

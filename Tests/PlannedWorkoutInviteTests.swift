@@ -252,7 +252,6 @@ final class PlannedWorkoutInviteTests: XCTestCase {
     func testInPersonLobbyCanSwitchToIndependentStart() throws {
         var payload = SocialWorkoutInvitePayload(workout: makeWorkout())
         XCTAssertEqual(payload.resolvedParticipationMode, .physical)
-        XCTAssertFalse(payload.resolvedStartIndependently)
         payload.startIndependently = true
 
         let restored = try JSONDecoder().decode(
@@ -260,16 +259,6 @@ final class PlannedWorkoutInviteTests: XCTestCase {
             from: JSONEncoder().encode(payload)
         )
         XCTAssertEqual(restored.resolvedParticipationMode, .physical)
-        XCTAssertTrue(restored.resolvedStartIndependently)
-    }
-
-    func testLegacySocialInviteDefaultsToSynchronizedStart() throws {
-        let payload = SocialWorkoutInvitePayload(workout: makeWorkout())
-        let restored = try JSONDecoder().decode(
-            SocialWorkoutInvitePayload.self,
-            from: JSONEncoder().encode(payload)
-        )
-        XCTAssertFalse(restored.resolvedStartIndependently)
     }
 
     func testSocialWorkoutPhaseSeparatesPlanningFromRecording() throws {
@@ -446,5 +435,4 @@ final class PlannedWorkoutInviteTests: XCTestCase {
         workout.cancelledAt = Date()
         XCTAssertFalse(PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout))
     }
-
 }

@@ -110,60 +110,6 @@ enum ATHLTHWorkoutSetExpansion {
             ATHLTHWorkoutPhasePlacement.renumbered($0.element, sequence: $0.offset + 1)
         }
     }
-    static func separateSets(in block: WorkoutTemplateBlock) -> [WorkoutTemplateBlock] {
-        guard block.kind == .exercise,
-              block.groupID == nil,
-              let count = block.setCount,
-              count > 1 else { return [block] }
-
-        let repetitions = min(max(count, 1), 20)
-        let recovery = max(block.restBetweenSetsSeconds ?? 0, 0)
-        var steps: [WorkoutTemplateBlock] = []
-        let individualTargets = targets(for: block)
-
-        for index in 0..<repetitions {
-            // Use one independently editable strength step per set.
-            var set = WorkoutTemplateBlock(
-                sequence: steps.count + 1,
-                kind: .exercise,
-                title: block.title,
-                exerciseSlug: block.exerciseSlug,
-                distanceMeters: block.distanceMeters,
-                repetitions: individualTargets[index].repetitions,
-                durationSeconds: block.durationSeconds,
-                targetWeightKilograms: individualTargets[index].weightKilograms,
-                loadNote: block.loadNote,
-                notes: block.notes,
-                phase: block.phase,
-                targetPaceSecondsPerKilometer: block.targetPaceSecondsPerKilometer,
-                targetHeartRateZone: block.targetHeartRateZone
-            )
-            set.targetResistanceLevel = block.targetResistanceLevel
-            set.exerciseID = block.exerciseID
-            set.exerciseSnapshot = block.exerciseSnapshot
-            set.targetEffortRPE = block.targetEffortRPE
-            set.targetRepsInReserve = block.targetRepsInReserve
-            set.targetMovementTempo = block.targetMovementTempo
-            set.targetRepetitionsMaximum = block.individualSetTargets?.isEmpty == false
-                ? nil : block.targetRepetitionsMaximum
-            steps.append(set)
-
-            if index < repetitions - 1 && recovery > 0 {
-                steps.append(WorkoutTemplateBlock(
-                    sequence: steps.count + 1,
-                    kind: .rest,
-                    title: ATHLTHLocalization.choose(
-                        english: "Between sets", norwegian: "Mellom sett"
-                    ),
-                    exerciseSlug: nil, distanceMeters: nil,
-                    repetitions: nil, durationSeconds: recovery,
-                    targetWeightKilograms: nil, loadNote: nil,
-                    notes: nil, phase: .recovery
-                ))
-            }
-        }
-        return steps
-    }
 }
 
 

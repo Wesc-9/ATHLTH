@@ -5170,25 +5170,6 @@ struct GoalCreationView: View {
             coverStyle = .adventure
         }
     }
-
-    private func numberField(
-        title: String,
-        suffix: String,
-        value: Binding<Double>
-    ) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            TextField("0", value: value, format: .number.precision(.fractionLength(0...3)))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 100)
-            Text(suffix)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
-        .goalCard()
-    }
 }
 
 private struct GoalExercisePickerSheet:

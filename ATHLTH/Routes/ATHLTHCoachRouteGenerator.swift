@@ -158,11 +158,6 @@ struct ATHLTHCoachRouteBrief: Equatable {
     var startRadiusKilometers = 2.0
     /// Automatic offers out-and-back, loop and point-to-point side by side.
     var routeShape: RouteShape = .automatic
-    /// Compatibility with existing sources that explicitly select a loop.
-    var isLoop: Bool {
-        get { routeShape == .loop }
-        set { routeShape = newValue ? .loop : .outAndBack }
-    }
     var prefersNatureRoute: Bool {
         setting == .quietNature || surface == .path || surface == .mountain ||
             (!surroundings.isEmpty && !surroundings.contains(.city))

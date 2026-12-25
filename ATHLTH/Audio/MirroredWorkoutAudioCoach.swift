@@ -22,11 +22,6 @@ struct ATHLTHCoachCueRepeatPolicy {
         }
         accepted[key] = now
     }
-    mutating func shouldAccept(_ text: String, at now: Date = Date()) -> Bool {
-        guard canAccept(text, at: now) else { return false }
-        didSpeak(text, at: now)
-        return true
-    }
     static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive],
                      locale: Locale(identifier: "nb_NO"))
@@ -34,10 +29,6 @@ struct ATHLTHCoachCueRepeatPolicy {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
             .trimmingCharacters(in: .punctuationCharacters)
-    }
-    static func uniqueSentences(_ sentences: [String]) -> [String] {
-        var seen = Set<String>()
-        return sentences.filter { seen.insert(normalized($0)).inserted }
     }
 }
 

@@ -213,22 +213,6 @@ enum ATHLTHRouteDetailsPolicy {
         return distanceKilometers * (running ? 6 : 12) * 60
     }
 
-    static func elevationSamples(_ route: TrainingRoute, maximum: Int = 160) -> [Double] {
-        let altitudes = ordered(route).compactMap { point -> Double? in
-            guard let altitude = point.altitude, altitude.isFinite,
-                  altitude >= -500, altitude <= 9000 else { return nil }
-            return altitude
-        }
-        guard altitudes.count >= 2 else { return [] }
-        let limit = max(2, maximum)
-        guard altitudes.count > limit else { return altitudes }
-        let strideCount = max(1, (altitudes.count - 1) / (limit - 1) + 1)
-        var samples = Swift.stride(from: 0, to: altitudes.count, by: strideCount)
-            .map { altitudes[$0] }
-        if let last = altitudes.last, samples.last != last { samples.append(last) }
-        return samples
-    }
-
     static func ascentDescent(_ elevations: [Double]) -> (ascent: Double, descent: Double)? {
         guard elevations.count >= 2 else { return nil }
         var ascent = 0.0

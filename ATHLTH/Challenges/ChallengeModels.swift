@@ -285,12 +285,6 @@ enum ChallengeCreationPolicy {
         ).replacingOccurrences(of: " · ", with: " • ")
         return String(activityAndScoring.prefix(100))
     }
-
-    static func requiresDirectInvite(
-        visibility: ProfileVisibility
-    ) -> Bool {
-        visibility != .publicProfile
-    }
 }
 
 enum ChallengeVerificationPolicy: String, CaseIterable, Identifiable, Codable, Hashable {

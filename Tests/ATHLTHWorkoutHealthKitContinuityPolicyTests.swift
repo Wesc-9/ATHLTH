@@ -5,16 +5,6 @@ import XCTest
 /// Only a deliberate whole-workout pause, or optional outdoor auto-pause,
 /// may pause the session.
 final class ATHLTHWorkoutHealthKitContinuityPolicyTests: XCTestCase {
-    func testInternalRecoveryNeverPausesHealthKitForAnyWorkoutKind() {
-        for kind in WatchWorkoutKind.allCases {
-            XCTAssertFalse(
-                ATHLTHWorkoutHealthKitContinuityPolicy
-                    .pausesWorkoutForInternalRecoveryOrRest(kind: kind),
-                "Internal rest must not pause HealthKit for \(kind.rawValue)"
-            )
-        }
-    }
-
     func testAutomaticPauseIsOnlyAvailableForRunningAndWalking() {
         for kind in WatchWorkoutKind.allCases {
             XCTAssertEqual(
@@ -125,7 +115,6 @@ final class ATHLTHWorkoutHealthKitContinuityPolicyTests: XCTestCase {
         }
     }
 
-
     func testWatchRecoveryAndOriginalHKSessionPreventNewWorkoutForEverySport() {
         for kind in WatchWorkoutKind.allCases {
             XCTAssertFalse(ATHLTHWatchWorkoutStartAdmissionPolicy.canPrepare(
@@ -182,7 +171,6 @@ final class ATHLTHWorkoutHealthKitContinuityPolicyTests: XCTestCase {
         ))
     }
 
-
     func testWatchRecoveryOnlyReattachesExactOriginalSessionIdentity() {
         let start = Date(timeIntervalSince1970: 1_900_000_000)
         let policy = ATHLTHWatchRecoveredIdentityPolicy.self
@@ -215,5 +203,4 @@ final class ATHLTHWorkoutHealthKitContinuityPolicyTests: XCTestCase {
             healthKitStartedAt: start, savedStartedAt: start
         ))
     }
-
 }

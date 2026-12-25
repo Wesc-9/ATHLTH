@@ -43,8 +43,6 @@ struct ATHLTHStudioPlanCanvasView: View {
     @State private var copyMessage: String?
     @SceneStorage("athlth.studio.canvas.draftOwnerID")
     private var draftOwnerID = ""
-    @SceneStorage("athlth.studio.canvas.creatingPlan")
-    private var creatingPlan = false
     @SceneStorage("athlth.studio.canvas.newPlanName")
     private var newPlanName = ""
     @SceneStorage("athlth.studio.canvas.newPlanSummary")
@@ -130,7 +128,7 @@ struct ATHLTHStudioPlanCanvasView: View {
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if creatingPlan || selectedPlan == nil {
+                if selectedPlan == nil {
                     newPlanWorkspace(width: geometry.size.width)
                 } else if let plan = selectedPlan, !plan.weeks.isEmpty {
                     planWorkspace(
@@ -157,7 +155,6 @@ struct ATHLTHStudioPlanCanvasView: View {
             let owner = session.profile.userID.uuidString
             if draftOwnerID != owner {
                 draftOwnerID = owner
-                creatingPlan = false
                 newPlanName = ""
                 newPlanSummary = ""
                 newPlanWeeks = 4
@@ -255,7 +252,6 @@ struct ATHLTHStudioPlanCanvasView: View {
             movingWeek = false
             lastWeekCopy = nil
             copyMessage = nil
-            creatingPlan = false
             newPlanName = ""
             newPlanSummary = ""
             newPlanWeeks = 4
@@ -276,7 +272,6 @@ struct ATHLTHStudioPlanCanvasView: View {
                     selectedPlanID = planID
                     selectedWeekID = nil
                     selectedDayID = nil
-                    creatingPlan = false
                     showingAdvancedBuilder = false
                 }
             )
@@ -1869,16 +1864,6 @@ struct ATHLTHStudioPlanCanvasView: View {
                         .foregroundStyle(ATHLTHStudioStyle.ink)
                     }
                     Spacer()
-                    if !plans.isEmpty {
-                        Button {
-                            creatingPlan = false
-                        } label: {
-                            Label(ATHLTHLocalization.choose(
-                                english: "Back to plans", norwegian: "Tilbake til planer"
-                            ), systemImage: "arrow.left")
-                        }
-                        .buttonStyle(.bordered)
-                    }
                 }
 
                 if width >= 810 {
@@ -2097,7 +2082,6 @@ struct ATHLTHStudioPlanCanvasView: View {
         selectedPlanID = plan.id
         selectedWeekID = plan.weeks.first?.id
         selectedDayID = nil
-        creatingPlan = false
         newPlanName = ""
         newPlanSummary = ""
         newPlanWeeks = 4

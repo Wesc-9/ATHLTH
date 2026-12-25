@@ -282,20 +282,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         ), 55, accuracy: 0.001)
     }
 
-    func testRecoveredTimedSetPreservesOvertimeWithoutAddingOfflineTime() {
-        let id = UUID()
-        let checkpoint = start.addingTimeInterval(35)
-        let reopened = start.addingTimeInterval(3600)
-        var countdown = StrengthTimedSetCountdown(
-            workoutID: id, exerciseID: UUID(), setID: UUID(),
-            targetSeconds: 20, secondsAtPause: 20, resumedAt: start
-        )
-        countdown.pause(at: checkpoint)
-        XCTAssertEqual(countdown.overtimeSeconds(at: reopened), 15)
-        countdown.pause(at: reopened)
-        XCTAssertEqual(countdown.overtimeSeconds(at: reopened), 15)
-    }
-
     func testWatchAndIPhoneTimedStrengthClocksStayIdentical() {
         var watch = WatchTimedStrengthCountdown(
             targetSeconds: 300, secondsAtPause: 300, resumedAt: start
@@ -422,34 +408,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         ))
     }
 
-    func testRecoveryRejectsCommittedWorkoutEvenWhenCheckpointIsActive() {
-        let workout = phone()
-        let active = ATHLTHWorkoutSessionFoundation.running(workout, at: start)
-        XCTAssertNotNil(ATHLTHWorkoutSessionFoundation.recoverableSession(
-            active, alreadyCommittedWorkoutIDs: []
-        ))
-        XCTAssertNil(ATHLTHWorkoutSessionFoundation.recoverableSession(
-            active, alreadyCommittedWorkoutIDs: [workout.id]
-        ))
-    }
-
-    func testLateDeviceSnapshotCannotChangeRecordingOwnershipOrIdentity() {
-        let workout = phone()
-        let current = ATHLTHWorkoutSessionFoundation.running(workout, at: start)
-        let other = ATHLTHWorkoutSessionState(
-            workoutID: UUID(), plannedSessionID: nil,
-            recordingOwner: .iPhone, activity: .running,
-            phase: .work, engine: .endurance, startedAt: start,
-            activeElapsedSeconds: 30, stageIndex: nil, stageCount: nil
-        )
-        XCTAssertTrue(ATHLTHWorkoutSessionFoundation.acceptsDeviceSnapshot(
-            current: current, incoming: current
-        ))
-        XCTAssertFalse(ATHLTHWorkoutSessionFoundation.acceptsDeviceSnapshot(
-            current: current, incoming: other
-        ))
-    }
-
     func testSharedRecordingRejectsConflictingPlanAndStartMetadata() throws {
         let id = UUID()
         func snapshot(_ plan: UUID?, _ started: Date) -> ATHLTHWorkoutSessionState {
@@ -470,38 +428,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         ))
         XCTAssertThrowsError(try ATHLTHWorkoutSessionFoundation.uniqueActiveSession(
             running: original, strength: snapshot(plan, start.addingTimeInterval(1))
-        ))
-    }
-
-    func testOfflineProgressCannotRewindOrDuplicateCompletion() {
-        let base = ATHLTHWorkoutSessionState(
-            workoutID: UUID(), plannedSessionID: nil,
-            recordingOwner: .appleWatch, activity: .strength,
-            phase: .work, engine: .strength, startedAt: start,
-            activeElapsedSeconds: 120, stageIndex: nil, stageCount: nil
-        )
-        func update(_ elapsed: TimeInterval) -> ATHLTHWorkoutSessionState {
-            ATHLTHWorkoutSessionState(
-                workoutID: base.workoutID, plannedSessionID: nil,
-                recordingOwner: .appleWatch, activity: .running,
-                phase: .work, engine: .endurance, startedAt: start,
-                activeElapsedSeconds: elapsed, stageIndex: nil, stageCount: nil
-            )
-        }
-        XCTAssertFalse(ATHLTHWorkoutSessionFoundation.acceptsProgressUpdate(
-            current: base, incoming: update(119)
-        ))
-        XCTAssertTrue(ATHLTHWorkoutSessionFoundation.acceptsProgressUpdate(
-            current: base, incoming: update(121)
-        ))
-        XCTAssertFalse(ATHLTHWorkoutSessionFoundation.acceptsProgressUpdate(
-            current: base, incoming: update(.nan)
-        ))
-        XCTAssertTrue(ATHLTHWorkoutSessionFoundation.shouldCommitCompletion(
-            workoutID: base.workoutID, committedWorkoutIDs: []
-        ))
-        XCTAssertFalse(ATHLTHWorkoutSessionFoundation.shouldCommitCompletion(
-            workoutID: base.workoutID, committedWorkoutIDs: [base.workoutID]
         ))
     }
 
@@ -643,9 +569,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         XCTAssertEqual(try ATHLTHWorkoutSessionFoundation.currentSession(
             phone: phone, strength: strength
         )?.workoutID, originalID)
-        XCTAssertThrowsError(try ATHLTHWorkoutSessionFoundation.requireAvailableRecordingSlot(
-            phone: phone, strength: strength
-        ))
         XCTAssertEqual(strength.activeWorkout?.id, originalID)
     }
 
@@ -875,7 +798,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         XCTAssertTrue(ATHLTHWorkoutRecordingArbiter.watchConnection === connection)
     }
 
-
     func testUnifiedSlotRejectsWatchBeforeMirrorAndPendingPreflights() {
         func available(
             phone: Bool = false,
@@ -900,7 +822,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         XCTAssertFalse(available(mirror: true, watch: true))
         XCTAssertFalse(available(manual: true, watch: true))
     }
-
 
     func testOriginalRecordingLogsOwnTheSlotEvenWithoutLiveProjection() {
         XCTAssertTrue(ATHLTHWorkoutSessionFoundation.originalRecordersIdle(
@@ -927,8 +848,6 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
         XCTAssertFalse(ATHLTHWorkoutRecordingArbiter.mayStartRunning())
         XCTAssertFalse(ATHLTHWorkoutRecordingArbiter.mayStartStrength())
         XCTAssertThrowsError(try ATHLTHWorkoutRecordingArbiter.reserveLaunch())
-        XCTAssertThrowsError(try ATHLTHWorkoutSessionFoundation
-            .requireAvailableRecordingSlot(phone: phone, strength: strength))
     }
 
     func testWatchStrengthCompletionRequiresOneConsistentOriginalIdentity() {
@@ -949,5 +868,4 @@ final class ATHLTHWorkoutSessionFoundationTests: XCTestCase {
                 strengthWorkoutID: strengthJournalID
             ), "Legacy Watch strength result without universal ID stays compatible")
     }
-
 }

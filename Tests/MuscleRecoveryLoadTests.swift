@@ -109,13 +109,6 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
             status.readinessScore,
             0.80
         )
-        XCTAssertEqual(
-            status.loadTitle,
-            ATHLTHLocalization.choose(
-                english: "Ready",
-                norwegian: "Klar"
-            )
-        )
     }
 
     func testVeryShortStrengthSessionDoesNotCreateHighLoad() {
@@ -351,7 +344,6 @@ final class MuscleRecoveryMinuteWeightingTests: XCTestCase {
         XCTAssertEqual(first.percent, 100)
         XCTAssertTrue(first.hasEvidence)
     }
-
 }
 
 extension MuscleRecoveryMinuteWeightingTests {

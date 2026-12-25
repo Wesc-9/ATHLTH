@@ -27,25 +27,4 @@ final class CommunityConsolidationTests: XCTestCase {
             "  ", in: ["Any Club"]
         ))
     }
-
-    func testRefreshErrorsAreScopedToAffectedAreas() {
-        let failures = ATHLTHCommunityRefreshPolicy.failedAreas(
-            events: true,
-            clubs: false,
-            weekly: false,
-            friends: false,
-            messages: true,
-            live: false
-        )
-        XCTAssertEqual(failures, [.events, .messages])
-        XCTAssertNotNil(ATHLTHCommunityRefreshPolicy.notice(for: failures))
-        XCTAssertNil(ATHLTHCommunityRefreshPolicy.notice(for: []))
-    }
-
-    func testDiscoveryOffersUniqueDestinationTypes() {
-        XCTAssertEqual(
-            Set(ATHLTHCommunityDiscoveryCategory.allCases.map(\.id)).count,
-            ATHLTHCommunityDiscoveryCategory.allCases.count
-        )
-    }
 }

@@ -39,19 +39,6 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     @GestureState private var reorderGestureActive = false
 
 
-    /// Require a deliberate leftward gesture across most of the row,
-    /// rather than exposing a red destructive button on a small swipe.
-    static func shouldDeleteSwipe(
-        horizontal: CGFloat,
-        vertical: CGFloat,
-        rowWidth: CGFloat
-    ) -> Bool {
-        guard horizontal < 0, abs(horizontal) > abs(vertical) * 1.35 else {
-            return false
-        }
-        let threshold = max(150, min(270, rowWidth * 0.62))
-        return abs(horizontal) >= threshold
-    }
     private var isPause: Bool { block.isRestOrActiveRecovery }
     // Recovery is visually secondary, but keeps a 44-point hit target.
     private var rowHeight: CGFloat { isPause ? 44 : ATHLTHWorkoutCompactRowMetrics.height }

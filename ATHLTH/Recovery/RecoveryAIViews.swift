@@ -167,39 +167,6 @@ private extension View {
     }
 }
 
-/// UI-only ranking based on the same seven-day muscle recovery snapshot.
-/// Do not rank by readiness: a fully recovered muscle may still have been
-/// heavily trained. Minutes allow running and walking to count alongside strength.
-enum RecoveryCoachMuscleRanking {
-    static func mostTrained(_ statuses: [MuscleRecoveryStatus]) -> [RecoveryAIMuscleInput] {
-        func minutes(_ item: MuscleRecoveryStatus) -> Double {
-            item.strengthMinutes + item.runningMinutes + item.walkingMinutes
-        }
-        let ranked = statuses.filter { $0.completedSets > 0 || minutes($0) > 0 }
-            .sorted { lhs, rhs in
-                if minutes(lhs) != minutes(rhs) { return minutes(lhs) > minutes(rhs) }
-                if lhs.completedSets != rhs.completedSets { return lhs.completedSets > rhs.completedSets }
-                if lhs.lastTrainedAt != rhs.lastTrainedAt {
-                    return (lhs.lastTrainedAt ?? .distantPast) > (rhs.lastTrainedAt ?? .distantPast)
-                }
-                return lhs.muscleGroup < rhs.muscleGroup
-            }
-        return ranked.prefix(3).map {
-            RecoveryAIMuscleInput(name: $0.muscleGroup,
-                recoveryPercent: ATHLTHMuscleRecoveryPresentation.percent($0),
-                status: $0.statusTitle, completedSets: $0.completedSets)
-        }
-    }
-
-    /// Other Coach entry points may only have a compact legacy context.
-    static func fromContext(_ muscles: [RecoveryAIMuscleInput]) -> [RecoveryAIMuscleInput] {
-        Array(muscles.filter { $0.completedSets > 0 }.sorted {
-            if $0.completedSets != $1.completedSets { return $0.completedSets > $1.completedSets }
-            return $0.name < $1.name
-        }.prefix(3))
-    }
-}
-
 struct RecoveryCoachInboxDestinationView:
     View {
     var initialQuestion: String? = nil
@@ -218,8 +185,6 @@ struct RecoveryCoachInboxDestinationView:
         RecoveryTrendSnapshot.empty
     @State private var derivedSnapshot =
         RecoveryDerivedSnapshot.empty
-    @State private var insight:
-        RecoveryAIInsight?
     @State private var isLoading = false
 
     var body: some View {
@@ -245,7 +210,6 @@ struct RecoveryCoachInboxDestinationView:
                     context:
                         coachContext,
                     insight:
-                        insight ??
                         fallbackInsight,
                     showsDoneButton:
                         false,
@@ -510,7 +474,6 @@ struct RecoveryCoachInboxDestinationView:
 
         // Build health context locally. Opening the chat never sends
         // it to an AI provider; only confirmed messages may do that.
-        insight = nil
     }
 }
 
@@ -569,14 +532,12 @@ struct RecoveryCoachView: View {
     @State private var pendingWizardPrompt: String?
     @State private var pendingWizardScope: ATHLTHCoachProgressScope?
     @State private var progressScopeForNextQuestion: ATHLTHCoachProgressScope?
-    @State private var showingCoachPlanAdaptation = false
     @State private var showingCoachTrainingMemory = false
     @State private var trainingMemoryDraft = ""
     @State private var structuredMemoryDraft: ATHLTHCoachPreferences?
     @State private var formMemoryEnabledDraft = true
     @State private var conversationMemoryEnabledDraft = true
     @State private var trainingMemoryOwner: UUID?
-    @State private var showingCoachWorkoutProfileReview = false
     @State private var pendingWorkoutCreationPrompt = ""
     @State private var showingCoachAddConfirmation = false
     @State private var saveCoachPlanAsTemplate = false
@@ -1041,25 +1002,6 @@ struct RecoveryCoachView: View {
                             showingCoachTrainingMemory = false
                         }
                     }
-                }
-            }
-        }
-        .sheet(isPresented: $showingCoachPlanAdaptation.keepingPresentedWhenInactive(scenePhase)) {
-            CoachPlanAdaptationView(initialNotes: question)
-        }
-        .sheet(isPresented: $showingCoachWorkoutProfileReview.keepingPresentedWhenInactive(scenePhase)) {
-            ATHLTHCoachWorkoutRequestSheet(
-                request: pendingWorkoutCreationPrompt,
-                profile: ATHLTHTrainingProfile.load(
-                    userID: session.profile.userID
-                )
-            ) { reviewedPrompt, includesInjury in
-                // Adding injury details must go through the existing
-                // per-question confirmation before the model sees them.
-                if includesInjury { shareHealthForNextQuestion = true }
-                Task { @MainActor in
-                    await Task.yield()
-                    requestAnswer(reviewedPrompt, reviewedWorkout: true)
                 }
             }
         }

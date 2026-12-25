@@ -164,9 +164,6 @@ final class NorwegianExerciseLocalizationTests: XCTestCase {
             XCTAssertFalse(library.localizedExerciseInstructions(entry).isEmpty)
             XCTAssertFalse(entry.exercise.instructions.isEmpty)
         }
-        XCTAssertGreaterThanOrEqual(
-            NorwegianExerciseAutoTranslation.shared.cachedStringCount, 0
-        )
     }
 
     @MainActor
@@ -202,5 +199,4 @@ final class NorwegianExerciseLocalizationTests: XCTestCase {
         XCTAssertEqual(entry.exercise.equipment, canonicalEquipment)
         XCTAssertEqual(library.localizedEquipmentTitle("Barbell"), "Vektstang")
     }
-
 }

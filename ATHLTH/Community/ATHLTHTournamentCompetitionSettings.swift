@@ -357,14 +357,6 @@ struct ATHLTHTournamentCompetitionSettings: Codable, Equatable {
 
     var isValid: Bool { validationIssue == nil }
 
-    var requiresExplicitConsent: Bool {
-        agreement.hasTerms
-    }
-
-    /// Server scores a missed exercise as zero after its completion deadline.
-    /// This is intentionally not a user-disableable setting.
-    var missedExercisePoints: Int { 0 }
-
     // Existing locally stored drafts predate the new start/venue rules.
     // Decode missing fields to safe defaults instead of discarding a draft.
     init() {}

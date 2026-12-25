@@ -124,34 +124,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
             ), "Unsupported hybrid must not masquerade as free Watch running")
     }
 
-    func testWatchRunPreflightNeverReplacesSavedRouteOrStartsWithoutIt() {
-        let originalRoute = UUID(), unrelatedRoute = UUID()
-        XCTAssertTrue(ATHLTHWatchRunRoutePolicy.matchesSource(
-            hasSourceWorkout: false, sourceRouteID: nil,
-            selectedRouteID: unrelatedRoute
-        ), "A genuinely free run can use a selected route")
-        XCTAssertTrue(ATHLTHWatchRunRoutePolicy.matchesSource(
-            hasSourceWorkout: true, sourceRouteID: nil,
-            selectedRouteID: nil
-        ), "A route-free saved recipe stays route-free")
-        XCTAssertTrue(ATHLTHWatchRunRoutePolicy.matchesSource(
-            hasSourceWorkout: true, sourceRouteID: originalRoute,
-            selectedRouteID: originalRoute
-        ))
-        XCTAssertFalse(ATHLTHWatchRunRoutePolicy.matchesSource(
-            hasSourceWorkout: true, sourceRouteID: originalRoute,
-            selectedRouteID: nil
-        ), "A missing source route blocks the Watch start")
-        XCTAssertFalse(ATHLTHWatchRunRoutePolicy.matchesSource(
-            hasSourceWorkout: true, sourceRouteID: originalRoute,
-            selectedRouteID: unrelatedRoute
-        ), "Quick selection cannot replace the original saved route")
-        XCTAssertFalse(ATHLTHWatchRunRoutePolicy.matchesSource(
-            hasSourceWorkout: true, sourceRouteID: nil,
-            selectedRouteID: unrelatedRoute
-        ), "An unrelated old Watch route must be cleared")
-    }
-
     func testOnlyIdentifierFreeLegacyWatchCompletionsCanUseTimeCorrelation() {
         let id = UUID(), another = UUID()
         XCTAssertTrue(
@@ -328,7 +300,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         }
     }
 
-
     func testSimplePlannedSportsUseRealMatchingWatchActivity() {
         for (category, kind) in [
             ("cycling", WatchWorkoutKind.cycling),
@@ -384,7 +355,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         ))
     }
 
-
     func testWatchCompletionCorrelatesOnlyWithActualSupportedSport() {
         for (category, expected) in [
             ("cycling", WatchWorkoutKind.cycling),
@@ -403,7 +373,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         XCTAssertFalse(ATHLTHWorkoutCaptureAdmission
             .matchesCompletedWatchKind(unsupported, actual: .yoga))
     }
-
 
     func testOneCaptureRoutePreservesMixedRunAndYogaOnPhone() {
         var source = session(.running, blocks: [block(.run)])
@@ -475,7 +444,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         )
     }
 
-
     func testWatchTodayNeverOffersAnIncompletePreparedRecipe() {
         let cycling = session(.custom, category: "cycling")
         XCTAssertTrue(ATHLTHPlannedWorkoutCaptureRoute.resolve(
@@ -497,7 +465,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
             session(.running), device: .appleWatch
         ).canUsePreparedWatchTransfer)
     }
-
 
     func testInstructionStagesAreNotDroppedByEnduranceCapture() {
         var instructions = block(.note, sequence: 2)
@@ -554,7 +521,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         )
     }
 
-
     func testPlannedQuickEnduranceCannotSilentlyDiscardOtherActivities() throws {
         for kind in [WorkoutKind.running, .walking] {
             let simple = session(kind)
@@ -603,7 +569,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
         XCTAssertEqual(mixed.resolvedWorkoutBlocks.count, 2)
     }
 
-
     func testUniversalPlannedLaunchRequiresWholeOriginalPlanLink() {
         let planID = UUID()
         let sessionID = UUID()
@@ -620,7 +585,6 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
             planID: nil, sessionID: sessionID
         ))
     }
-
 
     func testOriginalPlannedRecipeCannotBeOverwrittenByRelayedQuickDraft() {
         var original = session(.running)
@@ -661,5 +625,4 @@ final class ATHLTHWorkoutCaptureAdmissionTests: XCTestCase {
             ), wrongRoute
         )
     }
-
 }

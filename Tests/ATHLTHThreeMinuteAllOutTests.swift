@@ -10,7 +10,6 @@ final class ATHLTHThreeMinuteAllOutTests: XCTestCase {
             totalDistanceMeters: 900, finalThirtySecondsMeters: 120
         ))
         XCTAssertEqual(result.criticalSpeedMetersPerSecond, 4, accuracy: 0.00001)
-        XCTAssertEqual(result.criticalSpeedKilometersPerHour, 14.4, accuracy: 0.00001)
         XCTAssertEqual(result.criticalPaceSecondsPerKilometer, 250, accuracy: 0.00001)
         XCTAssertEqual(result.distanceAboveCriticalSpeedMeters, 180, accuracy: 0.00001)
         XCTAssertEqual(ATHLTHThreeMinuteAllOut.paceText(
@@ -156,7 +155,6 @@ final class ATHLTHThreeMinuteAllOutTests: XCTestCase {
         )
     }
 
-
     @MainActor
     func testComplete3MTDescriptionFollowsOnlyThisAssessmentIntoRecipe() throws {
         let earlier = UserDefaults.standard.string(forKey: "settings.language")
@@ -203,5 +201,4 @@ final class ATHLTHThreeMinuteAllOutTests: XCTestCase {
             $0.notes == ATHLTHThreeMinuteAllOut.fullProtocolNotes
         })
     }
-
 }

@@ -31,33 +31,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         )
     }
 
-    func testAllCustomActivitiesKeepOriginalIDAndManualEvidence() throws {
-        for kind in CustomQuickWorkoutActivity.allCases {
-            let original = timer(activity: kind, resumedAt: started)
-            let active = try XCTUnwrap(
-                ATHLTHUniversalActiveCapture.manual(
-                    original, at: started.addingTimeInterval(70)
-                )
-            )
-            XCTAssertEqual(active.workoutID, original.id)
-            XCTAssertEqual(active.activityCategory, kind.rawValue)
-            XCTAssertEqual(active.source, .manualTimer)
-            XCTAssertTrue(active.source.isManualTiming)
-            XCTAssertEqual(active.recordingOwner, .iPhone)
-            XCTAssertNil(active.plannedSessionID)
-            XCTAssertEqual(active.elapsedSeconds, 70)
-            XCTAssertEqual(active.phase, .work)
-            let unique = try XCTUnwrap(
-                ATHLTHUniversalActiveCapture.unique(
-                    running: nil, strength: nil,
-                    manual: original, structured: nil,
-                    at: started.addingTimeInterval(70)
-                )
-            )
-            XCTAssertEqual(unique, active)
-        }
-    }
-
     func testManualIntervalsUseOriginalRoundAndPauseClock() throws {
         let original = timer(method: .intervals, resumedAt: started)
         let rest = try XCTUnwrap(ATHLTHUniversalActiveCapture.manual(
@@ -135,7 +108,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         ))
         XCTAssertEqual(single.workoutID, running.workoutID)
         XCTAssertEqual(single.source, .phoneRunWalk)
-        XCTAssertFalse(single.source.isManualTiming)
     }
 
     func testRecordedRunningStrengthHybridAndRecoveryUseActualActiveSport() {
@@ -278,7 +250,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         XCTAssertEqual(resumed.workoutID, paused.workoutID)
     }
 
-
     func testManualSpectatorUsesSameIntervalCursorWithoutFabricatedSensors() throws {
         let active = timer(method: .intervals, resumedAt: started)
         let now = started.addingTimeInterval(45)
@@ -341,7 +312,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         }
     }
 
-
     func testConflictingCaptureSourcesCannotHideAnotherWorkout() {
         let now = started
         let running = ATHLTHWorkoutSessionState(
@@ -402,80 +372,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
             lifting: watchStrength, mirror: true,
             watchID: watchStrength.workoutID,
             watchStart: now.addingTimeInterval(-100)
-        ))
-    }
-
-
-    func testConfirmedWatchStrengthMirrorUsesRealHealthKitClockAndID() throws {
-        let start = Date(timeIntervalSince1970: 1_900_000_000)
-        var snapshot = WatchWorkoutLiveSnapshot(
-            kind: .strength, state: .running, startedAt: start,
-            capturedAt: start.addingTimeInterval(60),
-            elapsedTime: 45, heartRate: 120,
-            activeCalories: 16, distanceMeters: 0,
-            averageHeartRate: nil, maxHeartRate: nil,
-            routePointCount: 0
-        )
-        let id = UUID()
-        snapshot.strengthWorkoutID = id
-        let active = try XCTUnwrap(
-            ATHLTHUniversalActiveCapture.mirroredStrength(
-                snapshot, at: snapshot.capturedAt
-            )
-        )
-        XCTAssertEqual(active.workoutID, id)
-        XCTAssertNil(active.plannedSessionID)
-        XCTAssertEqual(active.source, .watchMirror)
-        XCTAssertFalse(active.source.isManualTiming)
-        XCTAssertEqual(active.recordingOwner, .appleWatch)
-        XCTAssertEqual(active.elapsedSeconds, 45)
-        XCTAssertEqual(active.engine, .strength)
-        XCTAssertEqual(active.phase, .work)
-        XCTAssertNil(active.stageIndex, "Never invent a missing Watch cursor")
-
-        snapshot.state = .paused
-        snapshot.elapsedTime = 45
-        let paused = try XCTUnwrap(
-            ATHLTHUniversalActiveCapture.mirroredStrength(
-                snapshot, at: snapshot.capturedAt
-            )
-        )
-        XCTAssertEqual(paused.phase, .paused)
-        XCTAssertEqual(paused.workoutID, active.workoutID)
-        XCTAssertEqual(paused.elapsedSeconds, active.elapsedSeconds)
-    }
-
-    func testUnidentifiedOrStaleWatchMirrorKeepsOriginalSlotProtected() {
-        let start = Date(timeIntervalSince1970: 1_900_000_000)
-        var snapshot = WatchWorkoutLiveSnapshot(
-            kind: .strength, state: .running, startedAt: start,
-            capturedAt: start.addingTimeInterval(30),
-            elapsedTime: 20, heartRate: 111,
-            activeCalories: 5, distanceMeters: 0,
-            averageHeartRate: nil, maxHeartRate: nil,
-            routePointCount: 0
-        )
-        let now = snapshot.capturedAt
-        XCTAssertNil(ATHLTHUniversalActiveCapture.mirroredStrength(
-            snapshot, at: now
-        ))
-        snapshot.strengthWorkoutID = UUID()
-        snapshot.kind = .running
-        XCTAssertNil(ATHLTHUniversalActiveCapture.mirroredStrength(
-            snapshot, at: now
-        ))
-        snapshot.kind = .strength
-        snapshot.elapsedTime = 1_000
-        XCTAssertNil(ATHLTHUniversalActiveCapture.mirroredStrength(
-            snapshot, at: now
-        ))
-        snapshot.elapsedTime = 20
-        XCTAssertNil(ATHLTHUniversalActiveCapture.mirroredStrength(
-            snapshot, at: now.addingTimeInterval(45)
-        ))
-        snapshot.state = .completed
-        XCTAssertNil(ATHLTHUniversalActiveCapture.mirroredStrength(
-            snapshot, at: now
         ))
     }
 
@@ -560,7 +456,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         ))
     }
 
-
     func testStaleSameAccountMirrorCannotClaimFreshSensorTelemetry() throws {
         let original = UUID(), owner = UUID()
         var mirror = WatchWorkoutLiveSnapshot(
@@ -613,7 +508,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         ))
     }
 
-
     func testManualModesUseTheSameSportMappingAsStructuredBlocks() throws {
         for activity in CustomQuickWorkoutActivity.allCases {
             let mode = ATHLTHWorkoutSportMode(category: activity.rawValue)
@@ -626,7 +520,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
             XCTAssertFalse(mode.title.isEmpty)
         }
     }
-
 
     func testPremirrorWatchHealthKitOccupiesSharedRecordingSlot() {
         XCTAssertTrue(ATHLTHPreMirrorWatchCapturePolicy.permitsExisting(
@@ -661,7 +554,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
             original(.appleWatch, .strength), watchActive: true
         ))
     }
-
 
     func testStructuredWorkoutChangesSportWithoutChangingOriginalRecording() throws {
         var cycle = block(kind: .note, sequence: 1)
@@ -720,7 +612,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
             )
         }
     }
-
 
     func testWatchHybridChangesActiveSportWithoutChangingCaptureOwner() throws {
         let id = UUID(), owner = UUID(), planned = UUID()
@@ -926,7 +817,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         XCTAssertEqual(state.elapsedSeconds, 90)
     }
 
-
     func testWatchPlannedLiveIdentitySurvivesPauseAndLegacyDecoding() throws {
         let planned = UUID(), owner = UUID(), original = UUID()
         let kinds: [WatchWorkoutKind] = [
@@ -1008,7 +898,6 @@ final class ATHLTHUniversalActiveCaptureTests: XCTestCase {
         XCTAssertEqual(restored.workoutID, original)
         XCTAssertNil(restored.plannedSessionID)
     }
-
 
     func testUniversalLifecycleHandlesSameTransitionsForAllPhoneRecorders() {
         let id = UUID()

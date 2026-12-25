@@ -1113,19 +1113,6 @@ enum ATHLTHUniversalCoachPolicy {
         return (sessions, muscles)
     }
 
-    /// Descriptive coaching signals, not injury risk or readiness scores.
-    /// Thresholds are UI heuristics for review, never automatic load targets.
-    enum TrainingReviewSignal: Equatable { case increasedVolume, concentratedIntensity, reviewTrend, insufficientEvidence }
-    static func trainingReviewSignal(volumeChangePercent: Double?, highIntensityFraction: Double?,
-                                     hasRecoveryMeasurement: Bool) -> TrainingReviewSignal {
-        if let volumeChangePercent, volumeChangePercent.isFinite, volumeChangePercent >= 50 { return .increasedVolume }
-        if let highIntensityFraction, highIntensityFraction.isFinite,
-           (0.25...1).contains(highIntensityFraction) { return .concentratedIntensity }
-        if volumeChangePercent?.isFinite == true ||
-            highIntensityFraction.map({ $0.isFinite && (0...1).contains($0) }) == true ||
-            hasRecoveryMeasurement { return .reviewTrend }
-        return .insufficientEvidence
-    }
 
     enum StrengthIntent: Equatable { case general, hypertrophy, maximalStrength }
     struct StrengthPrescription: Equatable {
@@ -2545,62 +2532,6 @@ enum ATHLTHCoachActivityMix: String, CaseIterable, Identifiable {
         case .walking: return [.walking: 100]
         default: return [:]
         }
-    }
-}
-
-/// Whole-plan quotas include the protected sessions that already exist.
-/// Largest-remainder apportionment rounds to actual workout slots.
-enum ATHLTHCoachActivityQuota {
-    static func targets(weights: [WorkoutKind: Int], total: Int) -> [WorkoutKind: Int] {
-        let positive = weights.filter { $0.value > 0 }
-        let sum = positive.values.reduce(0, +)
-        guard total > 0, sum > 0 else { return [:] }
-        var result = positive.mapValues { total * $0 / sum }
-        let order = positive.keys.sorted {
-            let l = total * positive[$0, default: 0] % sum
-            let r = total * positive[$1, default: 0] % sum
-            if l != r { return l > r }
-            if positive[$0] != positive[$1] { return positive[$0, default: 0] > positive[$1, default: 0] }
-            return $0.rawValue < $1.rawValue
-        }
-        let remaining = total - result.values.reduce(0, +)
-        for kind in order.prefix(remaining) { result[kind, default: 0] += 1 }
-        return result
-    }
-
-    /// Interleave the remaining quota across dates, instead of completing
-    /// every strength session before scheduling the first run.
-    static func remainingTargets(weights: [WorkoutKind: Int], existing: [WorkoutKind: Int], slots: Int) -> [WorkoutKind: Int] {
-        let full = targets(weights: weights, total: slots + existing.values.reduce(0, +))
-        let deficits = full.map { kind, total in (kind, max(0, total - existing[kind, default: 0])) }
-        let positive = Dictionary(uniqueKeysWithValues: deficits)
-        return targets(weights: positive, total: slots)
-    }
-
-    static func nextSpread(targets: [WorkoutKind: Int], counts: [WorkoutKind: Int],
-                           previous: WorkoutKind?) -> WorkoutKind? {
-        let total = targets.values.reduce(0, +)
-        let step = counts.values.reduce(0, +) + 1
-        guard total > 0 else { return nil }
-        return targets.keys.filter { counts[$0, default: 0] < targets[$0, default: 0] }.sorted {
-            let l = targets[$0, default: 0] * step - counts[$0, default: 0] * total
-            let r = targets[$1, default: 0] * step - counts[$1, default: 0] * total
-            if l != r { return l > r }
-            if ($0 == previous) != ($1 == previous) { return $0 != previous }
-            return $0.rawValue < $1.rawValue
-        }.first
-    }
-
-    static func next(weights: [WorkoutKind: Int], targets: [WorkoutKind: Int],
-                     counts: [WorkoutKind: Int], previous: WorkoutKind?) -> WorkoutKind? {
-        weights.keys.filter { weights[$0, default: 0] > 0 }.sorted {
-            let l = targets[$0, default: 0] - counts[$0, default: 0]
-            let r = targets[$1, default: 0] - counts[$1, default: 0]
-            if l != r { return l > r }
-            if ($0 == previous) != ($1 == previous) { return $0 != previous }
-            return weights[$0, default: 0] > weights[$1, default: 0]
-                || (weights[$0] == weights[$1] && $0.rawValue < $1.rawValue)
-        }.first
     }
 }
 

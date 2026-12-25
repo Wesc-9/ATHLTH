@@ -203,12 +203,6 @@ final class ATHLTHRouteOfflineAndDirectionTests: XCTestCase {
             ).map(\.id),
             [legacy.id]
         )
-        XCTAssertEqual(
-            ATHLTHRouteAttemptDirectionPolicy.visiblePersonalHistory(
-                attempts, direction: .forward, userID: userID
-            ).map(\.id),
-            [legacy.id]
-        )
         XCTAssertTrue(ATHLTHRouteAttemptDirectionPolicy.eligible(
             attempts, direction: .forward, userID: userID
         ).isEmpty)
@@ -229,12 +223,6 @@ final class ATHLTHRouteOfflineAndDirectionTests: XCTestCase {
             direction: .unknown, ageDays: 2
         )
         let attempts = [forward, reverse, legacy]
-        XCTAssertEqual(
-            ATHLTHRouteAttemptDirectionPolicy.visiblePersonalHistory(
-                attempts, direction: .forward, userID: userID
-            ).map(\.id),
-            [legacy.id, forward.id]
-        )
         XCTAssertEqual(
             ATHLTHRouteAttemptDirectionPolicy.personalHistory(
                 attempts, userID: userID
@@ -299,5 +287,4 @@ final class ATHLTHRouteOfflineAndDirectionTests: XCTestCase {
             position: b, size: CGSize(width: 300, height: 220), follow: true)
         XCTAssertEqual(following.position, CGPoint(x: 150, y: 110))
     }
-
 }

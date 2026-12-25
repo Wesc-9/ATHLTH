@@ -66,8 +66,6 @@ struct CustomQuickWorkoutRecord: Identifiable, Codable, Hashable {
             : "\(activity.localizedTitle) · \(method.localizedTitle)"
     }
 
-    var manuallyEnteredMetricsAreUnverified: Bool { true }
-
     /// Plausibility ceiling with 10% headroom, not verification.
     static func maximumRunningSpeedKilometersPerHour(for seconds: TimeInterval) -> Double {
         let minutes = seconds / 60

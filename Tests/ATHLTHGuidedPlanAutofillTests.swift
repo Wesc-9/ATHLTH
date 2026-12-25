@@ -184,29 +184,6 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
         XCTAssertFalse(ATHLTHCoachSessionFocus.speed.matches(.easyRun))
     }
 
-    func testCoachDistributionCountsExistingSessionsAndRoundsPlanSlots() {
-        let weights = ATHLTHCoachActivityMix.strengthRunning.weights(primaryPercent: 70)
-        let targets = ATHLTHCoachActivityQuota.targets(weights: weights, total: 10)
-        XCTAssertEqual(targets[.strength], 7)
-        XCTAssertEqual(targets[.running], 3)
-        XCTAssertEqual(ATHLTHCoachActivityQuota.next(weights: weights, targets: targets, counts: [.strength: 7, .running: 1], previous: .strength), .running)
-        let short = ATHLTHCoachActivityQuota.targets(weights: weights, total: 3)
-        XCTAssertEqual(short[.strength], 2)
-        XCTAssertEqual(short[.running], 1)
-        XCTAssertEqual(ATHLTHCoachActivityMix.strength.weights(primaryPercent: 70), [.strength: 100])
-        let remaining = ATHLTHCoachActivityQuota.remainingTargets(weights: weights, existing: [.strength: 7, .running: 1], slots: 2)
-        XCTAssertEqual(remaining[.running], 2)
-        var counts: [WorkoutKind: Int] = [:]
-        var sequence: [WorkoutKind] = []
-        for _ in 0..<10 {
-            guard let next = ATHLTHCoachActivityQuota.nextSpread(targets: targets, counts: counts, previous: sequence.last) else { return XCTFail("Missing slot") }
-            counts[next, default: 0] += 1
-            sequence.append(next)
-        }
-        XCTAssertEqual(counts, targets)
-        XCTAssertTrue(sequence.prefix(3).contains(.running))
-    }
-
     func testMultipleTrainingModesShareExactlyOneHundredPercent() {
         let initial: [ATHLTHCoachMode: Int] = [.strength: 50, .running: 30, .cycling: 20]
         let changed = ATHLTHCoachModeAllocation.setting(.strength, percent: 70, in: initial)
@@ -406,11 +383,6 @@ final class ATHLTHGuidedPlanAutofillTests: XCTestCase {
 
     func testUniversalCoachReviewSignalsDoNotInferMissingData() {
         let policy = ATHLTHUniversalCoachPolicy.self
-        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: nil, highIntensityFraction: nil, hasRecoveryMeasurement: false), .insufficientEvidence)
-        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: .infinity, highIntensityFraction: 1.5, hasRecoveryMeasurement: false), .insufficientEvidence)
-        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: 60, highIntensityFraction: 0.3, hasRecoveryMeasurement: false), .increasedVolume)
-        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: nil, highIntensityFraction: 0.3, hasRecoveryMeasurement: false), .concentratedIntensity)
-        XCTAssertEqual(policy.trainingReviewSignal(volumeChangePercent: 0, highIntensityFraction: nil, hasRecoveryMeasurement: false), .reviewTrend)
         XCTAssertTrue(policy.datedStrengthEvidence(history: [], anchor: Date()).sessions.isEmpty)
     }
 

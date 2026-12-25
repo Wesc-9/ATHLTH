@@ -15,10 +15,6 @@ struct RoutePerformanceAnalysis: Hashable {
     let endDistanceMeters: Double
     var direction: ATHLTHRouteAttemptDirection = .unknown
 
-    var deviationPercent: Double {
-        max(0, 100 - routeMatchPercent)
-    }
-
     var leaderboardEligible: Bool {
         routeMatchPercent >= 85
     }
@@ -796,18 +792,6 @@ enum WorkoutActivity: String, Codable, CaseIterable, Hashable {
         default:
             self = .other
         }
-    }
-
-    func allowsTrainingPlaceCheckIn(
-        isIndoor: Bool?
-    ) -> Bool {
-        // All views now share the same environment rules; never show a venue
-        // check-in for an explicitly outdoor workout.
-        ATHLTHWorkoutExperienceEngine.locationMode(
-            activity: self,
-            isIndoor: isIndoor,
-            hasRecordedGPS: false
-        ) == .indoorCheckIn
     }
 
     var icon: String {

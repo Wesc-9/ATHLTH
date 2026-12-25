@@ -607,7 +607,6 @@ struct AroundYouExploreView: View {
     @State private var hydrationFailed = false
     @State private var hydrationRetry = 0
     @State private var selectedGeometry: ExploreSelectedGeometry?
-    @State private var reverseSelectedRoute = false
     @State private var routePreviewAreas: [UUID: String] = [:]
     @State private var routeTerrainRevision = UUID()
     @State private var routeCardRevision = UUID()
@@ -2174,17 +2173,17 @@ struct AroundYouExploreView: View {
         guard let route = selectedRoute else { return [] }
         if let selectedGeometry, selectedGeometry.routeID == route.id,
            ATHLTHExploreRoutePolicy.hasVisibleGeometry(selectedGeometry.forward) {
-            return reverseSelectedRoute ? selectedGeometry.paintedReverse : selectedGeometry.paintedForward
+            return selectedGeometry.paintedForward
         }
         let fallback = ATHLTHExploreRoutePolicy.quickDisplayPoints(route.coordinates.sorted { $0.sequence < $1.sequence }.map(\.coordinate), maximum: 160)
         let paint = ATHLTHExploreRoutePolicy.roundedPaintPoints(fallback)
-        return reverseSelectedRoute ? Array(paint.reversed()) : paint
+        return paint
     }
 
     private var selectedDirectionCues: [ATHLTHExploreRouteMapPolicy.Cue] {
         guard let selectedRoute, let selectedGeometry,
               selectedGeometry.routeID == selectedRoute.id else { return [] }
-        return reverseSelectedRoute ? selectedGeometry.reverseCues : selectedGeometry.forwardCues
+        return selectedGeometry.forwardCues
     }
 
     private func visibleDirectionCues(
@@ -2258,9 +2257,7 @@ struct AroundYouExploreView: View {
     }
 
     private func routeForWorkout(_ route: TrainingRoute) -> TrainingRoute {
-        reverseSelectedRoute
-            ? ATHLTHExploreRoutePolicy.reversedForWorkout(route)
-            : route
+        route
     }
 
     private func selectRoute(
@@ -2295,7 +2292,6 @@ struct AroundYouExploreView: View {
                 dampingFraction: 0.86
             )
         ) {
-            reverseSelectedRoute = false
             selectedRoute = route
         }
     }
@@ -2859,7 +2855,7 @@ struct AroundYouExploreView: View {
 
     private func previewRankingGroup(_ route: TrainingRoute, activity: String) -> ExploreRouteRanking.Group? {
         guard rankingKey == previewRankingKey(route) else { return nil }
-        return ranking?.groups[activity + ":" + (reverseSelectedRoute ? "reverse" : "forward")]
+        return ranking?.groups[activity + ":" + "forward"]
     }
 
     private func previewLeaderboardIsLoading(for route: TrainingRoute) -> Bool {
@@ -2956,7 +2952,7 @@ struct AroundYouExploreView: View {
         elevation: ATHLTHRouteMiniElevationPolicy.Summary
     ) -> some View {
         previewMetric(value: ATHLTHMetricText.kilometers(route.distanceKilometers), icon: "figure.run")
-        if let distance = distanceToRouteStart(route, reversed: reverseSelectedRoute) {
+        if let distance = distanceToRouteStart(route, reversed: false) {
             previewMetric(value: distance, icon: "location.fill")
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Distance to start", norwegian: "Avstand til start") + ": " + distance)
         }
@@ -4712,63 +4708,6 @@ private struct ExploreRouteConditionsView: View {
             }
         }
         places = Array(found.sorted { $0.distance < $1.distance }.prefix(20))
-    }
-}
-
-struct ExploreRouteGradeSegment: Identifiable {
-    let id: Int
-    let points: [CLLocationCoordinate2D]
-    let gradient: Double
-    var color: Color {
-        if gradient >= 6 { return .red }
-        if gradient >= 2 { return .orange }
-        if gradient <= -2 { return .blue }
-        return ATHLTHTheme.premiumGold
-    }
-}
-
-enum ExploreRouteMapStylePolicy {
-    struct Surface {
-        let name: String
-        let percent: Int
-        var color: Color {
-            let value = name.lowercased()
-            if value.contains("asphalt") || value.contains("asfalt") || value.contains("paved") { return .gray }
-            if value.contains("gravel") || value.contains("grus") { return .orange }
-            if value.contains("trail") || value.contains("sti") || value.contains("dirt") { return .brown }
-            return ATHLTHTheme.premiumGold
-        }
-    }
-
-    static func gradeSegments(_ route: TrainingRoute, reversed: Bool) -> [ExploreRouteGradeSegment] {
-        let sorted = route.coordinates.sorted { $0.sequence < $1.sequence }
-        let points = reversed ? Array(sorted.reversed()) : sorted
-        guard points.count >= 2 else { return [] }
-        let strideSize = max(1, Int(ceil(Double(points.count - 1) / 48)))
-        var result: [ExploreRouteGradeSegment] = []
-        var start = 0
-        while start < points.count - 1 {
-            let end = min(points.count - 1, start + strideSize)
-            let section = Array(points[start...end])
-            if let first = section.first?.altitude, let last = section.last?.altitude,
-               first.isFinite, last.isFinite,
-               section.allSatisfy({ $0.altitude?.isFinite == true && CLLocationCoordinate2DIsValid($0.coordinate) }) {
-                var distance: Double = 0
-                for (a, b) in zip(section, section.dropFirst()) {
-                    distance += MKMapPoint(a.coordinate).distance(to: MKMapPoint(b.coordinate))
-                }
-                if distance >= 10, distance.isFinite {
-                    let gradient = (last - first) / distance * 100
-                    if gradient.isFinite {
-                        result.append(ExploreRouteGradeSegment(id: start,
-                            points: ATHLTHExploreRoutePolicy.quickDisplayPoints(section.map(\.coordinate), maximum: 32),
-                            gradient: gradient))
-                    }
-                }
-            }
-            start = end
-        }
-        return result
     }
 }
 

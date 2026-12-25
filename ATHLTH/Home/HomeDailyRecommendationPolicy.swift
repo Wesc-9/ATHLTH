@@ -1,21 +1,5 @@
 import Foundation
 
-/// A presentation rule only: the underlying recommendation and calendar
-/// content remain unchanged when the caption is hidden.
-enum HomeCalendarRecommendationDisplayPolicy {
-    static func showsRecommendation(
-        plannedWorkoutCount: Int,
-        personalEventCount: Int,
-        clubEventCount: Int,
-        tournamentCount: Int
-    ) -> Bool {
-        // Only the threshold matters; saturate each count before summing.
-        let total = [plannedWorkoutCount, personalEventCount, clubEventCount, tournamentCount]
-            .reduce(0) { $0 + min(2, max(0, $1)) }
-        return total < 2
-    }
-}
-
 
 /// Ranks existing library workouts using the current plan, recorded
 /// workouts and optional *today-only* Apple Health readiness. Never creates

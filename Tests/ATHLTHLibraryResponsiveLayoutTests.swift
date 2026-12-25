@@ -110,22 +110,4 @@ final class ATHLTHLibraryResponsiveLayoutTests: XCTestCase {
             ).count, 2
         )
     }
-
-    func testFeaturedCardsSpanLandscapeWithoutOverflowingPhone() {
-        XCTAssertEqual(
-            ATHLTHLibraryResponsiveLayout.featuredCardWidth(
-                for: 390, accessibilityText: false
-            ), 246, accuracy: 0.01
-        )
-        XCTAssertEqual(
-            ATHLTHLibraryResponsiveLayout.featuredCardWidth(
-                for: 1400, accessibilityText: false
-            ), 676, accuracy: 0.01
-        )
-        XCTAssertEqual(
-            ATHLTHLibraryResponsiveLayout.featuredCardHeight(
-                for: 676, accessibilityText: false
-            ), 320, accuracy: 0.01
-        )
-    }
 }

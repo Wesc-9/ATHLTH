@@ -50,7 +50,6 @@ final class CustomQuickWorkoutJournalTests: XCTestCase {
             notes: "Good session",
             evidence: .phoneTimer
         ))
-        XCTAssertTrue(record.manuallyEnteredMetricsAreUnverified)
         XCTAssertEqual(record.evidence, .phoneTimer)
         XCTAssertEqual(record.manualDistanceKilometers, 4.2)
         XCTAssertEqual(record.durationSeconds, 1_230)
@@ -81,7 +80,6 @@ final class CustomQuickWorkoutJournalTests: XCTestCase {
         XCTAssertEqual(entries.filter { $0.id == logged.id }.count, 1)
         XCTAssertEqual(entries.first?.evidence, .manual)
         XCTAssertNil(entries.first?.manualDistanceKilometers)
-        XCTAssertTrue(entries.first?.manuallyEnteredMetricsAreUnverified == true)
     }
 
     func testInvalidManualMetricsNeverSave() {
@@ -204,5 +202,4 @@ final class CustomQuickWorkoutJournalTests: XCTestCase {
         XCTAssertEqual(CustomQuickWorkoutActivity.rowing.watchKind, .rowing)
         XCTAssertEqual(CustomQuickWorkoutActivity.stairClimber.watchKind, .stairClimbing)
     }
-
 }

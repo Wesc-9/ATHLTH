@@ -64,11 +64,6 @@ enum ATHLTHExerciseMuscleFilterPresentation {
         }
     }
 
-    static func isBackMuscle(_ part: String) -> Bool {
-        ["Back", "Triceps", "Glutes", "Hamstrings", "Calves"]
-            .contains(part)
-    }
-
     /// All muscle surfaces use the same central icon map. No separate
     /// icon overrides in menus, chips or saved exercise previews.
     static func icon(for part: String) -> String {

@@ -180,40 +180,6 @@ struct AudioCoachDraft {
         smartPrompts.talkFrequency = nil
     }
 
-    /// One-tap announcement template. A complete distance/time/pulse cue
-    /// is one rule and can be edited as a group later.
-    @discardableResult
-    mutating func addKilometerMetricsBundle() -> Bool {
-        guard customRules.count < 20 else { return false }
-        enabled = true
-        let alreadyExists = customRules.contains {
-            $0.trigger == .distance && $0.validatedInterval == 1_000 &&
-            $0.selectedMetrics == [.distance, .elapsedTime, .heartRate]
-        }
-        // The combined 1 km rule replaces the standard 1 km cue.
-        // Otherwise both are scheduled and the athlete hears duplicates.
-        distanceTriggerEnabled = false
-        guard !alreadyExists else { return false }
-        customRules.append(ATHLTHAudioCoachRule(
-            trigger: .distance,
-            metric: .distance,
-            interval: 1_000,
-            additionalMetrics: [.elapsedTime, .heartRate]
-        ))
-        return true
-    }
-
-    /// Preserve voice, language, music routing and per-workout session data.
-    var experiencePreset: ATHLTHCoachExperiencePreset? {
-        guard enabled else { return nil }
-        return ATHLTHCoachExperiencePreset.allCases.first { preset in
-            ATHLTHCoachContentLevel.matching(configuration()) == preset.contentLevel
-                && distanceTriggerEnabled
-                && !timeTriggerEnabled
-                && abs(distanceIntervalKilometers - preset.distanceIntervalKilometers) < 0.001
-        }
-    }
-
     mutating func applyExperience(_ preset: ATHLTHCoachExperiencePreset) {
         enabled = true
         let values = preset.contentLevel.applying(to: configuration())
@@ -1320,48 +1286,6 @@ struct QuickStartWorkoutDeviceCard: View {
     }
 }
 
-private struct PlannedQuickStartContextCard: View {
-    let workout: PlannedSession
-
-    var body: some View {
-        ATHLTHCard {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "calendar.badge.clock")
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
-                    .frame(width: 35, height: 35)
-                    .background(
-                        ATHLTHTheme.accentSoft,
-                        in: RoundedRectangle(cornerRadius: 11)
-                    )
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "FROM YOUR TRAINING PLAN",
-                        norwegian: "FRA TRENINGSPLANEN"
-                    ))
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                    Text(workout.title)
-                        .font(.subheadline.weight(.semibold))
-                    if let minutes = workout.durationMinutes,
-                       minutes > 0 {
-                        Label("\(minutes) min", systemImage: "clock")
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                    }
-                    Text(ATHLTHLocalization.choose(
-                        english: "iPhone workouts link to this plan after they are saved in Apple Health.",
-                        norwegian: "iPhone-økter knyttes til planen når de er lagret i Apple Health."
-                    ))
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHTheme.mutedText)
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-}
-
 /// Compact execution preview for the workout actually selected for a
 /// Quick Run (or a planned workout launched directly from the calendar).
 /// It does not infer targets or use a different workout as a fallback.
@@ -1800,9 +1724,7 @@ struct RunQuickStartSheet: View {
     @State private var pendingCardioExerciseDraft: ATHLTHQuickCardioDraft?
     @State private var selectedExerciseSource = false
     @State private var builtOwnWorkout = false
-    @State private var showingAllRunTypes = false
     @State private var routeBuilderPhase: WorkoutPhaseKind?
-    @State private var openEditorAfterLibrary = false
     @State private var showingDetailedWorkoutBuilder = false
 
     @State private var audioCoachDraft = AudioCoachDraft()
@@ -1813,7 +1735,6 @@ struct RunQuickStartSheet: View {
     @State private var didLoadAudioCoachDefaults = false
     @State private var didLoadGuidanceDefaults = false
     @State private var didResolveSetupMode = false
-    @State private var isAdvancedSetup = false
     @State private var showingDirectRunOptions = false
     @State private var openRunBuilderWithCoach = false
     @State private var directRunLaunchCompleted = false
@@ -1883,20 +1804,15 @@ struct RunQuickStartSheet: View {
                 if ATHLTHScratchComposerPresentationPolicy.showsQuickSetupBehindComposer(
                     composerIsPresented: showingDetailedWorkoutBuilder
                 ) {
-                    VStack(spacing: isAdvancedSetup ? 16 : 12) {
+                    VStack(spacing: 12) {
                     ATHLTHQuickDailyFormAdvice()
-                    if isAdvancedSetup {
-                        // Preserve the detailed editable card in Advanced.
-                        advancedWorkoutDetailsCard
-                    } else {
-                        ATHLTHQuickStartSimpleDetailsCard(
-                            activity: .running,
-                            summary: simpleRunSummary,
-                            environment: $environment,
-                            plannedContext: plannedSession
-                        )
-                    }
-                    if !isAdvancedSetup && plannedSession == nil && mode == .free {
+                    ATHLTHQuickStartSimpleDetailsCard(
+                        activity: .running,
+                        summary: simpleRunSummary,
+                        environment: $environment,
+                        plannedContext: plannedSession
+                    )
+                    if plannedSession == nil && mode == .free {
                         simpleRunFavorites
                     }
                     quickStartTypePicker
@@ -1907,7 +1823,7 @@ struct RunQuickStartSheet: View {
                             cardioExerciseDraft = ATHLTHQuickCardioDraft(block: block)
                         }
                     }
-                    if !isAdvancedSetup && plannedSession == nil {
+                    if plannedSession == nil {
                         simpleRunGoalActions
                     }
                     if mode == .free && plannedSession == nil {
@@ -1921,12 +1837,9 @@ struct RunQuickStartSheet: View {
                     }
 
                     if let plannedSession {
-                        if isAdvancedSetup {
-                            PlannedQuickStartContextCard(workout: plannedSession)
-                        }
                         ATHLTHRunQuickStartPlanPreview(
                             workout: nil, plannedSession: plannedSession,
-                            compactBasic: !isAdvancedSetup
+                            compactBasic: true
                         )
                     }
 
@@ -1934,11 +1847,7 @@ struct RunQuickStartSheet: View {
                         basicGoalSetupCard
                     } else {
                         if mode == .route || mode == .structured {
-                            if isAdvancedSetup {
-                                selectionCard
-                            } else {
-                                basicSelectedContent
-                            }
+                            basicSelectedContent
                         }
                         if basicGhostSelected {
                             basicGhostSetupCard
@@ -1954,9 +1863,7 @@ struct RunQuickStartSheet: View {
                         }
                     }
 
-                    if !isAdvancedSetup {
-                        runSetupToolsRow
-                    }
+                    runSetupToolsRow
 
                     }
                     .padding()
@@ -2015,7 +1922,7 @@ struct RunQuickStartSheet: View {
             }
             .modifier(ATHLTHKeepRouteForBuilder(
                 builderNeedsRoute: showingDetailedWorkoutBuilder && routeBuilderPhase != nil,
-                advancedSetup: isAdvancedSetup, keep: keepRouteForBuilder))
+                advancedSetup: false, keep: keepRouteForBuilder))
             .sheet(isPresented: $showingRoutes) {
                 NavigationStack {
                     RouteLibraryListView(source: .mine, savingRouteIsOptional: true, onSelect: { route in
@@ -2024,15 +1931,7 @@ struct RunQuickStartSheet: View {
                     })
                 }
             }
-            .sheet(isPresented: $showingRunningLibrary, onDismiss: {
-                // One selected 4x4/30-30 etc. opens the exact studio used
-                // by Plan -> Planlegg ny økt. Do not create a parallel
-                // interval editor or accidentally stack two modal sheets.
-                if openEditorAfterLibrary {
-                    openEditorAfterLibrary = false
-                    showingDetailedWorkoutBuilder = true
-                }
-            }) {
+            .sheet(isPresented: $showingRunningLibrary) {
                 NavigationStack {
                     RunningWorkoutLibraryView(
                         selectionTitle: ATHLTHLocalization.choose(english: "Choose Workout", norwegian: "Velg økt")
@@ -2049,8 +1948,6 @@ struct RunQuickStartSheet: View {
                         basicGoalSelected = false
                         basicGhostSelected = false
                         mode = .structured
-                        showingAllRunTypes = false
-                        openEditorAfterLibrary = isAdvancedSetup
                         showingRunningLibrary = false
                     }
                 }
@@ -2071,7 +1968,7 @@ struct RunQuickStartSheet: View {
                     ATHLTHRunningExercisePickerView(
                         userID: session.profile.userID, phase: .main
                     ) { blocks in
-                        if !isAdvancedSetup, blocks.count == 1, let block = blocks.first,
+                        if blocks.count == 1, let block = blocks.first,
                            block.kind == .run, block.groupID == nil,
                            (block.treadmillInclinePercent != nil || block.durationSeconds == nil && block.distanceMeters == nil) {
                             pendingCardioExerciseDraft = ATHLTHQuickCardioDraft(block: block)
@@ -2126,7 +2023,6 @@ struct RunQuickStartSheet: View {
                         selectedRoute = nil
                         selectedWorkout = nil
                         routeWarmup = .disabled
-                        showingAllRunTypes = false
                         quickWorkoutName = workout.title
                         environment = ATHLTHQuickRunTimelineAdapter.environment(
                             for: workout
@@ -2233,7 +2129,6 @@ struct RunQuickStartSheet: View {
         }
 
         if !didResolveSetupMode {
-            isAdvancedSetup = false
             // Only a new free run uses the preferred environment.
             // Routes, templates and planned/competition sessions retain their own configuration.
             if plannedSession == nil && mode == .free && selectedRoute == nil &&
@@ -2398,7 +2293,7 @@ struct RunQuickStartSheet: View {
     private var runSetupToolsRow: some View {
         ATHLTHQuickStartToolsRow(
             activity: .running,
-            advanced: isAdvancedSetup,
+            advanced: false,
             showOnIPad: $shareThisWorkoutOnIPad,
             // Installation detection must be verified before
             // offering a remote live-sharing control.
@@ -2457,18 +2352,6 @@ struct RunQuickStartSheet: View {
         }
     }
 
-    private var advancedWorkoutDetailsCard: some View {
-        ATHLTHWorkoutDetailsCard(
-            activityTitle: ATHLTHLocalization.choose(
-                english: "Running", norwegian: "Løping"
-            ),
-            symbol: "figure.run",
-            name: $quickWorkoutName
-        ) {
-            ATHLTHQuickCardioEnvironmentRow(environment: $environment)
-        }
-    }
-
     private var runSetupModeButton: some View {
         Button {
             if mode == .route, selectedRoute != nil { routeBuilderPhase = .main }
@@ -2490,81 +2373,35 @@ struct RunQuickStartSheet: View {
         }
     }
 
-    private var hasSelectedRunContent: Bool {
-        switch mode {
-        case .free: return false
-        case .route: return selectedRoute != nil
-        case .structured: return advancedWorkout != nil || selectedWorkout != nil || basicGoalSelected
-        }
-    }
-
     @ViewBuilder
     private var quickStartTypePicker: some View {
-        if isAdvancedSetup && hasSelectedRunContent && !showingAllRunTypes {
-            HStack(spacing: 12) {
-                Image(systemName: builtOwnWorkout ? "slider.horizontal.3" : chosenRunType.symbol)
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 40, height: 40)
-                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
-                Text(builtOwnWorkout
-                    ? ATHLTHLocalization.choose(english: "Custom run", norwegian: "Egen løpeøkt")
-                    : chosenRunType.title(for: .running))
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Spacer(minLength: 4)
-                Button {
-                    showingAllRunTypes = true
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Change type", norwegian: "Bytt type"), systemImage: "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-quick-run-change-type")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .athlthTrainPaper()
-        } else {
-            ATHLTHQuickStartTypeSelector(
-                activity: .running,
-                advanced: isAdvancedSetup,
-                selection: Binding(get: { chosenRunType }, set: { _ in }),
-                routeAllowed: environment == .outdoor
-            ) { type in
-                switch type {
-                case .free:
-                    mode = .free
-                    selectedRoute = nil
-                    selectedWorkout = nil
-                    advancedWorkout = nil
-                    if environment == .treadmill { environment = .indoor }
-                    selectedExerciseSource = false
-                    builtOwnWorkout = false
-                    basicGoalSelected = false
-                    basicGhostSelected = false
-                    routeWarmup = .disabled
-                    showingAllRunTypes = false
-                case .route:
-                    // Keep the current recipe until a route is actually chosen.
-                    showingRoutes = true
-                case .workout:
-                    showingRunningLibrary = true
-                case .exercises:
-                    showingRunningExercises = true
-                case .competition:
-                    break
-                }
-            }
-            if hasSelectedRunContent && showingAllRunTypes {
-                Button(ATHLTHLocalization.choose(english: "Keep current type", norwegian: "Behold valgt type")) {
-                    showingAllRunTypes = false
-                }
-                .font(.caption.weight(.semibold))
-                .tint(ATHLTHPlanDesign.accentInk)
-                .frame(maxWidth: .infinity, minHeight: 44)
+        ATHLTHQuickStartTypeSelector(
+            activity: .running,
+            advanced: false,
+            selection: Binding(get: { chosenRunType }, set: { _ in }),
+            routeAllowed: environment == .outdoor
+        ) { type in
+            switch type {
+            case .free:
+                mode = .free
+                selectedRoute = nil
+                selectedWorkout = nil
+                advancedWorkout = nil
+                if environment == .treadmill { environment = .indoor }
+                selectedExerciseSource = false
+                builtOwnWorkout = false
+                basicGoalSelected = false
+                basicGhostSelected = false
+                routeWarmup = .disabled
+            case .route:
+                // Keep the current recipe until a route is actually chosen.
+                showingRoutes = true
+            case .workout:
+                showingRunningLibrary = true
+            case .exercises:
+                showingRunningExercises = true
+            case .competition:
+                break
             }
         }
     }
@@ -2594,7 +2431,6 @@ struct RunQuickStartSheet: View {
                         builtOwnWorkout = false
                         routeWarmup = .disabled
                         mode = .route
-                        showingAllRunTypes = false
                     }
                 }
                 ForEach(Array(workouts.prefix(3))) { workout in
@@ -2610,7 +2446,6 @@ struct RunQuickStartSheet: View {
                             environment = importedEnvironment
                         }
                         mode = .structured
-                        showingAllRunTypes = false
                     }
                 }
             }
@@ -2738,7 +2573,6 @@ struct RunQuickStartSheet: View {
         }
         selectedExerciseSource = true
         builtOwnWorkout = false
-        showingAllRunTypes = false
         basicGoalSelected = false
         basicGhostSelected = false
         selectedRoute = nil
@@ -2776,46 +2610,42 @@ struct RunQuickStartSheet: View {
                 autoplay: $spotifyAutoplay
             ) { showingSpotifyPicker = true }
         case .guidance:
-            if isAdvancedSetup {
-                quickRunGuidanceCard
-            } else {
+            Toggle(
+                "Audio Coach",
+                isOn: $audioCoachDraft.enabled
+            )
+            .tint(ATHLTHPlanDesign.accentInk)
+            .disabled(!session.canAccess(.audioCoach))
+            if audioCoachDraft.enabled {
+                NavigationLink {
+                    PerWorkoutAudioCoachView(
+                        draft: $audioCoachDraft,
+                        showRouteOptions: selectedRoute != nil,
+                        showStructuredOptions: (mode == .structured && (basicGoalSelected || selectedWorkout != nil || advancedWorkout != nil)) || plannedSession != nil,
+                        triggerAvailability: selectedWorkout.map {
+                            ATHLTHCoachTriggerAvailability.running(
+                                steps: watchRunningWorkoutTransfer(from: $0).steps,
+                                hasRoute: guidanceRoute != nil,
+                                isOutdoor: environment == .outdoor)
+                        } ?? .basicCoach(activity: .running, hasRoute: guidanceRoute != nil,
+                            structured: (mode == .structured && (basicGoalSelected || advancedWorkout != nil)) || plannedSession != nil),
+                        simpleMode: true
+                    )
+                } label: {
+                    Label(ATHLTHLocalization.choose(english: "Choose what to hear", norwegian: "Velg hva du vil høre"), systemImage: "waveform")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!session.canAccess(.audioCoach))
+            }
+            if mode == .route && selectedRoute != nil {
                 Toggle(
-                    "Audio Coach",
-                    isOn: $audioCoachDraft.enabled
+                    ATHLTHLocalization.choose(
+                        english: "Route guidance",
+                        norwegian: "Ruteveiledning"
+                    ),
+                    isOn: $routeGuardianDraft.enabled
                 )
                 .tint(ATHLTHPlanDesign.accentInk)
-                .disabled(!session.canAccess(.audioCoach))
-                if audioCoachDraft.enabled {
-                    NavigationLink {
-                        PerWorkoutAudioCoachView(
-                            draft: $audioCoachDraft,
-                            showRouteOptions: selectedRoute != nil,
-                            showStructuredOptions: (mode == .structured && (basicGoalSelected || selectedWorkout != nil || advancedWorkout != nil)) || plannedSession != nil,
-                            triggerAvailability: selectedWorkout.map {
-                                ATHLTHCoachTriggerAvailability.running(
-                                    steps: watchRunningWorkoutTransfer(from: $0).steps,
-                                    hasRoute: guidanceRoute != nil,
-                                    isOutdoor: environment == .outdoor)
-                            } ?? .basicCoach(activity: .running, hasRoute: guidanceRoute != nil,
-                                structured: (mode == .structured && (basicGoalSelected || advancedWorkout != nil)) || plannedSession != nil),
-                            simpleMode: true
-                        )
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Choose what to hear", norwegian: "Velg hva du vil høre"), systemImage: "waveform")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .disabled(!session.canAccess(.audioCoach))
-                }
-                if mode == .route && selectedRoute != nil {
-                    Toggle(
-                        ATHLTHLocalization.choose(
-                            english: "Route guidance",
-                            norwegian: "Ruteveiledning"
-                        ),
-                        isOn: $routeGuardianDraft.enabled
-                    )
-                    .tint(ATHLTHPlanDesign.accentInk)
-                }
             }
         case .equipment:
             WorkoutGearSelectionCard(
@@ -2927,440 +2757,6 @@ struct RunQuickStartSheet: View {
         }
     }
 
-    @ViewBuilder
-    private var selectionCard: some View {
-        switch mode {
-        case .free:
-            ATHLTHPlanSurface(density: .compact) {
-                HStack(spacing: 12) {
-                    Image(systemName: "location.fill")
-                        .foregroundStyle(ATHLTHTheme.accent)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(
-                            environment == .treadmill
-                                ? ATHLTHLocalization.choose(
-                                    english: "Indoor treadmill run",
-                                    norwegian: "Innendørs tredemølleøkt"
-                                )
-                                : "No destination. No target."
-                        )
-                        .font(.subheadline.weight(.semibold))
-                        Text(
-                            environment == .treadmill
-                                ? ATHLTHLocalization.choose(
-                                    english:
-                                        "ATHLTH records time and the incline you selected. GPS and route tracking stay off indoors.",
-                                    norwegian:
-                                        "ATHLTH registrerer tid og valgt stigning. GPS og rutesporing er av innendørs."
-                                )
-                                : "ATHLTH records your run, GPS route, time, distance and available heart-rate data."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-                }
-            }
-
-        case .route:
-            ATHLTHPlanSurface(density: .compact) {
-                VStack(
-                    alignment: .leading,
-                    spacing: 12
-                ) {
-                    if let selectedRoute,
-                       selectedRoute
-                        .coordinates
-                        .count >= 2 {
-                        ZStack(
-                            alignment: .topLeading
-                        ) {
-                            RouteMapSnapshotThumbnail(
-                                route: selectedRoute,
-                                height: 112
-                            )
-
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Selected route",
-                                    norwegian: "Valgt rute"
-                                ),
-                                systemImage:
-                                    "point.3.connected.trianglepath.dotted"
-                            )
-                            .font(
-                                .caption2
-                                    .weight(.bold)
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .accentDeep
-                            )
-                            .padding(
-                                .horizontal,
-                                9
-                            )
-                            .padding(
-                                .vertical,
-                                6
-                            )
-                            .background(
-                                .ultraThinMaterial,
-                                in: Capsule()
-                            )
-                            .padding(9)
-                        }
-                    }
-
-                    HStack(
-                        alignment: .center,
-                        spacing: 12
-                    ) {
-                        VStack(
-                            alignment: .leading,
-                            spacing: 5
-                        ) {
-                            HStack(
-                                spacing: 7
-                            ) {
-                                Image(
-                                    systemName:
-                                        "figure.run"
-                                )
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .vitality
-                                )
-
-                                Text(
-                                    selectedRoute?
-                                        .title ??
-                                    ATHLTHLocalization
-                                        .choose(
-                                            english:
-                                                "Choose a saved route",
-                                            norwegian:
-                                                "Velg en lagret rute"
-                                        )
-                                )
-                                .font(.headline)
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .primaryText
-                                )
-                                .lineLimit(2)
-
-                                if let selectedRoute {
-                                    Image(
-                                        systemName:
-                                            selectedRouteVisibilityIcon(
-                                                selectedRoute
-                                                    .visibility
-                                            )
-                                    )
-                                    .font(
-                                        .caption2
-                                            .weight(
-                                                .bold
-                                            )
-                                    )
-                                    .foregroundStyle(
-                                        selectedRouteVisibilityTint(
-                                            selectedRoute
-                                                .visibility
-                                        )
-                                    )
-                                }
-                            }
-
-                            if let selectedRoute {
-                                HStack(
-                                    spacing: 8
-                                ) {
-                                    Text(
-                                        String(
-                                            format:
-                                                "%.1f km",
-                                            selectedRoute
-                                                .distanceKilometers
-                                        )
-                                    )
-
-                                    if let start =
-                                            selectedRoute
-                                                .startName,
-                                       !start.isEmpty,
-                                       let end =
-                                            selectedRoute
-                                                .endName,
-                                       !end.isEmpty {
-                                        Text("·")
-                                        Text(
-                                            "\(start) → \(end)"
-                                        )
-                                        .lineLimit(1)
-                                    }
-                                }
-                                .font(.caption)
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .mutedText
-                                )
-                            } else {
-                                Text(
-                                    session
-                                        .savedRoutes
-                                        .isEmpty
-                                        ? ATHLTHLocalization
-                                            .choose(
-                                                english:
-                                                    "You do not have any saved routes yet.",
-                                                norwegian:
-                                                    "Du har ingen lagrede ruter ennå."
-                                            )
-                                        : ATHLTHLocalization
-                                            .format(
-                                                english:
-                                                    ATHLTHLocalization.choose(english: "%d routes available", norwegian: "%d ruter tilgjengelig"),
-                                                norwegian:
-                                                    "%d ruter tilgjengelig",
-                                                session
-                                                    .savedRoutes
-                                                    .count
-                                            )
-                                )
-                                .font(.caption)
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .mutedText
-                                )
-                            }
-                        }
-
-                        Spacer(
-                            minLength: 8
-                        )
-
-                        Button {
-                            showingRoutes = true
-                        } label: {
-                            Text(
-                                selectedRoute == nil
-                                    ? ATHLTHLocalization
-                                        .choose(
-                                            english:
-                                                "Choose",
-                                            norwegian:
-                                                "Velg"
-                                        )
-                                    : ATHLTHLocalization
-                                        .choose(
-                                            english:
-                                                "Change",
-                                            norwegian:
-                                                "Endre"
-                                        )
-                            )
-                        }
-                        .buttonStyle(
-                            .borderedProminent
-                        )
-                        .controlSize(.small)
-                        .tint(
-                            ATHLTHTheme
-                                .accentDeep
-                        )
-                    }
-
-                    if let distance =
-                            distanceToSelectedRouteStart,
-                       distance > 250 {
-                        Divider()
-
-                        HStack(
-                            alignment: .top,
-                            spacing: 10
-                        ) {
-                            Image(
-                                systemName:
-                                    "location.circle.fill"
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .premiumGold
-                            )
-
-                            VStack(
-                                alignment: .leading,
-                                spacing: 4
-                            ) {
-                                Text(
-                                    routeStartDistanceText(
-                                        distance
-                                    )
-                                )
-                                .font(
-                                    .subheadline
-                                        .weight(
-                                            .semibold
-                                        )
-                                )
-
-                                Text(
-                                    ATHLTHLocalization.choose(
-                                        english:
-                                            "You can start anyway, but ATHLTH will mark route progress when you reach the course.",
-                                        norwegian:
-                                            "Du kan starte uansett, men ATHLTH registrerer rutefremdrift når du når løypen."
-                                    )
-                                )
-                                .font(.caption)
-                                .foregroundStyle(
-                                    ATHLTHTheme
-                                        .mutedText
-                                )
-
-                                Button {
-                                    openDirectionsToRouteStart()
-                                } label: {
-                                    Label(
-                                        ATHLTHLocalization.choose(
-                                            english:
-                                                "Directions to start",
-                                            norwegian:
-                                                "Veibeskrivelse til start"
-                                        ),
-                                        systemImage:
-                                            "arrow.triangle.turn.up.right.diamond.fill"
-                                    )
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .padding(.top, 3)
-                            }
-
-                            Spacer(
-                                minLength: 0
-                            )
-                        }
-                    }
-
-                    if session
-                        .savedRoutes
-                        .isEmpty {
-                        NavigationLink {
-                            RunRouteBuilderView(onSavedRoute: useRouteInRun, selectsRouteForWorkout: true, savingRouteIsOptional: true)
-                        } label: {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Create Route",
-                                    norwegian:
-                                        "Opprett rute"
-                                ),
-                                systemImage:
-                                    "plus"
-                            )
-                        }
-                    }
-                }
-            }
-            .athlthLightweightCardChrome()
-
-        case .structured:
-            ATHLTHPlanSurface(density: .compact) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(
-                            advancedWorkout?.title ??
-                                selectedWorkout?.title ??
-                                ATHLTHLocalization.choose(english: "Choose a running workout", norwegian: "Velg en løpeøkt")
-                        )
-                        .font(.headline)
-
-                        Text(
-                            advancedWorkout.map {
-                                ATHLTHLocalization.choose(
-                                    english: "\($0.resolvedWorkoutBlocks.count) planned phases",
-                                    norwegian: "\($0.resolvedWorkoutBlocks.count) planlagte øktdeler"
-                                )
-                            } ??
-                            selectedWorkout?.summary ??
-                                "\(runningLibrary.allTemplates.count) structured workouts available"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        chooseStructuredContent()
-                    } label: {
-                        Text(
-                            selectedWorkout == nil && advancedWorkout == nil
-                                ? ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg")
-                                : ATHLTHLocalization.choose(english: "Change", norwegian: "Endre")
-                        )
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .tint(ATHLTHTheme.accent)
-                }
-
-                Button {
-                    showingDetailedWorkoutBuilder = true
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: selectedWorkout == nil && advancedWorkout == nil
-                                ? "Build detailed session" : "Customize every phase",
-                            norwegian: selectedWorkout == nil && advancedWorkout == nil
-                                ? "Bygg detaljert økt" : "Tilpass hver enkelt del"
-                        ),
-                        systemImage: "slider.horizontal.3"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 9)
-
-                if let advancedWorkout {
-                    ATHLTHRunQuickStartPlanPreview(
-                        workout: nil, plannedSession: advancedWorkout
-                    )
-                } else if let workout = selectedWorkout {
-                    ATHLTHRunQuickStartPlanPreview(
-                        workout: workout, plannedSession: nil
-                    )
-                    Label(
-                        ATHLTHLocalization.counted(
-                                workout.blocks.count,
-                                englishSingular: "block",
-                                englishPlural: "blocks",
-                                norwegianSingular: "blokk",
-                                norwegianPlural: "blokker"
-                            ) +
-                        workout.estimatedDistanceMeters.map {
-                            String(
-                                format: " · %.1f km",
-                                $0 / 1_000
-                            )
-                        }.orEmpty,
-                        systemImage: workout.type.systemImage
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 9)
-                }
-            }
-        }
-    }
-
     /// The workout builder refers to its route by ID.
     private func keepRouteForBuilder() {
         if let selectedRoute { session.holdWorkoutRoute(selectedRoute) }
@@ -3387,7 +2783,6 @@ struct RunQuickStartSheet: View {
             routeWarmup = .disabled
         }
         mode = .route
-        showingAllRunTypes = false
     }
 
     private var runStickyStartBar: some View {
@@ -3672,18 +3067,6 @@ struct RunQuickStartSheet: View {
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
-                if isAdvancedSetup {
-                    Button {
-                        showingDetailedWorkoutBuilder = true
-                    } label: {
-                        Label(ATHLTHLocalization.choose(
-                            english: "Edit in workout builder",
-                            norwegian: "Rediger i øktbyggeren"
-                        ), systemImage: "slider.horizontal.3")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .tint(ATHLTHTrainDesign.bronze)
-                }
             }
         }
     }
@@ -3759,7 +3142,7 @@ struct RunQuickStartSheet: View {
         var routeAlerts =
             routeGuardianDraft
                 .configuration
-        if environment != .outdoor || (!isAdvancedSetup && guidanceRoute == nil) {
+        if environment != .outdoor || guidanceRoute == nil {
             routeAlerts.enabled = false
         }
 
@@ -3807,33 +3190,24 @@ struct RunQuickStartSheet: View {
                 routeAlerts:
                     routeAlerts,
                 ghostTargetDurationSeconds:
-                    direct != nil ? direct?.ghostTargetDurationSeconds : basicGhostTarget ?? (
-                        isAdvancedSetup && ghostDraft.enabled &&
-                        guidanceRoute != nil ? ghostDraft.targetDuration : nil
-                    ),
+                    direct != nil ? direct?.ghostTargetDurationSeconds : basicGhostTarget,
                 ghostUpdates:
                     direct != nil ? direct?.ghostUpdates : basicGhostTarget != nil
                         ? settings.ghostRaceAudioConfiguration
-                        : (isAdvancedSetup && guidanceRoute != nil &&
-                           ghostDraft.enabled && ghostDraft.targetDuration != nil
-                            ? ghostDraft.resolvedUpdates(
-                                fallback: settings.ghostRaceAudioConfiguration
-                              ) : nil),
+                        : nil,
                 autoPauseEnabled:
                     runEnvironment == .outdoor &&
                     settings.autoPauseOutdoorWorkouts,
                 spotifyPlaylist:
                     direct != nil ? (direct?.spotifyAutoplayOnStart == true ? direct?.spotifyPlaylist : nil) :
-                    (isAdvancedSetup ||
-                     selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
+                    (selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
                      (captureDevice == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay
                         ? selectedSpotifyPlaylist
                         : nil,
                 spotifyAutoplay:
                     direct != nil ? (direct?.spotifyAutoplayOnStart == true && direct?.spotifyPlaylist != nil) :
-                    (isAdvancedSetup ||
-                     selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
+                    (selectedWorkout?.launchSpotifyAutoplayOnStart == true ||
                      (captureDevice == .iPhone && spotify.isConnected)) &&
                     spotifyAutoplay &&
                     selectedSpotifyPlaylist != nil,
@@ -3846,7 +3220,7 @@ struct RunQuickStartSheet: View {
                     advancedWorkout != nil ? nil : quickWorkoutName
             )
         configuration.petIDs = selectedPetIDs
-        configuration.simplePresentation = direct != nil ? directRunSimplePresentation : !isAdvancedSetup
+        configuration.simplePresentation = direct != nil ? directRunSimplePresentation : true
         configuration.advancedWorkout = mode == .structured
             ? launchAdvancedWorkout.map {
                 ATHLTHQuickRunTimelineAdapter.withEnvironment(
@@ -3882,348 +3256,11 @@ struct RunQuickStartSheet: View {
                 if direct != nil { directRunLaunchCompleted = true }
                 ATHLTHUnsavedTrainedRoute.remember(configuration.route,
                     savedRouteIDs: Set(session.savedRoutes.map(\.id)), owner: session.profile.userID)
-                if plannedSession == nil && mode == .free && !forceBasicSetup && !isAdvancedSetup {
+                if plannedSession == nil && mode == .free && !forceBasicSetup {
                     settings.defaultFreeRunEnvironment = runEnvironment
                 }
                 dismiss()
             }
-        }
-    }
-
-    private var quickRunGuidanceCard:
-        some View {
-        ATHLTHPlanSurface(density: .compact) {
-            VStack(
-                alignment: .leading,
-                spacing: 14
-            ) {
-                NavigationLink {
-                    RunGuidanceSetupView(
-                        audioCoach:
-                            $audioCoachDraft,
-                        routeGuardian:
-                            $routeGuardianDraft,
-                        ghost:
-                            $ghostDraft,
-                        route:
-                            guidanceRoute,
-                        structuredWorkout:
-                            mode == .structured
-                                ? selectedWorkout
-                                : nil
-                    )
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(
-                            systemName:
-                                "waveform.and.mic"
-                        )
-                        .font(
-                            .system(
-                                size: 18,
-                                weight: .semibold
-                            )
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .premiumGold
-                        )
-                        .frame(
-                            width: 44,
-                            height: 44
-                        )
-                        .background(
-                            ATHLTHTheme
-                                .premiumGoldSoft,
-                            in: RoundedRectangle(
-                                cornerRadius: 13,
-                                style: .continuous
-                            )
-                        )
-
-                        VStack(
-                            alignment: .leading,
-                            spacing: 3
-                        ) {
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Coach & guidance",
-                                    norwegian:
-                                        "Coach og veiledning"
-                                )
-                            )
-                            .font(.headline)
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .primaryText
-                            )
-
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Audio Coach, Ghost and route tools for this run",
-                                    norwegian:
-                                        "Audio Coach, Ghost og ruteverktøy for denne økten"
-                                )
-                            )
-                            .font(.caption)
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .mutedText
-                            )
-                            .multilineTextAlignment(
-                                .leading
-                            )
-                        }
-
-                        Spacer()
-
-                        Image(
-                            systemName:
-                                "chevron.right"
-                        )
-                        .font(.caption.bold())
-                        .foregroundStyle(
-                            .secondary
-                        )
-                    }
-                    .contentShape(
-                        Rectangle()
-                    )
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 8) {
-                    runGuidanceFeaturePill(
-                        title:
-                            "Audio Coach",
-                        icon:
-                            "waveform.and.person.filled",
-                        active:
-                            audioCoachDraft.enabled,
-                        unavailable: false
-                    ) {
-
-                        withAnimation(
-                            .easeInOut(
-                                duration: 0.16
-                            )
-                        ) {
-                            audioCoachDraft.enabled
-                                .toggle()
-                        }
-                    }
-
-                    runGuidanceFeaturePill(
-                        title: "Ghost",
-                        icon:
-                            "figure.run.circle.fill",
-                        active:
-                            ghostDraft.enabled &&
-                            guidanceRoute != nil,
-                        unavailable:
-                            guidanceRoute == nil
-                    ) {
-                        guard guidanceRoute != nil
-                        else {
-                            return
-                        }
-
-
-                        withAnimation(
-                            .easeInOut(
-                                duration: 0.16
-                            )
-                        ) {
-                            ghostDraft.enabled
-                                .toggle()
-                        }
-                    }
-
-                    runGuidanceFeaturePill(
-                        title:
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Route",
-                                norwegian:
-                                    "Rute"
-                            ),
-                        icon:
-                            "location.fill",
-                        active:
-                            routeGuardianDraft
-                                .enabled &&
-                            guidanceRoute != nil,
-                        unavailable:
-                            guidanceRoute == nil
-                    ) {
-                        guard guidanceRoute != nil
-                        else {
-                            return
-                        }
-
-
-                        withAnimation(
-                            .easeInOut(
-                                duration: 0.16
-                            )
-                        ) {
-                            routeGuardianDraft
-                                .enabled
-                                .toggle()
-                        }
-                    }
-                }
-
-            }
-        }
-    }
-
-    private func runGuidanceFeaturePill(
-        title: String,
-        icon: String,
-        active: Bool,
-        unavailable: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(
-                    systemName: icon
-                )
-                .font(
-                    .system(
-                        size: 10,
-                        weight: .semibold
-                    )
-                )
-
-                Text(title)
-                    .font(
-                        .system(
-                            size: 10,
-                            weight: .semibold
-                        )
-                    )
-                    .lineLimit(1)
-                    .minimumScaleFactor(
-                        0.72
-                    )
-
-                Spacer(
-                    minLength: 1
-                )
-
-                Image(
-                    systemName:
-                        active
-                            ? "checkmark.circle.fill"
-                            : "circle"
-                )
-                .font(
-                    .system(
-                        size: 9,
-                        weight: .semibold
-                    )
-                )
-            }
-            .foregroundStyle(
-                unavailable
-                    ? ATHLTHTheme
-                        .mutedText
-                        .opacity(0.52)
-                    : (
-                        active
-                            ? ATHLTHTheme
-                                .vitality
-                            : ATHLTHTheme
-                                .primaryText
-                    )
-            )
-            .padding(
-                .horizontal,
-                9
-            )
-            .frame(
-                maxWidth: .infinity
-            )
-            .frame(height: 36)
-            .background(
-                (
-                    active
-                        ? ATHLTHTheme
-                            .vitalitySoft
-                        : Color.primary
-                            .opacity(0.04)
-                ),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .stroke(
-                        active
-                            ? ATHLTHTheme
-                                .vitality
-                                .opacity(0.13)
-                            : Color.primary
-                                .opacity(0.025),
-                        lineWidth: 0.7
-                    )
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(unavailable)
-        .opacity(
-            unavailable
-                ? 0.62
-                : 1
-        )
-        .accessibilityValue(
-            unavailable
-                ? ATHLTHLocalization.choose(
-                    english:
-                        "Unavailable without a route",
-                    norwegian:
-                        "Krever en rute"
-                )
-                : (
-                    active
-                        ? ATHLTHLocalization.choose(
-                            english: "On",
-                            norwegian: "På"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "Off",
-                            norwegian: "Av"
-                        )
-                )
-        )
-    }
-
-    private func selectedRouteVisibilityIcon(
-        _ visibility: ProfileVisibility
-    ) -> String {
-        switch visibility {
-        case .privateOnly:
-            return "lock.fill"
-        case .friends:
-            return "person.2.fill"
-        case .publicProfile:
-            return "globe.europe.africa.fill"
-        }
-    }
-
-    private func selectedRouteVisibilityTint(
-        _ visibility: ProfileVisibility
-    ) -> Color {
-        switch visibility {
-        case .privateOnly:
-            return ATHLTHTheme.accentDeep
-        case .friends:
-            return ATHLTHTheme.recoveryBlue
-        case .publicProfile:
-            return ATHLTHTheme.vitality
         }
     }
 
@@ -4268,85 +3305,6 @@ struct RunQuickStartSheet: View {
         )
     }
 
-    private var distanceToSelectedRouteStart:
-        CLLocationDistance?
-    {
-        guard let route = selectedRoute,
-              let first =
-                route.coordinates
-                    .min(
-                        by: {
-                            $0.sequence <
-                                $1.sequence
-                        }
-                    ),
-              let location =
-                routeLocationProbe.location
-        else {
-            return nil
-        }
-
-        let start =
-            CLLocation(
-                latitude: first.latitude,
-                longitude: first.longitude
-            )
-
-        return location.distance(from: start)
-    }
-
-    private func routeStartDistanceText(
-        _ meters: CLLocationDistance
-    ) -> String {
-        if meters >= 1_000 {
-            return String(
-                format:
-                    ATHLTHLocalization.choose(english: "%.1f km from route start", norwegian: "%.1f km fra rutestart"),
-                meters / 1_000
-            )
-        }
-
-        return ATHLTHLocalization.choose(english: "\(Int(meters.rounded())) m from route start", norwegian: "\(Int(meters.rounded())) m fra rutestart")
-    }
-
-    private func openDirectionsToRouteStart() {
-        guard let route = selectedRoute,
-              let first =
-                route.coordinates
-                    .min(
-                        by: {
-                            $0.sequence <
-                                $1.sequence
-                        }
-                    )
-        else {
-            return
-        }
-
-        let item =
-            MKMapItem(
-                placemark:
-                    MKPlacemark(
-                        coordinate:
-                            CLLocationCoordinate2D(
-                                latitude:
-                                    first.latitude,
-                                longitude:
-                                    first.longitude
-                            )
-                    )
-            )
-        item.name =
-            route.title + " · Start"
-
-        item.openInMaps(
-            launchOptions: [
-                MKLaunchOptionsDirectionsModeKey:
-                    MKLaunchOptionsDirectionsModeWalking
-            ]
-        )
-    }
-
 }
 
 struct WalkQuickStartSheet: View {
@@ -4383,12 +3341,9 @@ struct WalkQuickStartSheet: View {
     @State private var selectedPetIDs: Set<UUID> = []
     @State private var audioCoachDraft = AudioCoachDraft()
     @State private var didLoadAudioCoachDefaults = false
-    @State private var isAdvancedSetup = false
-    @State private var showingWalkDetails = false
     @State private var showingWalkingRoutes = false
     @State private var selectedWalkingRoute: TrainingRoute?
     @State private var walkingRouteChoiceTouched = false
-    @State private var showingAllWalkTypes = false
     @State private var showingWalkBuilder = false
     @State private var openWalkBuilderWithCoach = false
     @State private var customWalk: PlannedSession?
@@ -4475,9 +3430,6 @@ struct WalkQuickStartSheet: View {
         .task {
             if let invited = social.takePreparedQuickTrainFriends() {
                 selectedFriendIDs = invited
-            }
-            if !didLoadAudioCoachDefaults {
-                isAdvancedSetup = false
             }
             // Scheduled walking workouts retain their planned course
             // when launched from the calendar or a training plan.
@@ -4591,31 +3543,20 @@ struct WalkQuickStartSheet: View {
     private var legacyWalkSetup: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: isAdvancedSetup ? 16 : 12) {
+                VStack(spacing: 12) {
                     ATHLTHQuickDailyFormAdvice()
-                    if isAdvancedSetup {
-                        ATHLTHWorkoutDetailsCard(
-                            activityTitle: ATHLTHLocalization.choose(
-                                english: "Walking", norwegian: "Gåing"
+                    ATHLTHQuickStartSimpleDetailsCard(
+                        activity: .walking,
+                        summary: plannedSession?.title ?? customWalk?.title ?? selectedWalkingRoute?.title ??
+                            ATHLTHLocalization.choose(
+                                english: "Ready for a free walk",
+                                norwegian: "Klar for fri gåing"
                             ),
-                            symbol: "figure.walk"
-                        ) {
-                            ATHLTHQuickCardioEnvironmentRow(environment: $walkEnvironment, walking: true)
-                        }
-                    } else {
-                        ATHLTHQuickStartSimpleDetailsCard(
-                            activity: .walking,
-                            summary: plannedSession?.title ?? customWalk?.title ?? selectedWalkingRoute?.title ??
-                                ATHLTHLocalization.choose(
-                                    english: "Ready for a free walk",
-                                    norwegian: "Klar for fri gåing"
-                                ),
-                            environment: $walkEnvironment,
-                            plannedContext: plannedSession
-                        )
-                    }
+                        environment: $walkEnvironment,
+                        plannedContext: plannedSession
+                    )
 
-                    if !isAdvancedSetup && plannedSession == nil && selectedWalkingRoute == nil && customWalk == nil {
+                    if plannedSession == nil && selectedWalkingRoute == nil && customWalk == nil {
                         simpleWalkFavorites
                     }
                     walkTypeSelector
@@ -4637,9 +3578,9 @@ struct WalkQuickStartSheet: View {
                         .accessibilityIdentifier("athlth-quick-walk-coach")
                     }
                     if let customWalk {
-                        ATHLTHRunQuickStartPlanPreview(workout: nil, plannedSession: customWalk, compactBasic: !isAdvancedSetup)
+                        ATHLTHRunQuickStartPlanPreview(workout: nil, plannedSession: customWalk, compactBasic: true)
                         ATHLTHQuickStartBuildButton(title: ATHLTHLocalization.choose(english: "Edit workout", norwegian: "Rediger økt")) {
-                            if !isAdvancedSetup, customWalk.resolvedWorkoutBlocks.count == 1,
+                            if customWalk.resolvedWorkoutBlocks.count == 1,
                                let block = customWalk.resolvedWorkoutBlocks.first, block.kind == .run, block.groupID == nil {
                                 walkExerciseDraft = ATHLTHQuickCardioDraft(block: block)
                             } else { showingWalkBuilder = true }
@@ -4675,18 +3616,13 @@ struct WalkQuickStartSheet: View {
                     }
 
                     if let plannedSession {
-                        if isAdvancedSetup {
-                            PlannedQuickStartContextCard(workout: plannedSession)
-                        }
                         ATHLTHRunQuickStartPlanPreview(
                             workout: nil, plannedSession: plannedSession,
-                            compactBasic: !isAdvancedSetup
+                            compactBasic: true
                         )
                     }
 
-                    if !isAdvancedSetup {
-                        walkSetupToolsRow
-                    }
+                    walkSetupToolsRow
                 }
                 .padding()
             }
@@ -4707,34 +3643,17 @@ struct WalkQuickStartSheet: View {
                         .font(.caption)
                         .padding(.horizontal, 18)
                     }
-                    if isAdvancedSetup {
-                    ATHLTHQuickStartDeviceLaunchBar(
-                    watchAvailable: watchConnected || ATHLTHDeviceRole.isIPad,
-                    onIPhone: { startWalk(using: .iPhone) },
-                    onAppleWatch: { startWalk(using: .appleWatch) },
-                    preferAppleWatch: watchConnected && !ATHLTHDeviceRole.isIPad,
-                    supportingText: ATHLTHDeviceRole.isIPad
-                        ? ATHLTHLocalization.choose(
-                            english: "Sent via your signed-in iPhone.",
-                            norwegian: "Sendes via innlogget iPhone."
-                        )
-                        : nil
-                )
-                    .allowsHitTesting(!launchInProgress)
-                    .opacity(launchInProgress ? 0.65 : 1)
-                    } else {
-                        ATHLTHSimpleDeviceStartBar(
-                            watchAvailable: watchConnected || ATHLTHDeviceRole.isIPad,
-                            starting: launchInProgress,
-                            preferWatch: watchConnected && !ATHLTHDeviceRole.isIPad,
-                            supportingText: ATHLTHDeviceRole.isIPad
-                                ? ATHLTHLocalization.choose(
-                                    english: "Sent via your signed-in iPhone.",
-                                    norwegian: "Sendes via innlogget iPhone.")
-                                : nil,
-                            onStart: { device in startWalk(using: device) }
-                        )
-                    }
+                    ATHLTHSimpleDeviceStartBar(
+                        watchAvailable: watchConnected || ATHLTHDeviceRole.isIPad,
+                        starting: launchInProgress,
+                        preferWatch: watchConnected && !ATHLTHDeviceRole.isIPad,
+                        supportingText: ATHLTHDeviceRole.isIPad
+                            ? ATHLTHLocalization.choose(
+                                english: "Sent via your signed-in iPhone.",
+                                norwegian: "Sendes via innlogget iPhone.")
+                            : nil,
+                        onStart: { device in startWalk(using: device) }
+                    )
                 }
             }
             .navigationTitle(ATHLTHLocalization.choose(english: "Start Walk", norwegian: "Start gåtur"))
@@ -4813,7 +3732,7 @@ struct WalkQuickStartSheet: View {
             }
             .modifier(ATHLTHKeepRouteForBuilder(
                 builderNeedsRoute: showingWalkBuilder,
-                advancedSetup: isAdvancedSetup, keep: keepRouteForBuilder))
+                advancedSetup: false, keep: keepRouteForBuilder))
             .sheet(isPresented: $showingWalkingRoutes) {
                 NavigationStack {
                     RouteLibraryListView(source: .mine, quickStartActivity: .walking, savingRouteIsOptional: true, onSelect: { route in
@@ -4821,7 +3740,6 @@ struct WalkQuickStartSheet: View {
                         session.holdWorkoutRoute(route)
                         selectedWalkingRoute = route
                         customWalk = nil
-                        showingAllWalkTypes = false
                         walkingRouteChoiceTouched = true
                         showingWalkingRoutes = false
                     })
@@ -4839,7 +3757,7 @@ struct WalkQuickStartSheet: View {
                     initialPhase: walkRoutePhase == .warmup ? .main : nil,
                     draftContext: "quick-walk-\(walkDraftID.uuidString)",
                     initialActivity: .walking,
-                    initialStudioAdvanced: isAdvancedSetup,
+                    initialStudioAdvanced: false,
                     onAddStandalone: { workout in
                         guard validQuickWalk(workout) else { return false }
                         selectWalkingWorkout(workout)
@@ -4879,7 +3797,7 @@ struct WalkQuickStartSheet: View {
     private var walkSetupToolsRow: some View {
         ATHLTHQuickStartToolsRow(
             activity: .walking,
-            advanced: isAdvancedSetup,
+            advanced: false,
             showOnIPad: $shareThisWorkoutOnIPad,
             iPadAvailable: ATHLTHDeviceRole.isIPhone && registeredIPad.hasRegisteredIPad,
             activeTools: simpleActiveWalkTools,
@@ -4970,7 +3888,6 @@ struct WalkQuickStartSheet: View {
         customWalk = workout
         selectedWalkingRoute = nil
         walkingRouteChoiceTouched = true
-        showingAllWalkTypes = false
     }
 
     private var hasStructuredWalk: Bool { plannedSession != nil || customWalk != nil }
@@ -4991,42 +3908,24 @@ struct WalkQuickStartSheet: View {
 
     @ViewBuilder
     private var walkTypeSelector: some View {
-        if isAdvancedSetup && (selectedWalkingRoute != nil || customWalk != nil) && !showingAllWalkTypes {
-            ATHLTHQuickStartChosenTypeRow(
-                title: customWalk != nil
-                    ? ATHLTHLocalization.choose(english: "Custom walk", norwegian: "Egen gåøkt")
-                    : ATHLTHQuickStartType.route.title(for: .walking),
-                symbol: customWalk != nil ? "slider.horizontal.3" : ATHLTHQuickStartType.route.symbol
-            ) { showingAllWalkTypes = true }
-        } else {
-            ATHLTHQuickStartTypeSelector(
-                activity: .walking, advanced: isAdvancedSetup,
-                selection: Binding(get: {
-                    if selectedWalkingRoute != nil { return .route }
-                    if customWalk != nil { return .workout }
-                    return .free
-                }, set: { _ in }),
-                routeAllowed: walkEnvironment == .outdoor
-            ) { chosen in
-                switch chosen {
-                case .free:
-                    selectedWalkingRoute = nil
-                    customWalk = nil
-                    if walkEnvironment == .treadmill { walkEnvironment = .indoor }
-                    walkingRouteChoiceTouched = true
-                    showingAllWalkTypes = false
-                case .route: showingWalkingRoutes = true
-                case .exercises: showingWalkingExercises = true
-                case .competition, .workout: break
-                }
-            }
-            if isAdvancedSetup && (selectedWalkingRoute != nil || customWalk != nil) {
-                Button(ATHLTHLocalization.choose(english: "Keep current type", norwegian: "Behold valgt type")) {
-                    showingAllWalkTypes = false
-                }
-                .font(.caption.weight(.semibold))
-                .tint(ATHLTHPlanDesign.accentInk)
-                .frame(maxWidth: .infinity, minHeight: 44)
+        ATHLTHQuickStartTypeSelector(
+            activity: .walking, advanced: false,
+            selection: Binding(get: {
+                if selectedWalkingRoute != nil { return .route }
+                if customWalk != nil { return .workout }
+                return .free
+            }, set: { _ in }),
+            routeAllowed: walkEnvironment == .outdoor
+        ) { chosen in
+            switch chosen {
+            case .free:
+                selectedWalkingRoute = nil
+                customWalk = nil
+                if walkEnvironment == .treadmill { walkEnvironment = .indoor }
+                walkingRouteChoiceTouched = true
+            case .route: showingWalkingRoutes = true
+            case .exercises: showingWalkingExercises = true
+            case .competition, .workout: break
             }
         }
     }
@@ -5046,7 +3945,6 @@ struct WalkQuickStartSheet: View {
                     ATHLTHSimpleFavoriteAction(title: route.title, symbol: "map") {
                         selectedWalkingRoute = route
                         customWalk = nil
-                        showingAllWalkTypes = false
                         walkingRouteChoiceTouched = true
                     }
                 }
@@ -5073,44 +3971,23 @@ struct WalkQuickStartSheet: View {
                 autoplay: $spotifyAutoplay
             ) { showingSpotifyPicker = true }
         case .guidance:
-            if isAdvancedSetup {
+            Toggle("Audio Coach", isOn: $audioCoachDraft.enabled)
+                .tint(ATHLTHPlanDesign.accentInk)
+                .disabled(!session.canAccess(.audioCoach))
+            if audioCoachDraft.enabled {
                 NavigationLink {
                     PerWorkoutAudioCoachView(
                         draft: $audioCoachDraft,
                         showRouteOptions: hasWalkRoute,
-                        showStructuredOptions: hasStructuredWalk
+                        showStructuredOptions: hasStructuredWalk,
+                        triggerAvailability: .basicCoach(activity: .walking, hasRoute: hasWalkRoute, structured: hasStructuredWalk),
+                        simpleMode: true
                     )
                 } label: {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Audio Coach settings",
-                            norwegian: "Innstillinger for Audio Coach"
-                        ),
-                        systemImage: "waveform"
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 46,
-                           alignment: .leading)
+                    Label(ATHLTHLocalization.choose(english: "Choose what to hear", norwegian: "Velg hva du vil høre"), systemImage: "waveform")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-            } else {
-                Toggle("Audio Coach", isOn: $audioCoachDraft.enabled)
-                    .tint(ATHLTHPlanDesign.accentInk)
-                    .disabled(!session.canAccess(.audioCoach))
-                if audioCoachDraft.enabled {
-                    NavigationLink {
-                        PerWorkoutAudioCoachView(
-                            draft: $audioCoachDraft,
-                            showRouteOptions: hasWalkRoute,
-                            showStructuredOptions: hasStructuredWalk,
-                            triggerAvailability: .basicCoach(activity: .walking, hasRoute: hasWalkRoute, structured: hasStructuredWalk),
-                            simpleMode: true
-                        )
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Choose what to hear", norwegian: "Velg hva du vil høre"), systemImage: "waveform")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .disabled(!session.canAccess(.audioCoach))
-                }
+                .disabled(!session.canAccess(.audioCoach))
             }
         case .equipment:
             WorkoutGearSelectionCard(

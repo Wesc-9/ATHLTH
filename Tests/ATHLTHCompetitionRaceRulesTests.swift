@@ -329,8 +329,6 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
             participants: participants,
             allowedActivities: [.running]
         )
-        XCTAssertTrue(try ATHLTHTournamentEngine.initialFixtures(
-            for: draft).isEmpty)
         let restored = try JSONDecoder().decode(
             ATHLTHTournamentDraft.self,
             from: JSONEncoder().encode(draft)
@@ -347,7 +345,6 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "distance", target: nil, score: 1500))
         XCTAssertNil(ATHLTHSharedEventExerciseRow.runningPace(metric: "distance", target: 5000, score: .infinity))
     }
-
 
     func testCompetitionPaceGateSeparatesOwnReadyFromGroupStart() {
         XCTAssertFalse(ATHLTHCompetitionPaceGate.unavailable.permitsOwnReady)
@@ -386,11 +383,6 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         rule.workSeconds = 240
         rule.restSeconds = 180
         XCTAssertEqual(rule.knownAttemptSeconds, 1500)
-        XCTAssertEqual(rule.intervalDistanceResult(workDistances: [800, 810, 790, 800]), 3200)
-        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, 790]))
-        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, 790, 800, 200]))
-        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, -1, 800]))
-        XCTAssertNil(rule.intervalDistanceResult(workDistances: [800, 810, .infinity, 800]))
         rule.intervals = 100
         rule.workSeconds = 3600
         XCTAssertFalse(rule.isValid)
@@ -403,5 +395,4 @@ final class ATHLTHCompetitionRaceRulesTests: XCTestCase {
         XCTAssertFalse(ATHLTHCompetitionManualDistancePolicy.accepts(meters: 5000, targetSeconds: 30))
         XCTAssertFalse(ATHLTHCompetitionManualDistancePolicy.accepts(meters: 5000, targetSeconds: nil))
     }
-
 }

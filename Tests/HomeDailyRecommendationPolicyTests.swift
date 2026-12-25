@@ -3,56 +3,6 @@ import XCTest
 @testable import ATHLTH
 
 final class HomeDailyRecommendationPolicyTests: XCTestCase {
-    @MainActor
-    func testCompactRecommendationKeepsSameHeightForShortAndLongAdvice() {
-        XCTAssertEqual(HomeTodayTwinCardLayout.height, 174)
-        let adviceSamples: [HomeDailyRecommendationPolicy.Advice] = [
-            HomeDailyRecommendationPolicy.recommendation(
-                readiness: .ready,
-                hasWorkoutToday: false,
-                trainingLoadRatio: nil
-            ),
-            HomeDailyRecommendationPolicy.recommendation(
-                readiness: .unavailable,
-                hasWorkoutToday: true,
-                trainingLoadRatio: nil
-            ),
-            HomeDailyRecommendationPolicy.recommendation(
-                readiness: .balanced,
-                hasWorkoutToday: true,
-                trainingLoadRatio: 1.85,
-                plannedActivity: .running
-            )
-        ]
-
-        XCTAssertTrue(adviceSamples.allSatisfy {
-            !$0.shortDescription.isEmpty
-        })
-
-        for width in [158.0, 185.0, 225.0] {
-            for advice in adviceSamples {
-                let card = HomeDailyRecommendationCard(
-                    advice: advice,
-                    onShowDetails: {},
-                    onStartRecommendedWorkout: {},
-                    compact: true
-                )
-                .frame(width: width)
-
-                let host = UIHostingController(rootView: card)
-                host.loadViewIfNeeded()
-                let measured = host.sizeThatFits(in: CGSize(width: width, height: 400))
-                XCTAssertEqual(
-                    measured.height,
-                    HomeTodayTwinCardLayout.height,
-                    accuracy: 1,
-                    "Recommendation must match the calendar card height"
-                )
-                XCTAssertLessThanOrEqual(measured.width, width + 1)
-            }
-        }
-    }
-
     func testNoWearableDataStillShowsPlanBasedAdvice() {
         let advice = HomeDailyRecommendationPolicy.recommendation(
             readiness: .unavailable, hasWorkoutToday: true,
@@ -234,7 +184,6 @@ final class HomeDailyRecommendationPolicyTests: XCTestCase {
         XCTAssertEqual(advice.suggestedWorkout, .easyWalk(minutes: 20))
         XCTAssertNotNil(advice.evidence)
     }
-
 
     private func trainingHistory(
         runs: Int,
@@ -433,7 +382,6 @@ final class HomeDailyRecommendationPolicyTests: XCTestCase {
         XCTAssertNil(HomeDailyRecommendationSessionFactory.make(advice: advice))
     }
 
-
     func testAlreadyCompletedWorkoutAvoidsSecondDemandingSession() {
         var history = trainingHistory(
             runs: 4, lastRunDaysAgo: 0, averageMinutes: 38
@@ -464,5 +412,4 @@ final class HomeDailyRecommendationPolicyTests: XCTestCase {
         )
         XCTAssertEqual(advice.suggestedWorkout, .progressiveRun(minutes: 30))
     }
-
 }

@@ -2910,10 +2910,6 @@ struct TrainTogetherPostCreateView:
     @State private var meetingDetails = ""
     @State private var plannedExercises:
         [PlannedExercise] = []
-    @State private var showingExercisePicker =
-        false
-    @State private var editingExercise:
-        PlannedExercise?
     @State private var showingMeetingSearch =
         false
 
@@ -3080,41 +3076,6 @@ struct TrainTogetherPostCreateView:
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-        }
-        .sheet(
-            isPresented:
-                $showingExercisePicker.keepingPresentedWhenInactive(scenePhase)
-        ) {
-            NavigationStack {
-                ExerciseLibraryView(
-                    selectionTitle:
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Add exercise",
-                            norwegian:
-                                "Legg til øvelse"
-                        )
-                ) { entry in
-                    addExercise(
-                        entry.exercise
-                    )
-                    showingExercisePicker =
-                        false
-                }
-            }
-        }
-        .sheet(
-            item:
-                $editingExercise.keepingPresentedItemWhenInactive(scenePhase)
-        ) { exercise in
-            PlannedExerciseEditorView(
-                exercise: exercise,
-                advancedMode: true
-            ) { updated in
-                updateExercise(
-                    updated
-                )
-            }
         }
         .sheet(
             isPresented:
@@ -4192,26 +4153,6 @@ struct TrainTogetherPostCreateView:
         plannedExercises.append(
             planned
         )
-    }
-
-    private func updateExercise(
-        _ updated:
-            PlannedExercise
-    ) {
-        guard let index =
-                plannedExercises
-                    .firstIndex(
-                        where: {
-                            $0.id ==
-                                updated.id
-                        }
-                    )
-        else {
-            return
-        }
-
-        plannedExercises[index] =
-            updated
     }
 
     private func exerciseSummary(

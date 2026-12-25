@@ -1649,7 +1649,6 @@ enum ProfileFeaturedRecordKind:
 }
 
 
-
 // Shared design and supporting metadata for profile highlights and their picker.
 // Both surfaces must render the same performance with the same visual language.
 private struct ProfileRecordVisualTile: View {
@@ -4244,7 +4243,6 @@ struct PerformanceStatsView: View {
     }
 
 
-
     private var currentYearRunningDistanceByMonth:
         [Double] {
         let calendar =
@@ -5038,7 +5036,6 @@ struct PerformanceStatsView: View {
     }
 
 
-
     private var featuredRecordKinds:
         [ProfileFeaturedRecordKind] {
         ProfileFeaturedRecordKind
@@ -5049,36 +5046,12 @@ struct PerformanceStatsView: View {
     }
 
 
-
-
-
-
     private var resolvedHealthRecords:
         [HealthPersonalRecord] {
         healthRecords.isEmpty
             ? fetchedHealthRecords
             : healthRecords
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     private func record(
@@ -5107,7 +5080,6 @@ struct PerformanceStatsView: View {
             time: .omitted
         )
     }
-
 
 
     private func formatPace(
@@ -6406,53 +6378,6 @@ private struct PerformanceTrainingVolumeDetailView:
     }
 }
 
-
-enum ProfileStrengthExerciseRecordSelection {
-    static let storageKey =
-        "athlth.profile.featuredStrengthExerciseRecords.v1"
-    static let showcaseLimit = 4
-
-    // An empty setting uses the best recorded exercises by default.
-    // An explicitly saved [] means that the athlete chose to hide them.
-    static func selectedIDs(
-        from raw: String,
-        availableRecords: [StrengthPersonalRecord]
-    ) -> [String] {
-        let available = availableRecords.filter {
-            $0.kind == .heaviestSet &&
-            $0.score > 0 &&
-            $0.score.isFinite
-        }
-        let validIDs = Set(available.map(\.id))
-
-        if raw.isEmpty {
-            return Array(available.prefix(3)).map(\.id)
-        }
-
-        guard let data = raw.data(using: .utf8),
-              let savedIDs = try? JSONDecoder().decode([String].self, from: data)
-        else {
-            return []
-        }
-
-        var seen = Set<String>()
-        return savedIDs.filter {
-            validIDs.contains($0) && seen.insert($0).inserted
-        }
-        .prefix(showcaseLimit)
-        .map { $0 }
-    }
-
-    static func encoded(_ ids: [String]) -> String {
-        let trimmed = Array(ids.prefix(showcaseLimit))
-        guard let data = try? JSONEncoder().encode(trimmed),
-              let value = String(data: data, encoding: .utf8)
-        else {
-            return "[]"
-        }
-        return value
-    }
-}
 
 private struct PerformanceMilestonesDetailView:
     View {

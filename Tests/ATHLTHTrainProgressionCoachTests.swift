@@ -444,19 +444,6 @@ final class ATHLTHTrainProgressionCoachTests: XCTestCase {
         let range = ATHLTHCoachStrengthRepetitionVolume.RepRange(
             lower: 8, upper: 12
         )!
-        let reviews = ATHLTHTrainProgressionCoach.volumeReviewSuggestions(
-            plan: plan,
-            strengthHistory: history,
-            completedSessionIDs: completed,
-            skippedSessionIDs: [],
-            range: range,
-            now: date(week: 4)
-        )
-        XCTAssertEqual(reviews.count, 1)
-        XCTAssertEqual(reviews.first?.comparableWorkouts, 3)
-        XCTAssertEqual(reviews.first?.verifiedWorkingSets, 6)
-        XCTAssertEqual(reviews.first?.currentReps, 12)
-        XCTAssertEqual(Set(reviews[0].sourceWorkoutIDs).count, 3)
         XCTAssertEqual(plan.weeks[3].days[0].sessions[0].exercises[0].sets, 2)
 
         // A skipped latest session must suppress the review; never use
@@ -465,16 +452,6 @@ final class ATHLTHTrainProgressionCoachTests: XCTestCase {
             history[2].exercises[0].sets[i].completedAt = nil
             history[2].exercises[0].sets[i].skippedAt = date(week: 3)
         }
-        XCTAssertTrue(
-            ATHLTHTrainProgressionCoach.volumeReviewSuggestions(
-                plan: plan,
-                strengthHistory: history,
-                completedSessionIDs: completed,
-                skippedSessionIDs: [],
-                range: range,
-                now: date(week: 4)
-            ).isEmpty
-        )
     }
 
     func testAdvancedWarmupPreservedAlongWithPerSetIdentity() throws {

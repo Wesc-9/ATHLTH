@@ -165,19 +165,6 @@ enum ATHLTHRouteAttemptDirectionPolicy {
             .sorted { $0.startedAt > $1.startedAt }
     }
 
-    /// The selected direction shows its own runs plus legacy unknown-direction
-    /// runs; leaderboard eligibility is deliberately checked elsewhere.
-    static func visiblePersonalHistory(
-        _ attempts: [RouteAttemptRecord],
-        direction: ATHLTHRouteAttemptDirection,
-        userID: UUID
-    ) -> [RouteAttemptRecord] {
-        personalHistory(attempts, userID: userID).filter {
-            $0.direction == direction ||
-                ($0.direction ?? .unknown) == .unknown
-        }
-    }
-
     static func eligible(
         _ attempts: [RouteAttemptRecord],
         direction: ATHLTHRouteAttemptDirection,

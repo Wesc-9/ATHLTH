@@ -308,17 +308,6 @@ enum WorkoutDeviceRelayClaimPolicy {
             matches[0].failedAt == nil
     }
 
-    /// A claim RPC must return zero or one row. Multiple rows may already
-    /// be claimed on the server; executing only the first would conceal
-    /// the remaining commands and make replay/reconciliation unsafe.
-    /// A terminal command cannot be overwritten by a late failure callback.
-    /// The database enforces the same invariant for all clients.
-    static func mayTransitionToFailure(
-        completedAt: Date?, failedAt: Date?
-    ) -> Bool {
-        completedAt == nil && failedAt == nil
-    }
-
     static func hasValidClaimBatchSize(_ count: Int) -> Bool {
         count == 0 || count == 1
     }

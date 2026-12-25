@@ -147,10 +147,6 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         XCTAssertEqual(rows[1].kind, .work)
         XCTAssertEqual(rows[4].kind, .cooldown)
         XCTAssertEqual(rows.compactMap(\.effortIndex), [1, 2, 3])
-        XCTAssertEqual(rows.filter(\.beginsMainSection).count, 1,
-                       "All deløkter must stay under one visible Hoveddel")
-        XCTAssertTrue(rows[1].beginsMainSection)
-        XCTAssertFalse(rows[2].beginsMainSection)
         XCTAssertEqual(rows[1].effortTotal, 3)
         XCTAssertEqual(rows[1].blocks.count, 2)
         XCTAssertEqual(rows[2].blocks.count, 2)
@@ -206,7 +202,6 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         ))
     }
 
-
     func testLegacyMainHeartRateTargetDoesNotOverrideActiveRecoveryInMain() {
         var active = part("Active recovery", phase: .main, order: 2)
         active.activityTag = "active_recovery"
@@ -217,25 +212,6 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         XCTAssertEqual(result[1], active)
     }
 
-
-    func testGoalLedImprovementKeepsPausesAndIntervalStructure() {
-        var effort = part("Effort", phase: .main, order: 1)
-        effort.groupID = UUID()
-        effort.groupKind = .intervals
-        effort.targetHeartRateZone = 4
-        var pause = part("Active recovery", phase: .recovery, order: 2)
-        pause.groupID = effort.groupID
-        pause.groupKind = .intervals
-        pause.activityTag = "active_recovery"
-        pause.targetHeartRateZone = 1
-        let source = [effort, pause]
-        XCTAssertEqual(StudioTimeBudget.reducedLoad(source), source)
-        let budget = StudioTimeBudget(source: source, timeLimit: 1, keepWarmup: false,
-                                      keepCooldown: false, keepSets: false)
-        XCTAssertNil(budget.fitTime(240).revised)
-        XCTAssertEqual(StudioTimeBudget.restAdjusted(source, minimum: 180), source)
-    }
-
     func testGoalLedStrengthRestAndTimeChangesAreExplicitAndNonDestructive() {
         var exercise = part("Squat", kind: .exercise, phase: .main, order: 2)
         exercise.durationSeconds = nil
@@ -244,14 +220,6 @@ final class ATHLTHWorkoutQuickGoalTests: XCTestCase {
         exercise.restBetweenSetsSeconds = 45
         let warmup = part("Warmup", phase: .warmup, order: 1)
         let source = [warmup, exercise]
-        let stronger = StudioTimeBudget.restAdjusted(source, minimum: 180)
-        XCTAssertEqual(stronger[1].restBetweenSetsSeconds, 180)
-        XCTAssertEqual(stronger[1].setCount, 4)
-        XCTAssertEqual(stronger[0], warmup)
         XCTAssertEqual(source[1].restBetweenSetsSeconds, 45)
-        let lighter = StudioTimeBudget.reducedLoad(source)
-        XCTAssertEqual(lighter[1].setCount, 3)
-        XCTAssertEqual(lighter[0], warmup)
     }
-
 }

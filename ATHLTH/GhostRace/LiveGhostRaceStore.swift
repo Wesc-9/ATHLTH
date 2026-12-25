@@ -271,19 +271,6 @@ private struct LiveGhostParticipantReadyWrite:
     }
 }
 
-/// A second client-side guard complementing the immutable finish time
-/// enforced by the Live Ghost database trigger.
-enum LiveGhostFinishSubmissionRule {
-    static func canSubmit(
-        elapsedSeconds: TimeInterval,
-        alreadyFinished: Bool
-    ) -> Bool {
-        !alreadyFinished &&
-        elapsedSeconds.isFinite &&
-        (5...86_400).contains(elapsedSeconds)
-    }
-}
-
 @MainActor
 final class LiveGhostRaceStore:
     ObservableObject

@@ -201,14 +201,6 @@ struct ATHLTHCompetitionMeasureDraft: Codable, Hashable, Identifiable {
         return measure.needsDuration ? durationSeconds : nil
     }
 
-    /// Require all work intervals; never add warm-up, rest or cooldown.
-    func intervalDistanceResult(workDistances: [Double]) -> Double? {
-        guard isValid, measure == .intervalDistance, workDistances.count == intervals,
-              workDistances.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= Double(workSeconds) * 60 / 3.6 }) else { return nil }
-        let total = workDistances.reduce(0, +)
-        return total > 0 && total <= 500_000 ? total : nil
-    }
-
     var effectiveLoadMode: ATHLTHCompetitionLoadMode {
         measure == .repsAtWeight ? .shared : (loadMode ?? .individual)
     }

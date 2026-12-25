@@ -47,7 +47,6 @@ final class ATHLTHInsightsPremiumTests: XCTestCase {
         XCTAssertEqual(result.totalSeconds, 120 * 60)
         XCTAssertEqual(result.entries.first { $0.category == .running }?.sessions, 2)
         XCTAssertEqual(result.entries.first { $0.category == .sports }?.seconds, 60 * 60)
-        XCTAssertEqual(result.weeklyRatio ?? -1, 3, accuracy: 0.001)
         XCTAssertEqual(result.longestWorkout?.id, historical.id)
     }
 
@@ -55,7 +54,6 @@ final class ATHLTHInsightsPremiumTests: XCTestCase {
         let result = ATHLTHInsightsRecordedSummary.calculate([], now: now, calendar: .current)
         XCTAssertFalse(result.hasRecordedHistory)
         XCTAssertTrue(result.entries.isEmpty)
-        XCTAssertNil(result.weeklyRatio)
         XCTAssertNil(result.longestRun)
         XCTAssertNil(result.longestWorkout)
     }

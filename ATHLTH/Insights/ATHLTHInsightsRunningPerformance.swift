@@ -90,7 +90,6 @@ struct ATHLTHInsightsRunningPerformanceView: View {
     @State private var periodDays = 90
     @State private var sessions: [ATHLTHInsightsRunPerformanceSession] = []
     @State private var loading = true
-    @State private var failed = false
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -404,7 +403,6 @@ struct ATHLTHInsightsRunningPerformanceView: View {
     @MainActor
     private func load() async {
         loading = true
-        failed = false
         let fetched = await health.insightRunningPerformanceSessions(
             days: periodDays
         )

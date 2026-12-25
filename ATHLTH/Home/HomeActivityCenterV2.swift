@@ -11,11 +11,6 @@ import UIKit
 // replacement keeps the same workout data and detail destinations, but makes
 // the Home surface deterministic, light and defensive around GPS input.
 
-// MARK: - Outdoor card
-
-// MARK: - Strength card
-
-// MARK: - Generic card
 
 // MARK: - Crash-safe route preview
 
@@ -575,51 +570,6 @@ final class
         )
         .fill()
     }
-
-    private static func interpolate(
-        _ from: UIColor,
-        _ to: UIColor,
-        fraction: CGFloat
-    ) -> UIColor {
-        let t =
-            min(max(fraction, 0), 1)
-
-        var fr: CGFloat = 0
-        var fg: CGFloat = 0
-        var fb: CGFloat = 0
-        var fa: CGFloat = 0
-        var tr: CGFloat = 0
-        var tg: CGFloat = 0
-        var tb: CGFloat = 0
-        var ta: CGFloat = 0
-
-        guard from.getRed(
-                &fr,
-                green: &fg,
-                blue: &fb,
-                alpha: &fa
-              ),
-              to.getRed(
-                &tr,
-                green: &tg,
-                blue: &tb,
-                alpha: &ta
-              )
-        else {
-            return from
-        }
-
-        return UIColor(
-            red:
-                fr + (tr - fr) * t,
-            green:
-                fg + (tg - fg) * t,
-            blue:
-                fb + (tb - fb) * t,
-            alpha:
-                fa + (ta - fa) * t
-        )
-    }
 }
 
 // MARK: - Metrics
@@ -628,4 +578,3 @@ private extension WorkoutActivity {
 }
 
 
-// MARK: - Compact Home activity strip

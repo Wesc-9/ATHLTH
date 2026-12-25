@@ -138,27 +138,6 @@ struct WatchRunIntervalFocusPage: View {
         .background { WatchLiveBackground() }
     }
 
-    private func overallProgress(
-        steps: [WatchRunningWorkoutStep],
-        index: Int,
-        current: Double
-    ) -> Double {
-        guard !steps.isEmpty else { return 0 }
-        let weights = steps.map { step -> Double in
-            let estimate = step.durationSeconds ??
-                step.distanceMeters.map {
-                    ($0 / 1_000) *
-                    (step.targetPaceMinSecondsPerKilometer ?? 360)
-                } ?? 60
-            return estimate.isFinite ? max(estimate, 15) : 60
-        }
-        let total = weights.reduce(0, +)
-        guard total > 0 else { return 0 }
-        let done = weights.prefix(max(0, min(index, weights.count))).reduce(0, +)
-        let this = weights.indices.contains(index) ? weights[index] : 0
-        return min(max((done + this * min(max(current, 0), 1)) / total, 0), 1)
-    }
-
     private func accessibleRemaining(
         _ readout: ATHLTHRunIntervalReadout
     ) -> String {

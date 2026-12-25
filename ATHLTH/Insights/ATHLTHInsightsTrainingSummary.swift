@@ -1,29 +1,6 @@
 import Foundation
 import SwiftUI
 
-/// A measured training signal needs a real recorded day, not an inferred
-/// value from workout duration, age, or general recovery readiness.
-enum ATHLTHInsightsTrainingSignalPolicy {
-    static func latest(
-        in days: [ATHLTHInsightHealthDay],
-        now: Date = Date(),
-        calendar: Calendar = .current
-    ) -> ATHLTHInsightHealthDay? {
-        let today = calendar.startOfDay(for: now)
-        let earliest = calendar.date(
-            byAdding: .day, value: -27, to: today
-        ) ?? now.addingTimeInterval(-27 * 86_400)
-
-        return days.filter {
-            $0.date >= earliest &&
-            $0.date <= now &&
-            $0.value.isFinite &&
-            $0.value > 0
-        }
-        .max { $0.date < $1.date }
-    }
-}
-
 /// Real recorded heart-rate time; this is NOT a readiness or performance score.
 /// Percentages exclude gaps and readings below 50% of the user's HRmax.
 struct ATHLTHInsightZoneDistribution: Equatable {
@@ -88,11 +65,6 @@ struct ATHLTHInsightsRecordedSummary: Equatable {
     var longestRun: WorkoutSummary?
     var longestWorkout: WorkoutSummary?
     var totalSeconds: Double { entries.reduce(0) { $0 + $1.seconds } }
-    var weeklyRatio: Double? {
-        guard totalSeconds > 0 else { return nil }
-        let ratio = recentSeconds / (totalSeconds / 4)
-        return ratio.isFinite ? ratio : nil
-    }
 
     static func calculate(_ workouts: [WorkoutSummary], now: Date, calendar: Calendar) -> Self {
         let completed = WorkoutSummary.completedHistory(workouts, from: .distantPast, through: now)

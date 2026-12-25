@@ -219,10 +219,6 @@ final class StrengthMuscleProfileTests: XCTestCase {
         XCTAssertEqual(profile.highlightRole(for: .calves), .secondary)
         XCTAssertGreaterThan(profile.intensity(for: .quads),
                              profile.intensity(for: .calves))
-        XCTAssertTrue(ATHLTHPremiumMuscleAtlas.coveredRegions(
-            isFront: true).contains(.quads))
-        XCTAssertTrue(ATHLTHPremiumMuscleAtlas.coveredRegions(
-            isFront: false).contains(.glutes))
     }
 
     func testExerciseGalleryPreventsSecondaryFromOverwritingPrimary() {
@@ -233,21 +229,6 @@ final class StrengthMuscleProfileTests: XCTestCase {
         XCTAssertEqual(profile.highlightRole(for: .quads), .primary)
         XCTAssertFalse(profile.secondaryRegions.contains(.quads))
         XCTAssertEqual(profile.highlightRole(for: .hamstrings), .secondary)
-    }
-
-    func testPremiumVectorAtlasCoversWorkoutMusclesOnBothSides() {
-        let front = ATHLTHPremiumMuscleAtlas.coveredRegions(isFront: true)
-        let back = ATHLTHPremiumMuscleAtlas.coveredRegions(isFront: false)
-
-        XCTAssertTrue(front.isSuperset(of: [
-            .chest, .frontDelts, .sideDelts, .biceps,
-            .forearms, .abs, .obliques, .serratus,
-            .hipFlexors, .quads, .calves, .shins
-        ]))
-        XCTAssertTrue(back.isSuperset(of: [
-            .traps, .rearDelts, .upperBack, .lats,
-            .triceps, .lowerBack, .glutes, .hamstrings, .calves
-        ]))
     }
 
     func testPremiumVectorAtlasDoesNotChangeRecoveryActivationSemantics() {
@@ -298,5 +279,4 @@ final class StrengthMuscleProfileTests: XCTestCase {
         XCTAssertTrue(terms.contains("benkpress"))
         XCTAssertTrue(terms.contains("benk"))
     }
-
 }

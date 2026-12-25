@@ -34,7 +34,6 @@ final class ATHLTHProfileHighlightsTests: XCTestCase {
     }
 }
 
-
 final class ATHLTHDigitalTrainingProfileTests: XCTestCase {
     func testRelativeIndexUsesPersonalBaselineAndRejectsMissingEvidence() {
         XCTAssertEqual(ATHLTHDigitalTrainingProfile.relativeIndex(current: 20, baseline: 20), 50)
@@ -47,9 +46,7 @@ final class ATHLTHDigitalTrainingProfileTests: XCTestCase {
     func testEmptyHistoryDoesNotInventAbilityOrRecovery() {
         let snapshot = ATHLTHDigitalTrainingProfile.build(workouts: [], strength: [], recoveryScore: nil)
         XCTAssertEqual(snapshot.metrics.count, 6)
-        XCTAssertEqual(snapshot.availableCount, 0)
         let recoveryOnly = ATHLTHDigitalTrainingProfile.build(workouts: [], strength: [], recoveryScore: 84)
-        XCTAssertEqual(recoveryOnly.availableCount, 1)
         XCTAssertEqual(recoveryOnly.metrics.first(where: { $0.axis == .recovery })?.score, 84)
     }
 

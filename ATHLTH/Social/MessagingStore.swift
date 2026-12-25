@@ -1246,9 +1246,6 @@ enum ATHLTHDirectMessageDisplayPolicy {
     static func nextCount(after current: Int) -> Int {
         max(pageSize, current) + pageSize
     }
-    static func shouldFollowLatest(wasNearBottom: Bool, ownSend: Bool) -> Bool {
-        wasNearBottom || ownSend
-    }
 }
 
 /// Retain payloads only for calendar reconciliation, not generic previews.

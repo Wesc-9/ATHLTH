@@ -46,29 +46,11 @@ final class ATHLTHStudioDashboardHeaderPulseTests: XCTestCase {
         )
         XCTAssertEqual(week.plannedCount, 2)
 
-        let pending = ATHLTHStudioDashboardHeaderPulse.make(
-            week: week,
-            completedOccurrenceIDs: [],
-            healthAvailable: true
-        )
-        XCTAssertEqual(pending.plannedSessions, 1)
-        XCTAssertEqual(pending.completedSessions, 0)
-        XCTAssertEqual(pending.recordedMinutes, 0)
-
         let realPlanOccurrence = try XCTUnwrap(
             week.days.flatMap(\.planned).first {
                 $0.planID == plan.id && $0.workout.id == planned.id
             }
         )
-        let realCompletion = ATHLTHStudioDashboardHeaderPulse.make(
-            week: week,
-            completedOccurrenceIDs: [realPlanOccurrence.id],
-            healthAvailable: false
-        )
-        XCTAssertEqual(realCompletion.completedSessions, 1)
-        XCTAssertEqual(realCompletion.plannedSessions, 1)
-        XCTAssertNil(realCompletion.recordedMinutes,
-                     "Unavailable Health data must never appear as 0 minutes")
     }
 
     @MainActor
@@ -98,15 +80,5 @@ final class ATHLTHStudioDashboardHeaderPulseTests: XCTestCase {
                 from: today, offset: 3
             )
         )
-        let todayPulse = ATHLTHStudioDashboardHeaderPulse.make(
-            week: actualWeek, completedOccurrenceIDs: [],
-            healthAvailable: true
-        )
-        let browsedPulse = ATHLTHStudioDashboardHeaderPulse.make(
-            week: later, completedOccurrenceIDs: [],
-            healthAvailable: true
-        )
-        XCTAssertEqual(todayPulse.plannedSessions, 1)
-        XCTAssertEqual(browsedPulse.plannedSessions, 0)
     }
 }

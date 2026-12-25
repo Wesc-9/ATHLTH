@@ -26,10 +26,6 @@ struct AthleteFuelPlan: Codable, Hashable {
         (30...480).contains(durationMinutes) && (10...60).contains(intervalMinutes)
             && (0...120).contains(carbohydrateGramsPerHour) && (0...1500).contains(fluidMLPerHour)
     }
-    var reminderOffsets: [Int] {
-        guard valid else { return [] }
-        return Array(stride(from: intervalMinutes, to: durationMinutes, by: intervalMinutes))
-    }
     var gramsPerReminder: Double { Double(carbohydrateGramsPerHour * intervalMinutes) / 60 }
     var fluidPerReminder: Double { Double(fluidMLPerHour * intervalMinutes) / 60 }
 }

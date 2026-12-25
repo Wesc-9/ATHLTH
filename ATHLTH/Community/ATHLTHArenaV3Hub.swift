@@ -157,9 +157,6 @@ struct ATHLTHTournamentWarmupRound: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var title: String
 
-    var countsForPoints: Bool { false }
-    var countsForAdvancement: Bool { false }
-    var mayEliminate: Bool { false }
 }
 
 /// Local tournament specification. Optional season/warm-up fields are decoded

@@ -19,14 +19,6 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
         )
     }
 
-    func testTimeTargetsAreEditedInMinutesButRemainSecondsInternally() {
-        XCTAssertEqual(StrengthTimedSetMinuteInput.minutes(for: 300), 5)
-        XCTAssertEqual(StrengthTimedSetMinuteInput.seconds(for: 5), 300)
-        XCTAssertEqual(StrengthTimedSetMinuteInput.minutes(for: 90), 2)
-        XCTAssertEqual(StrengthTimedSetMinuteInput.seconds(for: 0), 60)
-        XCTAssertEqual(StrengthTimedSetMinuteInput.seconds(for: 121), 7_200)
-    }
-
     func testManualFinishCanRecordActualTimeBeforeOrAfterCountdown() {
         let timer = countdown(started: base)
         let early = base.addingTimeInterval(199)
@@ -93,7 +85,6 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
         XCTAssertEqual(timer.secondsRemaining(at: base.addingTimeInterval(120)), 180)
         XCTAssertEqual(timer.secondsRemaining(at: base.addingTimeInterval(300)), 0)
         XCTAssertTrue(timer.isFinished(at: base.addingTimeInterval(300)))
-        XCTAssertEqual(timer.secondsCompleted(at: base.addingTimeInterval(400)), 300)
     }
 
     func testPausedCountdownDoesNotAdvanceAndResumesFromSavedRemaining() {
@@ -105,7 +96,6 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
 
         timer.resumedAt = base.addingTimeInterval(500)
         XCTAssertEqual(timer.secondsRemaining(at: base.addingTimeInterval(550)), 125)
-        XCTAssertEqual(timer.secondsCompleted(at: base.addingTimeInterval(550)), 175)
     }
 
     func testTimedSetContinuesTrackingOvertimeBeyondTarget() {
@@ -113,9 +103,6 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
         let elapsed = base.addingTimeInterval(425)
         XCTAssertEqual(timer.secondsRemaining(at: elapsed), 0)
         XCTAssertEqual(timer.elapsedSeconds(at: elapsed), 425)
-        XCTAssertEqual(timer.overtimeSeconds(at: elapsed), 125)
-        // Existing bounded progress semantics stay unchanged.
-        XCTAssertEqual(timer.secondsCompleted(at: elapsed), 300)
     }
 
     func testPausingAndResumingOvertimeDoesNotEraseExtraTime() {
@@ -124,13 +111,9 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
         timer.secondsAtPause -= 340
         timer.resumedAt = nil
         XCTAssertEqual(timer.elapsedSeconds(at: stoppedAt), 340)
-        XCTAssertEqual(timer.overtimeSeconds(at: stoppedAt), 40)
         timer.resumedAt = stoppedAt.addingTimeInterval(100)
         XCTAssertEqual(
             timer.elapsedSeconds(at: stoppedAt.addingTimeInterval(130)), 370
-        )
-        XCTAssertEqual(
-            timer.overtimeSeconds(at: stoppedAt.addingTimeInterval(130)), 70
         )
     }
 
@@ -150,7 +133,6 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
         var timer = countdown(seconds: 300, started: started)
         let twelveHoursLater = started.addingTimeInterval(12 * 3_600)
         XCTAssertEqual(timer.elapsedSeconds(at: twelveHoursLater), 43_200)
-        XCTAssertEqual(timer.overtimeSeconds(at: twelveHoursLater), 42_900)
         timer.pause(at: twelveHoursLater)
         let restored = try JSONDecoder().decode(
             StrengthTimedSetCountdown.self,
@@ -160,10 +142,6 @@ final class StrengthTimedSetCountdownTests: XCTestCase {
         XCTAssertEqual(
             restored.elapsedSeconds(at: twelveHoursLater.addingTimeInterval(3_600)),
             43_200
-        )
-        XCTAssertEqual(
-            restored.overtimeSeconds(at: twelveHoursLater.addingTimeInterval(3_600)),
-            42_900
         )
     }
 

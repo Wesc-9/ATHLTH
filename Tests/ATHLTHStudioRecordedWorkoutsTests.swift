@@ -169,36 +169,6 @@ final class ATHLTHStudioRecordedWorkoutsTests: XCTestCase {
         XCTAssertEqual(result.count, 2)
     }
 
-    func testHomeRecommendationPrefersScheduledWorkout() {
-        let result = ATHLTHStudioHomeRecommendation.make(
-            nextWorkoutTitle: "Intervals",
-            workouts: []
-        )
-        XCTAssertEqual(result.titleEnglish, "Intervals")
-        XCTAssertTrue(result.reasonNorwegian.contains("planlagt"))
-    }
-
-    func testHomeRecommendationWithoutHistoryIsTransparent() {
-        let result = ATHLTHStudioHomeRecommendation.make(
-            nextWorkoutTitle: nil,
-            workouts: []
-        )
-        XCTAssertTrue(result.reasonNorwegian.contains("Ingen nylig"))
-    }
-
-    func testHomeRecommendationSuggestsBalanceOnlyFromRecordedActivities() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let recentStrength = WorkoutSummary(localStrengthWorkout: strength(
-            started: now.addingTimeInterval(-86_400)
-        ))
-        let result = ATHLTHStudioHomeRecommendation.make(
-            nextWorkoutTitle: nil,
-            workouts: [recentStrength],
-            now: now
-        )
-        XCTAssertTrue(result.titleNorwegian.contains("rolig tur"))
-    }
-
     func testUnfinishedLocalStrengthIsNotCountedAsRecorded() {
         let active = strength(finished: false)
         let result = ATHLTHStudioRecordedWorkouts.merged(
@@ -302,7 +272,6 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
         XCTAssertFalse(ATHLTHStudioRecordedWorkouts.timeRange(record).contains("–"))
     }
 
-
     func testEnduranceProjectionDeduplicatesExactHealthIdentity() throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let healthID = UUID()
@@ -323,7 +292,6 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
         XCTAssertTrue(projection.recordings(account: owner, health: [], strength: [], endurance: []).isEmpty)
     }
 
-
     func testCompletedPhoneWorkoutUsesHealthIdentityAndActiveDuration() throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let healthID = UUID()
@@ -339,7 +307,6 @@ final class ATHLTHStudioAnalyticsTests: XCTestCase {
         unfinished.end = nil
         XCTAssertNil(WorkoutSummary(localPhoneWorkout: unfinished))
     }
-
 }
 
 extension ATHLTHStudioRecordedWorkoutsTests {

@@ -279,20 +279,6 @@ enum ATHLTHLibraryResponsiveLayout {
         return (0..<count).map { _ in GridItem(.flexible(), spacing: 11) }
     }
 
-    static func featuredCardWidth(
-        for width: CGFloat,
-        accessibilityText: Bool
-    ) -> CGFloat {
-        if accessibilityText { return 300 }
-        // One horizontally scrollable card at phone width, two equal cards
-        // spanning the available width on larger iPad windows.
-        return max(246, (width - 48) / 2)
-    }
-
-    static func featuredCardHeight(for cardWidth: CGFloat, accessibilityText: Bool) -> CGFloat {
-        if accessibilityText { return 280 }
-        return min(320, max(228, cardWidth * 0.49))
-    }
 }
 
 

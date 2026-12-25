@@ -16,10 +16,6 @@ enum ATHLTHThreeMinuteAllOut {
         let criticalSpeedMetersPerSecond: Double
         let distanceAboveCriticalSpeedMeters: Double
 
-        var criticalSpeedKilometersPerHour: Double {
-            criticalSpeedMetersPerSecond * 3.6
-        }
-
         var criticalPaceSecondsPerKilometer: Double {
             1_000 / criticalSpeedMetersPerSecond
         }

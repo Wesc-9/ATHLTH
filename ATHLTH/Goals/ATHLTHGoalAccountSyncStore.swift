@@ -72,38 +72,6 @@ enum ATHLTHGoalMergePolicy {
         return Result(merged: merged, conflictingIDs: [])
     }
 
-    struct MeasurementResult {
-        let merged: [ATHLTHBodyMeasurement]
-        let conflictingIDs: [UUID]
-    }
-
-    static func reconcileMeasurements(
-        base: [ATHLTHBodyMeasurement],
-        local: [ATHLTHBodyMeasurement],
-        remote: [ATHLTHBodyMeasurement]
-    ) -> MeasurementResult {
-        let b = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { old, _ in old })
-        let l = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { old, _ in old })
-        let r = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { old, _ in old })
-        var merged: [ATHLTHBodyMeasurement] = []
-        for id in Set(b.keys).union(l.keys).union(r.keys)
-            .sorted(by: { $0.uuidString < $1.uuidString }) {
-            let chosen: ATHLTHBodyMeasurement?
-            if l[id] == r[id] { chosen = l[id] }
-            else if l[id] == b[id] { chosen = r[id] }
-            else if r[id] == b[id] { chosen = l[id] }
-            else if let local = l[id], let remote = r[id] {
-                let localSavedAt = local.lastSavedAt ?? local.date
-                let remoteSavedAt = remote.lastSavedAt ?? remote.date
-                chosen = localSavedAt > remoteSavedAt ? local : remote
-            } else {
-                chosen = nil
-            }
-            if let chosen { merged.append(chosen) }
-        }
-        return MeasurementResult(merged: merged, conflictingIDs: [])
-    }
-
     static func ordered(_ values: [ATHLTHBodyMeasurement]) -> [ATHLTHBodyMeasurement] {
         values.sorted { $0.id.uuidString < $1.id.uuidString }
     }

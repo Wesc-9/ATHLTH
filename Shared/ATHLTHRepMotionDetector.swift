@@ -5,22 +5,6 @@ import Foundation
 enum ATHLTHRepMotionProfile: String, Equatable {
     case generic, curl, lateralRaise, triceps, row
 
-    static func forExercise(_ name: String?) -> Self? {
-        guard let name else { return nil }
-        let key = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch key {
-        case "bicepscurl", "biceps curl", "bicep curl", "dumbbell curl", "dumbbell biceps curl",
-             "bicepscurl med manualer", "bicepscurl med hantler", "hammercurl", "hammer curl",
-             "hammer curl med manualer", "hammercurl med manualer":
-            return .curl
-        case "sidehev", "sidehev med manualer", "sidehev med hantler", "lateral raise", "dumbbell lateral raise":
-            return .lateralRaise
-        default:
-            return nil
-        }
-    }
-
     /// IDs derived from the immutable athlth-native: catalog slugs.
     static func forLibraryExercise(_ id: UUID?, experimental: Bool = false) -> Self? {
         switch id?.uuidString.lowercased() {
