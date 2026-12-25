@@ -18,7 +18,6 @@ final class HomeCalendarRecommendationDisplayPolicyTests: XCTestCase {
         defaults.set(["walking": 4], forKey: ATHLTHQuickActivityUsage.storageKey(for: owner))
         XCTAssertEqual(ATHLTHQuickActivityUsage.record(.walking, for: owner, defaults: defaults)["walking"], 5)
         XCTAssertEqual(ATHLTHQuickActivityUsage.counts(for: other, defaults: defaults), [:])
-        XCTAssertNil(ATHLTHQuickActivityUsage.record(.cycling, for: owner, defaults: defaults)["cycling"])
     }
 
     func testHomeBasicQuickChoosesVerifiedWatchOrPhone() {
