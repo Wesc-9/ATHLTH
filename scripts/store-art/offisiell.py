@@ -18,7 +18,7 @@ def watch(app,out):
     from psd_tools import PSDImage
     p=PSDImage.open(glob.glob(RA+'ut_watch/*Sport Band Black.psd')[0]); q=PSDImage.open(io.BytesIO([x for x in p if x.kind=='smartobject'][0].smart_object.data)); L={x.name:x for x in q.descendants()}
     f=Image.new('RGBA',q.size); hw=L['Hardware']; f.paste(hw.topil().convert('RGBA'),hw.bbox[:2]); sc=L['Screen']; x0,y0,x1,y1=sc.bbox; mk=sc.topil().convert('RGBA').getchannel('A'); print('screen',x1-x0,y1-y0)
-    s=Image.open(app).convert('RGB'); s.paste(s.getpixel((800,120)),(1120,80,1664,336))   # the white clock cannot be seen on the light page
+    s=Image.open(app).convert('RGB')
     f.paste(s.resize((x1-x0,y1-y0),Image.LANCZOS),(x0,y0),mk); b=hw.bbox; f=f.crop(b); f.save(out); return f.size
 def page(W,H,bg,dev,size,dh,top,lw,lt,fs,ht,text,out,dx=0):
     dw=round(size[0]*dh/size[1])
@@ -26,10 +26,12 @@ def page(W,H,bg,dev,size,dh,top,lw,lt,fs,ht,text,out,dx=0):
         b=p.chromium.launch(); g=b.new_page(viewport={'width':W,'height':H}); Image.open(dev).resize((dw,dh),Image.LANCZOS).save('dev_s.png')
         g.set_content(f'''<style>@font-face{{font-family:S;src:url({I.SE});font-weight:200 900}}*{{margin:0}}body{{width:{W}px;height:{H}px;overflow:hidden;position:relative}}.b{{position:absolute;inset:0;width:{W}px;height:{H}px;object-fit:cover}}.l{{position:absolute;top:{lt}px;left:{(W-lw)/2}px;width:{lw}px}}.l svg{{height:auto}}h1{{position:absolute;top:{ht}px;left:0;right:0;text-align:center;font:460 {fs}px/1.06 S;letter-spacing:-.022em;color:{INK}}}.d{{position:absolute;left:{(W-dw)//2+dx}px;top:{top}px}}</style><img class=b src="{u(bg,'image/png')}"><div class=l>{LOCK}</div><h1>{text}</h1><img class=d src="{u('dev_s.png','image/png')}">''')
         g.evaluate('document.fonts.ready'); g.wait_for_timeout(300); g.screenshot(path=out); b.close()
-    Image.open(out).convert('RGB').save(out); print(out,Image.open(out).size)
+    i=Image.open(out).convert('RGB'); i.save(out); print(out,i.size)
+    if W==1320:   # App Store Connect asks first for the medium display
+        r=i.resize((round(1320*2622/2868),2622),Image.LANCZOS); x=(r.width-1206)//2; m=out.replace('.png','_1206x2622.png'); r.crop((x,0,x+1206,2622)).save(m); print(m,Image.open(m).size)
 def phone(): z=framed(RA+'ut/iPhone 18 Pro Max - Black - Portrait.png','home_stian.png','dev_iphone.png'); page(1320,2868,'rom_vegg.png','dev_iphone.png',z,2050,734,300,140,118,356,'Run. Lift. Recover.<br>All in one app.','ATHLTH_offisiell_iPhone.png')
 def pad(bg='rom_vegg_pad.png'): z=framed(RA+'ut_ipad/iPad Pro (M5) 13" - Space Black - Portrait.png',SH+'ipad-home-en.png','dev_ipad.png'); page(2064,2752,bg,'dev_ipad.png',z,1960,712,350,124,132,344,'All your training.<br>One place.','ATHLTH_offisiell_iPad.png')
-def ur(): z=watch('watch_x4.png','dev_watch.png'); page(1320,2868,'rom_vegg.png','dev_watch.png',z,1640,900,300,140,118,356,'Your workout,<br>on your wrist.','ATHLTH_offisiell_Apple_Watch.png',19)
+def ur(): z=watch('watch_ny_x4.png','dev_watch.png'); page(1320,2868,'rom_vegg.png','dev_watch.png',z,1640,900,300,140,118,356,'Your workout,<br>on your wrist.','ATHLTH_offisiell_Apple_Watch.png',19)
 if __name__=='__main__':
     k=sys.argv[1]
     if k in('phone','all'): phone()

@@ -245,8 +245,6 @@ watch_pages() { # udid|name
     SMALLEST=60000 photograph "$udid" "watch-today-$language" "$language" "$locale" -athlth.debug.watchHomePage today
     SMALLEST=9000 SETTLE=20 photograph "$udid" "watch-start-$language" "$language" "$locale" -athlth.debug.watchHomePage start || true
     SMALLEST=9000 SETTLE=20 photograph "$udid" "watch-workouts-$language" "$language" "$locale" -athlth.debug.watchHomePage workouts || true
-    [ "$language" = nb ] || SMALLEST=0 SETTLE=20 photograph "$udid" "watch-trial-$language" "$language" "$locale" \
-      -athlth.debug.watchHomePage today -athlth.debug.watchBackdropInside YES || true
     save "watch, $language"
   done
   bounded 120 xcrun simctl shutdown "$udid" || true
