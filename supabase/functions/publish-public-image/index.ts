@@ -73,73 +73,6 @@ function isJPEG(bytes: Uint8Array): boolean {
   );
 }
 
-async function moderateWithOpenAI(
-  dataURL: string,
-): Promise<ModerationResult | null> {
-  const apiKey = Deno.env.get("OPENAI_API_KEY");
-  if (!apiKey) return null;
-
-  const response = await fetch("https://api.openai.com/v1/moderations", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "omni-moderation-latest",
-      input: [
-        {
-          type: "image_url",
-          image_url: { url: dataURL },
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    console.error("OpenAI image moderation failed", {
-      status: response.status,
-      body: (await response.text()).slice(0, 800),
-    });
-    return null;
-  }
-
-  const payload = await response.json();
-  const result = payload?.results?.[0];
-  if (!result) return null;
-
-  const active = Object.entries(result.categories ?? {})
-    .filter(([, value]) => value === true)
-    .map(([key]) => key);
-
-  if (!result.flagged) {
-    return {
-      decision: "approved",
-      provider: "openai-omni-moderation",
-      categories: [],
-    };
-  }
-
-  const reject = new Set([
-    "sexual",
-    "sexual/minors",
-    "violence/graphic",
-    "self-harm/instructions",
-    "self-harm/intent",
-    "hate/threatening",
-    "harassment/threatening",
-  ]);
-
-  const hardReject = active.some((category) => reject.has(category));
-
-  return {
-    decision: hardReject ? "rejected" : "review",
-    provider: "openai-omni-moderation",
-    categories: active,
-    reason: hardReject ? "unsafe_public_image" : "uncertain_public_image",
-  };
-}
-
 async function moderateWithGroq(
   dataURL: string,
 ): Promise<ModerationResult | null> {
@@ -497,9 +430,7 @@ Deno.serve(async (req: Request) => {
     };
   } else {
     const dataURL = `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
-    moderation =
-      (await moderateWithOpenAI(dataURL)) ??
-      (await moderateWithGroq(dataURL)) ?? {
+    moderation = (await moderateWithGroq(dataURL)) ?? {
         decision: "unavailable",
         provider: "none",
         categories: [],

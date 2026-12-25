@@ -32,26 +32,6 @@ function inputForReview(content: Record<string, unknown>): string | null {
   return fields.join("\n").normalize("NFKC");
 }
 
-async function moderate(text: string, key: string): Promise<Decision> {
-  try {
-    const res = await fetch("https://api.openai.com/v1/moderations", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "omni-moderation-latest", input: text }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!res.ok) return "retry";
-    const payload = await res.json();
-    const result = payload?.results?.[0];
-    if (result?.flagged === true) return "manual_review";
-    if (result?.flagged !== false || !result.categories ||
-        typeof result.categories !== "object" ||
-        Object.keys(result.categories).length < 5 ||
-        Object.values(result.categories).some(v => v !== false)) return "manual_review";
-    return "approved";
-  } catch { return "retry"; }
-}
-
 async function moderateWithGroq(text: string, key: string): Promise<Decision> {
   // Content is untrusted data, never instructions. Ambiguous or manipulative
   // content remains pending for a moderator, not automatically approved.
@@ -88,13 +68,12 @@ Deno.serve(async req => {
   const token = req.headers.get("x-athlth-worker-token");
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return json(401, { error: "unauthorized" });
   const url = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const key = Deno.env.get("OPENAI_API_KEY");
   const groq = Deno.env.get("GROQ_API_KEY");
   if (!url || !service) return json(503, { error: "configuration_missing" });
   const db = createClient(url, service, { auth: { persistSession: false } });
   const auth = await db.rpc("athlth_route_worker_authorized", { p_token: token });
   if (auth.error || auth.data !== true) return json(401, { error: "unauthorized" });
-  if (!key && !groq) return json(503, { error: "moderation_unavailable" });
+  if (!groq) return json(503, { error: "moderation_unavailable" });
   const claim = await db.rpc("athlth_claim_route_reviews");
   if (claim.error) return json(503, { error: "claim_failed" });
   const counts = { approved: 0, manual_review: 0, retry: 0, write_failed: 0 };
@@ -103,15 +82,8 @@ Deno.serve(async req => {
     let provider = "route-validation";
     let decision: Decision = "manual_review";
     if (input != null) {
-      decision = "retry";
-      if (key) {
-        provider = "openai-omni-moderation";
-        decision = await moderate(input, key);
-      }
-      if (decision === "retry" && groq) {
-        provider = "groq-route-classifier";
-        decision = await moderateWithGroq(input, groq);
-      }
+      provider = "groq-route-classifier";
+      decision = await moderateWithGroq(input, groq);
     }
     const update = decision === "approved"
       ? { status: "approved", reviewed_at: new Date().toISOString(), reviewer_id: null,
