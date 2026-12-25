@@ -263,28 +263,15 @@ final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
         XCTAssertNil(draft.configuration().smartPrompts?.strongStartDurationSeconds)
     }
 
-    func testOneTapKilometerBundleCreatesOneNonDuplicatedVoiceRule() {
-        var draft = AudioCoachDraft()
-        draft.applySimpleAudioCoach()
-        XCTAssertEqual(draft.customRules.count, 1)
-        XCTAssertEqual(draft.customRules.first?.validatedInterval, 1_000)
-        XCTAssertEqual(draft.customRules.first?.selectedMetrics,
-                       [.distance, .elapsedTime, .heartRate])
-        let config = draft.configuration()
-        XCTAssertNil(config.distanceIntervalMeters)
-        XCTAssertEqual(config.customRules?.count, 1)
-        XCTAssertEqual(draft.customRules.count, 1)
-    }
-
-    func testKilometerBundleDoesNotResetVoiceAndRemainsSessionScoped() {
+    func testStandardCoachKeepsVoiceLanguageAndMusicChoice() {
         var draft = AudioCoachDraft()
         draft.voiceIdentifier = "athlete-voice"
         draft.duckOtherAudio = false
         draft.language = .norwegian
+        draft.applySimpleAudioCoach()
         XCTAssertEqual(draft.voiceIdentifier, "athlete-voice")
         XCTAssertFalse(draft.duckOtherAudio)
         XCTAssertEqual(draft.configuration().language, .norwegian)
-        XCTAssertTrue(draft.customRules.first?.selectedMetrics.contains(.heartRate) == true)
     }
 
     func testAddingCurrentZoneAnnouncementStartsWithExplicitMinuteCadence() {

@@ -294,9 +294,12 @@ final class TrainingPlanHealthLinkTests: XCTestCase {
         XCTAssertTrue(store.linkHealthWorkout(
             healthRun, toPlan: plan.id, sessionID: planned.id
         ))
+        // Health is read and covers the day, but the linked run is gone. An empty
+        // list means that Health is not read yet, which never undoes a workout.
+        let other = workout(activity: .running, startedAt: start.addingTimeInterval(-30 * 86_400))
         let progress = store.trainingPlanProgress(
             store.trainingPlan(withID: plan.id)!,
-            healthWorkouts: [],
+            healthWorkouts: [other],
             strengthHistory: [],
             referenceDate: start
         )
