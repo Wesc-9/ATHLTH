@@ -554,7 +554,7 @@ struct ATHLTHTrainIntervalComposerView: View {
                             Text(tr("Custom text", "Egen tekst")).tag(ATHLTHIntervalHalfwayMessage.custom)
                         }
                         if halfwayMessage == .custom {
-                            TextField(tr("What should the coach say?", "Hva skal Lydcoach si?"),
+                            TextField(tr("What should the coach say?", "Hva skal Audio Coach si?"),
                                       text: $customHalfwayText, axis: .vertical)
                                 .lineLimit(1...3)
                         }
@@ -804,7 +804,7 @@ struct ATHLTHTrainIntervalComposerView: View {
                 Stepper(tr("Before finish", "Før slutt") + " · \(coachCountdownSeconds) s",
                         value: $coachCountdownSeconds, in: 5...60, step: 5)
             }
-            Text(tr("Tell Audio Coach what matters", "Fortell Lydcoach hva som er viktig"))
+            Text(tr("Tell Audio Coach what matters", "Fortell Audio Coach hva som er viktig"))
                 .font(.subheadline.weight(.semibold))
             TextField(tr("e.g. Motivate me and focus on pace", "F.eks. Motiver meg og følg med på tempo"),
                       text: $coachBrief, axis: .vertical)
@@ -812,7 +812,7 @@ struct ATHLTHTrainIntervalComposerView: View {
                 .font(.subheadline)
             Text(tr(
                 "Coaching preferences are saved with the workout. Voice coaching must be enabled when starting.",
-                "Ønskene lagres med økten. Lydcoach må aktiveres ved start."
+                "Ønskene lagres med økten. Audio Coach må aktiveres ved start."
             ))
             .font(.caption)
             .foregroundStyle(muted)

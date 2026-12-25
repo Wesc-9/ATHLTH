@@ -154,7 +154,7 @@ struct ATHLTHAudioCoachSettingsView: View {
     @EnvironmentObject private var settings: AppSettingsStore
 
     var body: some View {
-        ATHLTHSettingsScreen(title: ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach"),
+        ATHLTHSettingsScreen(title: "Audio Coach",
                              subtitle: ATHLTHLocalization.choose(
                                 english: "Your voice guidance for each workout type.",
                                 norwegian: "Din stemmeveiledning for hver treningsform.")) {
@@ -164,7 +164,7 @@ struct ATHLTHAudioCoachSettingsView: View {
                         if activity != .running { SettingsDivider() }
                         NavigationLink {
                             ATHLTHAudioCoachGlobalEditorView(standardActivity: activity)
-                                .navigationTitle(ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach") + " · " + activity.title)
+                                .navigationTitle("Audio Coach" + " · " + activity.title)
                                 .navigationBarTitleDisplayMode(.inline)
                         } label: {
                             PremiumSettingsRow(icon: activity.symbol,

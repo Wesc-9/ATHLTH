@@ -125,7 +125,7 @@ struct ATHLTHAudioCoachEntryLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Label(ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach"),
+            Label(ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Audio Coach"),
                   systemImage: "waveform.and.mic")
                 .font(.subheadline.weight(.semibold))
             Spacer(minLength: 8)

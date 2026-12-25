@@ -213,7 +213,7 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                 lastSuccessfulSync = Date()
                 status = ATHLTHLocalization.choose(
                     english: "Audio Coach is synchronized.",
-                    norwegian: "Lydcoach er synkronisert."
+                    norwegian: "Audio Coach er synkronisert."
                 )
             }
         } catch {

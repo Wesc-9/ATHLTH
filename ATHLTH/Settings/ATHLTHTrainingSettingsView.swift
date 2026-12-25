@@ -48,7 +48,7 @@ struct ATHLTHTrainingSettingsView: View {
     private var messages: some View {
         ATHLTHSettingsGroup(title: tr("Voice and messages", "Lyd og beskjeder")) {
             PremiumSettingsCard {
-                link("waveform", tr("Audio Coach", "Lydcoach"),
+                link("waveform", "Audio Coach",
                      tr("Voice, numbers and encouragement", "Stemme, tall og oppmuntring")) {
                     ATHLTHAudioCoachSettingsView()
                 }

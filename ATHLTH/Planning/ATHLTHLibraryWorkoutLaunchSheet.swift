@@ -381,7 +381,7 @@ struct ATHLTHLibraryWorkoutLaunchSheet: View {
                 title: tr("My settings", "Mine innstillinger"),
                 subtitle: hasSavedChoices
                     ? tr("Use saved pace, music and Audio Coach.",
-                         "Bruk lagret fart, musikk og Lydcoach.")
+                         "Bruk lagret fart, musikk og Audio Coach.")
                     : tr("No personal settings saved yet.",
                          "Du har ikke lagret egne valg ennå."),
                 enabled: hasSavedChoices

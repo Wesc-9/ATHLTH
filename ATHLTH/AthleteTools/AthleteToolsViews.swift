@@ -58,7 +58,7 @@ struct AthleteFuelView: View {
             } footer: {
                 Text(ATHLTHLocalization.choose(
                     english: "Audio Coach speaks during active workouts using your selected voice. No push notifications, calendar alarms or background reminders are created. Enable Audio Coach for the workout as well.",
-                    norwegian: "Lydcoach snakker under aktive treningsøkter med den stemmen du har valgt. Ingen pushvarsler, alarmer eller bakgrunnsvarsler opprettes. Lydcoach må også være aktivert for økten."
+                    norwegian: "Audio Coach snakker under aktive treningsøkter med den stemmen du har valgt. Ingen pushvarsler, alarmer eller bakgrunnsvarsler opprettes. Audio Coach må også være aktivert for økten."
                 ))
             }
 

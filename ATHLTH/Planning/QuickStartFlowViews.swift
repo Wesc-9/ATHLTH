@@ -3667,7 +3667,7 @@ struct RunQuickStartSheet: View {
                 } else if !basicGoals.contains(.distance) && !basicGoals.contains(.time) {
                     Text(ATHLTHLocalization.choose(
                         english: "Open run: finish when ready. Audio Coach helps maintain your targets.",
-                        norwegian: "Åpen økt: avslutt når du ønsker. Lydcoach hjelper deg å holde målene."
+                        norwegian: "Åpen økt: avslutt når du ønsker. Audio Coach hjelper deg å holde målene."
                     ))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -3964,7 +3964,7 @@ struct RunQuickStartSheet: View {
                                     english:
                                         "Audio Coach, Ghost and route tools for this run",
                                     norwegian:
-                                        "Lydcoach, Ghost og ruteverktøy for denne økten"
+                                        "Audio Coach, Ghost og ruteverktøy for denne økten"
                                 )
                             )
                             .font(.caption)
@@ -5084,7 +5084,7 @@ struct WalkQuickStartSheet: View {
                     Label(
                         ATHLTHLocalization.choose(
                             english: "Audio Coach settings",
-                            norwegian: "Innstillinger for Lydcoach"
+                            norwegian: "Innstillinger for Audio Coach"
                         ),
                         systemImage: "waveform"
                     )

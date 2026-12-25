@@ -24,8 +24,8 @@ struct ATHLTHiPadLiveWorkoutExtrasPanel: View {
 
                 if let enabled = snapshot.audioCoachEnabled {
                     Label(enabled
-                        ? tr("Audio Coach active", "Lydcoach aktiv")
-                        : tr("Audio Coach off", "Lydcoach av"),
+                        ? tr("Audio Coach active", "Audio Coach aktiv")
+                        : tr("Audio Coach off", "Audio Coach av"),
                         systemImage: enabled ? "waveform" : "speaker.slash")
                         .font(.subheadline)
                 }

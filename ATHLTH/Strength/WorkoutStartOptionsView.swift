@@ -1655,12 +1655,12 @@ struct StrengthAudioCoachSettingsView: View {
                         .tint(ATHLTHTheme.premiumGold)
                         .accessibilityIdentifier("athlth-live-coach-session-toggle")
                     Text(tr("Suggestions can be turned off without turning off normal cues. Voice requires Audio Coach.",
-                            "Forslag kan slås av uten å slå av vanlige beskjeder. Tale krever Lydcoach."))
+                            "Forslag kan slås av uten å slå av vanlige beskjeder. Tale krever Audio Coach."))
                         .font(.caption).foregroundStyle(.secondary)
                 } footer: {
                     Text(tr(
                         "These controls are available only for strength workouts, including supersets, circuits, EMOM, AMRAP and drop sets. Other sports keep their own Audio Coach options.",
-                        "Disse valgene gjelder bare styrketrening, også supersett, sirkeltrening, EMOM, AMRAP og dropsett. Andre treningsformer beholder sine egne Lydcoach-valg."
+                        "Disse valgene gjelder bare styrketrening, også supersett, sirkeltrening, EMOM, AMRAP og dropsett. Andre treningsformer beholder sine egne Audio Coach-valg."
                     ))
                 }
 
@@ -1917,7 +1917,7 @@ struct StrengthAudioCoachSettingsView: View {
                 }
                 .disabled(!configuration.enabled)
             }
-            .navigationTitle(tr("Audio Coach · Strength", "Lydcoach · Styrke"))
+            .navigationTitle(tr("Audio Coach · Strength", "Audio Coach · Styrke"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

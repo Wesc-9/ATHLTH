@@ -670,7 +670,7 @@ private struct ATHLTHSettingsShortcutGroup: View {
                        "Animations, sound and haptics", "Animasjoner, lyd og vibrasjon") { ATHLTHAchievementSettingsView() }
         case .audio:
             NavigationLink { ATHLTHAudioCoachSettingsView() } label: {
-                trainingPreferenceRow("waveform", "Audio Coach", "Lydcoach",
+                trainingPreferenceRow("waveform", "Audio Coach", "Audio Coach",
                                       "Voice, numbers and encouragement", "Stemme, tall og oppmuntring")
             }.buttonStyle(.plain)
         case .navigation:

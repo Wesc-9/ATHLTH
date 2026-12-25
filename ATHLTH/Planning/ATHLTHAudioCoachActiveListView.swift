@@ -975,7 +975,7 @@ private struct ATHLTHCoachSettingsSheet: View {
 
     private var testBar: some View {
         Button(action: testCoach) {
-            Label(preview.isPlaying ? tr("Stop preview", "Stopp lydtest") : tr("Test Audio Coach", "Test Lydcoach"),
+            Label(preview.isPlaying ? tr("Stop preview", "Stopp lydtest") : tr("Test Audio Coach", "Test Audio Coach"),
                   systemImage: preview.isPlaying ? "stop.fill" : "speaker.wave.2")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.white)

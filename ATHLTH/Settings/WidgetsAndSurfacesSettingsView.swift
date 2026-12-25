@@ -127,7 +127,7 @@ struct ATHLTHWidgetsAndSurfacesSettingsView: View {
                 )
 
                 Text(
-                    tr("Vibration and spoken messages are the same choices as in Settings under Training. They apply on iPhone and Apple Watch. Audio Coach is set up separately.", "Vibrasjon og talte beskjeder er de samme valgene som under Trening i innstillingene. De gjelder på iPhone og Apple Watch. Lydcoach settes opp for seg.")
+                    tr("Vibration and spoken messages are the same choices as in Settings under Training. They apply on iPhone and Apple Watch. Audio Coach is set up separately.", "Vibrasjon og talte beskjeder er de samme valgene som under Trening i innstillingene. De gjelder på iPhone og Apple Watch. Audio Coach settes opp for seg.")
                 )
                 .font(.caption2)
                 .foregroundStyle(ATHLTHTheme.mutedText)

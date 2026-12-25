@@ -344,7 +344,7 @@ struct ATHLTHSoloGhostPaceSetupView: View {
                             Divider()
                             reviewRow(tr("Warm-up", "Oppvarming"), ATHLTHGhostSetupCard.warmupText(warmup))
                             Divider()
-                            reviewRow(tr("Audio Coach", "Lydcoach"), settings.ghostRaceAudioEnabled ? tr("On", "På") : tr("Off", "Av"))
+                            reviewRow(tr("Audio Coach", "Audio Coach"), settings.ghostRaceAudioEnabled ? tr("On", "På") : tr("Off", "Av"))
                             Divider()
                             reviewRow(tr("Record with", "Registrer med"), device == .iPhone ? "iPhone" : "Apple Watch")
                         }

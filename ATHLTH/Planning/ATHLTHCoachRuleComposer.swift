@@ -997,7 +997,7 @@ struct ATHLTHCoachRuleComposer: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(tr("Write one message per line. Audio Coach rotates between them.", "Skriv én melding per linje. Lydcoach varierer mellom dem."))
+                    Text(tr("Write one message per line. Audio Coach rotates between them.", "Skriv én melding per linje. Audio Coach varierer mellom dem."))
                         .font(.subheadline)
                         .foregroundStyle(muted)
                     TextEditor(text: $ownMessageText)

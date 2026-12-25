@@ -375,7 +375,7 @@ struct ATHLTHMotionPilotView: View {
                     }.padding(14)
                 }
             }
-            ATHLTHSettingsGroup(title: tr("Audio Coach response test", "Svar til Lydcoach")) {
+            ATHLTHSettingsGroup(title: tr("Audio Coach response test", "Svar til Audio Coach")) {
                 PremiumSettingsCard {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(tr("Coach asks a local test question. Nod for yes or shake your head for no only during the six-second response window. No workout is changed.", "Coach stiller et lokalt testspørsmål. Nikk for ja eller rist på hodet for nei kun i svarvinduet på seks sekunder. Ingen økt endres."))

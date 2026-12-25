@@ -4084,7 +4084,7 @@ struct WorkoutTemplateDetailView: View {
         } message: {
             Text(tr(
                 "Your saved pace, song choices, Spotify and Audio Coach options will be removed. The library workout stays unchanged.",
-                "Lagret fart, sangvalg, Spotify og Lydcoach fjernes. Bibliotekøkten forblir uendret."
+                "Lagret fart, sangvalg, Spotify og Audio Coach fjernes. Bibliotekøkten forblir uendret."
             ))
         }
         .alert(tr("Could not complete action", "Kunne ikke fullføre"),

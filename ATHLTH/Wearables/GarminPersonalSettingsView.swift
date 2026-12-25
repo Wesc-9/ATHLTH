@@ -117,7 +117,7 @@ struct GarminPersonalSettingsView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Label(tr("Personal workout and health data", "Personlige trenings- og helsedata"), systemImage: "heart.text.clipboard")
                             Label(tr("Local read-only preview", "Lokal, skrivebeskyttet forhåndsvisning"), systemImage: "lock.shield")
-                            Label(tr("Live start, Audio Coach and workout/route transfer not available yet", "Live-start, Lydcoach og økt-/ruteoverføring er ikke tilgjengelig ennå"), systemImage: "info.circle")
+                            Label(tr("Live start, Audio Coach and workout/route transfer not available yet", "Live-start, Audio Coach og økt-/ruteoverføring er ikke tilgjengelig ennå"), systemImage: "info.circle")
                             Text(tr("Possible duplicates are flagged without deleting either record.", "Mulige duplikater markeres uten at noen av originaløktene slettes."))
                                 .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
                         }

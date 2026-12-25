@@ -1639,7 +1639,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
               audioCoachActivationTask == nil else { return false }
         let event = ATHLTHCoachEvent(kind: .manualStatus, key: "diagnostic:" + UUID().uuidString,
                                      priority: .routineCoach, validFor: 12)
-        speak(coachPhrase(english: "ATHLTH. Audio Coach test.", norwegian: "ATHLTH. Test av Lydcoach."),
+        speak(coachPhrase(english: "ATHLTH. Audio Coach test.", norwegian: "ATHLTH. Test av Audio Coach."),
               priority: .routineCoach, event: event, forceLocal: true,
               rememberForReplay: false, deadline: event.expiresAt)
         return audioCoachActivationTask != nil
@@ -6491,7 +6491,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 english:
                     "Audio Coach ready. Workout started.",
                 norwegian:
-                    "Lydcoach er klar. Økten er startet."
+                    "Audio Coach er klar. Økten er startet."
             ),
             priority: .routineCoach,
             event: ATHLTHCoachEvent(
@@ -9945,7 +9945,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     english:
                         "Audio Coach could not open an Apple Watch audio route.",
                     norwegian:
-                        "Lydcoach kunne ikke åpne en lydutgang på Apple Watch."
+                        "Audio Coach kunne ikke åpne en lydutgang på Apple Watch."
                 )
             return false
         } catch {
@@ -9954,7 +9954,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             // A rejected activation can leave a previously active route behind.
             deactivateAudioCoachAudioSession()
             errorMessage =
-                ATHLTHLocalization.choose(english: "Audio Coach: \(error.localizedDescription)", norwegian: "Lydcoach: \(error.localizedDescription)")
+                ATHLTHLocalization.choose(english: "Audio Coach: \(error.localizedDescription)", norwegian: "Audio Coach: \(error.localizedDescription)")
             return false
         }
     }

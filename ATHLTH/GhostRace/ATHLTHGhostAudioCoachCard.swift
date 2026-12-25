@@ -45,7 +45,7 @@ struct ATHLTHGhostAudioCoachCard: View {
                             .background(ATHLTHTrainDesign.bronze.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(tr("Audio Coach", "Lydcoach")).font(.headline)
+                            Text(tr("Audio Coach", "Audio Coach")).font(.headline)
                             Text(settings.ghostRaceAudioEnabled
                                  ? tr("Tells you how far ahead or behind you are.", "Sier hvor langt foran eller bak du ligger.")
                                  : tr("Off. The gap is still shown on screen.", "Av. Avstanden vises fortsatt på skjermen."))

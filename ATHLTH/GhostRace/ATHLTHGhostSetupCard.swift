@@ -23,7 +23,7 @@ struct ATHLTHGhostSetupCard: View {
             case .device: return ATHLTHLocalization.choose(english: "Record with", norwegian: "Registrer med")
             case .warmup: return ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming")
             case .countdown: return ATHLTHLocalization.choose(english: "Countdown", norwegian: "Nedtelling")
-            case .audio: return ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Lydcoach")
+            case .audio: return ATHLTHLocalization.choose(english: "Audio Coach", norwegian: "Audio Coach")
             }
         }
 

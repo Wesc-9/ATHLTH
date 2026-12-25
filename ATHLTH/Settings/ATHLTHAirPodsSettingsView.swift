@@ -115,7 +115,7 @@ struct ATHLTHAirPodsSettingsView: View {
                         } label: {
                             PremiumSettingsRow(icon: "gyroscope", iconTint: ATHLTHTheme.accentDeep,
                                 title: "ATHLTH Motion",
-                                subtitle: tr("Personal calibration and local Audio Coach response test", "Personlig kalibrering og lokal svartest for Lydcoach")) {
+                                subtitle: tr("Personal calibration and local Audio Coach response test", "Personlig kalibrering og lokal svartest for Audio Coach")) {
                                 Image(systemName: "chevron.right").foregroundStyle(ATHLTHTheme.mutedText)
                             }
                         }.buttonStyle(.plain)

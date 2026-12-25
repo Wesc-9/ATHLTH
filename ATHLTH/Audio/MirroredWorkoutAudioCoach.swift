@@ -253,7 +253,7 @@ final class MirroredWorkoutAudioCoach:
                         english:
                             "Audio Coach ready. Workout started.",
                         norwegian:
-                            "Lydcoach er klar. Økten er startet."
+                            "Audio Coach er klar. Økten er startet."
                     ),
                     priority:
                         .structuredStep
@@ -422,7 +422,7 @@ final class MirroredWorkoutAudioCoach:
               snapshot.elapsedTime <= 60, !finished else { return }
         announcedPhoneConnection = true
         speak(phrase(english: "Audio Coach connected on iPhone.",
-                     norwegian: "Lydcoach er tilkoblet iPhone."),
+                     norwegian: "Audio Coach er tilkoblet iPhone."),
               priority: .structuredStep)
     }
 

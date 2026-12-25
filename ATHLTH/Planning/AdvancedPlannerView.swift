@@ -9329,7 +9329,7 @@ private struct PlannedAudioCoachEditorView: View {
             .confirmationDialog(
                 ATHLTHLocalization.choose(
                     english: "Save Audio Coach changes?",
-                    norwegian: "Lagre endringene i Lydcoach?"
+                    norwegian: "Lagre endringene i Audio Coach?"
                 ),
                 isPresented: $showingExitConfirmation,
                 titleVisibility: .visible

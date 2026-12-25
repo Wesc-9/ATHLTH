@@ -206,11 +206,11 @@ struct ATHLTHWorkoutAudioDock: View {
             : (active
                 ? ATHLTHLocalization.choose(
                     english: "Hide Audio Coach controls",
-                    norwegian: "Skjul Lydcoach-kontroller"
+                    norwegian: "Skjul Audio Coach-kontroller"
                   )
                 : ATHLTHLocalization.choose(
                     english: "Show Audio Coach controls",
-                    norwegian: "Vis Lydcoach-kontroller"
+                    norwegian: "Vis Audio Coach-kontroller"
                   )))
     }
 
@@ -253,7 +253,7 @@ struct ATHLTHWorkoutAudioDock: View {
                     .accessibilityLabel(
                         ATHLTHLocalization.choose(
                             english: "Audio Coach settings",
-                            norwegian: "Lydcoach-innstillinger"
+                            norwegian: "Audio Coach-innstillinger"
                         )
                     )
                 }

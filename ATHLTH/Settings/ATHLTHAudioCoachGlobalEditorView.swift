@@ -66,7 +66,7 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
                                 .accessibilityIdentifier("athlth-live-coach-default-toggle")
                             Text(ATHLTHLocalization.choose(
                                 english: "Adaptive suggestions during strength training. Voice requires Audio Coach. You can change this for a single workout.",
-                                norwegian: "Tilpassede forslag under styrketrening. Tale krever Lydcoach. Du kan endre dette for hver økt."))
+                                norwegian: "Tilpassede forslag under styrketrening. Tale krever Audio Coach. Du kan endre dette for hver økt."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -116,7 +116,7 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
         .confirmationDialog(
             ATHLTHLocalization.choose(
                 english: "Save Audio Coach changes?",
-                norwegian: "Lagre endringene i Lydcoach?"
+                norwegian: "Lagre endringene i Audio Coach?"
             ),
             isPresented: $showingExitConfirmation,
             titleVisibility: .visible

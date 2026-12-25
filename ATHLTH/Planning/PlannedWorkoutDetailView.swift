@@ -832,7 +832,7 @@ struct PlannedWorkoutDetailView: View {
                                 english:
                                     "Audio Coach and run guidance",
                                 norwegian:
-                                    "Lydcoach og løpsveiledning"
+                                    "Audio Coach og løpsveiledning"
                             )
                         )
                         .font(

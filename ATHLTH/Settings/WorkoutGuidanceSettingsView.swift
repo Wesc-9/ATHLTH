@@ -549,7 +549,7 @@ struct ATHLTHGuidancePrioritySettingsView: View {
             (tr("Next part", "Neste del"), tr("A new interval or step", "Nytt intervall eller steg")),
             (tr("Ghost race, important", "Ghost race, viktig"), tr("New leader or a big change", "Ny leder eller stor endring")),
             (tr("Ghost race, status", "Ghost race, status"), tr("How you are doing along the way", "Hvordan du ligger an underveis")),
-            (tr("Audio Coach", "Lydcoach"), tr("Distance, time and other numbers", "Distanse, tid og andre tall"))
+            ("Audio Coach", tr("Distance, time and other numbers", "Distanse, tid og andre tall"))
         ]
     }
 

@@ -1229,9 +1229,9 @@ struct WatchRunWorkoutExperienceView: View {
                         Label(
                             workoutManager.audioCoachConfiguration.enabled
                                 ? ATHLTHLocalization.choose(
-                                    english: "Audio Coach on", norwegian: "Lydcoach på")
+                                    english: "Audio Coach on", norwegian: "Audio Coach på")
                                 : ATHLTHLocalization.choose(
-                                    english: "Audio Coach off", norwegian: "Lydcoach av"),
+                                    english: "Audio Coach off", norwegian: "Audio Coach av"),
                             systemImage: "waveform"
                         )
                         .font(.system(size: 10, weight: .semibold))

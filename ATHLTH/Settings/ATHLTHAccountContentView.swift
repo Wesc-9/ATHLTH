@@ -58,7 +58,7 @@ struct ATHLTHAccountContentView: View {
                      tr("With gear service and your food and drink plan", "Med service på utstyr og plan for mat og drikke"))
                 SettingsDivider()
                 item("person.crop.circle", tr("Profile and settings", "Profil og innstillinger"),
-                     tr("Also Audio Coach and whether the calendar is on", "Også Lydcoach og om kalenderen er på"))
+                     tr("Also Audio Coach and whether the calendar is on", "Også Audio Coach og om kalenderen er på"))
             }
         }
     }
