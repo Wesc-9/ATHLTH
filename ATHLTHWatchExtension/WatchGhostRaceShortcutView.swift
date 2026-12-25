@@ -44,9 +44,9 @@ struct WatchGhostRaceShortcutView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "scope")
                         .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(WatchTheme.accent)
+                        .foregroundStyle(WatchNightTheme.accent)
                         .frame(width: 40, height: 40)
-                        .background(WatchTheme.accentSoft, in: Circle())
+                        .background(WatchNightTheme.tile, in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Ghost Race")
@@ -56,7 +56,7 @@ struct WatchGhostRaceShortcutView: View {
                             norwegian: "Løp mot Ghosten"
                         ))
                         .font(.system(size: 10))
-                        .foregroundStyle(WatchTheme.textSecondary)
+                        .foregroundStyle(WatchNightTheme.secondary)
                     }
                 }
 
@@ -66,7 +66,7 @@ struct WatchGhostRaceShortcutView: View {
                             .font(.system(size: 14, weight: .bold))
                         Text(preparedGhost.summary)
                             .font(.system(size: 11))
-                            .foregroundStyle(WatchTheme.textSecondary)
+                            .foregroundStyle(WatchNightTheme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
 
                         if !routeAvailable {
@@ -78,14 +78,14 @@ struct WatchGhostRaceShortcutView: View {
                                 systemImage: "arrow.triangle.2.circlepath"
                             )
                             .font(.system(size: 10))
-                            .foregroundStyle(WatchTheme.warning)
+                            .foregroundStyle(WatchNightTheme.warning)
                         } else if !startControlledOnWatch {
                             Text(ATHLTHLocalization.choose(
                                 english: "Start is controlled by iPhone. Wait for the transfer or select start on Watch on your phone.",
                                 norwegian: "Start styres fra iPhone. Vent på overføringen, eller velg start på klokken på telefonen."
                             ))
                             .font(.system(size: 10))
-                            .foregroundStyle(WatchTheme.textSecondary)
+                            .foregroundStyle(WatchNightTheme.secondary)
                         }
 
                         Button {
@@ -105,13 +105,10 @@ struct WatchGhostRaceShortcutView: View {
                                 ),
                                 systemImage: "play.fill"
                             )
-                            .font(.system(size: 13, weight: .bold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(WatchTheme.accent)
+                        .buttonStyle(WatchPrimaryButtonStyle())
                         .disabled(!canStart)
+                        .opacity(canStart ? 1 : 0.45)
                     }
                     .padding(11)
                     .watchSurface(radius: 17)
@@ -128,7 +125,7 @@ struct WatchGhostRaceShortcutView: View {
                             norwegian: "Velg Live, Replay eller Mål i ATHLTH på telefonen, og velg deretter Apple Watch som treningsenhet."
                         ))
                         .font(.system(size: 11))
-                        .foregroundStyle(WatchTheme.textSecondary)
+                        .foregroundStyle(WatchNightTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                         Label(
@@ -139,7 +136,7 @@ struct WatchGhostRaceShortcutView: View {
                             systemImage: "info.circle"
                         )
                         .font(.system(size: 10))
-                        .foregroundStyle(WatchTheme.accent)
+                        .foregroundStyle(WatchNightTheme.accent)
                     }
                     .padding(12)
                     .watchSurface(radius: 17)
@@ -149,7 +146,7 @@ struct WatchGhostRaceShortcutView: View {
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchNightTheme.canvas.ignoresSafeArea())
         .navigationTitle("Ghost Race")
         .navigationBarTitleDisplayMode(.inline)
     }

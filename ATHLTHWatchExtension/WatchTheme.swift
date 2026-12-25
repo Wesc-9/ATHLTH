@@ -1,23 +1,20 @@
 import SwiftUI
 
 enum WatchTheme {
-    private static var appearance: String { UserDefaults.standard.string(forKey: "athlth.appearance.theme") ?? "champagne" }
-    private static func themed(_ champagne: UInt32, _ navy: UInt32, _ original: UInt32) -> Color {
+    fileprivate static var appearance: String { UserDefaults.standard.string(forKey: "athlth.appearance.theme") ?? "champagne" }
+    fileprivate static func themed(_ champagne: UInt32, _ navy: UInt32, _ original: UInt32) -> Color {
         let selected = appearance
         let rgb = selected == "midnightNavy" ? navy : selected == "original" ? original : champagne
         return Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
     }
-    // Match the iPhone training-plan palette on Watch navigation surfaces.
-    // These tokens are home-only: active workout metrics keep their own
-    // high-contrast colours for readability during exercise.
+    // The iPhone training-plan palette, for the light pages in an active
+    // workout. Home and its pages use WatchNightTheme.
     static var planCanvas: Color { themed(0xFDFBF9, 0xF6F9FC, 0xFDFBF9) }
     static var planInk: Color { themed(0x292B2D, 0x171E28, 0x2E2E2B) }
     static var planSecondary: Color { themed(0x625F5B, 0x495D73, 0x625F5B) }
     // Match the canonical iPhone/iPad training-plan colors exactly.
     static var planAccent: Color { themed(0xC3AA7B, 0x26374A, 0xC5A05B) }
-    static var planSelected: Color { themed(0xE9DFCC, 0xDCE2E8, 0xF5E7CB).opacity(0.45) }
     static var planBorder: Color { themed(0xDFD0BD, 0xC9D2DC, 0xE4D6B8) }
-    static let planConnected = Color(red: 0.19, green: 0.61, blue: 0.43)
 
     // One visual system for all ATHLTH Watch training surfaces: warm ivory,
     // ink/slate primary actions and restrained training-plan gold.
@@ -35,6 +32,8 @@ enum WatchTheme {
     // dark ink meets contrast requirements across Watch sizes.
     static var accent: Color { themed(0x292B2D, 0x26374A, 0x404D69) }
     static var accentDeep: Color { themed(0x202224, 0x171E28, 0x2E384F) }
+    /// Buttons and switches in an active workout.
+    static var actionTint: Color { appearance == "midnightNavy" ? accentDeep : accent }
     static var accentSoft: Color { themed(0xF5F1EA, 0xE6EEF6, 0xF5F1EA) }
     static var premiumGold: Color { planAccent }
 
@@ -42,13 +41,9 @@ enum WatchTheme {
     // Retain legacy symbolic colour names for older screens, but point all
     // of them at the shared ATHLTH brand rather than green/teal.
     static var green: Color { accent }
-    static var deepGreen: Color { accentDeep }
 
-    static var heroBackground: Color { themed(0x3D3026, 0x171E28, 0x3D3026) }
-    static var heroLabel: Color { themed(0xFCE0AD, 0xDCEBFF, 0xFCE0AD) }
     static var canvas: Color { planCanvas }
     static let card = Color.white
-    static var cardRaised: Color { planSelected }
 
     static var textPrimary: Color { planInk }
     static var textSecondary: Color { planSecondary }
@@ -59,7 +54,56 @@ enum WatchTheme {
     static var liveInkAccent: Color { themed(0x7A5A1E, 0x1D4F80, 0x7A5A1E) }
 
     static let danger = Color(red: 0.82, green: 0.20, blue: 0.22)
-    static let warning = Color(red: 0.85, green: 0.48, blue: 0.14)
+}
+
+/// Everything outside an active workout: dark, so the system clock stays
+/// readable and the screen meets the edge of the Watch without a frame.
+enum WatchNightTheme {
+    private static func themed(_ champagne: UInt32, _ navy: UInt32, _ original: UInt32) -> Color {
+        WatchTheme.themed(champagne, navy, original)
+    }
+    static var canvas: Color { themed(0x0C0A08, 0x05080D, 0x080A0F) }
+    static var surface: Color { themed(0x241E18, 0x1A2430, 0x1C2230) }
+    static var tile: Color { themed(0x3D3026, 0x26374A, 0x2E384F) }
+    static let ink = Color.white
+    static var secondary: Color { themed(0xCFC4B4, 0xB2C3D6, 0xBEC5D4) }
+    static var accent: Color { themed(0xF0D9AE, 0xDCEBFF, 0xF2DCA8) }
+    static var track: Color { Color.white.opacity(0.24) }
+    /// Toggles and filled buttons, behind white text.
+    static var action: Color { themed(0x86632B, 0x3A6EA5, 0x56678F) }
+    /// Text on the white start button.
+    static var onPrimary: Color { themed(0x1C1712, 0x0E1620, 0x12161F) }
+    static let danger = Color(red: 1.0, green: 0.55, blue: 0.53)
+    static let warning = Color(red: 1.0, green: 0.71, blue: 0.38)
+}
+
+private struct WatchNightKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True on Home and the pages opened from it, false during a workout.
+    /// Views used in both places pick their colours from it.
+    var watchNight: Bool {
+        get { self[WatchNightKey.self] }
+        set { self[WatchNightKey.self] = newValue }
+    }
+}
+
+/// The white start button on Home and the pages opened from it.
+struct WatchPrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(WatchNightTheme.onPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Color.white, in: Capsule())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(Capsule())
+    }
 }
 
 /// Colors for the pages shown while running and walking. Light while the
@@ -105,27 +149,16 @@ struct WatchLiveBackground: View {
 }
 
 struct WatchSurfaceModifier: ViewModifier {
+    @Environment(\.watchNight) private var night
     var radius: CGFloat = 18
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
-            .foregroundStyle(WatchTheme.textPrimary)
-            .background(
-                WatchTheme.card,
-                in: RoundedRectangle(
-                    cornerRadius: radius,
-                    style: .continuous
-                )
-            )
+            .foregroundStyle(night ? WatchNightTheme.ink : WatchTheme.textPrimary)
+            .background(night ? WatchNightTheme.surface : WatchTheme.card, in: shape)
             .overlay {
-                RoundedRectangle(
-                    cornerRadius: radius,
-                    style: .continuous
-                )
-                .stroke(
-                    WatchTheme.border,
-                    lineWidth: 0.75
-                )
+                shape.stroke(night ? Color.clear : WatchTheme.border, lineWidth: 0.75)
             }
     }
 }

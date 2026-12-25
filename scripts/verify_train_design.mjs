@@ -62,22 +62,29 @@ for (const theme of ['original', 'champagne', 'midnightNavy']) {
   check(theme === 'midnightNavy' ? white : values.ink, values.premium, 'premium button');
 }
 
-// Read actual Watch tokens in the order of WatchTheme.themed arguments.
-// The hero label must also survive the lightest part of a white photo.
+// Read actual Watch tokens in the order of WatchTheme.themed arguments:
+// light pages during a workout, dark pages on Home.
 const watchSource = readFileSync(new URL('../ATHLTHWatchExtension/WatchTheme.swift', import.meta.url), 'utf8');
-const watchHome = readFileSync(new URL('../ATHLTHWatchExtension/WatchHomeView.swift', import.meta.url), 'utf8');
-const gradient = watchHome.split('LinearGradient(colors: [')[1].split(']')[0];
-const lightest = 1 - Math.min(...Array.from(gradient.matchAll(/\.black\.opacity\(([\d.]+)\)/g), m => Number(m[1])));
-if (!(lightest >= 0 && lightest <= 1)) throw new Error('Watch hero gradient missing');
+const [daySource, nightSource] = watchSource.split('enum WatchNightTheme {');
 for (const [index, theme] of ['champagne', 'midnightNavy', 'original'].entries()) {
-  function token(name) {
-    const args = watchSource.split('static var ' + name + ': Color { themed(')[1].split(')')[0];
+  function token(source, name) {
+    const args = source.split('static var ' + name + ': Color { themed(')[1].split(')')[0];
     return rgb('paletteColor(' + args.split(', ')[index] + ')');
   }
-  for (const name of ['planInk','planSecondary','muted','liveStrengthReps','liveStrengthLoad','heroLabel']) {
-    const background = name === 'heroLabel' ? Array(3).fill(lightest) : token('planCanvas');
-    const ratio = contrast(token(name), background);
-    console.log(theme, 'Watch', name, ratio.toFixed(2));
+  function check(label, text, background) {
+    const ratio = contrast(text, background);
+    console.log(theme, 'Watch', label, ratio.toFixed(2));
     if (!(ratio >= 4.5)) process.exitCode = 1;
   }
+  const white = [1, 1, 1];
+  for (const name of ['planInk','planSecondary','muted','liveStrengthReps','liveStrengthLoad']) {
+    check(name, token(daySource, name), token(daySource, 'planCanvas'));
+  }
+  for (const background of ['canvas', 'surface', 'tile']) {
+    check('white on night ' + background, white, token(nightSource, background));
+    check('accent on night ' + background, token(nightSource, 'accent'), token(nightSource, background));
+    check('secondary on night ' + background, token(nightSource, 'secondary'), token(nightSource, background));
+  }
+  check('white on night action', white, token(nightSource, 'action'));
+  check('start button', token(nightSource, 'onPrimary'), white);
 }

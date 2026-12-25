@@ -565,3 +565,17 @@ jobs:
             -sdk watchsimulator \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      # Pictures for a person to look at. They never fail the build.
+      - name: Take pictures of the Watch home pages
+        continue-on-error: true
+        timeout-minutes: 15
+        run: bash scripts/watch_home_screenshots.sh "$RUNNER_TEMP/watch-home"
+      - name: Keep the Watch pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-watch-home
+          path: ${{ runner.temp }}/watch-home
+          retention-days: 14
+          if-no-files-found: ignore
