@@ -7010,7 +7010,6 @@ struct ATHLTHTrainView: View {
                 session.updateSession(original.restoring(current), inPlan: plan.id)
             },
             onQuickTrain: { kind in handleQuickStart(kind) },
-            onQuickCycling: { startCyclingQuick() },
             onQuickCustom: { activity in startCustomQuick(as: activity) },
             onQuickFreeTraining: { startFreeTrainingQuick() },
             onCompetition: { showingCompetitionHub = true },
@@ -7883,10 +7882,6 @@ struct ATHLTHTrainView: View {
         }
     }
 
-    private func startCyclingQuick() {
-        startCustomQuick(as: .cycling)
-    }
-
     private func startCustomQuick(as activity: CustomQuickWorkoutActivity) {
         if let timed = ATHLTHManualTimedCapture.current(
             for: session.profile.userID
@@ -7922,7 +7917,7 @@ struct ATHLTHTrainView: View {
         choice: ATHLTHHomeQuickCaptureChoice,
         owner: UUID
     ) {
-        guard session.profile.userID == owner, category.isAvailable,
+        guard session.profile.userID == owner,
               !homeBasicPreflightInProgress, !hasOngoingTrainWorkout else { return }
 
         // Refresh/check the live link only when an athlete requests a Watch recording.
@@ -8070,8 +8065,6 @@ struct ATHLTHTrainView: View {
             handleQuickStart(.strength)
         case .competition(let activity):
             selectedTrainCompetitionActivity = activity
-        case .cycling:
-            startCyclingQuick()
         case .freeTraining:
             startFreeTrainingQuick()
         case .custom(let activity):

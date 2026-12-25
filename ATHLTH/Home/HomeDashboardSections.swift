@@ -6171,7 +6171,7 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     private func launch(_ category: Category, choice: ATHLTHHomeQuickCaptureChoice) {
-        guard !occupied, category.isAvailable,
+        guard !occupied,
               choice != .appleWatch || watchConfigured else { return }
         if loadedOwner != accountID { capturePreference = .automatic }
         ATHLTHQuickActivityUsage.record(category, for: accountID)

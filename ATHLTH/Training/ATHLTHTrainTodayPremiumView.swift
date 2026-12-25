@@ -105,7 +105,6 @@ struct ATHLTHTrainTodayPremiumView: View {
         if reportedMuscles != current.todayRatings { reportedMuscles = current.todayRatings }
     }
     let onQuickTrain: (WorkoutKind) -> Void
-    let onQuickCycling: () -> Void
     let onQuickCustom: (CustomQuickWorkoutActivity) -> Void
     let onQuickFreeTraining: () -> Void
     let onCompetition: () -> Void
@@ -782,16 +781,14 @@ struct ATHLTHTrainTodayPremiumView: View {
     // Click history reflects intentional entry choices, not completed
     // workout statistics. Ordering is per ATHLTH account on this device.
     private enum QuickActivity: String, CaseIterable, Identifiable {
-        case running, walking, strength, cycling, sports, freeTraining, custom
+        case running, walking, strength, sports, freeTraining, custom
         var id: String { rawValue }
-        var isAvailable: Bool { self != .cycling }
 
         var image: String {
             switch self {
             case .running: return "GoalRunning"
             case .walking: return "GoalWalking"
             case .strength: return "StrengthQuickHero"
-            case .cycling: return "TrainHero"
             case .sports: return "GoalAdventure"
             case .freeTraining: return "GoalAdventure"
             case .custom: return "GoalAdventure"
@@ -803,7 +800,6 @@ struct ATHLTHTrainTodayPremiumView: View {
             case .running: return "figure.run"
             case .walking: return "figure.walk"
             case .strength: return "dumbbell.fill"
-            case .cycling: return "bicycle"
             case .sports: return "sportscourt.fill"
             case .freeTraining: return "figure.cross.training"
             case .custom: return "figure.mixed.cardio"
@@ -818,8 +814,6 @@ struct ATHLTHTrainTodayPremiumView: View {
                 return ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå")
             case .strength:
                 return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
-            case .cycling:
-                return ATHLTHLocalization.choose(english: "Cycling", norwegian: "Sykling")
             case .sports:
                 return ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett")
             case .freeTraining:
@@ -840,7 +834,7 @@ struct ATHLTHTrainTodayPremiumView: View {
     }
 
     private func openQuickActivity(_ activity: QuickActivity) {
-        guard !hasActiveWorkout, activity.isAvailable else { return }
+        guard !hasActiveWorkout else { return }
         recordQuickActivityTap(activity)
         social.quickTrainFriendIDs.removeAll()
         social.discardPreparedQuickTrainFriends()
@@ -848,7 +842,6 @@ struct ATHLTHTrainTodayPremiumView: View {
         case .running: onQuickTrain(.running)
         case .walking: onQuickTrain(.walking)
         case .strength: onQuickTrain(.strength)
-        case .cycling: onQuickCycling()
         case .sports: onQuickCustom(.sports)
         case .freeTraining: onQuickFreeTraining()
         case .custom: onQuickCustom(.other)
@@ -1147,11 +1140,9 @@ struct ATHLTHTrainTodayPremiumView: View {
                 ),
                 spacing: 9
             ) {
-                // Keep six primary shortcuts; unavailable cycling remains
-                // visible in the full activity catalogue.
-                ForEach(QuickActivity.allCases.filter { $0 != .cycling }) { activity in
+                ForEach(QuickActivity.allCases) { activity in
                     quickPhotoChoice(activity)
-                        .disabled(hasActiveWorkout || !activity.isAvailable)
+                        .disabled(hasActiveWorkout)
                 }
             }
         }
@@ -1169,42 +1160,28 @@ struct ATHLTHTrainTodayPremiumView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.65)
                         .multilineTextAlignment(.leading)
-                    if !activity.isAvailable {
-                        Text(tr("Coming soon", "Kommer snart"))
-                            .font(.system(size: 10, weight: .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
-            .foregroundStyle(
-                activity.isAvailable ? ink : muted.opacity(0.58)
-            )
+            .foregroundStyle(ink)
             .padding(.horizontal, 8)
-            .athlthTrainEditorialCard(compact: true, enabled: activity.isAvailable)
+            .athlthTrainEditorialCard(compact: true)
             .contentShape(RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(activity.title)
-        .accessibilityHint(
-            activity.isAvailable
-                ? tr("Open workout setup", "Åpner treningsoppsett")
-                : tr("Coming soon", "Kommer snart")
-        )
+        .accessibilityHint(tr("Open workout setup", "Åpner treningsoppsett"))
     }
 
     private func quickChoiceIcon(_ activity: QuickActivity) -> some View {
         Image(systemName: activity.icon)
             .font(.system(size: 19, weight: .regular))
-            .foregroundStyle(
-                activity.isAvailable ? champagne : muted.opacity(0.50)
-            )
+            .foregroundStyle(champagne)
             .frame(width: 38, height: 38)
             .background(
-                ATHLTHTrainDesign.paleGold.opacity(activity.isAvailable ? 0.44 : 0.20),
+                ATHLTHTrainDesign.paleGold.opacity(0.44),
                 in: Circle()
             )
             .accessibilityHidden(true)

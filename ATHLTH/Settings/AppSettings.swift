@@ -55,9 +55,6 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
     case system = "system"
     case english = "en"
     case norwegian = "nb"
-    case spanish = "es"
-    case italian = "it"
-    case chineseSimplified = "zh-Hans"
 
     var id: String { rawValue }
 
@@ -82,9 +79,6 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
         case .system: return "System"
         case .english: return "English"
         case .norwegian: return "Norsk"
-        case .spanish: return "Español"
-        case .italian: return "Italiano"
-        case .chineseSimplified: return "简体中文"
         }
     }
 
