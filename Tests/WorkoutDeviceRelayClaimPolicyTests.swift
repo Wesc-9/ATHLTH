@@ -359,23 +359,6 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
         ))
     }
 
-    func testTerminalFailureTransitionNeverOverridesConfirmedOrFailedStart() {
-        let now = Date()
-        let policy = WorkoutDeviceRelayClaimPolicy.self
-        XCTAssertTrue(policy.mayTransitionToFailure(
-            completedAt: nil, failedAt: nil
-        ))
-        XCTAssertFalse(policy.mayTransitionToFailure(
-            completedAt: now, failedAt: nil
-        ))
-        XCTAssertFalse(policy.mayTransitionToFailure(
-            completedAt: nil, failedAt: now
-        ))
-        XCTAssertFalse(policy.mayTransitionToFailure(
-            completedAt: now, failedAt: now
-        ))
-    }
-
     func testRelayClaimRejectsMultipleServerRows() {
         XCTAssertTrue(WorkoutDeviceRelayClaimPolicy.hasValidClaimBatchSize(0))
         XCTAssertTrue(WorkoutDeviceRelayClaimPolicy.hasValidClaimBatchSize(1))
@@ -430,7 +413,6 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
         XCTAssertFalse(accepts(expiresAt: now))
     }
 
-
     func testStandaloneEnvelopeRequiresExplicitVersionAndExactIdentity() {
         let policy = ATHLTHDeviceRelayPlanLinkPolicy.self
         let id = UUID()
@@ -474,7 +456,6 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
         ))
     }
 
-
     func testSharedRelayRequiresExactSourceAndStandaloneIdentity() {
         let local = UUID(), source = UUID(), lobby = UUID()
         XCTAssertTrue(ATHLTHDeviceRelayPlanLinkPolicy.allowsEnvelope(
@@ -489,7 +470,6 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
             version: 3, kind: .run, planID: UUID(), sessionID: UUID(),
             standaloneID: local, sharedSourceID: source))
     }
-
 
     func testSharedStartExpiresWithoutReplayingOnReconnect() {
         let local = UUID(), source = UUID(), lobby = UUID()
@@ -511,5 +491,4 @@ final class WorkoutDeviceRelayClaimPolicyTests: XCTestCase {
         XCTAssertFalse(shared(createdAt: now.addingTimeInterval(10), expiresAt: expiry, now: now))
         XCTAssertFalse(shared(createdAt: Date(timeIntervalSince1970: .infinity), expiresAt: expiry, now: now))
     }
-
 }

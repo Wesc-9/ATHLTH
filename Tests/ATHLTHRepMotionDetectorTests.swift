@@ -62,7 +62,6 @@ final class ATHLTHRepMotionDetectorTests: XCTestCase {
     }
 }
 
-
 final class ATHLTHRepMotionCountPolicyTests: XCTestCase {
     func testManualCountingBounds() {
         XCTAssertEqual(ATHLTHRepMotionCountPolicy.increment(0), 1)
@@ -93,7 +92,6 @@ final class ATHLTHRepMotionCountPolicyTests: XCTestCase {
     }
 }
 
-
 final class ATHLTHRepMotionPreparationTests: XCTestCase {
     func testPreparationPreferenceAndDeadline() {
         XCTAssertEqual(ATHLTHRepMotionPreparation.duration(0), 3)
@@ -102,15 +100,6 @@ final class ATHLTHRepMotionPreparationTests: XCTestCase {
         XCTAssertEqual(ATHLTHRepMotionPreparation.remaining(deadline: 105, now: 100), 5)
         XCTAssertEqual(ATHLTHRepMotionPreparation.remaining(deadline: 105, now: 104.9), 1)
         XCTAssertEqual(ATHLTHRepMotionPreparation.remaining(deadline: 105, now: 105), 0)
-    }
-
-    func testOnlyExplicitSupportedNamesEnableAutomaticProfile() {
-        XCTAssertEqual(ATHLTHRepMotionProfile.forExercise("Bicepscurl"), .curl)
-        XCTAssertEqual(ATHLTHRepMotionProfile.forExercise("Dumbbell lateral raise"), .lateralRaise)
-        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Benkpress"))
-        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Knebøy"))
-        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Custom curl variation"))
-        XCTAssertNil(ATHLTHRepMotionProfile.forExercise(nil))
     }
 
     func testDetectorResetKeepsProfileAndDropsPartialCycle() {
@@ -126,7 +115,6 @@ final class ATHLTHRepMotionPreparationTests: XCTestCase {
         XCTAssertEqual(detector.count, 0)
     }
 }
-
 
 final class ATHLTHRepMotionPersonalizationTests: XCTestCase {
     func testVoiceFrequency() {
@@ -154,7 +142,6 @@ final class ATHLTHRepMotionPersonalizationTests: XCTestCase {
         XCTAssertNil(summary.calibration(profile: .curl, confirmed: 4))
     }
 }
-
 
 extension ATHLTHRepMotionDetectorTests {
     func testCycleTimingAndQuietReviewAreDraftOnly() {
@@ -217,7 +204,6 @@ extension ATHLTHRepMotionPersonalizationTests {
     }
 }
 
-
 extension ATHLTHRepMotionDetectorTests {
     func testMotionEvidenceRoundTripAndRejectMismatchedResult() throws {
         let cycle = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 1, excursion: 0.9)
@@ -247,7 +233,6 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertEqual(many.finalRepsSlower, true)
     }
 }
-
 
 extension ATHLTHRepMotionDetectorTests {
     func testSupplementaryMovementOnlyDelaysIdleReview() {
@@ -281,7 +266,6 @@ extension ATHLTHRepMotionDetectorTests {
     }
 }
 
-
 extension ATHLTHRepMotionPersonalizationTests {
     func testExperimentalProfilesAreExplicitlyOptIn() {
         let triceps = UUID(uuidString: "2cffdc33-b93e-7c24-10ae-81d47a8ed59f")
@@ -304,7 +288,6 @@ extension ATHLTHRepMotionPersonalizationTests {
     }
 }
 
-
 extension ATHLTHRepMotionDetectorTests {
     func testInternalConsistencyNeverInventedForInsufficientEvidence() {
         let regular = ATHLTHRepMotionCycle(elapsed: 2, outwardActive: 0.8, returnActive: 0.8, excursion: 1)
@@ -318,7 +301,6 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertFalse(stable.suggestsManualCount)
     }
 }
-
 
 extension ATHLTHRepMotionDetectorTests {
     func testHandsFreeManualEntryNeverRequiresASensor() {
@@ -348,7 +330,6 @@ extension ATHLTHRepMotionDetectorTests {
         XCTAssertTrue(ATHLTHRepMotionFlowPolicy.sensorIsSilent(lastSampleAt: 12.8, startedAt: 10, now: 16))
     }
 }
-
 
 extension ATHLTHRepMotionDetectorTests {
     func testQuietReviewAdaptsConservativelyToPersonalTempo() {
@@ -391,7 +372,6 @@ extension ATHLTHRepMotionDetectorTests {
     }
 }
 
-
 extension ATHLTHRepMotionDetectorTests {
     func testRowCatalogProfilesAreOptInAndDoNotIncludeRowErg() {
         let identifiers = [
@@ -408,7 +388,6 @@ extension ATHLTHRepMotionDetectorTests {
         }
         XCTAssertNil(ATHLTHRepMotionProfile.forLibraryExercise(
             UUID(uuidString: "C2000000-0000-0000-0000-000000000005"), experimental: true))
-        XCTAssertNil(ATHLTHRepMotionProfile.forExercise("Rowing"))
     }
 
     func testRowRequiresCompleteControlledRotationAndRejectsShortReversals() {

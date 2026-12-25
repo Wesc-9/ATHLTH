@@ -458,7 +458,6 @@ final class ATHLTHTrainTodayLayoutTests: XCTestCase {
                     onAcceptAlternative: { _, _ in },
                     onUndoAlternative: { _ in },
                     onQuickTrain: { _ in },
-                    onQuickCycling: {},
                     onQuickCustom: { _ in },
                     onQuickFreeTraining: {},
                     onCompetition: {},

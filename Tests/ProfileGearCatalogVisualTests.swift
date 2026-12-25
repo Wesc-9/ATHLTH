@@ -56,14 +56,10 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
             Set([sony.id, otherWatch.id, shoes.id, belt.id, bottle.id]))
         XCTAssertEqual(ATHLTHWorkoutGearSelectionPolicy.selecting(otherShoes, in: replaced, items: all),
             Set([sony.id, watch.id, otherShoes.id, belt.id, bottle.id]))
-        XCTAssertEqual(ATHLTHWorkoutGearSelectionPolicy.clearing(.headphones, in: replaced, items: all),
-            Set([watch.id, shoes.id, belt.id, bottle.id]))
         XCTAssertEqual(ATHLTHWorkoutGearSelectionPolicy.normalized(original.union([sony.id]), items: all), original)
         XCTAssertEqual(ATHLTHWorkoutGearSelectionPolicy.normalized(original, items: []), original)
     }
-
 }
-
 
 final class ProfileGearOfflineSnapshotTests: XCTestCase {
     func testPendingUsageSurvivesRelaunchAndDoesNotDuplicateMileage() throws {

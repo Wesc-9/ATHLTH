@@ -87,21 +87,6 @@ final class ATHLTHCommunityV5NavigationTests: XCTestCase {
         }
     }
 
-    func testCommunityOverviewHeroAsset() throws {
-        let mapping: [ATHLTHCommunityMainTab: String] = [
-            .overview: "CommunityHero"
-        ]
-        XCTAssertEqual(mapping.count, ATHLTHCommunityMainTab.allCases.count)
-        for tab in ATHLTHCommunityMainTab.allCases {
-            let name = try XCTUnwrap(mapping[tab])
-            XCTAssertEqual(tab.heroAssetName, name)
-            XCTAssertNotNil(
-                UIImage(named: name),
-                "Community hero image missing from the asset catalog: \(name)"
-            )
-        }
-    }
-
     func testStandaloneClubHubFiltersLocationVisibilityAndMembership() {
         func club(_ name: String, place: String, visibility: String = "public") -> CommunityGroupRecord {
             CommunityGroupRecord(id: UUID(), creatorID: UUID(), name: name,

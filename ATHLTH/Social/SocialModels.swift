@@ -1348,12 +1348,6 @@ struct SocialWorkoutInvitePayload: Codable, Hashable {
     // their shared lobby or live workout progress.
     var startIndependently: Bool? = nil
 
-    var resolvedStartIndependently: Bool {
-        // Explicit false means a synchronized remote lobby. Legacy remote
-        // invites with a missing field retain their independent-start mode.
-        startIndependently ?? (resolvedParticipationMode == .remote)
-    }
-
     var resolvedParticipationMode:
         SocialWorkoutParticipationMode {
         participationMode ?? .physical
@@ -2070,12 +2064,6 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
         strengthHeaviestWeightKilograms = nil
         strengthTotalReps = nil
         source = wearableRecord.provider.title
-    }
-
-    var allowsTrainingPlaceCheckIn: Bool {
-        activity.allowsTrainingPlaceCheckIn(
-            isIndoor: isIndoor
-        )
     }
 
     var summaryText: String {

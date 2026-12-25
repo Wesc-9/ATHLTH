@@ -303,37 +303,6 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
         ))
     }
 
-    func testExistingTournamentEngineCreatesRealLeagueAndCupFixtures() throws {
-        let athletes = [
-            ATHLTHTournamentParticipant(id: owner, username: "Creator"),
-            ATHLTHTournamentParticipant(id: rival, username: "Rival"),
-            ATHLTHTournamentParticipant(id: UUID(), username: "Athlete 3"),
-            ATHLTHTournamentParticipant(id: UUID(), username: "Athlete 4")
-        ]
-        for format in [ATHLTHTournamentFormat.league, .cup] {
-            let draft = ATHLTHTournamentDraft(
-                ownerID: owner,
-                clubID: nil,
-                title: "Running competition",
-                format: format,
-                groupSize: 4,
-                qualifiersPerGroup: 2,
-                participants: athletes,
-                allowedActivities: [.running]
-            )
-            let fixtures = try ATHLTHTournamentEngine.initialFixtures(for: draft)
-            XCTAssertFalse(fixtures.isEmpty)
-            XCTAssertTrue(fixtures.allSatisfy {
-                $0.homeID != $0.awayID
-            })
-            if format == .league {
-                XCTAssertEqual(fixtures.count, 6)
-            } else {
-                XCTAssertEqual(fixtures.count, 2)
-            }
-        }
-    }
-
     func testAutomaticDuelTitleIncludesBothUsersAndChosenBranches() {
         XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
             opponent: "bruker2", branches: ["Løping", "Styrke"], norwegian: true),

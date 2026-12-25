@@ -80,19 +80,4 @@ final class ATHLTHWorkoutExperienceEngineTests: XCTestCase {
             )
         )
     }
-
-    func testLegacyPlaceEligibilityDelegatesToOneRuleEngine() {
-        XCTAssertTrue(
-            WorkoutActivity.strength.allowsTrainingPlaceCheckIn(isIndoor: nil)
-        )
-        XCTAssertTrue(
-            WorkoutActivity.running.allowsTrainingPlaceCheckIn(isIndoor: true)
-        )
-        XCTAssertFalse(
-            WorkoutActivity.running.allowsTrainingPlaceCheckIn(isIndoor: nil)
-        )
-        XCTAssertFalse(
-            WorkoutActivity.strength.allowsTrainingPlaceCheckIn(isIndoor: false)
-        )
-    }
 }

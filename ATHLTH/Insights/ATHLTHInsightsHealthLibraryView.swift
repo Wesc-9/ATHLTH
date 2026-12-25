@@ -302,7 +302,7 @@ struct ATHLTHInsightsHealthMetricDetailView: View {
                                   )
                                 : ATHLTHLocalization.choose(
                                     english: "Recorded in Apple Health",
-                                    norwegian: "Registrert i Apple Helse"
+                                    norwegian: "Registrert i Apple Health"
                                   ))
                         )
                         .font(.caption)
@@ -409,7 +409,7 @@ struct ATHLTHInsightsHealthMetricDetailView: View {
                                 Label {
                                     Text(ATHLTHLocalization.choose(
                                         english: "Apple Health",
-                                        norwegian: "Apple Helse"
+                                        norwegian: "Apple Health"
                                     ))
                                 } icon: {
                                     Circle()
@@ -455,7 +455,7 @@ struct ATHLTHInsightsHealthMetricDetailView: View {
 
                 Text(ATHLTHLocalization.choose(
                     english: "\(garminReading?.source ?? "Apple Health") · Values may differ by device and recording conditions. A single reading is not a medical diagnosis.",
-                    norwegian: "\(garminReading?.source ?? "Apple Helse") · Målinger varierer med enhet og registreringsforhold. En enkeltmåling er ikke en medisinsk diagnose."
+                    norwegian: "\(garminReading?.source ?? "Apple Health") · Målinger varierer med enhet og registreringsforhold. En enkeltmåling er ikke en medisinsk diagnose."
                 ))
                 .font(.caption)
                 .foregroundStyle(ATHLTHInsightsStyle.muted)

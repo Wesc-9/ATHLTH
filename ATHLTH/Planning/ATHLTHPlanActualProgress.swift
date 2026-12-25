@@ -37,8 +37,6 @@ enum ATHLTHPlanActualProgress {
         let strength: KindProgress
         let other: KindProgress
 
-        var completedRunning: Int { running.completed }
-        var completedStrength: Int { strength.completed }
         var remaining: Int {
             max(planned - completed - skipped, 0)
         }

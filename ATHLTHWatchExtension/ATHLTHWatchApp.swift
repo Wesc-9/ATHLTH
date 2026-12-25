@@ -22,7 +22,8 @@ struct ATHLTHWatchApp: App {
                 .tint(appearanceTheme == "midnightNavy" ? WatchTheme.accentDeep : WatchTheme.accent)
                 .environmentObject(routeStore)
                 .environmentObject(workoutManager)
-                .preferredColorScheme(.light)
+                // Home is dark. The pages in an active workout stay light.
+                .preferredColorScheme(workoutManager.isWorkoutPresented ? .light : .dark)
         }
     }
 }

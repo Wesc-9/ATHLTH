@@ -57,11 +57,6 @@ enum ATHLTHWorkoutGearSelectionPolicy {
         return result
     }
 
-    static func clearing(_ category: ProfileGearCategory, in selected: Set<UUID>,
-                         items: [ProfileGearItem]) -> Set<UUID> {
-        selected.subtracting(items.filter { $0.category == category }.map(\.id))
-    }
-
     /// Deterministic repair for older drafts with multiple items in one slot.
     /// Prefer the featured selection, then the newest item, then stable ID.
     /// Unknown IDs remain untouched until the user's gear has loaded.

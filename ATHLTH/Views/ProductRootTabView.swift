@@ -1498,13 +1498,8 @@ struct ATHLTHHomeView: View {
     @State private var homeDeferredPhoneWorkout: PlannedSession?
     @State private var homeDeferredPhoneDelaySeconds: TimeInterval = 30
     @State private var selectedHomeAllStandaloneWorkout: PlannedSession?
-    @State private var homeWorkoutPendingRemoval: PlannedSession?
-    @State private var showingHomeWorkoutRemovalConfirmation = false
-    @State private var selectedHomeStrengthSession: PlannedSession?
     @State private var selectedHomeStructuredWorkout: PlannedSession?
-    @State private var pendingHomeQuickStartKind: WorkoutKind?
     @State private var showingHomeStrengthWorkout = false
-    @State private var pendingHomeStrengthLiveAfterDismiss = false
     @State private var homeDirectStartInProgress = false
     @State private var homeWatchTransferMessage: String?
     @State private var homeWatchTransferError: String?
@@ -1752,231 +1747,7 @@ struct ATHLTHHomeView: View {
                         hasCompletedProfileSetup
                 )
             }
-            .sheet(item: $selectedHomeStrengthSession.keepingPresentedItemWhenInactive(homeScenePhase), onDismiss: {
-                guard homeScenePhase == .active else { return }
-                guard ATHLTHScratchComposerPresentationPolicy
-                    .startsLiveAfterSetupDismiss(
-                        queued: pendingHomeStrengthLiveAfterDismiss,
-                        setupIsPresented: selectedHomeStrengthSession != nil
-                    ) else { return }
-                pendingHomeStrengthLiveAfterDismiss = false
-                showingHomeStrengthWorkout = true
-            }) { workout in
-                WorkoutStartOptionsView(
-                    session: workout,
-                    trainingDeviceProvider:
-                        watchConnection.isReady ? .appleWatch : .none,
-                    watchConnected: watchConnection.isReady,
-                    defaultCapture: .automatic,
-                    defaultTracking: settings.defaultStrengthTracking
-                ) { configuredWorkout, captureDevice, trackingMode, selectedFriends, socialMode, audioCoach, advancedConfiguration in
-                    // Return the launch failure to the sheet that owns the
-                    // unsaved exercise/set configuration. Do not show a global
-                    // Home alert or dismiss the setup on a locked Watch.
-                    do {
-                        let didStart = try await WorkoutLaunchCoordinator.startStrength(
-                            workout: configuredWorkout,
-                            captureDevice: captureDevice,
-                            trackingMode: trackingMode,
-                            selectedFriends: selectedFriends,
-                            participationMode: socialMode,
-                            audioCoach: audioCoach,
-                            advancedConfiguration: advancedConfiguration,
-                            session: session,
-                            settings: settings,
-                            social: social,
-                            strengthWorkout: strengthWorkout,
-                            watchConnection: watchConnection,
-                            spotify: spotifyPlayback
-                        )
-                        if didStart {
-                            // Only after the setup sheet has finished closing
-                            // may the active strength recorder take the stage.
-                            pendingHomeStrengthLiveAfterDismiss = true
-                            selectedHomeStrengthSession = nil
-                            return nil
-                        }
-                        // The iPad sends an envelope to the paired iPhone;
-                        // a successful enqueue deliberately returns false.
-                        if ATHLTHDeviceRole.isIPad { return nil }
-                        return social.errorMessage ?? ATHLTHLocalization.choose(
-                            english: "The workout could not start. Check Apple Watch and try again.",
-                            norwegian: "Økten kunne ikke startes. Kontroller Apple Watch og prøv igjen."
-                        )
-                    } catch {
-                        return error.localizedDescription
-                    }
-                }
-            }
             .athlthStablePresentationBoundary()
-            .sheet(item: $pendingHomeQuickStartKind.keepingPresentedItemWhenInactive(homeScenePhase), onDismiss: {
-                guard homeScenePhase == .active else { return }
-                guard ATHLTHScratchComposerPresentationPolicy
-                    .startsLiveAfterSetupDismiss(
-                        queued: pendingHomeStrengthLiveAfterDismiss,
-                        setupIsPresented: pendingHomeQuickStartKind != nil
-                    ) else { return }
-                pendingHomeStrengthLiveAfterDismiss = false
-                showingHomeStrengthWorkout = true
-            }) { kind in
-                // Stable type regardless of running, walking or other kind.
-                AnyView(
-                    Group {
-                if kind == .running {
-                    RunQuickStartSheet(
-                        trainingDeviceProvider:
-                            watchConnection.isReady ? .appleWatch : .none,
-                        watchConnected:
-                            watchConnection.isReady
-                    ) { configuration in
-                    
-                    guard await social.beginWorkoutWithFriends(
-                        title: configuration.title,
-                        kind: .running,
-                        friends: configuration.friends,
-                        creatorName: session.profile.displayName,
-                        creatorUsername: session.profile.username,
-                        invitePayload: configuration.trainTogetherInvitePayload(
-                            savedRoutes: session.savedRoutes
-                        ),
-                        creatorCaptureDevice: configuration.captureDevice
-                    ) else {
-                        return social.errorMessage ?? ATHLTHLocalization.choose(
-                            english: "Workout could not start. Unlock Apple Watch and try again.",
-                            norwegian: "Økten kunne ikke startes. Lås opp Apple Watch og prøv igjen."
-                        )
-                    }
-                    do {
-                        try await WorkoutLaunchCoordinator.startRunQuick(
-                            configuration: configuration,
-                            session: session,
-                            settings: settings,
-                            gear: gear,
-                            phoneWorkout: phoneWorkout,
-                            watchConnection: watchConnection,
-                            spotify: spotifyPlayback,
-                            ghostRace: ghostRace,
-                            workoutMirroring: workoutMirroring
-                        )
-                        _ = await social.confirmCurrentJoinedWorkoutStarted()
-                        if configuration.captureDevice == .appleWatch {
-                            homeWatchTransferMessage = configuration.watchStartMode == .onWatch
-                                ? configuration.watchStartMode.confirmationText : nil
-                        }
-                        return nil
-                    } catch {
-                        await social.markCurrentJoinedWorkoutLaunchFailed()
-                        return error.localizedDescription
-                    }
-                }
-                } else if kind == .strength {
-                    WorkoutStartOptionsView(
-                        session:
-                            homeFreestyleStrengthSession,
-                        trainingDeviceProvider:
-                            watchConnection.isReady
-                                ? .appleWatch
-                                : .none,
-                        watchConnected:
-                            watchConnection.isReady,
-                        defaultCapture:
-                            .automatic,
-                        defaultTracking:
-                            settings
-                                .defaultStrengthTracking
-                    ) { configuredWorkout, captureDevice, trackingMode, selectedFriends, socialMode, audioCoach, advancedConfiguration in
-                    // Return the launch failure to the sheet that owns the
-                    // unsaved exercise/set configuration. Do not show a global
-                    // Home alert or dismiss the setup on a locked Watch.
-                    do {
-                        let didStart = try await WorkoutLaunchCoordinator.startStrength(
-                            workout: configuredWorkout,
-                            captureDevice: captureDevice,
-                            trackingMode: trackingMode,
-                            selectedFriends: selectedFriends,
-                            participationMode: socialMode,
-                            audioCoach: audioCoach,
-                            advancedConfiguration: advancedConfiguration,
-                            session: session,
-                            settings: settings,
-                            social: social,
-                            strengthWorkout: strengthWorkout,
-                            watchConnection: watchConnection,
-                            spotify: spotifyPlayback
-                        )
-                        if didStart {
-                            pendingHomeStrengthLiveAfterDismiss = true
-                            pendingHomeQuickStartKind = nil
-                            return nil
-                        }
-                        // The iPad sends an envelope to the paired iPhone;
-                        // a successful enqueue deliberately returns false.
-                        if ATHLTHDeviceRole.isIPad { return nil }
-                        return social.errorMessage ?? ATHLTHLocalization.choose(
-                            english: "The workout could not start. Check Apple Watch and try again.",
-                            norwegian: "Økten kunne ikke startes. Kontroller Apple Watch og prøv igjen."
-                        )
-                    } catch {
-                        return error.localizedDescription
-                    }
-                }
-                } else {
-                    QuickWorkoutStartSheet(
-                        kind: kind,
-                        trainingDeviceProvider:
-                            watchConnection.isReady ? .appleWatch : .none,
-                        watchConnected:
-                            watchConnection.isReady
-                    ) { selectedFriends, gearIDs, audioCoach in
-                        Task { @MainActor in
-                            var inviteWorkout =
-                                PlannedSession(
-                                    id: UUID(),
-                                    title: kind.title,
-                                    kind: kind,
-                                    scheduledStart: nil,
-                                    durationMinutes: nil,
-                                    targetDistanceKilometers: nil,
-                                    targetPaceSecondsPerKilometer: nil,
-                                    routeID: nil,
-                                    exercises: [],
-                                    notes: nil
-                                )
-                            inviteWorkout
-                                .audioCoachConfiguration =
-                                audioCoach
-
-                            guard await social.beginWorkoutWithFriends(
-                                title: kind.title,
-                                kind: kind,
-                                friends: selectedFriends,
-                                creatorName: session.profile.displayName,
-                                creatorUsername: session.profile.username,
-                                invitePayload:
-                                    SocialWorkoutInvitePayload(
-                                        workout:
-                                            inviteWorkout
-                                    ),
-                                creatorCaptureDevice:
-                                    .appleWatch
-                            ) else {
-                                if let message = social.errorMessage {
-                                    homeWatchTransferError = message
-                                }
-                                return
-                            }
-
-                            startHomeQuickWorkoutOnWatch(
-                                kind,
-                                gearIDs: gearIDs,
-                                audioCoach: audioCoach
-                            )
-                        }
-                    }
-                }
-                    }
-                )
-            }
             .athlthStablePresentationBoundary()
             .fullScreenCover(item: $selectedHomeStructuredWorkout.keepingPresentedItemWhenInactive(homeScenePhase)) { workout in
                 // Newer workout builders store their ordered sets in blocks,
@@ -2082,36 +1853,6 @@ struct ATHLTHHomeView: View {
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(28)
             }
-            .confirmationDialog(
-                        ATHLTHLocalization.choose(
-                            english: "Remove this planned workout?",
-                            norwegian: "Fjerne denne planlagte økten?"
-                        ),
-                        isPresented: $showingHomeWorkoutRemovalConfirmation,
-                        titleVisibility: .visible
-                    ) {
-                        Button(
-                            ATHLTHLocalization.choose(
-                                english: "Remove workout", norwegian: "Fjern økt"
-                            ),
-                            role: .destructive
-                        ) {
-                            if let workout = homeWorkoutPendingRemoval {
-                                removeHomeCalendarWorkout(workout)
-                            }
-                            homeWorkoutPendingRemoval = nil
-                        }
-                        Button(
-                            ATHLTHLocalization.choose(
-                                english: "Cancel", norwegian: "Avbryt"
-                            ),
-                            role: .cancel
-                        ) {
-                            homeWorkoutPendingRemoval = nil
-                        }
-                    } message: {
-                        Text(homeWorkoutPendingRemoval?.title ?? "")
-                    }
             .athlthStablePresentationBoundary()
             .onAppear {
                 syncHomeTodayWorkoutToWatch()
@@ -2428,7 +2169,6 @@ struct ATHLTHHomeView: View {
         homeRecordingProjection.recordings(session: session, health: health,
                                             strength: strengthWorkout, phone: phoneWorkout)
     }
-
 
 
     private var homeChallengeInvitationCount: Int {
@@ -3063,36 +2803,6 @@ struct ATHLTHHomeView: View {
                 }
             }
         }
-        .confirmationDialog(
-                    ATHLTHLocalization.choose(
-                        english: "Remove this planned workout?",
-                        norwegian: "Fjerne denne planlagte økten?"
-                    ),
-                    isPresented: $showingHomeWorkoutRemovalConfirmation,
-                    titleVisibility: .visible
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Remove workout", norwegian: "Fjern økt"
-                        ),
-                        role: .destructive
-                    ) {
-                        if let workout = homeWorkoutPendingRemoval {
-                            removeHomeCalendarWorkout(workout)
-                        }
-                        homeWorkoutPendingRemoval = nil
-                    }
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Cancel", norwegian: "Avbryt"
-                        ),
-                        role: .cancel
-                    ) {
-                        homeWorkoutPendingRemoval = nil
-                    }
-                } message: {
-                    Text(homeWorkoutPendingRemoval?.title ?? "")
-                }
         .sheet(item: $selectedHomeAllStandaloneWorkout.keepingPresentedItemWhenInactive(homeScenePhase)) { workout in
                 homeCalendarWorkoutSheet(workout)
                 .presentationDetents(workout.trainTogetherMode != nil ? [.large] : [.fraction(0.76), .large])
@@ -3715,10 +3425,6 @@ struct ATHLTHHomeView: View {
     }
 
 
-
-
-
-
     private var hasCompletedProfileSetup: Bool {
         let hasBio = !session.profile.bio
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3730,10 +3436,6 @@ struct ATHLTHHomeView: View {
     }
 
 
-    private var homeTodayPlanWorkout: ATHLTHTodayWorkoutSelection? {
-        ATHLTHTodayWorkoutSelection.next(session: session, health: health, strength: strengthWorkout)
-    }
-
     private func homeIsPlanSessionCompleted(
         planID: UUID,
         workout: PlannedSession
@@ -3743,26 +3445,6 @@ struct ATHLTHHomeView: View {
             sessionID: workout.id,
             healthWorkouts: health.workouts,
             strengthHistory: strengthWorkout.workoutHistory
-        )
-    }
-
-    private var homeFreestyleStrengthSession: PlannedSession {
-        PlannedSession(
-            id: UUID(),
-            title:
-                ATHLTHLocalization.choose(
-                    english: "Strength",
-                    norwegian: "Styrke"
-                ),
-            kind: .strength,
-            scheduledStart: nil,
-            durationMinutes: nil,
-            targetDistanceKilometers: nil,
-            targetPaceSecondsPerKilometer: nil,
-            routeID: nil,
-            exercises: [],
-            notes: "Freestyle gym session",
-            runningWorkout: nil
         )
     }
 
@@ -3973,27 +3655,6 @@ struct ATHLTHHomeView: View {
         case .mobility: return .teal
         case .recovery: return .indigo
         case .custom: return ATHLTHTheme.accentDeep
-        }
-    }
-
-
-    private func homeCanStartDirectly(
-        _ workout: PlannedSession
-    ) -> Bool {
-        guard !homeDirectStartInProgress else {
-            return true
-        }
-
-        switch workout.kind {
-        case .strength:
-            return strengthWorkout.activeWorkout == nil
-
-        case .running, .walking:
-            return watchConnection.isReady &&
-                !watchConnection.workoutLaunchInProgress
-
-        case .mobility, .recovery, .custom:
-            return false
         }
     }
 
@@ -4249,72 +3910,6 @@ struct ATHLTHHomeView: View {
             settings: settings,
             spotify: spotifyPlayback
         )
-    }
-
-    private func startHomeWorkout(
-        _ workout: PlannedSession
-    ) {
-        guard !homeDirectStartInProgress else {
-            return
-        }
-
-        switch workout.kind {
-        case .strength:
-            selectedHomeStrengthSession = workout
-
-        case .running, .walking:
-            startHomePlannedWorkoutOnWatch(workout)
-
-        case .mobility, .recovery, .custom:
-            break
-        }
-    }
-
-    private func startHomeQuickWorkoutOnWatch(
-        _ kind: WorkoutKind,
-        gearIDs: Set<UUID>,
-        audioCoach: WatchAudioCoachConfiguration
-    ) {
-        guard watchConnection.isReady,
-              !universalRecordingOccupied,
-              let watchKind = PlannedWorkoutWatchBuilder.watchKind(for: kind)
-        else {
-            Task {
-                await social
-                    .markCurrentJoinedWorkoutLaunchFailed()
-            }
-            homeWatchTransferError =
-                ATHLTHLocalization.choose(english: "Apple Watch is not ready for this workout.", norwegian: "Apple Watch er ikke klar for denne økten.")
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                // Hold the ONE cross-sport recording slot through Watch
-                // HealthKit's async start; two quick taps cannot race.
-                let launchID = try ATHLTHWorkoutRecordingArbiter.reserveLaunch()
-                defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
-                let initiatingAccount = session.profile.userID
-                watchConnection.sendAudioCoachConfiguration(audioCoach)
-                try await watchConnection.startWorkoutOnWatch(watchKind)
-                guard session.profile.userID == initiatingAccount else {
-                    await social.markCurrentJoinedWorkoutLaunchFailed()
-                    homeWatchTransferError = ATHLTHLocalization.choose(
-                        english: "The account changed during Apple Watch launch.",
-                        norwegian: "Kontoen ble endret mens Apple Watch startet."
-                    )
-                    return
-                }
-                gear.prepareNextWorkoutGear(gearIDs)
-                _ = await social
-                    .confirmCurrentJoinedWorkoutStarted()
-                homeWatchTransferMessage =
-                    ATHLTHLocalization.choose(english: "\(watchKind.title) started on Apple Watch.", norwegian: "\(watchKind.title) er startet på Apple Watch.")
-            } catch {
-                await social.markCurrentJoinedWorkoutLaunchFailed()
-                homeWatchTransferError = error.localizedDescription
-            }
-        }
     }
 
     private func startHomePlannedWorkoutOnWatch(
@@ -4724,8 +4319,6 @@ struct ATHLTHHomeView: View {
     }
 
 
-
-
 }
 
 /// A fresh launch and an explicit draft continuation are distinct sheet
@@ -4738,9 +4331,6 @@ struct TrainProgramCreationLaunch: Identifiable {
 
     static var fresh: Self {
         Self(resumesDraft: false, draftID: UUID())
-    }
-    static var continueDraft: Self {
-        Self(resumesDraft: true, draftID: nil)
     }
 
     /// Restore an interruption, never an intentionally closed draft.
@@ -4785,39 +4375,6 @@ private struct PlannedWorkoutSelection: Identifiable {
     let isHealthCompleted: Bool
 
     var id: UUID { workout.id }
-}
-
-private struct ATHLTHTrainPlanWorkspaceView: View {
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                AdvancedPlannerView(
-                    showsEmptyState: false
-                )
-
-                ATHLTHPersonalClubAgenda()
-                TrainingPlanManagerView()
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 900)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
-        .background(
-            ATHLTHPremiumCanvas(
-                accent: Color.green.opacity(0.16)
-            )
-        )
-        .navigationTitle(
-            ATHLTHLocalization.choose(
-                english: "Plan overview",
-                norwegian: "Planoversikt"
-            )
-        )
-        .navigationBarTitleDisplayMode(.inline)
-    }
 }
 
 struct ATHLTHTrainView: View {
@@ -4925,12 +4482,8 @@ struct ATHLTHTrainView: View {
     @State private var trainRunningWorkoutSelection: RunningWorkoutTemplate?
     @State private var savedTrainIntervalTemplate: RunningWorkoutTemplate?
     @State private var personalLibrarySection: ATHLTHPersonalLibrarySection?
-    @State private var showingTrainPlanWorkspace = false
-    @State private var showingTrainAllPlans = false
     @State private var trainProgramCreationLaunch: TrainProgramCreationLaunch?
     @State private var newlyCreatedPlanToOpen: UUID?
-    @State private var showingTrainPlanProgress = false
-    @State private var showingTrainExerciseLibrary = false
     @State private var selectedTrainPlanWeekIndex: Int?
 
     init(
@@ -5084,31 +4637,11 @@ struct ATHLTHTrainView: View {
             ATHLTHSoloGhostSetupView(onStarted: { showingGhostHub = false }, showsCloseButton: false)
                 .toolbar(.visible, for: .navigationBar)
         }
-        .navigationDestination(
-            isPresented: $showingTrainPlanWorkspace
-        ) {
-            ATHLTHTrainPlanWorkspaceView()
-        }
-        .navigationDestination(
-            isPresented: $showingTrainExerciseLibrary
-        ) {
-            ExerciseLibraryView()
-                .navigationTitle(
-                    ATHLTHLocalization.choose(
-                        english: "Exercises",
-                        norwegian: "Øvelser"
-                    )
-                )
-                .navigationBarTitleDisplayMode(.inline)
-        }
         .athlthStablePresentationBoundary()
     }
 
     private var trainPlanningPresentations: some View {
         trainNavigationDestinations
-        .sheet(isPresented: $showingTrainAllPlans.keepingPresentedWhenInactive(scenePhase)) {
-            AllTrainingPlansView()
-        }
         .athlthStudioEditor(isPresented: $showingAllWorkoutCategories.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing, onDismiss: {
             guard scenePhase == .active else { return }
             guard let action = pendingWorkoutCategoryAction else { return }
@@ -5226,11 +4759,6 @@ struct ATHLTHTrainView: View {
             .interactiveDismissDisabled()
             // Keep this identity alive during an ordinary app switch.
             .id(launch.id)
-        }
-        .sheet(isPresented: $showingTrainPlanProgress.keepingPresentedWhenInactive(scenePhase)) {
-            if let plan = session.activePlan {
-                TrainingPlanProgressDetailView(planID: plan.id)
-            }
         }
         .athlthStudioEditor(item: $selectedSuggestedWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { entry in
             NavigationStack {
@@ -7010,7 +6538,6 @@ struct ATHLTHTrainView: View {
                 session.updateSession(original.restoring(current), inPlan: plan.id)
             },
             onQuickTrain: { kind in handleQuickStart(kind) },
-            onQuickCycling: { startCyclingQuick() },
             onQuickCustom: { activity in startCustomQuick(as: activity) },
             onQuickFreeTraining: { startFreeTrainingQuick() },
             onCompetition: { showingCompetitionHub = true },
@@ -7089,12 +6616,6 @@ struct ATHLTHTrainView: View {
 
         })
     }
-
-
-
-
-
-
 
 
     // A change from the planned run to a different quick-start mode
@@ -7512,7 +7033,6 @@ struct ATHLTHTrainView: View {
     }
 
 
-
     @ViewBuilder
     private var unfinishedWorkoutRecoveryCards: some View {
         if phoneWorkout.hasRecoveredActiveWorkout,
@@ -7762,21 +7282,6 @@ struct ATHLTHTrainView: View {
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     private func trainCurrentWeekIndex(
         in plan: TrainingPlan
     ) -> Int {
@@ -7826,13 +7331,9 @@ struct ATHLTHTrainView: View {
     }
 
 
-
-
     private var customQuickStartAvailable: Bool {
         !universalRecordingOccupied
     }
-
-
 
 
     private func handleQuickStart(_ kind: WorkoutKind) {
@@ -7883,10 +7384,6 @@ struct ATHLTHTrainView: View {
         }
     }
 
-    private func startCyclingQuick() {
-        startCustomQuick(as: .cycling)
-    }
-
     private func startCustomQuick(as activity: CustomQuickWorkoutActivity) {
         if let timed = ATHLTHManualTimedCapture.current(
             for: session.profile.userID
@@ -7922,7 +7419,7 @@ struct ATHLTHTrainView: View {
         choice: ATHLTHHomeQuickCaptureChoice,
         owner: UUID
     ) {
-        guard session.profile.userID == owner, category.isAvailable,
+        guard session.profile.userID == owner,
               !homeBasicPreflightInProgress, !hasOngoingTrainWorkout else { return }
 
         // Refresh/check the live link only when an athlete requests a Watch recording.
@@ -8070,8 +7567,6 @@ struct ATHLTHTrainView: View {
             handleQuickStart(.strength)
         case .competition(let activity):
             selectedTrainCompetitionActivity = activity
-        case .cycling:
-            startCyclingQuick()
         case .freeTraining:
             startFreeTrainingQuick()
         case .custom(let activity):
@@ -8100,7 +7595,6 @@ struct ATHLTHTrainView: View {
             runningWorkout: nil
         )
     }
-
 
 
     private func startCustomWorkoutOnWatch(
@@ -8150,14 +7644,6 @@ struct ATHLTHTrainView: View {
             }
         }
     }
-
-
-
-
-
-
-
-
 
 
     @inline(never)
@@ -8216,10 +7702,6 @@ struct ATHLTHTrainView: View {
     ) -> [PlannedSession] {
         ATHLTHTrainingPlanSchedule.sessions(in: plan)
     }
-
-
-
-
 
 
     private func handleNavigationRequest() {
@@ -8530,20 +8012,6 @@ private struct ATHLTHProfileContentView: View, Equatable {
     @State private var loadingProfileData = false
     @State private var profileRefreshOwner: UUID?
     @State private var profileRefreshID = UUID()
-    @State private var showingProfilePhotoPicker =
-        false
-    @State private var selectedProfilePhoto:
-        PhotosPickerItem?
-    @State private var pendingProfileCropImage:
-        UIImage?
-    @State private var showingProfileCrop =
-        false
-    @State private var updatingProfilePhoto =
-        false
-    @State private var pendingProfilePhotoUploadData:
-        Data?
-    @State private var showingProfilePhotoUploadPreview =
-        false
     @State private var profilePhotoError:
         String?
     @State private var showingHeaderPicker =
@@ -8777,11 +8245,6 @@ private struct ATHLTHProfileContentView: View, Equatable {
         ownRunEnvironments = [:]
         personalRecords = []
         performanceStats = nil
-        selectedProfilePhoto = nil
-        pendingProfileCropImage = nil
-        pendingProfilePhotoUploadData = nil
-        showingProfileCrop = false
-        showingProfilePhotoUploadPreview = false
         selectedHeaderPhoto = nil
         pendingHeaderCropRequest = nil
         pendingProfileHeaderUploadData = nil
@@ -8872,108 +8335,14 @@ private struct ATHLTHProfileContentView: View, Equatable {
 
     private var profileAvatarPickerPresentation: some View {
         profileToolPresentation
-        .photosPicker(
-            isPresented:
-                $showingProfilePhotoPicker,
-            selection:
-                $selectedProfilePhoto,
-            matching: .images
-        )
-        .onChange(
-            of: selectedProfilePhoto
-        ) { _, newItem in
-            guard let newItem else {
-                return
-            }
-
-            Task {
-                await prepareProfilePhoto(
-                    newItem
-                )
-            }
-        }
     }
 
     private var profileAvatarCropPresentation: some View {
         profileAvatarPickerPresentation
-        .fullScreenCover(
-            isPresented:
-                $showingProfileCrop
-        ) {
-            if let pendingProfileCropImage {
-                ATHLTHAvatarCropView(
-                    image:
-                        pendingProfileCropImage,
-                    onCancel: {
-                        selectedProfilePhoto =
-                            nil
-                        self.pendingProfileCropImage =
-                            nil
-                        showingProfileCrop =
-                            false
-                    },
-                    onUse: { jpegData in
-                        selectedProfilePhoto =
-                            nil
-                        self.pendingProfileCropImage =
-                            nil
-                        showingProfileCrop =
-                            false
-                        pendingProfilePhotoUploadData =
-                            jpegData
-                        showingProfilePhotoUploadPreview =
-                            true
-                    }
-                )
-            }
-        }
     }
 
     private var profileAvatarPresentation: some View {
         profileAvatarCropPresentation
-        .sheet(
-            isPresented:
-                $showingProfilePhotoUploadPreview
-        ) {
-            if let pendingProfilePhotoUploadData {
-                ATHLTHProfileMediaUploadPreview(
-                    jpegData:
-                        pendingProfilePhotoUploadData,
-                    shape: .avatar,
-                    title:
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Profile photo",
-                            norwegian:
-                                "Profilbilde"
-                        ),
-                    isUploading:
-                        updatingProfilePhoto,
-                    onCancel: {
-                        showingProfilePhotoUploadPreview =
-                            false
-                        self.pendingProfilePhotoUploadData =
-                            nil
-                    },
-                    onUpload: {
-                        let data =
-                            self.pendingProfilePhotoUploadData
-                        showingProfilePhotoUploadPreview =
-                            false
-                        self.pendingProfilePhotoUploadData =
-                            nil
-
-                        if let data {
-                            Task {
-                                await saveProfilePhoto(
-                                    data
-                                )
-                            }
-                        }
-                    }
-                )
-            }
-        }
     }
 
     private var profileHeaderPickerPresentation: some View {
@@ -9291,25 +8660,17 @@ private struct ATHLTHProfileContentView: View, Equatable {
                                 editProfileDestination
                             } label: {
                                 Group {
-                                    if updatingProfilePhoto {
-                                        ProgressView()
-                                            .controlSize(
-                                                .mini
-                                            )
-                                            .tint(.white)
-                                    } else {
-                                        Image(
-                                            systemName:
-                                                "pencil"
+                                    Image(
+                                        systemName:
+                                            "pencil"
+                                    )
+                                    .font(
+                                        .system(
+                                            size: 9.5,
+                                            weight:
+                                                .semibold
                                         )
-                                        .font(
-                                            .system(
-                                                size: 9.5,
-                                                weight:
-                                                    .semibold
-                                            )
-                                        )
-                                    }
+                                    )
                                 }
                                 .foregroundStyle(.white)
                                 .frame(
@@ -9917,107 +9278,6 @@ private struct ATHLTHProfileContentView: View, Equatable {
     @MainActor
     private func isCurrentProfileOwner(_ owner: UUID) -> Bool {
         !Task.isCancelled && session.signedIn && session.profile.userID == owner && accountService.currentUserID == owner
-    }
-
-    @MainActor
-    private func prepareProfilePhoto(
-        _ item: PhotosPickerItem
-    ) async {
-        let owner = session.profile.userID
-        guard session.signedIn, accountService.currentUserID == owner else { return }
-        do {
-            guard
-                let data =
-                    try await item
-                        .loadTransferable(
-                            type: Data.self
-                        ),
-                let image =
-                    UIImage(data: data),
-                let prepared =
-                    ATHLTHAvatarCropper
-                        .prepare(image)
-            else {
-                throw NSError(
-                    domain:
-                        "ATHLTH.ProfilePhoto",
-                    code: 1,
-                    userInfo: [
-                        NSLocalizedDescriptionKey:
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "The selected photo could not be loaded.",
-                                norwegian:
-                                    "Det valgte bildet kunne ikke lastes."
-                            )
-                    ]
-                )
-            }
-
-            guard isCurrentProfileOwner(owner), selectedProfilePhoto == item else { return }
-            pendingProfileCropImage =
-                prepared
-            showingProfileCrop = true
-            profilePhotoError = nil
-        } catch {
-            guard isCurrentProfileOwner(owner), selectedProfilePhoto == item else { return }
-            selectedProfilePhoto = nil
-            profilePhotoError =
-                error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func saveProfilePhoto(
-        _ jpegData: Data
-    ) async {
-        let owner = session.profile.userID
-        guard isCurrentProfileOwner(owner), !updatingProfilePhoto
-        else {
-            return
-        }
-
-        updatingProfilePhoto = true
-        profilePhotoError = nil
-
-        defer {
-            updatingProfilePhoto = false
-        }
-
-        do {
-            let avatarURL =
-                try await accountService
-                    .uploadProfileAvatar(
-                        jpegData: jpegData
-                    )
-
-            guard isCurrentProfileOwner(owner) else { return }
-            let bootstrap =
-                try await accountService
-                    .updateProfile(
-                        displayName:
-                            session.profile
-                                .displayName,
-                        username:
-                            session.profile
-                                .username,
-                        bio:
-                            session.profile
-                                .bio,
-                        avatarURL:
-                            avatarURL
-                    )
-
-            guard isCurrentProfileOwner(owner), bootstrap.profile.id == owner else { return }
-            session.applyBackendBootstrap(
-                bootstrap
-            )
-            await social.refresh()
-        } catch {
-            guard isCurrentProfileOwner(owner) else { return }
-            profilePhotoError =
-                error.localizedDescription
-        }
     }
 
     @MainActor

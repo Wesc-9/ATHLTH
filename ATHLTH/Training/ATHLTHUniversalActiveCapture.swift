@@ -11,10 +11,6 @@ enum ATHLTHUniversalCaptureSource: String, Codable, Hashable {
     /// Read-only projection of the original, identity-proven Watch session.
     /// HealthKit ownership remains exclusively on the Watch.
     case watchMirror
-
-    var isManualTiming: Bool {
-        self == .manualTimer || self == .structuredTimer
-    }
 }
 
 struct ATHLTHUniversalActiveCaptureState: Equatable {
@@ -359,14 +355,6 @@ enum ATHLTHUniversalActiveCapture {
         at now: Date = Date()
     ) -> ATHLTHUniversalActiveCaptureState? {
         guard snapshot.accountOwnerID == ownerID else { return nil }
-        return mirroredWatch(snapshot, at: now)
-    }
-
-    static func mirroredStrength(
-        _ snapshot: WatchWorkoutLiveSnapshot,
-        at now: Date = Date()
-    ) -> ATHLTHUniversalActiveCaptureState? {
-        guard snapshot.kind == .strength else { return nil }
         return mirroredWatch(snapshot, at: now)
     }
 

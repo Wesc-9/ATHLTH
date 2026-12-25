@@ -166,13 +166,6 @@ final class AudioCoachCueQueueTests: XCTestCase {
         }
     }
 
-    func testTimeCriticalVoiceDoesNotWaitForRemoteSynthesis() {
-        XCTAssertTrue(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .targetCritical))
-        XCTAssertTrue(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .routeCritical))
-        XCTAssertFalse(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .structuredStep))
-        XCTAssertFalse(ATHLTHCoachEventFallback.prefersImmediateLocalSpeech(for: .routineCoach))
-    }
-
     func testRejectsDuplicateKeysAndExpiredAlerts() {
         var queue = ATHLTHCoachCueQueue()
         let event = cue(.runningStep, key: "three", priority: .structuredStep)
@@ -290,8 +283,6 @@ final class AudioCoachCueQueueTests: XCTestCase {
         ))
         XCTAssertEqual(queue.popNext(now: origin)?.event.key, "next-workout")
     }
-
-
 }
 
 extension AudioCoachCueQueueTests {

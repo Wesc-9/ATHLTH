@@ -22,7 +22,6 @@ final class ATHLTHCoachReadToolsTests: XCTestCase {
         XCTAssertEqual(query.days, 30)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .privateHistorySearch), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .privateHistorySearch, localAvailable: true), .rules)
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .privateHistorySearch))
     }
     func testExplicitWindowAndDurationBounds() throws {
         let query = try XCTUnwrap(ATHLTHCoachReadQuery.parse("Finn alle løpeøkter siste 3 uker over 20 minutter under 45 minutter"))

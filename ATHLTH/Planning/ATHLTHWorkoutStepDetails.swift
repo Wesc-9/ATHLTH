@@ -41,10 +41,6 @@ enum ATHLTHWorkoutStepTargetSummary {
         return block.targetHeartRateZone.map { [$0] }.map(Set.init) ?? []
     }
 
-    static func hasHeartRateTarget(_ block: WorkoutTemplateBlock) -> Bool {
-        !highlightedZones(for: block).isEmpty
-    }
-
     static func phaseDescription(for block: WorkoutTemplateBlock) -> String {
         if block.resolvedPhase == .recovery || block.kind == .rest {
             return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Pause")

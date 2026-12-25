@@ -29,7 +29,6 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
     func testStudioTrainFeaturedActivitiesMatchApprovedOrder() {
         let featured = ATHLTHStudioTrainLandingView.featuredActivities
         XCTAssertEqual(featured.map(\.rawValue), ["walking", "running", "strength"])
-        XCTAssertTrue(featured.allSatisfy(\.isAvailable))
     }
 
     func testUnclassifiedSharedWorkoutUsesUniversalActivityActions() {
@@ -245,7 +244,6 @@ final class ATHLTHUnifiedQuickStartPresentationTests: XCTestCase {
 final class ATHLTHSportsQuickStartTests: XCTestCase {
     func testSportsUsesAnOpenWorkoutAndIsAvailableInCatalogue() {
         let category = ATHLTHTrainAllWorkoutCategoriesSheet.Category.sports
-        XCTAssertTrue(category.isAvailable)
         XCTAssertEqual(category.icon, "sportscourt.fill")
         let configuration = CustomQuickWorkoutConfiguration.openTimed(activity: .sports)
         XCTAssertEqual(configuration.activity, .sports)

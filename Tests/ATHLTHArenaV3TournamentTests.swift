@@ -68,26 +68,6 @@ final class ATHLTHArenaV3TournamentTests: ATHLTHNorwegianTextTestCase {
         XCTAssertNotNil(decoded[1].clubID)
     }
 
-    func testPracticeRoundsNeverScoreOrEliminateInAnyFormat() {
-        let practice = ATHLTHTournamentWarmupRound(title: "Prøverunde")
-        XCTAssertFalse(practice.countsForPoints)
-        XCTAssertFalse(practice.countsForAdvancement)
-        XCTAssertFalse(practice.mayEliminate)
-
-        for format in ATHLTHTournamentFormat.allCases {
-            let draft = ATHLTHTournamentDraft(
-                ownerID: UUID(), clubID: nil,
-                title: "Test", format: format,
-                groupSize: 4, qualifiersPerGroup: 2,
-                participants: athletes(["A", "B"]),
-                warmupRounds: [practice]
-            )
-            XCTAssertEqual(draft.warmupRounds.count, 1)
-            XCTAssertFalse(draft.warmupRounds[0].countsForPoints)
-            XCTAssertFalse(draft.warmupRounds[0].mayEliminate)
-        }
-    }
-
     func testSeasonLinkedDraftSurvivesEncoding() throws {
         let clubID = UUID()
         let seasonID = UUID()

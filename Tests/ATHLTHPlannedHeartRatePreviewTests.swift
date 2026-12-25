@@ -32,7 +32,6 @@ final class ATHLTHPlannedHeartRatePreviewTests: XCTestCase {
             targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main)
         XCTAssertEqual(ATHLTHPlannedHeartRatePreview.expectedBPM(for: block, maximumBPM: 190, suggestedZones: 4...4), 152...171)
         XCTAssertEqual(ATHLTHPlannedHeartRatePreview.expectedBPM(for: block, maximumBPM: 190, suggestedZones: 1...2), 95...133)
-        XCTAssertNil(ATHLTHPlannedHeartRatePreview.rangeText(for: block, maximumBPM: nil, suggestedZones: 4...4))
         block.targetHeartRateZone = 3
         XCTAssertEqual(ATHLTHPlannedHeartRatePreview.expectedBPM(for: block, maximumBPM: 190, suggestedZones: 4...4), 133...152)
     }

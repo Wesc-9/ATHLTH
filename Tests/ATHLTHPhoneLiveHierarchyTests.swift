@@ -38,12 +38,4 @@ final class ATHLTHPhoneLiveHierarchyTests: XCTestCase {
             XCTAssertEqual(order.primary, .elapsed)
         }
     }
-
-    func testMissingOrInvalidPaceRemainsMissing() {
-        XCTAssertFalse(ATHLTHPhoneLiveHierarchyResolver.paceIsAvailable(nil))
-        XCTAssertFalse(ATHLTHPhoneLiveHierarchyResolver.paceIsAvailable(.nan))
-        XCTAssertFalse(ATHLTHPhoneLiveHierarchyResolver.paceIsAvailable(.infinity))
-        XCTAssertFalse(ATHLTHPhoneLiveHierarchyResolver.paceIsAvailable(0))
-        XCTAssertTrue(ATHLTHPhoneLiveHierarchyResolver.paceIsAvailable(300))
-    }
 }

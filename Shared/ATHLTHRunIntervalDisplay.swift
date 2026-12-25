@@ -64,34 +64,6 @@ struct ATHLTHRunIntervalReadout: Equatable {
     }
 }
 
-/// A target is actionable only with valid bounds and a measured heart rate.
-/// Without a fresh value the screen must say "waiting", not "within zone".
-enum ATHLTHRunPulseTargetStatus: Equatable {
-    case unavailable
-    case waiting
-    case below
-    case within
-    case above
-
-    static func resolve(
-        heartRate: Double?,
-        minimum: Double?,
-        maximum: Double?
-    ) -> Self {
-        guard let minimum, let maximum,
-              minimum.isFinite, maximum.isFinite,
-              minimum > 0, maximum >= minimum
-        else { return .unavailable }
-
-        guard let heartRate, heartRate.isFinite, heartRate > 0
-        else { return .waiting }
-
-        if heartRate < minimum { return .below }
-        if heartRate > maximum { return .above }
-        return .within
-    }
-}
-
 
 /// A stable interval numerator/denominator derived from the authoritative
 /// expanded workout steps. Warm-up, cooldown, free run and recovery do not
@@ -100,10 +72,6 @@ struct ATHLTHRunningIntervalPosition: Equatable {
     let ordinal: Int
     let total: Int
     let isRecovery: Bool
-
-    var nextOrdinal: Int {
-        isRecovery ? min(ordinal + 1, total) : ordinal
-    }
 
     static func resolve(
         steps: [WatchRunningWorkoutStep],

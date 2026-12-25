@@ -1588,6 +1588,8 @@ final class CommunityEventStore: ObservableObject {
 
     private let service: SupabaseCommunityService
     private var lastRefreshAt: Date?
+    /// The account the events were loaded for. Nil until a load has succeeded.
+    private(set) var loadedOwner: UUID?
 
     init(service: SupabaseCommunityService = SupabaseCommunityService()) {
         self.service = service
@@ -1618,12 +1620,13 @@ final class CommunityEventStore: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
-        guard currentUserID != nil else {
+        guard let owner = currentUserID else {
             events = []
+            loadedOwner = nil
             return
         }
 
-        if !force,
+        if !force, loadedOwner == owner,
            let lastRefreshAt,
            Date().timeIntervalSince(lastRefreshAt) < 120 {
             return
@@ -1639,13 +1642,14 @@ final class CommunityEventStore: ObservableObject {
         do {
             let loadedEvents = try await service.loadEvents()
 
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, currentUserID == owner else {
                 return
             }
 
             if events != loadedEvents {
                 events = loadedEvents
             }
+            loadedOwner = owner
             lastRefreshAt = Date()
             errorMessage = nil
         } catch is CancellationError {

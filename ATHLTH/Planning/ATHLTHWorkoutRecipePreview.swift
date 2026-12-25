@@ -166,22 +166,6 @@ enum ATHLTHBasicFreeRunPolicy {
 /// Outdoor route selection can replace the single open Free Run placeholder,
 /// not append an accidental second run to the same planned workout.
 enum ATHLTHBasicWorkoutRoutePolicy {
-    static func attachingToOpenRun(
-        routeID: UUID,
-        distanceMeters: Double,
-        in blocks: [WorkoutTemplateBlock]
-    ) -> [WorkoutTemplateBlock]? {
-        guard blocks.count == 1,
-              ATHLTHBasicFreeRunPolicy.isFreeRunning(blocks),
-              distanceMeters.isFinite, distanceMeters > 0 else { return nil }
-        var run = blocks[0]
-        run.routeID = routeID
-        // A selected route is navigation, not a target distance for a
-        // deliberately open-ended Free Run. Preserve the free run identity.
-        run.isIndoor = false
-        return [run]
-    }
-
     static func clearingRoute(
         _ routeID: UUID,
         in blocks: [WorkoutTemplateBlock]

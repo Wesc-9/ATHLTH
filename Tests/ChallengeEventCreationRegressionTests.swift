@@ -24,7 +24,6 @@ final class ChallengeEventCreationRegressionTests:
         XCTAssertEqual(fallback.descent, 4.8, accuracy: 0.0001)
     }
 
-
     func testChallengePreviewShowsCreatorWhenAlone() {
         XCTAssertEqual(
             ATHLTHChallengePreviewPeople.label(
@@ -72,7 +71,6 @@ final class ChallengeEventCreationRegressionTests:
             "runner1 vs runner2"
         )
     }
-
 
     func testChallengeEndReminderIsNorwegianWithUsefulSubtitle() {
         let title = ATHLTHChallengeReminderText.title(
@@ -234,32 +232,6 @@ final class ChallengeEventCreationRegressionTests:
         )
     }
 
-    func testPublicChallengeDoesNotRequireDirectInvite() {
-        XCTAssertFalse(
-            ChallengeCreationPolicy
-                .requiresDirectInvite(
-                    visibility:
-                        .publicProfile
-                )
-        )
-
-        XCTAssertTrue(
-            ChallengeCreationPolicy
-                .requiresDirectInvite(
-                    visibility:
-                        .friends
-                )
-        )
-
-        XCTAssertTrue(
-            ChallengeCreationPolicy
-                .requiresDirectInvite(
-                    visibility:
-                        .privateOnly
-                )
-        )
-    }
-
     func testEventMayBeCreatedWithoutMeetingPoint() {
         let now =
             Date(
@@ -338,7 +310,6 @@ final class ChallengeEventCreationRegressionTests:
             "GoalMountain"
         )
     }
-
 
     func testLegacyChallengeRulesAllowGhostToolsByDefault() {
         let rules =

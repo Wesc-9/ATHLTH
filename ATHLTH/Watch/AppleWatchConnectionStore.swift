@@ -291,16 +291,6 @@ enum AppleWatchActivityStartPolicy {
         }
         return reply.isActive ? .active : .clear
     }
-
-    static func blockingError(
-        hasActiveWatchWorkout: Bool,
-        isWatchReachable: Bool
-    ) -> AppleWatchWorkoutLaunchError {
-        if hasActiveWatchWorkout && !isWatchReachable {
-            return .watchWorkoutStatusUnconfirmed
-        }
-        return .workoutAlreadyActive
-    }
 }
 
 @MainActor
@@ -1415,23 +1405,6 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         } else if !durable {
             session.transferUserInfo(payload)
         }
-    }
-
-    /// Legacy Watch results predate session-owner metadata. Keep them
-    /// durable until a signed-in athlete explicitly confirms ownership in
-    /// Training Data settings. This never claims an already-owned result.
-    @discardableResult
-    func claimLegacyCompletedWorkout(
-        _ id: UUID,
-        for userID: UUID
-    ) -> Bool {
-        guard let index = pendingWorkoutResults.firstIndex(where: {
-            $0.id == id && $0.accountOwnerID == nil
-        }) else { return false }
-        pendingWorkoutResults[index].accountOwnerID = userID
-        persistWorkoutResultState()
-        lastCompletedWorkout = pendingWorkoutResults.first
-        return true
     }
 
     /// Reconciliation reads proof independently of normal history import:

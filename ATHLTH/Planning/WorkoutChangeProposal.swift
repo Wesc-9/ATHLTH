@@ -118,7 +118,7 @@ enum WorkoutChangeComparison {
         "runningWorkout": ("Run workout", "Løpeøkt"),
         "runningWorkouts": ("Run workouts", "Løpeøkter"),
         "workoutBlocks": ("Workout structure", "Øktstruktur"),
-        "audioCoachConfiguration": ("Audio Coach", "Lydcoach"),
+        "audioCoachConfiguration": ("Audio Coach", "Audio Coach"),
         "meetingPoint": ("Meeting point", "Oppmøtested"),
         "trainTogetherMode": ("How you train", "Hvordan trener dere?"),
         "reminderMinutesBefore": ("Reminder", "Påminnelse")

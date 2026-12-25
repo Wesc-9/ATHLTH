@@ -64,11 +64,6 @@ enum ATHLTHExerciseMuscleFilterPresentation {
         }
     }
 
-    static func isBackMuscle(_ part: String) -> Bool {
-        ["Back", "Triceps", "Glutes", "Hamstrings", "Calves"]
-            .contains(part)
-    }
-
     /// All muscle surfaces use the same central icon map. No separate
     /// icon overrides in menus, chips or saved exercise previews.
     static func icon(for part: String) -> String {
@@ -1179,8 +1174,8 @@ struct ExerciseLibraryView: View {
                         Text(
                             session.hasPaidAccess
                             ? ATHLTHLocalization.choose(
-                                english: "Camera opens directly · photo is sent to AI for matching",
-                                norwegian: "Kamera åpnes direkte · bildet sendes til AI for treff"
+                                english: "Camera opens directly · the photo is analyzed on your phone",
+                                norwegian: "Kamera åpnes direkte · bildet analyseres på telefonen"
                             )
                             : ATHLTHLocalization.choose(
                                 english: "ATHLTH+ · Unlock equipment recognition",

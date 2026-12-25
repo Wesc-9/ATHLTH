@@ -21,16 +21,6 @@ final class GoalStore: ObservableObject {
         hasLegacyGoals = userID != nil && UserDefaults.standard.string(forKey: "legacy.goalsClaimedBy") == nil && !Self.loadGoals().isEmpty
     }
 
-    func restoreLegacyGoals() {
-        guard let accountID, hasLegacyGoals else { return }
-        let ids = Set(goals.map(\.id))
-        goals += Self.loadGoals().filter { !ids.contains($0.id) }.map(\.privateCopy)
-        normalizePrimaryGoal()
-        persist()
-        UserDefaults.standard.set(accountID.uuidString, forKey: "legacy.goalsClaimedBy")
-        hasLegacyGoals = false
-    }
-
     var activeGoals: [ATHLTHGoal] {
         goals
             .filter { ($0.status == .active || $0.status == .paused) && $0.isPlanSleepGoal != true }

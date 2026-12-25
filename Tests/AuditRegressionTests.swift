@@ -191,6 +191,37 @@ final class AuditRegressionTests: XCTestCase {
     }
 
     @MainActor
+    func testAccountDeletionRemovesEverythingStoredUnderTheAccountOnly() {
+        withDefaults { defaults in
+            let owner = UUID(), other = UUID()
+            let names = ["arenaDrafts", "strengthAvailablePlatesV1", "libraryFavorites", "notAddedYet"]
+            for name in names {
+                AccountLocalStorage.write(["x"], name: name, userID: owner, defaults: defaults)
+                AccountLocalStorage.write(["y"], name: name, userID: other, defaults: defaults)
+            }
+            defaults.set(3, forKey: "athlth.train.today.quickTaps." + owner.uuidString)
+            defaults.set("dark", forKey: "settings.appearance")
+
+            let session = AppSessionStore(defaults: defaults)
+            session.applyBackendBootstrap(bootstrap(owner))
+            session.clearAfterAccountDeletion()
+            for name in names {
+                XCTAssertNil(defaults.object(forKey: AccountLocalStorage.key(name, userID: owner)), name)
+                XCTAssertNotNil(defaults.object(forKey: AccountLocalStorage.key(name, userID: other)), name)
+            }
+            XCTAssertNil(defaults.object(forKey: "athlth.train.today.quickTaps." + owner.uuidString))
+            XCTAssertEqual(defaults.string(forKey: "settings.appearance"), "dark")
+            XCTAssertTrue(defaults.bool(forKey: AccountLocalStorage.key("deleted", userID: owner)))
+
+            // A store that was still open saves once more. The next launch removes it.
+            AccountLocalStorage.write(["late"], name: "arenaDrafts", userID: owner, defaults: defaults)
+            _ = AppSessionStore(defaults: defaults)
+            XCTAssertNil(defaults.object(forKey: AccountLocalStorage.key("arenaDrafts", userID: owner)))
+            XCTAssertNotNil(defaults.object(forKey: AccountLocalStorage.key("arenaDrafts", userID: other)))
+        }
+    }
+
+    @MainActor
     func testCoachLocalConversationCanBeDeletedWithoutAffectingOtherAccounts() {
         let first = UUID()
         let second = UUID()

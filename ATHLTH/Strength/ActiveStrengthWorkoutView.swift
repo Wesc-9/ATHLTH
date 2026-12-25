@@ -66,10 +66,8 @@ struct ActiveStrengthWorkoutView: View {
     @State private var pendingExercise: ExerciseLibraryEntry?
     @State private var editingSetResult:
         StrengthSetResultEditTarget?
-    @State private var showingExerciseSwap = false
-    @State private var showingExerciseGroupBuilder = false
-    @State private var showingExerciseRestEditor = false
-    @State private var showingPlateCalculator = false
+    @State private var plateCalculator: StrengthPlateCalculatorTarget?
+    @State private var availablePlates = StrengthPlateLoading.standardPlates
     @State private var editingBarMass: StrengthBarMassEditTarget?
     @StateObject private var strengthCoach =
         StrengthAudioCoachSpeaker()
@@ -105,10 +103,7 @@ struct ActiveStrengthWorkoutView: View {
     @State private var expandedLiveTrainingForms = false
     @State private var liveTrainingFormRequest: LiveStrengthTrainingFormRequest?
     @State private var showingStrengthAudioCoachSettings = false
-    @State private var showingNextExerciseDetails = false
-    @State private var showingOmitRemainingSetsConfirmation = false
-    @State private var showingSkipCurrentSetConfirmation = false
-    @State private var showingTrainingPlacePicker = false
+    @State private var showingVoiceCoach = false
 
     var body: some View {
         workoutAppearanceContent()
@@ -279,6 +274,12 @@ struct ActiveStrengthWorkoutView: View {
         AnyView(
             workoutScreenContent()
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingVoiceCoach.keepingPresentedWhenInactive(scenePhase)) {
+                ATHLTHVoiceCoachView(source: .phoneStrength(strengthCoach))
+                    .environmentObject(settings)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showingStrengthAudioCoachSettings.keepingPresentedWhenInactive(scenePhase)) {
                 if strength.activeWorkout?.captureDevice == .iPhone {
                     StrengthAudioCoachSettingsView(
@@ -294,14 +295,6 @@ struct ActiveStrengthWorkoutView: View {
                         )
                     )
                 }
-            }
-            .sheet(isPresented: $showingTrainingPlacePicker.keepingPresentedWhenInactive(scenePhase)) {
-                ATHLTHPlanTrainingPlacePicker(
-                    initial: strength.activeWorkout?.plannedTrainingPlace
-                ) { place in
-                    strength.setWorkoutTrainingPlace(place)
-                }
-                .environmentObject(appSession)
             }
             .sheet(isPresented: $showingAppendWorkout.keepingPresentedWhenInactive(scenePhase)) {
                 ActiveHybridWorkoutPicker(freeTreadmillStartsOnWatch: strength.activeWorkout?.captureDevice == .appleWatch, onAppendFreeTreadmill: strength.supportsFreeTreadmillPart ? {
@@ -545,87 +538,19 @@ struct ActiveStrengthWorkoutView: View {
     private func workoutEditingSheets() -> AnyView {
         AnyView(
             workoutLibrarySheets()
-            .sheet(
-                isPresented:
-                    $showingExerciseSwap.keepingPresentedWhenInactive(scenePhase)
-            ) {
-                if let exercise =
-                        strength.currentExercise {
-                    StrengthExerciseSwapView(
-                        current: exercise,
-                        entries:
-                            exerciseLibrary
-                                .allExercises
-                    ) { selected in
-                        let changed = strength.substituteCurrentExercise(with: selected.exercise)
-                        if changed { showingExerciseSwap = false }
-                        return changed
-                    }
-                }
-            }
-            .sheet(
-                isPresented:
-                    $showingExerciseGroupBuilder.keepingPresentedWhenInactive(scenePhase)
-            ) {
-                if let workout =
-                        strength.activeWorkout,
-                   let exercise =
-                        strength.currentExercise {
-                    StrengthExerciseGroupBuilderView(
-                        workout: workout,
-                        currentExerciseID:
-                            exercise.id
-                    ) { ids, style in
-                        strength.groupExercises(
-                            ids: ids,
-                            style: style
-                        )
-                        showingExerciseGroupBuilder =
-                            false
-                    } onUngroup: {
-                        strength.ungroupExercise(
-                            exercise.id
-                        )
-                        showingExerciseGroupBuilder =
-                            false
-                    }
-                }
-            }
-            .sheet(
-                isPresented:
-                    $showingExerciseRestEditor.keepingPresentedWhenInactive(scenePhase)
-            ) {
-                if let exercise =
-                        strength.currentExercise {
-                    StrengthExerciseRestEditorView(
-                        exercise: exercise,
-                        fallbackSeconds:
-                            strength
-                                .draftRestSeconds
-                    ) { seconds in
-                        strength
-                            .setCurrentExerciseRestSeconds(
-                                seconds
-                            )
-                        showingExerciseRestEditor =
-                            false
-                    }
-                }
-            }
-            .sheet(
-                isPresented:
-                    $showingPlateCalculator.keepingPresentedWhenInactive(scenePhase)
-            ) {
+            .sheet(item: $plateCalculator.keepingPresentedItemWhenInactive(scenePhase)) { target in
                 StrengthPlateCalculatorView(
-                    targetWeightKilograms: strength.draftWeightKilograms,
-                    initialBarWeightKilograms:
-                        strength.currentExercise?.barWeightKilograms ?? 20,
-                    onBarWeightChange: { kilograms in
-                        if let active = strength.currentExercise {
-                            _ = strength.setActiveExerciseBarWeight(
-                                active.id, kilograms: kilograms
-                            )
-                        }
+                    target: target,
+                    availablePlates: availablePlates,
+                    onPlatesChange: { plates in
+                        availablePlates = plates
+                        strength.rememberAvailablePlates(plates)
+                    },
+                    onUse: { total, bar in
+                        strength.useCalculatedLoad(
+                            exerciseID: target.exerciseID, setID: target.setID,
+                            totalKilograms: total, barKilograms: bar
+                        )
                     }
                 )
             }
@@ -779,6 +704,7 @@ struct ActiveStrengthWorkoutView: View {
                     return
                 }
 
+                showingVoiceCoach = false
                 restCueTask?.cancel()
                 statusCoachTask?.cancel()
                 strengthCoach.stop()
@@ -1087,8 +1013,9 @@ struct ActiveStrengthWorkoutView: View {
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
 
+                        let canAskCoach = workout.captureDevice == .iPhone && appSession.canAccess(.audioCoach)
                         if workout.advancedConfiguration?.audioCoach.enabled == true {
-                            HStack {
+                            HStack(spacing: 9) {
                                 ATHLTHWorkoutAudioDock(
                                     showSpotifyLauncher: false,
                                     inlinePopovers: true,
@@ -1107,18 +1034,27 @@ struct ActiveStrengthWorkoutView: View {
                                         ? { showingStrengthAudioCoachSettings = true }
                                         : nil
                                 )
+                                if canAskCoach {
+                                    ATHLTHVoiceCoachLauncher { showingVoiceCoach = true }
+                                }
                                 Spacer(minLength: 0)
                             }
                         } else if workout.captureDevice == .iPhone {
-                            Button {
-                                showingStrengthAudioCoachSettings = true
-                            } label: {
-                                Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
-                                      systemImage: "slider.horizontal.3")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            HStack(spacing: 9) {
+                                if canAskCoach {
+                                    ATHLTHVoiceCoachLauncher { showingVoiceCoach = true }
+                                    Spacer(minLength: 0)
+                                }
+                                Button {
+                                    showingStrengthAudioCoachSettings = true
+                                } label: {
+                                    Label(ATHLTHLocalization.choose(english: "Coach settings", norwegian: "Coach-innstillinger"),
+                                          systemImage: "slider.horizontal.3")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -1236,13 +1172,9 @@ struct ActiveStrengthWorkoutView: View {
                 active: strength.activeWorkout != nil && !finishInProgress && presentedCompletedWorkoutID == nil,
                 obstructed: showingLiveAddActions || showingFinishConfirmation || showingExerciseLibrary ||
                     showingAppendWorkout || showingAIExercisePlanner || showingQuickAISuggestion ||
-                    pendingExercise != nil || editingSetResult != nil || showingExerciseSwap ||
-                    showingExerciseGroupBuilder || showingExerciseRestEditor || showingPlateCalculator ||
+                    pendingExercise != nil || editingSetResult != nil || plateCalculator != nil ||
                     editingBarMass != nil || showingLiveExerciseHistory || showingWorkoutReview || activeSummaryWorkoutID == strength.activeWorkout?.id && activeSummaryWorkoutID != nil ||
-                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingTrainingPlacePicker ||
-                    showingOmitRemainingSetsConfirmation || showingSkipCurrentSetConfirmation ||
-                    showingExerciseInstructions || showingNextExerciseDetails ||
-                    strength.currentTimedSetCountdown != nil ||
+                    showingExerciseQueue || showingStrengthAudioCoachSettings || showingVoiceCoach || showingExerciseInstructions || strength.currentTimedSetCountdown != nil ||
                     strength.currentExercise?.isEmbeddedRunningInterval == true,
                 interval: 1
             ) { now in
@@ -2735,11 +2667,11 @@ struct ActiveStrengthWorkoutView: View {
             return health.canWriteWorkouts
                 ? ATHLTHLocalization.choose(
                     english: "Your workout is saved in ATHLTH and also sent to Apple Health when available.",
-                    norwegian: "Økten lagres i ATHLTH og sendes også til Apple Helse når det er tilgjengelig."
+                    norwegian: "Økten lagres i ATHLTH og sendes også til Apple Health når det er tilgjengelig."
                 )
                 : ATHLTHLocalization.choose(
                     english: "Your workout is saved in ATHLTH. Apple Health requires write permission.",
-                    norwegian: "Økten lagres i ATHLTH. Apple Helse krever skrivetilgang."
+                    norwegian: "Økten lagres i ATHLTH. Apple Health krever skrivetilgang."
                 )
         }
     }
@@ -7028,26 +6960,20 @@ struct ActiveStrengthWorkoutView: View {
                 }
 
                 if let bar = currentBarWeightKilograms {
-                    HStack(spacing: 5) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "Plates + bar", norwegian: "Skiver + stang"
-                        ))
-                        Spacer(minLength: 0)
-                        Text(
-                            "\(formatWeight(draftPlateWeightBinding.wrappedValue)) + " +
-                            "\(formatWeight(bar)) = " +
-                            "\(formatWeight(strength.draftWeightKilograms)) kg"
+                    StrengthPlatesPerSideButton(
+                        totalKilograms: strength.draftWeightKilograms,
+                        barKilograms: bar,
+                        availablePlates: availablePlates
+                    ) {
+                        guard let set = strength.currentSet else { return }
+                        plateCalculator = StrengthPlateCalculatorTarget(
+                            exerciseID: exercise.id, setID: set.id,
+                            exerciseName: exercise.exercise.displayName,
+                            totalKilograms: strength.draftWeightKilograms,
+                            barKilograms: bar
                         )
-                        .monospacedDigit()
                     }
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .accessibilityLabel(
-                        ATHLTHLocalization.choose(
-                            english: "Total load including bar, \(formatWeight(strength.draftWeightKilograms)) kilograms",
-                            norwegian: "Total belastning med stang, \(formatWeight(strength.draftWeightKilograms)) kilo"
-                        )
-                    )
+                    .onAppear { availablePlates = strength.availablePlates }
                 }
 
                 // Show the current execution group inside the fixed
@@ -11140,450 +11066,6 @@ private struct StrengthExerciseGroupBuilderView: View {
     }
 }
 
-private struct StrengthExerciseRestEditorView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let exercise: StrengthExerciseLog
-    let fallbackSeconds: Int
-    let onSave: (Int) -> Void
-
-    @State private var seconds: Int
-
-    init(
-        exercise: StrengthExerciseLog,
-        fallbackSeconds: Int,
-        onSave: @escaping (Int) -> Void
-    ) {
-        self.exercise = exercise
-        self.fallbackSeconds =
-            fallbackSeconds
-        self.onSave = onSave
-
-        _seconds = State(
-            initialValue:
-                exercise.restSecondsOverride ??
-                exercise.sets.first(
-                    where: {
-                        !$0.isCompleted
-                    }
-                )?.restSeconds ??
-                fallbackSeconds
-        )
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(
-                    exercise.exercise.displayName
-                ) {
-                    Stepper(
-                        value: $seconds,
-                        in: 0...600,
-                        step: 15
-                    ) {
-                        HStack {
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english: "Rest",
-                                    norwegian: "Hvile"
-                                )
-                            )
-                            Spacer()
-                            Text(
-                                seconds == 0
-                                    ? ATHLTHLocalization.choose(
-                                        english: "None",
-                                        norwegian: "Ingen"
-                                    )
-                                    : "\(seconds) s"
-                            )
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                Section {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "This overrides the workout default for the remaining sets of this exercise.",
-                            norwegian:
-                                "Dette overstyrer standard hviletid for de resterende settene i denne øvelsen."
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle(
-                ATHLTHLocalization.choose(
-                    english: "Exercise Rest",
-                    norwegian: "Hvile for øvelsen"
-                )
-            )
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(
-                    placement:
-                        .cancellationAction
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Cancel",
-                            norwegian: "Avbryt"
-                        )
-                    ) {
-                        dismiss()
-                    }
-                }
-
-                ToolbarItem(
-                    placement:
-                        .confirmationAction
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Save",
-                            norwegian: "Lagre"
-                        )
-                    ) {
-                        onSave(seconds)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct StrengthPlateCalculatorView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var targetWeight:
-        Double
-    @State private var barWeight: Double = 20
-    var onBarWeightChange: ((Double) -> Void)? = nil
-
-    private let plates:
-        [Double] = [
-            25,
-            20,
-            15,
-            10,
-            5,
-            2.5,
-            1.25,
-            0.5
-        ]
-    @State private var availablePlates:
-        Set<Double>
-
-    init(
-        targetWeightKilograms: Double,
-        initialBarWeightKilograms: Double = 20,
-        onBarWeightChange: ((Double) -> Void)? = nil
-    ) {
-        self.onBarWeightChange = onBarWeightChange
-        _barWeight = State(initialValue: initialBarWeightKilograms)
-        _targetWeight = State(
-            initialValue:
-                max(
-                    targetWeightKilograms,
-                    0
-                )
-        )
-        _availablePlates = State(
-            initialValue:
-                Set([
-                    25,
-                    20,
-                    15,
-                    10,
-                    5,
-                    2.5,
-                    1.25
-                ])
-        )
-    }
-
-    private var plateResult:
-        (
-            plates:
-                [(Double, Int)],
-            loaded: Double,
-            remainder: Double
-        ) {
-        guard targetWeight >=
-                barWeight
-        else {
-            return (
-                [],
-                barWeight,
-                targetWeight -
-                    barWeight
-            )
-        }
-
-        var remaining =
-            (targetWeight - barWeight) /
-            2
-        var result:
-            [(Double, Int)] = []
-
-        for plate in plates
-        where availablePlates.contains(plate) {
-            let count =
-                Int(
-                    floor(
-                        (
-                            remaining +
-                            0.0001
-                        ) / plate
-                    )
-                )
-
-            if count > 0 {
-                result.append(
-                    (plate, count)
-                )
-                remaining -=
-                    Double(count) *
-                    plate
-            }
-        }
-
-        let perSide =
-            result.reduce(0.0) {
-                partial,
-                item in
-                partial +
-                    item.0 *
-                    Double(item.1)
-            }
-
-        return (
-            result,
-            barWeight +
-                perSide * 2,
-            remaining * 2
-        )
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(
-                    ATHLTHLocalization.choose(
-                        english: "Target",
-                        norwegian: "Mål"
-                    )
-                ) {
-                    Stepper(
-                        value: $targetWeight,
-                        in: 0...500,
-                        step: 0.5
-                    ) {
-                        HStack {
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english: "Total weight",
-                                    norwegian: "Totalvekt"
-                                )
-                            )
-                            Spacer()
-                            Text(
-                                "\(targetWeight, specifier: "%.1f") kg"
-                            )
-                            .monospacedDigit()
-                        }
-                    }
-
-                    Picker(
-                        ATHLTHLocalization.choose(
-                            english: "Bar",
-                            norwegian: "Stang"
-                        ),
-                        selection: $barWeight
-                    ) {
-                        ForEach([0.0, 5.0, 10.0, 15.0, 20.0, 25.0],
-                                id: \.self) { kg in
-                            Text(String(format: "%.0f kg", kg))
-                                .tag(kg)
-                        }
-                    }
-                    .onChange(of: barWeight) { _, selected in
-                        onBarWeightChange?(selected)
-                    }
-                }
-
-                Section(
-                    ATHLTHLocalization.choose(
-                        english: "Available plates",
-                        norwegian: "Tilgjengelige skiver"
-                    )
-                ) {
-                    ForEach(
-                        plates,
-                        id: \.self
-                    ) { plate in
-                        Toggle(
-                            "\(plate, specifier: "%g") kg",
-                            isOn:
-                                Binding(
-                                    get: {
-                                        availablePlates
-                                            .contains(
-                                                plate
-                                            )
-                                    },
-                                    set: {
-                                        enabled in
-                                        if enabled {
-                                            availablePlates
-                                                .insert(
-                                                    plate
-                                                )
-                                        } else {
-                                            availablePlates
-                                                .remove(
-                                                    plate
-                                                )
-                                        }
-                                    }
-                                )
-                        )
-                    }
-                }
-
-                Section(
-                    ATHLTHLocalization.choose(
-                        english: "Load each side",
-                        norwegian: "Legg på hver side"
-                    )
-                ) {
-                    if targetWeight <
-                        barWeight {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Target is lighter than the selected bar.",
-                                norwegian:
-                                    "Målvekten er lavere enn valgt stang."
-                            )
-                        )
-                        .foregroundStyle(.secondary)
-                    } else if
-                        plateResult.plates
-                            .isEmpty {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Bar only",
-                                norwegian:
-                                    "Kun stang"
-                            )
-                        )
-                    } else {
-                        ForEach(
-                            Array(
-                                plateResult.plates
-                                    .enumerated()
-                            ),
-                            id: \.offset
-                        ) { _, item in
-                            HStack {
-                                Text(
-                                    "\(item.0, specifier: "%g") kg"
-                                )
-                                Spacer()
-                                Text(
-                                    "× \(item.1)"
-                                )
-                                .font(
-                                    .headline
-                                        .monospacedDigit()
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    HStack {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english: "Loaded weight",
-                                norwegian: "Lastet vekt"
-                            )
-                        )
-                        Spacer()
-                        Text(
-                            "\(plateResult.loaded, specifier: "%.1f") kg"
-                        )
-                        .font(
-                            .headline
-                                .monospacedDigit()
-                        )
-                    }
-
-                    if abs(
-                        plateResult.remainder
-                    ) > 0.01 {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    String(
-                                        format:
-                                            "Closest load with the available standard plates. Difference: %.1f kg.",
-                                        abs(
-                                            plateResult
-                                                .remainder
-                                        )
-                                    ),
-                                norwegian:
-                                    String(
-                                        format:
-                                            "Nærmeste last med tilgjengelige standardskiver. Forskjell: %.1f kg.",
-                                        abs(
-                                            plateResult
-                                                .remainder
-                                        )
-                                    )
-                            )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .navigationTitle(
-                ATHLTHLocalization.choose(
-                    english: "Plate Calculator",
-                    norwegian: "Skivekalkulator"
-                )
-            )
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(
-                    placement:
-                        .confirmationAction
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Done",
-                            norwegian: "Ferdig"
-                        )
-                    ) {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-
 /// Small exercise artwork reuses the exercise database instead of shipping
 /// an extra image. A fallback makes offline sessions equally navigable.
 private struct StrengthQueueArtwork: View {
@@ -12442,7 +11924,12 @@ private struct StrengthActiveExerciseQueueView: View {
                                             )
                                             if !set.isResolved {
                                                 Button {
-                                                    pendingSetEditor = StrengthQueueSetEdit(exerciseID: exercise.id, set: set)
+                                                    pendingSetEditor = StrengthQueueSetEdit(
+                                                        exerciseID: exercise.id, set: set,
+                                                        setsSharingRest: StrengthWorkoutStore.setsSharingRest(
+                                                            with: set.id, in: exercise
+                                                        ).count
+                                                    )
                                                 } label: {
                                                     Image(systemName: "slider.horizontal.3")
                                                         .frame(width: 40, height: 44)
@@ -12703,9 +12190,10 @@ private struct StrengthActiveExerciseQueueView: View {
             }
         }
         .sheet(item: $pendingSetEditor) { target in
-            StrengthQueueSetEditor(target: target) { reps, duration, weight, rest, resistance in
+            StrengthQueueSetEditor(target: target) { reps, duration, weight, rest, resistance, restForAll in
                 if !strength.updatePendingStrengthSet(exerciseID: target.exerciseID, setID: target.set.id,
-                    reps: reps, duration: duration, weight: weight, rest: rest, resistance: resistance) {
+                    reps: reps, duration: duration, weight: weight, rest: rest, resistance: resistance,
+                    restForRemainingSets: restForAll) {
                     showingEditFailure = true
                 }
                 pendingSetEditor = nil
@@ -12860,6 +12348,8 @@ private struct StrengthActiveExerciseQueueView: View {
 private struct StrengthQueueSetEdit: Identifiable {
     let exerciseID: UUID
     let set: StrengthSetLog
+    /// How many sets that are not done yet can take the same rest.
+    let setsSharingRest: Int
     var id: UUID { self.set.id }
 }
 
@@ -12911,14 +12401,15 @@ private struct StrengthQueueBatchPicker: View {
 private struct StrengthQueueSetEditor: View {
     @Environment(\.dismiss) private var dismiss
     let target: StrengthQueueSetEdit
-    let onSave: (Int?, Int?, Double?, Int, Int?) -> Void
+    let onSave: (Int?, Int?, Double?, Int, Int?, Bool) -> Void
     @State private var reps: Int
     @State private var duration: Int
     @State private var weight: Double
     @State private var rest: Int
     @State private var resistance: Int
+    @State private var restForRemainingSets = false
 
-    init(target: StrengthQueueSetEdit, onSave: @escaping (Int?, Int?, Double?, Int, Int?) -> Void) {
+    init(target: StrengthQueueSetEdit, onSave: @escaping (Int?, Int?, Double?, Int, Int?, Bool) -> Void) {
         self.target = target
         self.onSave = onSave
         _reps = State(initialValue: min(max(target.set.plannedReps ?? 8, 1), 1000))
@@ -12943,7 +12434,20 @@ private struct StrengthQueueSetEditor: View {
                 } else if target.set.resolvedLoadKind == .resistanceLevel {
                     Stepper(ATHLTHLocalization.choose(english: "Resistance: \(resistance)", norwegian: "Motstand: \(resistance)"), value: $resistance, in: 1...10)
                 }
-                Stepper(ATHLTHLocalization.choose(english: "Rest: \(rest) sec", norwegian: "Pause: \(rest) sek"), value: $rest, in: 0...600)
+                Section {
+                    Stepper(ATHLTHLocalization.choose(english: "Rest: \(rest) sec", norwegian: "Pause: \(rest) sek"), value: $rest, in: 0...600, step: 15)
+                    if target.setsSharingRest > 1 {
+                        Toggle(ATHLTHLocalization.choose(english: "Use for the remaining sets", norwegian: "Bruk på resten av settene"), isOn: $restForRemainingSets)
+                            .tint(ATHLTHPlanDesign.accentInk)
+                    }
+                } footer: {
+                    if target.setsSharingRest > 1 {
+                        Text(ATHLTHLocalization.choose(
+                            english: "Changes the rest for the \(target.setsSharingRest) sets of this exercise that are not done yet. Weight and reps stay the same.",
+                            norwegian: "Endrer pausen for de \(target.setsSharingRest) settene i øvelsen som ikke er gjort ennå. Vekt og repetisjoner blir som før."
+                        ))
+                    }
+                }
             }
             .navigationTitle(ATHLTHLocalization.choose(english: "Edit set", norwegian: "Rediger sett"))
             .navigationBarTitleDisplayMode(.inline)
@@ -12953,7 +12457,7 @@ private struct StrengthQueueSetEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
-                        onSave(reps, duration, weight, rest, resistance)
+                        onSave(reps, duration, weight, rest, resistance, restForRemainingSets)
                     }
                 }
             }

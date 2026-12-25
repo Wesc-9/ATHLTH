@@ -99,12 +99,6 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
         XCTAssertEqual(ATHLTHDirectMessageDisplayPolicy.visibleCount(requested: 50, available: 300), 50)
     }
 
-    func testNewMessageDoesNotInterruptReadingOlderHistory() {
-        XCTAssertFalse(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: false, ownSend: false))
-        XCTAssertTrue(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: true, ownSend: false))
-        XCTAssertTrue(ATHLTHDirectMessageDisplayPolicy.shouldFollowLatest(wasNearBottom: false, ownSend: true))
-    }
-
     func testInboxOnlyHydratesWorkoutReconciliationPayloads() {
         func row(_ kind: String?, version: Int, deleted: Bool = false) -> DirectMessageRecord {
             DirectMessageRecord(id: UUID(), conversationID: UUID(), senderID: UUID(),
@@ -134,7 +128,6 @@ final class ATHLTHDirectMessageDeliveryTests: XCTestCase {
         XCTAssertNotEqual(message().id, message().id)
     }
 }
-
 
 final class ATHLTHDirectMessagePresentationTests: XCTestCase {
     private func row(sender: UUID, recipient: UUID, thread: UUID, at: Date,
@@ -180,7 +173,6 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.groups(original, reply))
     }
 
-
     func testReplyGestureRejectsVerticalDiagonalAndLeftPansBeforeRecognition() {
         let policy = ATHLTHDirectMessagePresentationPolicy.self
         XCTAssertFalse(policy.canBeginReplyPan(x: 0, y: 500))
@@ -204,7 +196,6 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.workoutEventsChanged([first, workout], [first]))
     }
 
-
     func testIncomingUpdatesDoNotTakeOverAnActiveScroll() {
         let policy = ATHLTHDirectMessagePresentationPolicy.self
         XCTAssertFalse(policy.shouldFollowDuringUpdate(nearBottom: true, ownSend: false, scrolling: true))
@@ -222,7 +213,6 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertTrue(ATHLTHDirectMessagePresentationPolicy.cardEventsChanged([workout], [workout, proposal]))
     }
 
-
     func testCachedConversationRequiresAcceptedMatchingParticipantsAndContent() {
         let a = UUID(), b = UUID(), now = Date()
         func thread(_ status: DirectMessageRequestStatus) -> DirectConversationRecord {
@@ -236,7 +226,6 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertFalse(policy.canOpenCachedConversation(thread(.accepted), owner: UUID(), friend: b, hasMessages: true))
     }
 
-
     func testReactionProjectionDoesNotMergeReactedMessages() {
         let a = UUID(), b = UUID(), thread = UUID(), now = Date()
         var message = row(sender: a, recipient: b, thread: thread, at: now)
@@ -249,5 +238,4 @@ final class ATHLTHDirectMessagePresentationTests: XCTestCase {
         XCTAssertFalse(ATHLTHDirectMessagePresentationPolicy.cardEventsChanged([message], [next]))
         XCTAssertFalse(row(sender: a, recipient: b, thread: thread, at: now, kind: "workout", version: 3).supportsReactions)
     }
-
 }

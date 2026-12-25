@@ -87,7 +87,6 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
             from: JSONEncoder().encode(consent)), consent)
     }
 
-
     func testLobbyWaitingNamesDependOnStage() {
         var marker = ATHLTHLobbyTrackMarker(id: UUID(), name: "Guest", profile: nil, accepted: true)
         XCTAssertFalse(marker.waiting(for: .waitingAcceptance))
@@ -181,7 +180,6 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
             senderID: action.senderID, recipientID: action.recipientID, kind: "clock", payload: action.payload, status: "pending")
         XCTAssertFalse(pending.clockCanBeReplaced(at: now.addingTimeInterval(100)))
     }
-
 
     func testSharedCardioBoundaryRequiresMatchingCompletedStageAndMeasuredDistance() throws {
         let warm = WatchRunningWorkoutStep(id: UUID(), title: "Warmup", measure: .distance,
@@ -621,22 +619,6 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(SocialWorkoutProgress.counted(planned: ["a", "a", "b"], completed: Set(["a"]))?.total, 2)
     }
 
-    func testRemoteSessionCanChooseSynchronizedStart() throws {
-        var payload = SocialWorkoutInvitePayload(
-            workout: workout(kind: .running),
-            participationMode: .remote
-        )
-        // Older remote invitations without an explicit field retain
-        // independent starts. Newly approved ones choose false.
-        XCTAssertTrue(payload.resolvedStartIndependently)
-        payload.startIndependently = false
-        let restored = try JSONDecoder().decode(
-            SocialWorkoutInvitePayload.self,
-            from: JSONEncoder().encode(payload)
-        )
-        XCTAssertFalse(restored.resolvedStartIndependently)
-    }
-
     @MainActor
     func testInvitationDoesNotExposePersonalPaceOrGhostTarget() {
         var source = workout(kind: .running)
@@ -662,7 +644,6 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertEqual(ATHLTHGhostPaceTimeConversion.targetDuration(paceText: ATHLTHLobbyGoalLine.pace(330), distanceKilometers: 4), 1320)
         XCTAssertNil(ATHLTHGhostPaceTimeConversion.targetDuration(paceText: "–", distanceKilometers: 4))
     }
-
 
     func testRoomPresenceRejectsStaleFutureAndUnknownStatus() {
         let now = Date(timeIntervalSince1970: 10000)
@@ -729,7 +710,6 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertTrue(decoded.ghostEnabled)
     }
 
-
     func testSharedPaceProposalRequiresOnlyOtherAthleteResponse() {
         let owner = UUID(), partner = UUID()
         let first = ATHLTHLobbyPaceProposal(revision: 1, actorID: owner, proposerID: owner, action: "propose", secondsPerKm: 330)
@@ -743,14 +723,12 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertFalse(accepted.needsResponse(from: partner))
     }
 
-
     func testLobbyPaceGateAllowsOnlyResolvedCoordinatedStart() {
         XCTAssertTrue(ATHLTHLobbyPaceGate.ready.permitsCoordinatedStart)
         XCTAssertFalse(ATHLTHLobbyPaceGate.waitingShared.permitsCoordinatedStart)
         XCTAssertFalse(ATHLTHLobbyPaceGate.waitingPersonal.permitsCoordinatedStart)
         XCTAssertFalse(ATHLTHLobbyPaceGate.unavailable.permitsCoordinatedStart)
     }
-
 
     func testRouteFreeLobbyGhostUsesOriginalWorkoutAndPrivateOptIn() {
         var original = workout(kind: .running)
@@ -780,7 +758,6 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertNil(snapshot.targetPaceSecondsPerKilometer)
     }
 
-
     func testLobbyApprovalSummaryCountsOutstandingTopics() {
         let pending = ATHLTHLobbyApprovalSummary(workoutApproved: true, dateResolved: true,
             needsPaceResponse: true, paceResolved: false)
@@ -798,9 +775,7 @@ final class TrainTogetherLiveDraftTests: XCTestCase {
         XCTAssertNil(ATHLTHLobbyPaceComparisonRow.reportedAverage(distanceMeters: 5000, elapsedSeconds: .infinity))
         XCTAssertNil(ATHLTHLobbyPaceComparisonRow.reportedAverage(distanceMeters: nil, elapsedSeconds: 1500))
     }
-
 }
-
 
 final class ATHLTHSharedLobbyPresentationPolicyTests: XCTestCase {
     func testCheckInAutomaticVisibilityDoesNotPrecedeApprovalOrArrivalWindow() {

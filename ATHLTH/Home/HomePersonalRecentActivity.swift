@@ -433,37 +433,6 @@ enum HomePersonalWorkoutCatalog {
     }
 }
 
-// Only immutable identifiers and timestamps leave the main actor. No
-// SocialStore, HealthKit objects or private route artwork cross this boundary.
-struct HomeRecentFollowingCandidate: Sendable {
-    let index: Int
-    let date: Date
-    let sessionID: UUID?
-}
-
-enum HomeRecentFollowingSelection {
-    static func indices(
-        _ candidates: [HomeRecentFollowingCandidate],
-        excluding ownSessionIDs: Set<UUID>,
-        limit: Int
-    ) -> [Int] {
-        guard limit > 0 else { return [] }
-        var seen = ownSessionIDs
-        var selected: [Int] = []
-        // Original feed order breaks ties, as in the stable newest-first sort.
-        let ordered = candidates.sorted {
-            $0.date == $1.date ? $0.index < $1.index : $0.date > $1.date
-        }
-        for candidate in ordered {
-            if let sessionID = candidate.sessionID,
-               !seen.insert(sessionID).inserted { continue }
-            selected.append(candidate.index)
-            if selected.count == limit { break }
-        }
-        return selected
-    }
-}
-
 @MainActor
 private enum HomeActivityStreamBuilder {
     /// Group by the authoritative shared session ID, never by approximate
@@ -1920,68 +1889,6 @@ struct HomePersonalRecentActivitySection: View {
 
 }
 
-/// Published workout IDs do not necessarily equal HealthKit UUIDs.
-/// Keep this mapping shared across running, strength and phone recording.
-enum HomeSocialWorkoutIdentity {
-    /// Build once for the current authorized feed; store only positions,
-    /// not another copy of every post, image, comment or reaction.
-    struct Index {
-        private var positions: [String: Int] = [:]
-
-        init(feed: [SocialFeedItem], ownerID: UUID?) {
-            guard let ownerID else { return }
-            for (offset, item) in feed.enumerated()
-            where item.activity.actorID == ownerID && item.activity.kind == "workout" {
-                if let metadataID = item.activity.metadata?["workout_id"]?.lowercased(),
-                   positions[metadataID] == nil {
-                    positions[metadataID] = offset
-                }
-                if let key = item.activity.eventKey?.lowercased() {
-                    let prefix = key.hasPrefix("strength-workout-") ? "strength-workout-" : "workout-"
-                    if key.hasPrefix(prefix) {
-                        let id = String(key.dropFirst(prefix.count))
-                        if positions[id] == nil { positions[id] = offset }
-                    }
-                }
-            }
-        }
-
-        func first(matching workoutIDs: Set<String>, in feed: [SocialFeedItem]) -> SocialFeedItem? {
-            guard let position = workoutIDs.compactMap({ positions[$0] }).min(),
-                  feed.indices.contains(position) else { return nil }
-            return feed[position]
-        }
-    }
-
-    static func allIDs(
-        visibleWorkoutID: UUID,
-        originalStrengthID: UUID?,
-        originalPhoneID: UUID?
-    ) -> Set<String> {
-        Set([visibleWorkoutID, originalStrengthID, originalPhoneID]
-            .compactMap { $0?.uuidString.lowercased() })
-    }
-
-    static func matches(
-        item: SocialFeedItem,
-        ownerID: UUID?,
-        workoutIDs: Set<String>
-    ) -> Bool {
-        guard item.activity.actorID == ownerID,
-              item.activity.kind == "workout" else { return false }
-        if let metadataID = item.activity.metadata?["workout_id"]?.lowercased(),
-           workoutIDs.contains(metadataID) { return true }
-        guard let eventKey = item.activity.eventKey?.lowercased() else {
-            return false
-        }
-        return workoutIDs.contains {
-            eventKey == "workout-\($0)" ||
-            eventKey == "strength-workout-\($0)"
-        }
-    }
-}
-
-
 
 private struct HomeCompactActivityEngagementRow:
     View {
@@ -2579,9 +2486,7 @@ private enum HomeRecentCardFormat {
 }
 
 
-
 // MARK: - Following cards
-
 
 
 private enum HomeFollowingWorkoutPresentation {
@@ -4798,56 +4703,8 @@ private struct HomeActivityCommentsSheet: View {
     }
 }
 
-// MARK: - Following history card
-
-/// Empty muscle data should never render an inactive two-body atlas.
-/// Shared by personal workouts and workouts in the activity feed.
-enum HomeStrengthArtworkPolicy {
-    static func usesFallbackPhoto(
-        _ profile: StrengthMuscleProfile
-    ) -> Bool {
-        profile.activations.isEmpty
-    }
-}
 
 // MARK: - Strength visual without recorded muscle groups
-
-/// The photographic strength card is an empty-muscle-data state only.
-/// When there are resolved muscle activations we keep the original muscle
-/// atlas, including its colors, labels and workout-specific highlights.
-enum HomeStrengthRecentCardMetrics {
-    static func showsPhoto(for profile: StrengthMuscleProfile) -> Bool {
-        HomeStrengthArtworkPolicy.usesFallbackPhoto(profile)
-    }
-
-    static func durationText(_ seconds: TimeInterval) -> String? {
-        guard seconds.isFinite, seconds > 0 else { return nil }
-        let minutes = max(1, Int((seconds / 60).rounded()))
-        return "\(minutes) min"
-    }
-
-    static func detailText(
-        exerciseCount: Int?, completedSetCount: Int?
-    ) -> String? {
-        let exercises = exerciseCount.flatMap { $0 > 0 ? $0 : nil }
-        let sets = completedSetCount.flatMap { $0 > 0 ? $0 : nil }
-
-        let exerciseText = exercises.map {
-            ATHLTHLocalization.format(
-                english: "%d exercises",
-                norwegian: "%d øvelser",
-                $0
-            )
-        }
-        let setText = sets.map {
-            ATHLTHLocalization.format(
-                english: "%d sets", norwegian: "%d sett", $0
-            )
-        }
-        let values = [exerciseText, setText].compactMap { $0 }
-        return values.isEmpty ? nil : values.joined(separator: " · ")
-    }
-}
 
 // Home must never render anatomy or create a map merely because a card
 // becomes visible. Reuse the existing bundled gym photo behind the metric overlay.

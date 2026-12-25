@@ -164,7 +164,7 @@ struct ATHLTHAudioCoachSettingsView: View {
                         if activity != .running { SettingsDivider() }
                         NavigationLink {
                             ATHLTHAudioCoachGlobalEditorView(standardActivity: activity)
-                                .navigationTitle("Audio Coach · " + activity.title)
+                                .navigationTitle("Audio Coach" + " · " + activity.title)
                                 .navigationBarTitleDisplayMode(.inline)
                         } label: {
                             PremiumSettingsRow(icon: activity.symbol,

@@ -48,6 +48,20 @@ enum StrengthBarWeightPreferences {
             defaultMass(userID: userID)
     }
 
+    /// The plates this athlete's gym has. Synced with the account.
+    static func availablePlates(userID: UUID?) -> Set<Double> {
+        guard let userID, let saved = AccountLocalStorage.read(
+            [Double].self, name: "strengthAvailablePlatesV1", userID: userID
+        ) else { return StrengthPlateLoading.standardPlates }
+        return Set(saved).intersection(StrengthPlateLoading.allPlates)
+    }
+
+    static func setAvailablePlates(_ plates: Set<Double>, userID: UUID) {
+        AccountLocalStorage.write(
+            plates.sorted(by: >), name: "strengthAvailablePlatesV1", userID: userID
+        )
+    }
+
     static func setExerciseMass(
         _ kilograms: Double?,
         for exercise: String,

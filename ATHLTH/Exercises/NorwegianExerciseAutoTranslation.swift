@@ -66,8 +66,6 @@ final class NorwegianExerciseAutoTranslation: ObservableObject {
             .joined()
     }
 
-    var cachedStringCount: Int { translatedValues.count }
-
     /// Translate only strings absent from the cache, in small batches to
     /// avoid stalling the exercise list or keeping long texts resident.
     /// Failures preserve English originals; no guessed technique is shown.

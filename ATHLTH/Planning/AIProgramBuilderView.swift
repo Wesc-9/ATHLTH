@@ -384,7 +384,6 @@ struct AIProgramBuilderView: View {
 
     @State private var coachPreviewWeek = 1
     @State private var coachSavedPlan: TrainingPlan?
-    @State private var showingCoachGoalCreator = false
     @State private var coachGoalIDsBeforeCreation: Set<UUID> = []
     private var isStandaloneCoachJourney: Bool {
         mode == .generate && seed == nil
@@ -1032,16 +1031,6 @@ struct AIProgramBuilderView: View {
                 if singleTrainingPlace != place { singleGymEquipment = [] }
                 singleTrainingPlace = place
             }.environmentObject(session)
-        }
-        .sheet(isPresented: $showingCoachGoalCreator, onDismiss: {
-            if let created = goalStore.activeGoals.first(where: {
-                !coachGoalIDsBeforeCreation.contains($0.id) && $0.status == .active
-            }) {
-                selectedGoalIDs.insert(created.id)
-            }
-            coachGoalIDsBeforeCreation.removeAll()
-        }) {
-            GoalCreationView()
         }
         .sheet(item: $editingDraftWorkout.keepingPresentedItemWhenInactive(scenePhase)) { selection in
             if let draft = preview,
@@ -3088,8 +3077,8 @@ struct AIProgramBuilderView: View {
                     .tint(ATHLTHTrainDesign.bronze)
 
                     Text(ATHLTHLocalization.choose(
-                        english: "Sharing is optional and off by default. Without consent, ATHLTH Coach cannot tailor a plan to undisclosed injuries. ATHLTH Coach cannot guarantee medical safety; review your plan before training.",
-                        norwegian: "Deling er frivillig og av som standard. Uten samtykke kan ATHLTH Coach ikke tilpasse planen til skader som ikke er delt. ATHLTH Coach kan ikke garantere medisinsk sikkerhet – gjennomgå planen før trening."))
+                        english: "This is optional and off by default. Without consent, ATHLTH Coach cannot take your injuries into account. ATHLTH Coach cannot guarantee medical safety; review your plan before training.",
+                        norwegian: "Dette er frivillig og av som standard. Uten samtykke kan ATHLTH Coach ikke ta hensyn til skadene dine. ATHLTH Coach kan ikke garantere medisinsk sikkerhet – gjennomgå planen før trening."))
                         .font(.caption)
                         .foregroundStyle(ATHLTHTrainDesign.secondary)
                 }
@@ -4231,13 +4220,13 @@ struct AIProgramBuilderView: View {
                 Toggle(isOn: $shareLimitationsWithAI) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(ATHLTHLocalization.choose(
-                            english: "Share training limitations with AI",
-                            norwegian: "Del treningshensyn med AI"
+                            english: "Use training limitations in the suggestion",
+                            norwegian: "Bruk treningshensyn i forslaget"
                         ))
                         .font(.subheadline.weight(.semibold))
                         Text(ATHLTHLocalization.choose(
-                            english: "Optional: these notes may contain sensitive health information. Send them to the AI service only when you enable this choice. Always review suggested workouts.",
-                            norwegian: "Valgfritt: Disse notatene kan inneholde sensitive helseopplysninger. De sendes bare til AI-tjenesten når du aktiverer dette valget. Kontroller alltid øktforslagene."
+                            english: "Optional: these notes may contain health information. Coach uses them on your phone only when you turn this on. Always review suggested workouts.",
+                            norwegian: "Valgfritt: Notatene kan inneholde helseopplysninger. Coach bruker dem på telefonen bare når du slår på dette. Kontroller alltid øktforslagene."
                         ))
                         .font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)

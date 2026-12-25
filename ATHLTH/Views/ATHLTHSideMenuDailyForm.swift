@@ -54,9 +54,11 @@ enum ATHLTHDailyFormSentence {
     }
 }
 
-/// Today's form beside the drawer logo. It takes no extra height, and a tap
-/// explains the number. Health is observed here only, not by the drawer.
+/// Today's form as an ordinary row in the drawer, with the number where the
+/// other rows show their count. A tap explains it. Health is observed here
+/// only, not by the drawer.
 struct ATHLTHSideMenuDailyForm: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var health: HealthKitManager
     @State private var checkIn: RecoverySorenessEntry?
     @State private var loadRatio: Double?
@@ -64,6 +66,7 @@ struct ATHLTHSideMenuDailyForm: View {
     @State private var showingDetails = false
 
     let accountID: UUID
+    let textSize: CGFloat
 
     private var assessment: ATHLTHDailyFormPolicy.Assessment {
         let reliable = TrainTodayOverviewPolicy.reliableReadiness(
@@ -83,26 +86,35 @@ struct ATHLTHSideMenuDailyForm: View {
         let state = current.displayState(measuredState: health.recovery.state)
         let score = current.displayScore
         Button { showingExplanation = true } label: {
-            VStack(spacing: 1) {
-                HStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Image(systemName: "heart")
+                    .font(.system(size: 17, weight: .regular))
+                    .frame(width: 24)
+                Text(title)
+                    .font(.system(size: textSize))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
                     if score != nil {
                         Circle().fill(tint(state)).frame(width: 6, height: 6)
                     }
                     Text(score.map(String.init) ?? "–")
-                        .font(.system(.title3, design: .serif).weight(.semibold))
+                        .font(.system(size: textSize, weight: .semibold))
                         .monospacedDigit()
                 }
-                Text(title)
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHSidebarPalette.muted)
+                .padding(.trailing, 4)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .foregroundStyle(ATHLTHSidebarPalette.ink)
-            .frame(minWidth: 44, minHeight: 44)
+            .foregroundStyle(ATHLTHSidebarPalette.ink.opacity(0.78))
+            .padding(.horizontal, 12)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 46,
+                alignment: .leading
+            )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ATHLTHSideMenuPressStyle())
         .accessibilityLabel(title)
         .accessibilityValue(score.map { "\($0)/100, \(state.title)" }
             ?? ATHLTHLocalization.choose(english: "Not available", norwegian: "Ikke tilgjengelig"))

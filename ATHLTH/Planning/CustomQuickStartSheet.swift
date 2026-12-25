@@ -416,7 +416,7 @@ struct CustomQuickStartSheet: View {
                     }
 
                     if canUseWatch {
-                        DisclosureGroup(tr("Audio coach (optional)", "Lydcoach (valgfritt)")) {
+                        DisclosureGroup(tr("Audio Coach (optional)", "Audio Coach (valgfritt)")) {
                             AudioCoachSetupCard(
                                 draft: $audioCoachDraft,
                                 showRouteOptions: false,

@@ -90,22 +90,11 @@ struct ATHLTHTrainPlanPremiumView: View {
         var id: UUID { workout?.id ?? dayID }
     }
     @State private var editingWorkout: WorkoutEditDestination?
-    private struct WorkoutDestination: Identifiable {
-        let planID: UUID
-        let workout: PlannedSession
-        var id: UUID { workout.id }
-    }
-    @State private var editingTrainingPlaceWorkout: WorkoutDestination?
     @State private var showPlanWeekOverview = true
     @State private var selectedDayID: UUID?
     @State private var selectedWorkoutID: UUID?
     @State private var queuedLaunchPlanID: UUID?
     @State private var queuedLaunchWorkout: PlannedSession?
-    @State private var deletingWorkout: PlannedSession?
-    @State private var deletingPlanID: UUID?
-    @State private var deletingDayID: UUID?
-    @State private var deletingPlanVersion: Int?
-    @State private var deleteError: String?
     @State private var movingWorkout: PlannedSession?
     @State private var movingPlanID: UUID?
     @State private var movingPlanVersion: Int?
@@ -2089,56 +2078,6 @@ struct ATHLTHTrainPlanPremiumView: View {
         .sheet(item: $editingPlan) { item in
             PlanMetadataEditorView(plan: item)
         }
-        .confirmationDialog(
-            tr("Remove planned workout?", "Fjerne planlagt økt?"),
-            isPresented: Binding(
-                get: { deletingWorkout != nil },
-                set: { if !$0 { clearPendingDeletion() } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(tr("Remove workout", "Fjern økten"), role: .destructive) {
-                if let workout = deletingWorkout,
-                   let planID = deletingPlanID,
-                   let dayID = deletingDayID,
-                   let version = deletingPlanVersion {
-                    let removed = session.removePlanStudioWorkout(
-                        planID: planID,
-                        workoutID: workout.id,
-                        dayID: dayID,
-                        expectedVersion: version,
-                        healthWorkouts: health.workouts,
-                        strengthHistory: strength.workoutHistory
-                    )
-                    if !removed {
-                        deleteError = tr(
-                            "The workout could not be removed. The plan may have changed.",
-                            "Økten kunne ikke fjernes. Planen kan ha blitt endret."
-                        )
-                    }
-                }
-                clearPendingDeletion()
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) {
-                clearPendingDeletion()
-            }
-        } message: {
-            Text(tr(
-                "Only the planned workout is removed. Recorded training history is not deleted.",
-                "Bare den planlagte økten fjernes. Registrert treningshistorikk slettes ikke."
-            ))
-        }
-        .alert(
-            tr("Could not remove workout", "Kunne ikke fjerne økten"),
-            isPresented: Binding(
-                get: { deleteError != nil },
-                set: { if !$0 { deleteError = nil } }
-            )
-        ) {
-            Button("OK") { deleteError = nil }
-        } message: {
-            Text(deleteError ?? "")
-        }
         .sheet(item: $movingWorkout, onDismiss: {
             movingPlanID = nil
             movingPlanVersion = nil
@@ -2191,30 +2130,6 @@ struct ATHLTHTrainPlanPremiumView: View {
                 initialFocusedBlockIndex: destination.focusedBlockIndex,
                 initialFocusedExecutionStepIndex: destination.focusedExecutionStepIndex
             )
-        }
-        .sheet(item: $editingTrainingPlaceWorkout) { destination in
-            ATHLTHPlanTrainingPlacePicker(initial: destination.workout.plannedTrainingPlace) { place in
-                guard let day = session.trainingPlan(withID: destination.planID)?
-                    .weeks.flatMap(\.days)
-                    .first(where: { $0.sessions.contains {
-                        $0.id == destination.workout.id
-                    } }) else { return }
-                // A place is selected for the DATE. Keep every unfinished
-                // workout on that day aligned without rewriting workout history.
-                for workout in day.sessions {
-                    guard !session.isPlanSessionSkipped(
-                            planID: destination.planID, sessionID: workout.id),
-                          !session.isPlanSessionCompleted(
-                            planID: destination.planID, sessionID: workout.id,
-                            healthWorkouts: health.workouts,
-                            strengthHistory: strength.workoutHistory)
-                    else { continue }
-                    var updated = workout
-                    updated.plannedTrainingPlace = place
-                    session.updateSession(updated, inPlan: destination.planID)
-                }
-                editingTrainingPlaceWorkout = nil
-            }
         }
         .confirmationDialog(
             trainingPlanPendingDeletion.map {
@@ -2283,13 +2198,6 @@ struct ATHLTHTrainPlanPremiumView: View {
         } message: {
             Text(planManagementError ?? "")
         }
-    }
-
-    private func clearPendingDeletion() {
-        deletingWorkout = nil
-        deletingPlanID = nil
-        deletingDayID = nil
-        deletingPlanVersion = nil
     }
 
     private func beginNewPlanCreation() {
@@ -2648,9 +2556,6 @@ struct ATHLTHTrainPlanPremiumView: View {
     }
 
 
-
-
-
     private func selectPremiumPlanWeek(_ index: Int) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.21)) {
             selectedWeekIndex = index
@@ -2684,12 +2589,6 @@ struct ATHLTHTrainPlanPremiumView: View {
             $0.sessions.contains(where: { !$0.isExplicitRestDay })
         }) ?? week.days.sorted(by: { $0.dayIndex < $1.dayIndex }).first
     }
-
-
-
-
-
-
 
 
     // MARK: - Copy a complete day without discarding scheduled sessions

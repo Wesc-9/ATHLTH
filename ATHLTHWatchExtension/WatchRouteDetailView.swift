@@ -28,7 +28,7 @@ struct WatchRouteDetailView: View {
 
                     Text("Ready on Apple Watch")
                         .font(.system(size: 10))
-                        .foregroundStyle(WatchTheme.muted)
+                        .foregroundStyle(WatchNightTheme.secondary)
                 }
 
                 HStack(spacing: 0) {
@@ -63,24 +63,9 @@ struct WatchRouteDetailView: View {
                     HStack(spacing: 7) {
                         Image(systemName: "play.fill")
                         Text("Start Route")
-                            .font(.system(size: 13, weight: .bold))
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .background(
-                    LinearGradient(
-                        colors: [
-                            WatchTheme.green,
-                            WatchTheme.deepGreen
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+                .buttonStyle(WatchPrimaryButtonStyle())
 
                 if #available(watchOS 26.0, *),
                    let start = coordinates.first,
@@ -97,14 +82,14 @@ struct WatchRouteDetailView: View {
 
                 Text("Run or walk this route with live GPS, heart rate and distance.")
                     .font(.system(size: 9))
-                    .foregroundStyle(WatchTheme.muted)
+                    .foregroundStyle(WatchNightTheme.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 10)
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchNightTheme.canvas.ignoresSafeArea())
         .navigationTitle("Routes")
         .sheet(item: $directionsRequest) { request in
             if #available(watchOS 26.0, *) {
@@ -118,19 +103,19 @@ struct WatchRouteDetailView: View {
         if coordinates.count >= 2 {
             Map {
                 MapPolyline(coordinates: coordinates)
-                    .stroke(WatchTheme.green, lineWidth: 4)
+                    .stroke(WatchNightTheme.accent, lineWidth: 4)
             }
             .frame(height: 120)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(WatchTheme.border, lineWidth: 1)
+                    .stroke(WatchNightTheme.track, lineWidth: 1)
             }
         } else {
             VStack(spacing: 6) {
                 Image(systemName: "map")
                     .font(.title2)
-                    .foregroundStyle(WatchTheme.green)
+                    .foregroundStyle(WatchNightTheme.accent)
 
                 Text("Route unavailable")
                     .font(.caption)
@@ -149,7 +134,7 @@ struct WatchRouteDetailView: View {
         VStack(spacing: 3) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(WatchTheme.green)
+                .foregroundStyle(WatchNightTheme.accent)
 
             Text(value)
                 .font(.system(size: 12, weight: .bold))
@@ -159,7 +144,7 @@ struct WatchRouteDetailView: View {
 
             Text(label)
                 .font(.system(size: 8))
-                .foregroundStyle(WatchTheme.muted)
+                .foregroundStyle(WatchNightTheme.secondary)
         }
         .frame(maxWidth: .infinity)
     }

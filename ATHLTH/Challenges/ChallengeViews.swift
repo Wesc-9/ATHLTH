@@ -850,7 +850,6 @@ struct ChallengeCreationView: View {
     // Direct challenges are participant-only until an athlete explicitly
     // publishes a completed result to their own activity feed.
     @State private var visibility: ProfileVisibility = .privateOnly
-    @State private var shareToCommunity = false
     @State private var creatingChallenge = false
     @State private var createError: String?
     @State private var showingInvitePicker = false
@@ -4393,8 +4392,6 @@ struct ChallengeCreationView: View {
     }
 
 
-
-
     private var creationIsValid: Bool {
         guard !creatingChallenge else {
             return false
@@ -5177,14 +5174,6 @@ struct ChallengeCreationView: View {
     }
 
 
-
-
-
-
-
-
-
-
     private var scoringOptions: [ATHLTHChallengeScoring] {
         switch sport {
         case .running, .walking:
@@ -5195,7 +5184,6 @@ struct ChallengeCreationView: View {
             return [.heartRateZoneTime]
         }
     }
-
 
 
     private var selectedRoute: TrainingRoute? {
@@ -6017,31 +6005,6 @@ struct ChallengeCreationView: View {
                 )
             )
         )
-    }
-
-
-    private func numberField(
-        title: String,
-        suffix: String,
-        value: Binding<Double>
-    ) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            TextField(
-                "0",
-                value: value,
-                format: .number.precision(.fractionLength(0...3))
-            )
-            .keyboardType(.decimalPad)
-            .multilineTextAlignment(.trailing)
-            .frame(width: 100)
-
-            Text(suffix)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
-        .challengeCard()
     }
 
 
@@ -9390,25 +9353,6 @@ private func challengeDuration(_ value: TimeInterval) -> String {
 }
 
 private extension View {
-    func challengeCard() -> some View {
-        self
-            .background(
-                LinearGradient(
-                    colors: [Color.white, ChallengePlanTheme.soft.opacity(0.55)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: ChallengePlanTheme.radius,
-                                     style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: ChallengePlanTheme.radius,
-                                 style: .continuous)
-                    .stroke(ChallengePlanTheme.line, lineWidth: 0.8)
-            }
-            .shadow(color: .black.opacity(0.035), radius: 9, y: 4)
-    }
-
 }
 
 private extension Double {

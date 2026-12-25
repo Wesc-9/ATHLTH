@@ -85,7 +85,6 @@ final class ATHLTHPlanActualProgressTests: XCTestCase {
         XCTAssertEqual(report.totalRecorded, 1)
         XCTAssertEqual(report.totalManuallyMarked, 1)
         XCTAssertEqual(report.weeks.map(\.completed), [2, 0])
-        XCTAssertEqual(report.weeks[0].completedRunning, 2)
         XCTAssertEqual(report.weeks[1].remaining, 1)
 
         // Both a Health link and manual completion still count as one session.

@@ -2450,150 +2450,6 @@ private struct LibraryHubCategoryTile: View {
     }
 }
 
-/// Library-only compact entry; the shared wellness destination is unchanged.
-struct ATHLTHLibraryRecoveryShortcut: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: "leaf.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(width: 34, height: 34)
-                    .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 11))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(english: "Recovery and wellness", norwegian: "Restitusjon og velvære"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Text(ATHLTHLocalization.choose(english: "Breathing, stretching and active recovery", norwegian: "Pust, tøying og aktiv restitusjon"))
-                        .font(.caption2)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(LinearGradient(
-                        colors: [ATHLTHAdvancedWorkoutPalette.paper, ATHLTHAdvancedWorkoutPalette.groupSurface],
-                        startPoint: .leading, endPoint: .trailing
-                    ))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-library-recovery-shortcut")
-    }
-}
-
-struct LibraryHubCollectionRow: View {
-    let title: String
-    let detail: String
-    let symbol: String
-    let tint: Color
-    let count: Int?
-    var grid: Bool = false
-
-    private let titleColor = Color(red: 0.17, green: 0.17, blue: 0.18)
-    private let detailColor = Color(red: 0.47, green: 0.46, blue: 0.45)
-
-    var body: some View {
-        Group {
-            if grid {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(alignment: .center, spacing: 6) {
-                        symbolIcon
-                        Spacer(minLength: 4)
-                        if let count, count > 0 {
-                            Text("\(count)")
-                                .font(.caption.monospacedDigit().weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(titleColor)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    HStack(alignment: .bottom, spacing: 5) {
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(detailColor)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.gray.opacity(0.68))
-                            .accessibilityHidden(true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 158,
-                       alignment: .topLeading)
-                .background(Color.white.opacity(0.96),
-                            in: RoundedRectangle(cornerRadius: 18))
-            } else {
-                HStack(spacing: 12) {
-                    symbolIcon
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(titleColor)
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(detailColor)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: 2)
-                    if let count, count > 0 {
-                        Text("\(count)")
-                            .font(.caption.monospacedDigit().weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.gray.opacity(0.68))
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, minHeight: 67)
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: grid ? 18 : 12))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var symbolIcon: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(tint)
-            .frame(width: 38, height: 38)
-            .background(tint.opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: 12))
-            .accessibilityHidden(true)
-    }
-}
-
 struct LibraryPremiumIntro<Accessory: View>: View {
     let eyebrow: String
     let title: String
@@ -4164,7 +4020,6 @@ struct TrainingPlanLibraryView: View {
                     categoryStrip
                         .padding(.trailing, -(alphabet.targets.isEmpty ? 18 : 42))
                         .id("all-training-plans")
-
 
 
                     if results.isEmpty {
@@ -7088,9 +6943,6 @@ struct MyTrainingPlansLibraryView: View {
         }
         .padding(.top, 2)
     }
-
-
-
 
 
 }

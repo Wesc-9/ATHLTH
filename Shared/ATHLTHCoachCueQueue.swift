@@ -186,11 +186,6 @@ extension ATHLTHCoachEventKind {
 /// event from their originating engine. No raw metrics or message text are
 /// used to identify events.
 enum ATHLTHCoachEventFallback {
-    /// Time-critical cues must not wait for external voice synthesis.
-    static func prefersImmediateLocalSpeech(for priority: ATHLTHGuidancePriority) -> Bool {
-        priority >= .targetCritical
-    }
-
     static func event(
         for priority: ATHLTHGuidancePriority,
         at now: Date = Date()

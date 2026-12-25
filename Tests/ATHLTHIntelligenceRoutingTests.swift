@@ -16,7 +16,10 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .trainingProgram), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .recoveryInsight), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .recoveryInsight, localAvailable: true), .appleLocal)
-        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .realtimeConversation), .openAIRealtime)
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .weeklyChallengeCover), .rules)
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .weeklyChallengeCover, localAvailable: true), .appleLocal)
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .pushToTalk), .rules)
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .pushToTalk, localAvailable: true), .appleLocal)
         XCTAssertTrue(ATHLTHIntelligenceRoutingPolicy.cloudEnabled)
     }
 
@@ -113,15 +116,9 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         }
     }
 
-    func testExistingCloudEndpointsAndLocalOnlySeparation() throws {
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .workoutInsight))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .recoveryInsight))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .coachQuestion))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .trainingProgram))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .planAdaptation))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .strengthSession))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .localDiagnostic))
-        XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: .dailyRecommendationExplanation))
+    func testEveryFeatureUsesAppleOrFixedRules() {
+        let allowed: Set<ATHLTHIntelligenceProvider> = [.rules, .appleLocal, .appleCloud, .appleVision]
+        XCTAssertEqual(Set(ATHLTHIntelligenceProvider.allCases), allowed)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .dailyRecommendationExplanation), .rules)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .dailyRecommendationExplanation,
             adminPilotEnabled: true, isAdministrator: true, localAvailable: true), .appleLocal)
@@ -129,11 +126,12 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
             adminPilotEnabled: true, isAdministrator: false, localAvailable: true), .rules)
     }
 
-    func testNewPrivateFeaturesHaveNoGroqFallback() {
+    func testTrophyInscriptionStaysPrivate() {
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .trophyInscription, localAvailable: true), .appleLocal)
         XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .trophyInscription), .rules)
-        for feature: ATHLTHIntelligenceFeature in [.trophyInscription, .equipmentRecognition, .sharedWorkoutDraft, .competitionDraft] {
-            XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: feature))
+        XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: .equipmentRecognition), .appleVision)
+        for feature: ATHLTHIntelligenceFeature in [.sharedWorkoutDraft, .competitionDraft] {
+            XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: feature, localAvailable: true), .rules)
         }
     }
 
@@ -141,20 +139,13 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
         for feature: ATHLTHIntelligenceFeature in [.trainingProgram, .strengthSession, .planAdaptation] {
             XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: feature, localAvailable: true), .appleLocal)
             XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: feature, localAvailable: false), .rules)
-            XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: feature))
         }
-    }
-
-    func testKnownHealthPayloadCannotUseLegacyCloudPlanning() {
-        XCTAssertNoThrow(try ATHLTHPrivateAITransferPolicy.requireNoKnownHealthContext(containsHealthContext: false))
-        XCTAssertThrowsError(try ATHLTHPrivateAITransferPolicy.requireNoKnownHealthContext(containsHealthContext: true))
     }
 
     func testHealthFeaturesNeverSelectExternalProvider() {
         for feature: ATHLTHIntelligenceFeature in [.workoutInsight, .recoveryInsight, .coachQuestion] {
             XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: feature, localAvailable: true), .appleLocal)
             XCTAssertEqual(ATHLTHIntelligenceRoutingPolicy.provider(for: feature, localAvailable: false), .rules)
-            XCTAssertThrowsError(try ATHLTHIntelligenceRoutingPolicy.groqEndpoint(for: feature))
         }
     }
 
@@ -219,5 +210,4 @@ final class ATHLTHIntelligenceRoutingTests: XCTestCase {
             // Cooperative operation was cancelled by the deadline.
         }
     }
-
 }

@@ -846,7 +846,7 @@ private struct ATHLTHPendingPhoneExportsRow: View {
 
     var body: some View {
         LabeledContent(ATHLTHLocalization.choose(english: "Phone workouts awaiting Apple Health",
-                                                norwegian: "Telefonøkter som venter på Apple Helse"),
+                                                norwegian: "Telefonøkter som venter på Apple Health"),
                        value: count.map { String($0) } ?? "—")
             .task(id: phone.historyRevision) {
                 count = phone.pendingHealthExports(owner: owner)

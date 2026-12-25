@@ -264,6 +264,11 @@ final class HealthKitManager: ObservableObject {
         pausedAfterRepeatedInterruptions && deferFullRefreshUntilNextLaunch
     }
 
+    /// Reading waits while Apple Watch records, so that it never disturbs the workout.
+    var isWaitingForWatchWorkout: Bool {
+        ATHLTHWatchWorkoutRuntime.isMirroredWorkoutActive
+    }
+
     var hasTrainingHealthData: Bool {
         !workouts.isEmpty ||
         !pendingWorkoutImports.isEmpty ||
@@ -988,7 +993,7 @@ final class HealthKitManager: ObservableObject {
         guard healthDataAvailable else {
             authorizationError = ATHLTHLocalization.choose(
                 english: "Apple Health data isn't available on this device.",
-                norwegian: "Apple Helse er ikke tilgjengelig på denne enheten."
+                norwegian: "Apple Health er ikke tilgjengelig på denne enheten."
             )
             return
         }
@@ -1538,7 +1543,8 @@ final class HealthKitManager: ObservableObject {
         async let workoutsTask = fetchWorkouts(
             startDate: start,
             endDate: end,
-            limit: 100
+            // Three months, also for someone who trains several times a day.
+            limit: 400
         )
         async let sleepTask = fetchLatestSleep()
         async let heartTask = fetchHeartSummary()
@@ -1964,7 +1970,7 @@ final class HealthKitManager: ObservableObject {
         } catch {
             builder.discardWorkout()
             authorizationError =
-                ATHLTHLocalization.choose(english: "Could not save the ATHLTH strength workout to Apple Health: \(error.localizedDescription)", norwegian: "Styrkeøkten kunne ikke lagres i Apple Helse: \(error.localizedDescription)")
+                ATHLTHLocalization.choose(english: "Could not save the ATHLTH strength workout to Apple Health: \(error.localizedDescription)", norwegian: "Styrkeøkten kunne ikke lagres i Apple Health: \(error.localizedDescription)")
             return nil
         }
     }
@@ -4821,7 +4827,7 @@ final class HealthKitManager: ObservableObject {
             return GoalAutomationEvidence(
                 currentValue: sample.0,
                 evidenceDate: sample.1,
-                description: String(format: ATHLTHLocalization.choose(english: "Apple Health weight: %.1f kg", norwegian: "Vekt i Apple Helse: %.1f kg"), sample.0)
+                description: String(format: ATHLTHLocalization.choose(english: "Apple Health weight: %.1f kg", norwegian: "Vekt i Apple Health: %.1f kg"), sample.0)
             )
 
         case .singleWorkoutDistanceMeters:
@@ -6030,8 +6036,9 @@ final class HealthKitManager: ObservableObject {
             .removeAll(
                 keepingCapacity: true
             )
+        // Newest first. More than the limit would push out the newest ones.
         cacheWorkoutObjects(
-            workouts
+            Array(workouts.prefix(Self.workoutObjectCacheLimit))
         )
     }
 

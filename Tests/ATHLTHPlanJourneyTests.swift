@@ -98,17 +98,14 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
     func testFreshAndResumeLaunchesAreDistinct() {
         let firstNewPlan = TrainProgramCreationLaunch.fresh
         let anotherNewPlan = TrainProgramCreationLaunch.fresh
-        let resumedPlan = TrainProgramCreationLaunch.continueDraft
 
         // Fresh + must not inherit a prior draft's step 2 (or later).
         XCTAssertFalse(firstNewPlan.resumesDraft)
         XCTAssertFalse(anotherNewPlan.resumesDraft)
-        XCTAssertTrue(resumedPlan.resumesDraft)
 
         // Separate sheet identities force SwiftUI to recreate the builder
         // at the canonical first mode-selection step.
         XCTAssertNotEqual(firstNewPlan.id, anotherNewPlan.id)
-        XCTAssertNotEqual(firstNewPlan.id, resumedPlan.id)
         XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: true).first, .goal)
         XCTAssertEqual(ATHLTHPlanJourney.sequence(advanced: false).first, .goal)
     }
@@ -253,63 +250,6 @@ final class ATHLTHPlanJourneyTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlanGoalOption.options(for: .strength)[1].goal, .buildMuscle)
         XCTAssertEqual(ATHLTHPlanGoalOption.options(for: .specific)[0].goal, .raceReady)
     }
-
-    @MainActor
-    func testPlanEntryCardsFitCompactPhoneWidths() {
-        let features: [ATHLTHPlanEntryModeCard.Feature] = [
-            .init(symbol: "bolt.fill", title: "Rask oppstart"),
-            .init(symbol: "list.bullet", title: "Faste maler"),
-            .init(symbol: "pencil", title: "Enkel å redigere")
-        ]
-
-        for width in [320.0, 375.0, 430.0] {
-            let card = ATHLTHPlanEntryModeCard(
-                title: "Enkel",
-                subtitle: "Kom raskt i gang med kun det viktigste.",
-                symbol: "sparkles",
-                selected: true,
-                features: features,
-                onSelect: {}
-            )
-            let controller = UIHostingController(rootView: card)
-            controller.loadViewIfNeeded()
-            let allowedWidth = width - 36
-            let measured = controller.sizeThatFits(
-                in: CGSize(width: allowedWidth, height: 700)
-            )
-            XCTAssertLessThanOrEqual(
-                measured.width, allowedWidth + 1,
-                "Mode card overflows a \(Int(width))-pt display"
-            )
-        }
-    }
-
-    @MainActor
-    func testPlanExistingChoicesAndIllustrationAreBounded() {
-        let artwork = UIHostingController(
-            rootView: ATHLTHPlanModeIllustration()
-        )
-        artwork.loadViewIfNeeded()
-        let imageSize = artwork.sizeThatFits(
-            in: CGSize(width: 190, height: 177)
-        )
-        XCTAssertLessThanOrEqual(imageSize.width, 191)
-
-        let shortcut = UIHostingController(
-            rootView: ATHLTHPlanExistingChoice(
-                title: "Planbibliotek",
-                subtitle: "Utforsk ferdige planer",
-                symbol: "square.stack.3d.up",
-                action: {}
-            )
-        )
-        shortcut.loadViewIfNeeded()
-        let shortcutSize = shortcut.sizeThatFits(
-            in: CGSize(width: 165, height: 300)
-        )
-        XCTAssertLessThanOrEqual(shortcutSize.width, 166)
-    }
-
 
     @MainActor
     func testBuildMethodCardFitsCompactPhones() {

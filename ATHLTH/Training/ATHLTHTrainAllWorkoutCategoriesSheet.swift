@@ -16,7 +16,6 @@ enum ATHLTHQuickActivityUsage {
     @discardableResult
     static func record(_ category: Category, for owner: UUID, defaults: UserDefaults = .standard) -> [String: Int] {
         var values = counts(for: owner, defaults: defaults)
-        guard category.isAvailable else { return values }
         values[category.rawValue] = min(max(values[category.rawValue, default: 0], 0), 99_999) + 1
         defaults.set(values, forKey: storageKey(for: owner))
         return values
@@ -25,7 +24,6 @@ enum ATHLTHQuickActivityUsage {
     static func favorites(counts: [String: Int]) -> [Category] {
         let defaults: [Category] = [.running, .strength, .walking, .freeTraining, .sports, .custom]
         return Array(defaults.enumerated()
-            .filter { $0.element.isAvailable }
             .sorted { lhs, rhs in
                 let left = max(0, counts[lhs.element.rawValue, default: 0])
                 let right = max(0, counts[rhs.element.rawValue, default: 0])
@@ -37,8 +35,8 @@ enum ATHLTHQuickActivityUsage {
 }
 
 /// Presents the primary training activities in a responsive three-column grid.
-/// Supported activities reuse the existing Train start flow and recorder;
-/// unavailable activities remain visible but cannot be started.
+/// Every activity reuses the existing Train start flow and recorder. Cycling
+/// and yoga start from the custom activity.
 struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
     enum Action {
         case freeRun
@@ -49,7 +47,6 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
         case runningWorkouts
         case strengthExercises
         case competition(ATHLTHQuickStartActivity)
-        case cycling
         case freeTraining
         case custom(CustomQuickWorkoutActivity)
     }
@@ -57,19 +54,9 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
     /// The order here is the visual order in the activity grid.
     enum Category: String, CaseIterable, Identifiable {
         case freeTraining, walking, running
-        case strength, cycling, swimming
-        case yoga, meditation, sports, custom
+        case strength, sports, custom
 
         var id: String { rawValue }
-
-        var isAvailable: Bool {
-            switch self {
-            case .freeTraining, .walking, .running, .strength, .sports, .custom:
-                return true
-            case .cycling, .swimming, .yoga, .meditation:
-                return false
-            }
-        }
 
         var title: String {
             switch self {
@@ -77,10 +64,6 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
             case .walking: return tr("Walking", "Gå")
             case .running: return tr("Running", "Løping")
             case .strength: return tr("Strength", "Styrke")
-            case .cycling: return tr("Cycling", "Sykling")
-            case .swimming: return tr("Swimming", "Svømming")
-            case .yoga: return "Yoga"
-            case .meditation: return tr("Meditation", "Meditasjon")
             case .sports: return tr("Sports", "Idrett")
             case .custom: return tr("Custom", "Egendefinert")
             }
@@ -100,8 +83,6 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
                 return tr("Open timed sport", "Fri idrett med tidtaking")
             case .custom:
                 return tr("Configure your own activity", "Tilpass en egen aktivitet")
-            case .cycling, .swimming, .yoga, .meditation:
-                return tr("Coming soon", "Kommer snart")
             }
         }
 
@@ -111,10 +92,6 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
             case .walking: return "figure.walk"
             case .running: return "figure.run"
             case .strength: return "dumbbell.fill"
-            case .cycling: return "bicycle"
-            case .swimming: return "figure.pool.swim"
-            case .yoga: return "figure.yoga"
-            case .meditation: return "figure.mind.and.body"
             case .sports: return "sportscourt.fill"
             case .custom: return "figure.mixed.cardio"
             }
@@ -203,36 +180,23 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
                     activityTile(for: category)
                 }
                 .buttonStyle(.plain)
-                .disabled(!category.isAvailable)
                 .accessibilityIdentifier(
                     "athlth-all-workouts-\(category.rawValue)"
                 )
                 .accessibilityLabel(category.title)
-                .accessibilityValue(
-                    category.isAvailable
-                        ? tr("Available", "Tilgjengelig")
-                        : tr("Coming soon", "Kommer snart")
-                )
             }
         }
         .accessibilityIdentifier("athlth-all-workouts-activity-grid")
     }
 
     private func activityTile(for category: Category) -> some View {
-        let enabled = category.isAvailable
-        return VStack(spacing: 10) {
+        VStack(spacing: 10) {
             Image(systemName: category.icon)
                 .font(.system(size: 27, weight: .regular))
-                .foregroundStyle(
-                    enabled
-                        ? ATHLTHTrainDesign.bronze
-                        : ATHLTHTrainDesign.secondary.opacity(0.55)
-                )
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
                 .frame(width: 58, height: 58)
                 .background(
-                    enabled
-                        ? ATHLTHTrainDesign.paleGold.opacity(0.56)
-                        : ATHLTHPlanDesign.warmSurface.opacity(0.55),
+                    ATHLTHTrainDesign.paleGold.opacity(0.56),
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                 )
                 .accessibilityHidden(true)
@@ -242,50 +206,27 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
                     size: dynamicTypeSize.isAccessibilitySize ? 16 : 15,
                     weight: .semibold
                 ))
-                .foregroundStyle(
-                    enabled
-                        ? ATHLTHTrainDesign.ink
-                        : ATHLTHTrainDesign.secondary.opacity(0.70)
-                )
+                .foregroundStyle(ATHLTHTrainDesign.ink)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-
-            if !enabled {
-                Text(tr("Coming soon", "Kommer snart"))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainDesign.secondary.opacity(0.75))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(
-                        ATHLTHPlanDesign.warmSurface.opacity(0.50),
-                        in: Capsule()
-                    )
-            } else {
-                // Equal tile heights, without filler captions on active activities.
-                Color.clear
-                    .frame(height: 21)
-                    .accessibilityHidden(true)
-            }
         }
-        .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 168 : 158)
+        .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 150 : 138)
         .padding(.horizontal, 5)
         .background(
-            enabled ? Color.white.opacity(0.96) : Color.white.opacity(0.52),
+            Color.white.opacity(0.96),
             in: RoundedRectangle(cornerRadius: 23, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .strokeBorder(
-                    ATHLTHTrainDesign.rule.opacity(enabled ? 0.60 : 0.27),
+                    ATHLTHTrainDesign.rule.opacity(0.60),
                     lineWidth: 0.9
                 )
         }
         .shadow(
-            color: ATHLTHTrainDesign.ink.opacity(enabled ? 0.055 : 0),
+            color: ATHLTHTrainDesign.ink.opacity(0.055),
             radius: 13,
             x: 0,
             y: 5
@@ -294,9 +235,6 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
     }
 
     private func select(_ category: Category) {
-        // Keep the activity unavailable at the routing level as well,
-        // not just visually disabled, so it cannot start via this sheet.
-        guard category.isAvailable else { return }
         ATHLTHQuickActivityUsage.record(category, for: session.profile.userID)
 
         switch category {
@@ -308,8 +246,6 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
             choose(.custom(.sports))
         case .custom:
             choose(.custom(.other))
-        case .cycling, .swimming, .yoga, .meditation:
-            break
         }
     }
 
@@ -379,7 +315,7 @@ struct ATHLTHTrainAllWorkoutCategoriesSheet: View {
             actionRow(icon: "trophy", title: tr("Competition", "Konkurranse"),
                       detail: tr("Duel, league or cup", "Duell, liga eller cup"),
                       action: .competition(.strength))
-        case .freeTraining, .sports, .custom, .cycling, .swimming, .yoga, .meditation:
+        case .freeTraining, .sports, .custom:
             EmptyView()
         }
     }

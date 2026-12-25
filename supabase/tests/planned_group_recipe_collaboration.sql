@@ -15,9 +15,9 @@ do $$ declare r integer; begin
 r:=public.save_planned_group_recipe('ed130000-0000-0000-0000-000000000011',0,'{"id":"ED130000-0000-0000-0000-000000000011","title":"Guest edit","kind":"strength","exercises":[],"scheduledStart":"bad","gearIDs":["private"]}');
 if r<>1 then raise exception 'Revision failed'; end if;
 if exists(select 1 from public.social_workout_sessions where id='ed130000-0000-0000-0000-000000000011' and (title<>'Guest edit' or invite_payload#>>'{workout,scheduledStart}'='bad' or (invite_payload->'workout')?'gearIDs')) then raise exception 'Recipe merge failed'; end if;
-begin perform public.save_planned_group_recipe('ed130000-0000-0000-0000-000000000011',0,'{"id":"ed130000-0000-0000-0000-000000000011","title":"Stale","kind":"strength","exercises":[]}');raise exception 'Stale edit accepted';exception when serialization_failure then null;end;
+begin perform public.save_planned_group_recipe('ed130000-0000-0000-0000-000000000011',0,'{"id":"ed130000-0000-0000-0000-000000000011","title":"Stale","kind":"strength","exercises":[]}');raise exception 'Stale edit accepted';exception when sqlstate 'PT409' then null;end;
 begin perform public.save_planned_group_recipe('ed130000-0000-0000-0000-000000000011',1,'{"id":"ed130000-0000-0000-0000-000000000011","title":"Invalid","kind":"nonsense","exercises":[]}');raise exception 'Invalid recipe accepted';exception when invalid_parameter_value then null;end;
-begin perform public.set_planned_group_ready('ed130000-0000-0000-0000-000000000011',0,'iphone');raise exception 'Stale ready accepted';exception when serialization_failure then null;end;
+begin perform public.set_planned_group_ready('ed130000-0000-0000-0000-000000000011',0,'iphone');raise exception 'Stale ready accepted';exception when sqlstate 'PT409' then null;end;
 if not public.set_planned_group_ready('ed130000-0000-0000-0000-000000000011',1,'iphone') then raise exception 'Ready failed';end if;
 end $$;
 set local request.jwt.claim.sub='ed130000-0000-0000-0000-000000000001';

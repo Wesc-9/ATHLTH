@@ -103,8 +103,6 @@ final class ATHLTHTournamentLobbyTests: ATHLTHNorwegianTextTestCase {
         XCTAssertEqual(restored.proposalsCloseAt,original.proposalsCloseAt)
         XCTAssertTrue(restored.approvePlayerChanges)
         XCTAssertEqual(restored.warmupRounds.count,1)
-        XCTAssertFalse(restored.warmupRounds[0].countsForPoints)
-        XCTAssertFalse(restored.warmupRounds[0].mayEliminate)
     }
 
     func testOldTournamentDraftsDecodeWithoutNewLobbyFields() throws {
@@ -213,5 +211,4 @@ final class ATHLTHTournamentLobbyTests: ATHLTHNorwegianTextTestCase {
         XCTAssertFalse(workout(10, 10).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
         XCTAssertFalse(workout(0, 60, id: nil).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
     }
-
 }

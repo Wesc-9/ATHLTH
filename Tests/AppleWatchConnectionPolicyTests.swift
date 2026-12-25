@@ -112,27 +112,6 @@ final class AppleWatchConnectionPolicyTests: XCTestCase {
         ))
     }
 
-    func testUnreachableActiveWatchShowsARecoverableSafetyMessage() {
-        let error = AppleWatchActivityStartPolicy.blockingError(
-            hasActiveWatchWorkout: true,
-            isWatchReachable: false
-        )
-        guard case .watchWorkoutStatusUnconfirmed = error else {
-            return XCTFail("Must distinguish an offline active Watch from a confirmed active session")
-        }
-        XCTAssertNotNil(error.errorDescription)
-    }
-
-    func testReachableActiveWatchStillReportsAnActiveSession() {
-        let error = AppleWatchActivityStartPolicy.blockingError(
-            hasActiveWatchWorkout: true,
-            isWatchReachable: true
-        )
-        guard case .workoutAlreadyActive = error else {
-            return XCTFail("Active Watch sessions must continue blocking duplicate launch")
-        }
-    }
-
     func testLiveWatchRequiresPositiveReplyBeforeStarting() {
         let liveButTimedOut = AppleWatchActivityStartPolicy.resolve(
             watchReachable: true, cachedActive: false,
@@ -206,15 +185,6 @@ final class AppleWatchConnectionPolicyTests: XCTestCase {
         )
     }
 
-    func testNoCachedWatchActivityUsesOriginalBlockReason() {
-        let error = AppleWatchActivityStartPolicy.blockingError(
-            hasActiveWatchWorkout: false,
-            isWatchReachable: false
-        )
-        guard case .workoutAlreadyActive = error else {
-            return XCTFail("A different active iPhone session must retain its existing error")
-        }
-    }
     func testCompletedWatchResultReleasesDeviceWideActiveGuard() {
         // The account may have changed, but the Watch is no longer recording.
         let endedAt = Date(timeIntervalSince1970: 1_800_000_000)
@@ -352,5 +322,4 @@ final class AppleWatchConnectionPolicyTests: XCTestCase {
             [first], requestID: requestID, ownerID: UUID()
         ))
     }
-
 }

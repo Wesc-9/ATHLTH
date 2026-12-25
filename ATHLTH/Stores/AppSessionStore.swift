@@ -108,6 +108,17 @@ final class AppSessionStore: ObservableObject {
     /// Never report a failed training save as a successful data change.
     /// Keep the in-memory edits visible so the athlete can retry.
     @Published private(set) var trainingStorageError: String?
+    /// True when the account's plans have been read from the server since
+    /// sign-in. Before that, an empty list says nothing about the account.
+    private(set) var accountPlansLoaded = false
+    /// False when the plans stored on this phone could not be read.
+    var localPlansAreReadable: Bool { blockedCorruptAccountID != profile.userID }
+
+    func markAccountPlansLoaded(for userID: UUID) {
+        guard signedIn, localAccountID == userID else { return }
+        accountPlansLoaded = true
+    }
+
     @Published var activePlan: TrainingPlan? {
         didSet {
             planSessionIndexes.clear()
@@ -235,6 +246,7 @@ final class AppSessionStore: ObservableObject {
             compatibilityPreview
 
         self.defaults = defaults
+        AccountLocalStorage.finishDeletions(defaults: defaults)
         self.usernameSeed = defaults.string(forKey: "session.usernameSeed") ?? resolvedProfile.displayName
 
         if let storedRole = defaults.string(forKey: "session.accountRole"),
@@ -727,13 +739,9 @@ final class AppSessionStore: ObservableObject {
         if let deletedID {
             try? WorkoutHistoryDatabase.remove(deletedID)
             GoalStore.removeAccountImagesAfterDeletion(deletedID)
-            defaults.removeObject(forKey: AccountLocalStorage.key("training", userID: deletedID))
-            defaults.removeObject(forKey: AccountLocalStorage.key("coach", userID: deletedID))
-            let healthSyncConsentKey = AccountLocalStorage.key("healthProfileSyncConsent.v1", userID: deletedID)
-            defaults.removeObject(forKey: healthSyncConsentKey)
-            UserDefaults.standard.removeObject(forKey: healthSyncConsentKey)
-            for name in ["arenaDrafts", "goals", "goalAccountSyncAcknowledgement", "personalTrainingProfile", "profileRecordDisplayCache", "featuredProfileRecords", "featuredProfileRecordsPending", "strengthHistory", "strengthHistoryBeforeTimedFixV1", "strengthBarDefaultMassV1", "strengthBarExerciseMassV1", "strengthActive", "phoneHistory", "phoneActive", "manualTimedActiveV1", "customQuickManualWorkoutHistory", "workoutCompletionImpacts", "coachHistoryConsent", "aiHealthDataConsent", "cloudBackupConsent", "cloudBackupConsentChangedAt", "spotifyMusicPresets", "removedRouteIDs.v1", "accountLibraryAgreements", ATHLTHAccountLibraryDeletions.storageName, "athleteTools", "workoutMainSections.v1"] {
-                defaults.removeObject(forKey: AccountLocalStorage.key(name, userID: deletedID))
+            AccountLocalStorage.removeAll(userID: deletedID, defaults: defaults)
+            if defaults !== UserDefaults.standard {
+                AccountLocalStorage.removeAll(userID: deletedID)
             }
             AccountLocalStorage.write([RunningWorkoutTemplate](), name: "runningLibrary", userID: deletedID, defaults: defaults)
             AccountLocalStorage.write([Exercise](), name: "exerciseLibrary", userID: deletedID, defaults: defaults)
@@ -757,6 +765,7 @@ final class AppSessionStore: ObservableObject {
         ATHLTHManualTimedCapture.switchAccount(nil, defaults: defaults)
         ATHLTHStructuredCaptureAdmission.switchAccount(nil, defaults: defaults)
         localAccountID = nil
+        accountPlansLoaded = false
         loadingAccountContent = true
         activePlan = nil
         scheduledPlans = []
@@ -1030,14 +1039,31 @@ final class AppSessionStore: ObservableObject {
         }
         guard let linkedID = linkedHealthWorkoutID(
             planID: planID, sessionID: sessionID
-        ),
-              let matchingWorkout = healthWorkouts.first(where: { $0.id == linkedID })
-        else {
-            return false
+        ) else { return false }
+        guard let matchingWorkout = healthWorkouts.first(where: { $0.id == linkedID }) else {
+            guard !healthWorkouts.isEmpty else { return true }
+            return ATHLTHPlanLinkedCompletionPolicy.staysCompleted(
+                plannedDate: planSessionDate(planID: planID, sessionID: sessionID),
+                oldestLoaded: healthWorkouts.map(\.startDate).min())
         }
         // A link does not remain a valid completion when the planned workout
         // has since been changed to an incompatible activity.
         return Self.healthWorkout(matchingWorkout, matches: planned)
+    }
+
+    /// The day a plan workout belongs to, also when it has no clock time.
+    private func planSessionDate(planID: UUID, sessionID: UUID) -> Date? {
+        guard let plan = trainingPlan(withID: planID) else { return nil }
+        for (weekIndex, week) in plan.weeks.enumerated() {
+            for day in week.days {
+                guard let workout = day.sessions.first(where: { $0.id == sessionID }) else { continue }
+                if let date = workout.scheduledStart { return date }
+                return plan.startDate.flatMap {
+                    Calendar.current.date(byAdding: .day, value: weekIndex * 7 + max(day.dayIndex - 1, 0), to: $0)
+                }
+            }
+        }
+        return nil
     }
 
     func beginTrainingStatus(for session: PlannedSession) {
@@ -1771,6 +1797,7 @@ final class AppSessionStore: ObservableObject {
                 }
                 .map(\.sourceWorkoutID)
         )
+        let oldestLoaded = healthWorkouts.map(\.startDate).min()
         var completedIDs = Set<UUID>()
         var skippedIDs = Set<UUID>()
 
@@ -1802,9 +1829,11 @@ final class AppSessionStore: ObservableObject {
             if let linked = linkedHealthWorkoutID(
                 planID: plan.id,
                 sessionID: planned.id
-            ), let matchingWorkout = healthByID[linked],
-               Self.healthWorkout(matchingWorkout, matches: planned) {
-                completedIDs.insert(planned.id)
+            ) {
+                let isCompleted = healthByID[linked].map { Self.healthWorkout($0, matches: planned) }
+                    ?? ATHLTHPlanLinkedCompletionPolicy.staysCompleted(
+                        plannedDate: occurrence.date, oldestLoaded: oldestLoaded)
+                if isCompleted { completedIDs.insert(planned.id) }
             }
         }
 
@@ -5224,21 +5253,6 @@ final class AppSessionStore: ObservableObject {
 
     func removeSession(
         _ sessionID: UUID,
-        fromDay dayID: UUID
-    ) {
-        guard let planID = activePlan?.id else {
-            return
-        }
-
-        removeSession(
-            sessionID,
-            fromDay: dayID,
-            inPlan: planID
-        )
-    }
-
-    func removeSession(
-        _ sessionID: UUID,
         fromDay dayID: UUID,
         inPlan planID: UUID
     ) {
@@ -6269,6 +6283,7 @@ final class AppSessionStore: ObservableObject {
         persistAccountContent(immediate: true)
         loadingAccountContent = true
         localAccountID = userID
+        accountPlansLoaded = false
         // Restore a single per-account manual timer before any new workout
         // admission on this installation. A valid checkpoint occupies the
         // same universal recording slot as running and strength.
@@ -6531,3 +6546,17 @@ extension AppSessionStore {
     }
 }
 #endif
+
+/// A plan workout was linked to its Apple Health recording when it was
+/// finished. The app only keeps the latest months of recordings in memory, so
+/// a recording that is merely not loaded must not undo the completion.
+enum ATHLTHPlanLinkedCompletionPolicy {
+    /// Call only when a link exists and its recording is not in the list.
+    /// Within the loaded period a missing recording has been deleted.
+    static func staysCompleted(plannedDate: Date?, oldestLoaded: Date?) -> Bool {
+        guard let oldestLoaded else { return true }
+        guard let plannedDate else { return false }
+        // The workout may have been done some days before or after its day.
+        return plannedDate < oldestLoaded.addingTimeInterval(7 * 86_400)
+    }
+}

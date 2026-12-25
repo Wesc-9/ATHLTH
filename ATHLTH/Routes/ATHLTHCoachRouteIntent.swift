@@ -155,12 +155,6 @@ enum ATHLTHCoachRouteIntent {
         return Interpretation(brief: applying(patch, to: local, input: input), patch: patch, usedAI: true)
     }
 
-    static func decodePatch(_ text: String) -> PreferencePatch? {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard clean.utf8.count <= 4096, let data = clean.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(PreferencePatch.self, from: data)
-    }
-
     static func applying(_ patch: PreferencePatch, to local: ATHLTHCoachRouteBrief, input: String) -> ATHLTHCoachRouteBrief {
         var result = local
         if let value = patch.activity {

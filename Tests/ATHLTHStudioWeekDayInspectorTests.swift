@@ -25,26 +25,6 @@ final class ATHLTHStudioWeekDayInspectorTests: XCTestCase {
         )
     }
 
-    func testPlannedWorkoutCanStartOnlyWhenNotCompletedOrSkipped() {
-        let scheduled = occurrence(planID: UUID())
-        XCTAssertTrue(ATHLTHStudioWeekDayInspectorPolicy.canStart(
-            scheduled, completed: false, skipped: false
-        ))
-        XCTAssertFalse(ATHLTHStudioWeekDayInspectorPolicy.canStart(
-            scheduled, completed: true, skipped: false
-        ))
-        XCTAssertFalse(ATHLTHStudioWeekDayInspectorPolicy.canStart(
-            scheduled, completed: false, skipped: true
-        ))
-    }
-
-    func testStandaloneWorkoutOpensExistingDetailsInsteadOfStartingPlan() {
-        let standalone = occurrence(planID: nil)
-        XCTAssertFalse(ATHLTHStudioWeekDayInspectorPolicy.canStart(
-            standalone, completed: false, skipped: false
-        ))
-    }
-
     func testDateSelectionUsesRealScheduledAndRecordedWeekItems() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))

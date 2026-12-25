@@ -35,7 +35,7 @@ enum ATHLTHZonedLocalization {
         if workoutID == "THR-016" {
             return ATHLTHLocalization.choose(
                 english: "Two separate threshold sessions on the same day, with 6–8 hours between. Record and save each as its OWN Apple Health workout; do not keep one workout active throughout the break.",
-                norwegian: "To separate terskeløkter samme dag, med 6–8 timer mellom. Registrer og lagre hver for seg i Apple Helse. Ikke la én økt stå aktiv i hele pausen."
+                norwegian: "To separate terskeløkter samme dag, med 6–8 timer mellom. Registrer og lagre hver for seg i Apple Health. Ikke la én økt stå aktiv i hele pausen."
             )
         }
         if workoutID == "ASS-009" {
@@ -113,7 +113,7 @@ enum ATHLTHZonedLocalization {
                 ),
                 instructions: ATHLTHLocalization.choose(
                     english: "This plan contains TWO separate threshold workouts: finish and save the morning workout in Apple Health. Start a NEW workout in the evening, after 6–8 hours. Do not leave one workout recording running between sessions.",
-                    norwegian: "Planen inneholder TO separate terskeløkter: Avslutt og lagre morgenøkten i Apple Helse. Start en NY økt på kvelden etter 6–8 timer. Ikke la én treningsregistrering gå mellom øktene."
+                    norwegian: "Planen inneholder TO separate terskeløkter: Avslutt og lagre morgenøkten i Apple Health. Start en NY økt på kvelden etter 6–8 timer. Ikke la én treningsregistrering gå mellom øktene."
                 )
             )
         case "adjust pace based on readings":

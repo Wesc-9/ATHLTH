@@ -347,53 +347,8 @@ enum ATHLTHArenaDraftStorage {
         ) else { return }
         UserDefaults.standard.set(encoded, forKey: key(for: userID))
     }
-
-    static func removeForDeletedAccount(_ userID: UUID) {
-        UserDefaults.standard.removeObject(forKey: key(for: userID))
-    }
 }
 
-// MARK: - Community entry point
-
-/// A team competition needs at least two athletes on each side and an
-/// even total roster, including the organizer. It is still only a draft
-/// until the invited athletes consent and the organizer configures teams.
-enum ATHLTHArenaTeamStartRules {
-    static func validInviteeCount(_ count: Int) -> Bool {
-        (3...19).contains(count) && count.isMultiple(of: 2) == false
-    }
-}
-
-/// Full competition history, status and archive controls. Opened only on
-/// demand so the Arena landing page stays focused on active competitions.
-struct ATHLTHArenaAllCompetitionsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(ATHLTHLocalization.choose(
-                    english: "All competitions",
-                    norwegian: "Alle konkurranser"
-                ))
-                .font(ATHLTHArenaLightStyle.editorialTitle(31))
-                .foregroundStyle(ATHLTHArenaLightStyle.ink)
-
-                ATHLTHArenaOnlineSection()
-            }
-            .padding(17)
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
-        }
-        .background(ATHLTHArenaLightStyle.canvasBackground)
-        .environment(\.colorScheme, .light)
-        .navigationTitle(ATHLTHLocalization.choose(
-            english: "Competitions", norwegian: "Konkurranser"
-        ))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-
-// MARK: - Creating a series
 
 // MARK: - Editing a competition draft and its proposed rounds
 

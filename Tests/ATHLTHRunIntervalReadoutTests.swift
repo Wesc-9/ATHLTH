@@ -93,59 +93,6 @@ final class ATHLTHRunIntervalReadoutTests: XCTestCase {
         XCTAssertNil(readout.progress)
     }
 
-    func testPulseTargetNeedsValidMeasurement() {
-        XCTAssertEqual(
-            ATHLTHRunPulseTargetStatus.resolve(
-                heartRate: 0, minimum: 130, maximum: 155
-            ),
-            .waiting
-        )
-        XCTAssertEqual(
-            ATHLTHRunPulseTargetStatus.resolve(
-                heartRate: nil, minimum: 130, maximum: 155
-            ),
-            .waiting
-        )
-    }
-
-    func testPulseTargetBoundariesAreInclusive() {
-        for bpm in [130.0, 145, 155] {
-            XCTAssertEqual(
-                ATHLTHRunPulseTargetStatus.resolve(
-                    heartRate: bpm, minimum: 130, maximum: 155
-                ),
-                .within
-            )
-        }
-        XCTAssertEqual(
-            ATHLTHRunPulseTargetStatus.resolve(
-                heartRate: 129, minimum: 130, maximum: 155
-            ),
-            .below
-        )
-        XCTAssertEqual(
-            ATHLTHRunPulseTargetStatus.resolve(
-                heartRate: 156, minimum: 130, maximum: 155
-            ),
-            .above
-        )
-    }
-
-    func testInvalidPulseTargetsCannotClaimWithinZone() {
-        XCTAssertEqual(
-            ATHLTHRunPulseTargetStatus.resolve(
-                heartRate: 145, minimum: 160, maximum: 130
-            ),
-            .unavailable
-        )
-        XCTAssertEqual(
-            ATHLTHRunPulseTargetStatus.resolve(
-                heartRate: .nan, minimum: 130, maximum: 155
-            ),
-            .waiting
-        )
-    }
-
     func testDelayedOrPausedGhostCannotBeShownAsLive() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         var ghost = ATHLTHLiveGhostContext(

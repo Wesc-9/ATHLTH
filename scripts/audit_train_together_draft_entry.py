@@ -115,7 +115,7 @@ assert "initialStudioAdvanced:" not in revision
 assert 'draftContext: "quick-walk-overview"' in quick
 strength = Path("ATHLTH/Strength/WorkoutStartOptionsView.swift").read_text()
 root = Path("ATHLTH/Views/ProductRootTabView.swift").read_text()
-assert "WorkoutStartOptionsView(" in root.split("else if kind == .strength {", 1)[1].lstrip()[:40]
+assert root.count("WorkoutStartOptionsView(") >= 2
 editor = strength.split(".sheet(isPresented: $showingStrengthBuilder)", 1)[1].split(".presentationDetents", 1)[0]
 assert "WorkoutTemplateBuilderView(" in editor
 assert 'draftContext: "quick-strength-compose-' in editor

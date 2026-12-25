@@ -149,7 +149,6 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
         ), 0)
     }
 
-
     func testFourByFourPausesStayBetweenIntervals() {
         func pause() -> WorkoutTemplateBlock {
             var item = block("Pause", phase: .recovery)
@@ -299,22 +298,6 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
         XCTAssertEqual(section[0].activityCount, 4)
         XCTAssertEqual(blocks.filter(\.isActiveRecovery).count, 4)
     }
-
-    func testOnlyDeliberateFullLeftSwipeDeletesStep() {
-        XCTAssertTrue(ATHLTHPlannedWorkoutStepRow.shouldDeleteSwipe(
-            horizontal: -225, vertical: 9, rowWidth: 340
-        ))
-        XCTAssertFalse(ATHLTHPlannedWorkoutStepRow.shouldDeleteSwipe(
-            horizontal: -70, vertical: 0, rowWidth: 340
-        ))
-        XCTAssertFalse(ATHLTHPlannedWorkoutStepRow.shouldDeleteSwipe(
-            horizontal: 230, vertical: 0, rowWidth: 340
-        ))
-        XCTAssertFalse(ATHLTHPlannedWorkoutStepRow.shouldDeleteSwipe(
-            horizontal: -230, vertical: 200, rowWidth: 340
-        ))
-    }
-
 
     func testGuidedActiveRecoveryAndWalkingKeepTheirPhasesWhenStudioOpens() {
         var activePause = block("Aktiv pause", phase: .recovery)
@@ -503,7 +486,6 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
                        [240, 120, 240, 120, 240, 120, 240])
     }
 
-
     func testSavedWorkoutMergesEachSectionAndKeepsIntervalsTogether() {
         let group = UUID()
         var effort = block("Drag", phase: .main, group: group)
@@ -562,5 +544,4 @@ final class ATHLTHWorkoutPhasePlacementTests: XCTestCase {
         XCTAssertEqual(ATHLTHIntervalCardioExercise.addingMissingReference(
             warmup, includeOrdinaryRuns: true).exerciseSlug, "running")
     }
-
 }

@@ -106,8 +106,8 @@ struct ATHLTHIntelligenceAdminPilotView: View {
                             adminPilotEnabled: recommendationPilot, isAdministrator: isAdministrator,
                             localAvailable: ATHLTHIntelligenceEngine.isLocalAvailable)?.title ?? "—")
                 }
-                Text(tr("External planning and experimental voice remain separate. Equipment photos and private health insights have no remote AI fallback. Competition drafts only fetch catalog entries.",
-                        "Ekstern planlegging og eksperimentell tale er fortsatt separate. Apparatbilder og privat helseinnsikt har ingen ekstern AI-reserve. Konkurranseforslag henter kun bibliotekoppføringer."))
+                Text(tr("All AI in the app runs on Apple models or fixed ATHLTH rules. Photos and routes that become public are checked on the server. Competition drafts only fetch catalog entries.",
+                        "All AI i appen bruker Apples modeller eller faste regler fra ATHLTH. Bilder og ruter som blir offentlige, sjekkes på serveren. Konkurranseforslag henter kun bibliotekoppføringer."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             .onAppear { refreshMetrics() }

@@ -153,31 +153,6 @@ struct StructuredWorkoutCompletion: Identifiable, Codable, Hashable {
     }
 }
 
-/// A separate presentation aggregate, not a second recording store.
-struct ATHLTHRecoveryHistorySummary: Equatable {
-    var sessions: Int = 0
-    var seconds: TimeInterval = 0
-    var activeDays: Int = 0
-    var recent: [StructuredWorkoutCompletion] = []
-
-    static func make(from history: [StructuredWorkoutCompletion],
-                     now: Date = Date(), calendar: Calendar = .current) -> Self {
-        let today = calendar.startOfDay(for: now)
-        guard let start = calendar.date(byAdding: .day, value: -6, to: today) else { return .init() }
-        var seen = Set<UUID>()
-        let entries = history.filter { item in
-            let category = item.category?.lowercased() ?? ""
-            let legacy = category == "recovery" || category == "mobility" || category.hasPrefix("wellness.")
-            return (item.isWellnessSession ?? legacy) &&
-                item.completedBlockCount > 0 && item.duration.isFinite &&
-                item.duration > 0 && item.endedAt >= start && item.endedAt <= now
-        }.sorted { $0.endedAt > $1.endedAt }.filter { seen.insert($0.id).inserted }
-        return Self(sessions: entries.count, seconds: entries.reduce(0) { $0 + $1.duration },
-                    activeDays: Set(entries.map { calendar.startOfDay(for: $0.endedAt) }).count,
-                    recent: Array(entries.prefix(3)))
-    }
-}
-
 enum StructuredWorkoutCompletionStore {
     private static let storageName =
         "structuredWorkoutHistory"

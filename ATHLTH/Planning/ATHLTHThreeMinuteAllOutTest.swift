@@ -16,10 +16,6 @@ enum ATHLTHThreeMinuteAllOut {
         let criticalSpeedMetersPerSecond: Double
         let distanceAboveCriticalSpeedMeters: Double
 
-        var criticalSpeedKilometersPerHour: Double {
-            criticalSpeedMetersPerSecond * 3.6
-        }
-
         var criticalPaceSecondsPerKilometer: Double {
             1_000 / criticalSpeedMetersPerSecond
         }
@@ -370,7 +366,7 @@ struct ATHLTHThreeMinuteAllOutMeasurementsView: View {
 
             Text(tr(
                 "CS and D′ are physiological estimates from recorded distances. They are private to this result and do not change the recorded Apple Health workout.",
-                "CS og D′ er fysiologiske estimater basert på målte distanser. De er private for dette resultatet og endrer ikke den registrerte økten i Apple Helse."
+                "CS og D′ er fysiologiske estimater basert på målte distanser. De er private for dette resultatet og endrer ikke den registrerte økten i Apple Health."
             ))
             .font(.caption)
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)

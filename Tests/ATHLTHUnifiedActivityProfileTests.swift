@@ -112,8 +112,6 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
         let saved = blueprint.applying(to: nil)
         XCTAssertEqual(saved.workoutCategory, "hybrid")
         XCTAssertEqual(saved.kind, .custom)
-        XCTAssertTrue(ATHLTHPlanWorkoutActivityFilter.hybrid.matches(saved))
-        XCTAssertFalse(ATHLTHPlanWorkoutActivityFilter.running.matches(saved))
         XCTAssertEqual(ATHLTHPlannedWorkoutType.from(saved), .custom)
         XCTAssertEqual(saved.resolvedWorkoutBlocks.map(\.id), steps.map(\.id))
     }
@@ -131,7 +129,6 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
     func testUntaggedLegacyWalkingIsStillWalking() {
         let plan = workout(kind: .walking, blocks: [block(.run)])
         XCTAssertEqual(ATHLTHUnifiedActivityProfile.category(for: plan), "walking")
-        XCTAssertTrue(ATHLTHPlanWorkoutActivityFilter.walking.matches(plan))
     }
 
     func testCyclingStrengthMixCannotMasqueradeAsStrengthOnly() throws {
@@ -139,7 +136,6 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
         cycle.activityTag = "cycling"
         let plan = workout(kind: .strength, blocks: [cycle, block(.exercise, sequence: 2)])
         XCTAssertEqual(ATHLTHUnifiedActivityProfile.category(for: plan), "hybrid")
-        XCTAssertTrue(ATHLTHPlanWorkoutActivityFilter.hybrid.matches(plan))
         XCTAssertEqual(ATHLTHPlannedWorkoutType.from(plan), .custom)
         XCTAssertEqual(ATHLTHLiveWorkoutEngineRouter.engine(for: cycle), .cycling)
     }
@@ -307,7 +303,6 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
         ).category, "strength")
     }
 
-
     func testEveryLegacyTimedSportCreatesOneSourcePreservingTimeline() throws {
         for category in [
             "cycling", "rowing", "stairclimber", "hiit", "circuit",
@@ -349,7 +344,6 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
         XCTAssertNil(ATHLTHUnifiedWorkout.timedNonCardioProjection(from: strength))
     }
 
-
     func testUncategorizedLegacyWellnessAndStairAliasesStillRunOnIPhone() throws {
         let cases: [(WorkoutKind, String?, String)] = [
             (.mobility, nil, "mobility"),
@@ -374,5 +368,4 @@ final class ATHLTHUnifiedActivityProfileTests: XCTestCase {
             XCTAssertNil(projected.resolvedWorkoutBlocks.first?.distanceMeters)
         }
     }
-
 }

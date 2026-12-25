@@ -178,8 +178,7 @@ enum ATHLTHEquipmentScannerError: LocalizedError, Equatable {
 
 /// Generate a bounded JPEG with exactly 1 pixel per renderer point.
 /// The old default UIGraphicsImageRenderer used the iPhone's 3x display
-/// scale, silently increasing a nominally 1000px photo to 3000px and
-/// generating requests that Groq rejects with HTTP 413.
+/// scale, silently increasing a nominally 1000px photo to 3000px.
 @MainActor
 enum ATHLTHEquipmentPhotoEncoder {
     static let maximumJPEGBytes = 240_000
@@ -343,56 +342,5 @@ struct ATHLTHEquipmentCameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             onCancel()
         }
-    }
-}
-
-enum ATHLTHEquipmentVisionOutcome: Equatable {
-    case match(String)
-    case noMatch
-    case unavailable
-
-    var reportValue: String {
-        switch self {
-        case .match(let name): return name
-        case .noMatch: return ATHLTHLocalization.choose(english: "No reliable match", norwegian: "Ingen sikre treff")
-        case .unavailable: return ATHLTHLocalization.choose(english: "Recognition unavailable", norwegian: "Gjenkjenning er utilgjengelig")
-        }
-    }
-}
-
-/// Text-only, user-reviewable support draft. No photo, location, health data
-/// or private exercise names are included automatically.
-struct ATHLTHEquipmentFeedbackDraft: Identifiable {
-    let id = UUID()
-    let subject = "ATHLTH Vision – equipment feedback"
-    let message: String
-
-    init(outcome: ATHLTHEquipmentVisionOutcome?, selectedEquipment: String,
-         publicExerciseNames: [String], privateExerciseCount: Int,
-         hasExerciseResults: Bool, appVersion: String, osVersion: String) {
-        let names = publicExerciseNames.prefix(40).map { String($0.prefix(60)) }
-        let selected = selectedEquipment.isEmpty ? "Not selected" : String(selectedEquipment.prefix(120))
-        let recognized = String((outcome?.reportValue ?? "Not scanned (manual selection)").prefix(120))
-        let exercises = !hasExerciseResults ? ATHLTHLocalization.choose(english: "Not requested", norwegian: "Ikke spurt") : (names.isEmpty ? "None" : names.joined(separator: ", "))
-        message = [
-            "Apple Vision / ATHLTH equipment scanner",
-            "App: " + String(appVersion.prefix(60)),
-            "OS: " + String(osVersion.prefix(60)),
-            "Vision suggestion: " + recognized,
-            "Selected equipment: " + selected,
-            "Library suggestions (public): " + exercises,
-            "Private exercise suggestions omitted: " + String(privateExerciseCount),
-            "",
-            ATHLTHLocalization.choose(
-                english: "What was wrong? (wrong equipment, wrong exercise, missing exercise or other):",
-                norwegian: "Hva var feil? (feil apparat, feil øvelse, manglende øvelse eller annet):"
-            ),
-            "",
-            ATHLTHLocalization.choose(
-                english: "Correct equipment / exercise (if known):",
-                norwegian: "Riktig apparat / øvelse (hvis kjent):"
-            ),
-            ""
-        ].joined(separator: "\n")
     }
 }

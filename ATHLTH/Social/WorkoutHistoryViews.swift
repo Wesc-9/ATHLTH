@@ -1206,7 +1206,7 @@ struct WorkoutLocationMapCard: View {
 
                     Text(
                         isRoute
-                            ? ATHLTHLocalization.choose(english: "GPS route from Apple Health", norwegian: "GPS-rute fra Apple Helse")
+                            ? ATHLTHLocalization.choose(english: "GPS route from Apple Health", norwegian: "GPS-rute fra Apple Health")
                             : locationSubtitle
                     )
                     .font(.caption)
@@ -1467,7 +1467,7 @@ struct PostWorkoutReviewView: View {
 
                             Text(ATHLTHLocalization.choose(
                                 english: "Only a basic workout summary is shared. Heart rate, zones, calories and raw HealthKit data stay private.",
-                                norwegian: "Bare en enkel øktoppsummering deles. Puls, pulssoner, kalorier og rå Apple Helse-data forblir private."
+                                norwegian: "Bare en enkel øktoppsummering deles. Puls, pulssoner, kalorier og rå Apple Health-data forblir private."
                             ))
                             .font(.caption)
                             .foregroundStyle(.secondary)

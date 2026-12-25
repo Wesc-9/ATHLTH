@@ -107,12 +107,9 @@ final class AthleteToolsTests: XCTestCase {
 
     func testFuelScheduleIsBoundedAndEndsBeforeWorkoutEnd() {
         let plan = AthleteFuelPlan(durationMinutes: 480, intervalMinutes: 10, carbohydrateGramsPerHour: 60, fluidMLPerHour: 600)
-        XCTAssertEqual(plan.reminderOffsets.count, 47)
-        XCTAssertEqual(plan.reminderOffsets.last, 470)
         XCTAssertEqual(plan.gramsPerReminder, 10)
         XCTAssertEqual(plan.fluidPerReminder, 100)
         var invalid = plan; invalid.intervalMinutes = 0
-        XCTAssertTrue(invalid.reminderOffsets.isEmpty)
     }
     func testVoiceFuelScheduleUsesElapsedWorkoutTimeAndStopsAtPlanEnd() {
         var config = WatchAudioCoachConfiguration.disabled

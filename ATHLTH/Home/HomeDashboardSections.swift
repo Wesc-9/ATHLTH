@@ -5995,15 +5995,15 @@ enum ATHLTHHomeQuickCaptureChoice: String {
     case automatic, iPhone, appleWatch
 
     /// Pairing/installation, not reachability, determines the choices.
-    func displayedChoice(watchConfigured: Bool, preferredWatch: ATHLTHPreferredWatch = .automatic) -> Self {
+    func displayedChoice(watchConfigured: Bool, preferred: WorkoutCapturePreference = .automatic) -> Self {
         guard watchConfigured, self != .iPhone else { return .iPhone }
-        if self == .automatic && preferredWatch == .garmin { return .iPhone }
+        if self == .automatic && preferred == .iPhone { return .iPhone }
         return .appleWatch
     }
 
-    func toggled(watchConfigured: Bool, preferredWatch: ATHLTHPreferredWatch = .automatic) -> Self {
+    func toggled(watchConfigured: Bool, preferred: WorkoutCapturePreference = .automatic) -> Self {
         guard watchConfigured else { return self }
-        return displayedChoice(watchConfigured: true, preferredWatch: preferredWatch) == .appleWatch ? .iPhone : .appleWatch
+        return displayedChoice(watchConfigured: true, preferred: preferred) == .appleWatch ? .iPhone : .appleWatch
     }
 
     static func configuredWatch(paired: Bool?, installed: Bool?, previous: Bool) -> Bool {
@@ -6040,11 +6040,12 @@ struct ATHLTHHomeQuickStartCard: View {
 
     @State private var loadedOwner: UUID?
     @State private var capturePreference: ATHLTHHomeQuickCaptureChoice = .automatic
-    @AppStorage("settings.preferredLiveWatch") private var preferredWatchRaw = ATHLTHPreferredWatch.automatic.rawValue
+    // Settings → Training → When you start.
+    @AppStorage("settings.preferredWorkoutCapture") private var preferredRaw = WorkoutCapturePreference.automatic.rawValue
     @AppStorage("athlth.home.quickStart.watchConfigured") private var lastKnownWatchConfigured = false
 
-    private var preferredWatch: ATHLTHPreferredWatch {
-        ATHLTHPreferredWatch(rawValue: preferredWatchRaw) ?? .automatic
+    private var preferred: WorkoutCapturePreference {
+        WorkoutCapturePreference(rawValue: preferredRaw) ?? .automatic
     }
 
     private var watchConfigured: Bool {
@@ -6056,7 +6057,7 @@ struct ATHLTHHomeQuickStartCard: View {
 
     private var selectedDevice: ATHLTHHomeQuickCaptureChoice {
         let preference = loadedOwner == accountID ? capturePreference : .automatic
-        return preference.displayedChoice(watchConfigured: watchConfigured, preferredWatch: preferredWatch)
+        return preference.displayedChoice(watchConfigured: watchConfigured, preferred: preferred)
     }
 
     private var selectedDeviceName: String {
@@ -6120,7 +6121,7 @@ struct ATHLTHHomeQuickStartCard: View {
         .onChange(of: watchConfigured, initial: true) { _, configured in
             if lastKnownWatchConfigured != configured { lastKnownWatchConfigured = configured }
         }
-        .onChange(of: preferredWatchRaw) { _, _ in
+        .onChange(of: preferredRaw) { _, _ in
             capturePreference = .automatic
         }
         .task(id: "\(accountID.uuidString)|\(isActive)") {
@@ -6151,7 +6152,7 @@ struct ATHLTHHomeQuickStartCard: View {
                 capturePreference = .automatic
                 loadedOwner = accountID
             }
-            capturePreference = capturePreference.toggled(watchConfigured: watchConfigured, preferredWatch: preferredWatch)
+            capturePreference = capturePreference.toggled(watchConfigured: watchConfigured, preferred: preferred)
         } label: {
             Image(systemName: selectedDevice == .appleWatch ? "applewatch" : "iphone")
                 .font(.system(size: 14, weight: .semibold))
@@ -6170,7 +6171,7 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     private func launch(_ category: Category, choice: ATHLTHHomeQuickCaptureChoice) {
-        guard !occupied, category.isAvailable,
+        guard !occupied,
               choice != .appleWatch || watchConfigured else { return }
         if loadedOwner != accountID { capturePreference = .automatic }
         ATHLTHQuickActivityUsage.record(category, for: accountID)

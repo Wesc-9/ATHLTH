@@ -1679,7 +1679,7 @@ struct TrophyDetailView: View {
     private func verificationText(_ source: TrophyVerificationSource) -> String {
         switch source {
         case .appleHealth:
-            return ATHLTHLocalization.choose(english: "Built from qualifying workout or sleep data stored in Apple Health.", norwegian: "Bygger på gyldige trenings- eller søvndata i Apple Helse.")
+            return ATHLTHLocalization.choose(english: "Built from qualifying workout or sleep data stored in Apple Health.", norwegian: "Bygger på gyldige trenings- eller søvndata i Apple Health.")
         case .athlth:
             return ATHLTHLocalization.choose(english: "Built from training detail recorded directly inside ATHLTH.", norwegian: "Bygger på trening registrert i ATHLTH.")
         case .goal:

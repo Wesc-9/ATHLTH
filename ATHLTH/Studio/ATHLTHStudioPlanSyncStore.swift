@@ -395,6 +395,7 @@ final class ATHLTHStudioPlanSyncStore: ObservableObject {
             // document or acknowledged a successful upload for this account.
             verifiedRemotePlanIDs = remoteIDs
             conflicts = unresolved
+            if unresolved.isEmpty { session.markAccountPlansLoaded(for: userID) }
             if unresolved.isEmpty && !hasNewLocalEdits { lastSuccessfulSync = Date() }
             if hasNewLocalEdits {
                 status = ATHLTHLocalization.choose(

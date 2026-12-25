@@ -36,10 +36,6 @@ struct WatchRunWorkoutExperienceView: View {
     }
 
 
-    private var secondaryLiveText: Color {
-        WatchLiveTheme.textSecondary
-    }
-
     @State private var coachOutputName: String?
     @State private var confirmingEnd = false
     @State private var showingQuickActions = false
@@ -307,24 +303,6 @@ struct WatchRunWorkoutExperienceView: View {
             Text(ATHLTHLocalization.choose(english: "Choose whether to save your workout.", norwegian: "Velg om du vil lagre treningsøkten."))
         }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     // MARK: - Page 1: live metrics
@@ -1527,7 +1505,6 @@ struct WatchRunWorkoutExperienceView: View {
 
 
 }
-
 
 
 /// This sheet adds a running/walking part to the Watch's active recording;

@@ -189,22 +189,12 @@ final class ATHLTHRouteDetailsPolicyTests: XCTestCase {
         )
     }
 
-    func testElevationNotInventedForRoutesWithoutAltitude() {
-        let route = route(coordinates: [
-            point(63.4, 10.4, nil, 0),
-            point(63.41, 10.41, nil, 1)
-        ])
-        XCTAssertTrue(ATHLTHRouteDetailsPolicy.elevationSamples(route).isEmpty)
-    }
-
     func testAvailableElevationOrderedByGPSSequence() {
         let route = route(coordinates: [
             point(63.41, 10.41, 160, 1),
             point(63.4, 10.4, 130, 0),
             point(63.42, 10.42, 145, 2)
         ])
-        XCTAssertEqual(ATHLTHRouteDetailsPolicy.elevationSamples(route),
-                       [130, 160, 145])
         let change = try? XCTUnwrap(
             ATHLTHRouteDetailsPolicy.ascentDescent([130, 160, 145])
         )

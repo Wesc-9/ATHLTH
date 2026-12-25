@@ -544,7 +544,7 @@ struct RecoveryCoachHealthSharingRecord: Codable, Equatable {
 enum RecoveryCoachHealthSharingPreferences {
     private static let version = 2
 
-    // RELEASE SAFETY GATE. Keep false until Groq DPA, transfers, retention,
+    // RELEASE SAFETY GATE. Keep false until provider agreements, transfers, retention,
     // deletion and DPIA assessment are reviewed and the app has been
     // explicitly approved for automatic health-data transmission.
     // Do not make this remote-configurable without a separate release review.

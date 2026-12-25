@@ -202,7 +202,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 Button(tr("Cancel", "Avbryt"), role: .cancel) {}
             } message: {
                 Text(tr("Recent training, muscle load and available Apple Health data are evaluated on this device. Your explicit distance and time goals are retained.",
-                        "Tidligere trening, muskelbelastning og tilgjengelige Apple Helse-data vurderes på enheten. Distanse og tid du har valgt, beholdes."))
+                        "Tidligere trening, muskelbelastning og tilgjengelige Apple Health-data vurderes på enheten. Distanse og tid du har valgt, beholdes."))
             }
             .sheet(isPresented: $showingStartPicker) {
                 ATHLTHCoachStartPointPicker(

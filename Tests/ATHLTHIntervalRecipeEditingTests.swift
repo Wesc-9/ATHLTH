@@ -13,22 +13,6 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
     }
 
     @MainActor
-    func testNewInlineIntervalsUseActiveWalkingRecovery() {
-        let blocks = ATHLTHPlanInlineGroupFactory.intervals(
-            rounds: 3, workSeconds: 60, recoverySeconds: 30,
-            includeFinalRecovery: false
-        )
-        XCTAssertEqual(blocks.count, 5)
-        let efforts = blocks.filter { !$0.isRestOrActiveRecovery }
-        let pauses = blocks.filter(\.isRestOrActiveRecovery)
-        XCTAssertEqual(efforts.count, 3)
-        XCTAssertEqual(pauses.count, 2)
-        XCTAssertTrue(efforts.allSatisfy { $0.exerciseSlug == "running" && $0.cardioActivity == .running })
-        XCTAssertTrue(pauses.allSatisfy { $0.isActiveRecovery && $0.cardioActivity == .walking && $0.exerciseSlug == "walking" })
-        XCTAssertFalse(blocks.last?.isRestOrActiveRecovery ?? true)
-    }
-
-    @MainActor
     private func recipe() -> (UUID, [WorkoutTemplateBlock]) {
         let blocks = ATHLTHRunningExercisePreset.thirtyThirty.blocks(in: .main)
         return (blocks[0].groupID!, blocks)
@@ -100,9 +84,6 @@ final class ATHLTHIntervalRecipeEditingTests: XCTestCase {
         XCTAssertNil(ATHLTHIntervalRecipeEditing.changing(
             original, groupID: id, rounds: 61, finalRecovery: false
         ))
-        XCTAssertEqual(ATHLTHPlanInlineGroupFactory.intervals(
-            rounds: 60, workSeconds: 30, recoverySeconds: 30, includeFinalRecovery: false
-        ).count, 119)
         XCTAssertEqual(ATHLTHIntervalRecipeEditing.maximumRounds(availableBlocks: 119, finalRecovery: false), 60)
         XCTAssertEqual(ATHLTHIntervalRecipeEditing.maximumRounds(availableBlocks: 119, finalRecovery: true), 59)
         XCTAssertEqual(ATHLTHIntervalRecipeEditing.maximumRounds(availableBlocks: 0, finalRecovery: false), 0)

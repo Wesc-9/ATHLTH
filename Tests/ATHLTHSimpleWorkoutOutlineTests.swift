@@ -275,7 +275,6 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         )
     }
 
-
     func testBasicFreeRunIsOneUntargetedOriginalBlock() {
         let free = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
         XCTAssertTrue(ATHLTHBasicFreeRunPolicy.isFreeRunning([free]))
@@ -322,26 +321,6 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertFalse(ATHLTHBasicFreeRunPolicy.isFreeRunning([]))
         XCTAssertNil(ATHLTHBasicFreeRunPolicy.scheduledMinutes(
             blocks: [targeted], requestedMinutes: nil, basicFreeRunning: true
-        ))
-    }
-
-
-    func testBasicRouteUsesSameFreeRunInsteadOfAppendingSecondRun() {
-        let original = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-        let id = UUID()
-        let attached = ATHLTHBasicWorkoutRoutePolicy.attachingToOpenRun(
-            routeID: id, distanceMeters: 5300,
-            in: [original]
-        )
-        XCTAssertEqual(attached?.count, 1)
-        XCTAssertEqual(attached?.first?.routeID, id)
-        XCTAssertNil(attached?.first?.distanceMeters,
-                     "A route must not convert free running into a distance target")
-        XCTAssertEqual(attached?.first?.title, original.title)
-        XCTAssertEqual(attached?.first?.editorDragID, original.editorDragID)
-        XCTAssertNil(ATHLTHBasicWorkoutRoutePolicy.attachingToOpenRun(
-            routeID: id, distanceMeters: .nan,
-            in: [original]
         ))
     }
 
@@ -458,46 +437,6 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         ), "Hybrid recipes belong in Advanced, not a one-tap Basic session")
     }
 
-    func testRemovingRouteFromFreeRunLeavesOpenBlockUntargeted() {
-        let original = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-        let id = UUID()
-        let routed = ATHLTHBasicWorkoutRoutePolicy.attachingToOpenRun(
-            routeID: id, distanceMeters: 3500, in: [original]
-        )!
-        let cleared = ATHLTHBasicWorkoutRoutePolicy.clearingRoute(
-            id, in: routed
-        )
-        XCTAssertEqual(cleared.count, 1)
-        XCTAssertEqual(cleared[0].editorDragID, original.editorDragID)
-        XCTAssertTrue(ATHLTHBasicFreeRunPolicy.isFreeRunning(cleared),
-                      "Free run should still be Free run after removing navigation")
-        XCTAssertNil(cleared[0].durationSeconds)
-        XCTAssertNil(cleared[0].distanceMeters)
-    }
-
-    func testBasicRoutedFreeRunSurvivesSaveAndReopenWithoutTarget() {
-        let id = UUID()
-        let free = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-        let routed = ATHLTHBasicWorkoutRoutePolicy.attachingToOpenRun(
-            routeID: id, distanceMeters: 7_500, in: [free]
-        )!
-        XCTAssertTrue(ATHLTHBasicFreeRunPolicy.isFreeRunning(routed))
-        XCTAssertEqual(
-            ATHLTHBasicFreeRunPolicy.initialMode(blocks: routed, routeID: id),
-            .free
-        )
-        XCTAssertEqual(ATHLTHBasicFreeRunPolicy.scheduledMinutes(
-            blocks: routed, requestedMinutes: nil, basicFreeRunning: true
-        ), 30, "A calendar estimate is allowed only outside the open run step")
-        let steps = PlannedWorkoutWatchBuilder.runningStepsFromEditedBlocks(
-            routed
-        )
-        XCTAssertEqual(steps.count, 1)
-        XCTAssertEqual(steps.first?.measure, .open)
-        XCTAssertNil(steps.first?.distanceMeters)
-        XCTAssertNil(steps.first?.durationSeconds)
-    }
-
     func testBasicOneTapActivitiesKeepTheirOriginalSport() {
         let expected: [(ATHLTHPlannedWorkoutType, ATHLTHWorkoutSportMode, Int)] = [
             (.walking, .walking, 30),
@@ -591,20 +530,6 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(remaining.first?.title, "Cool down")
     }
 
-    @MainActor
-    func testCollapsedFormatPreviewOffersCompletePrefixesWithAccurateHiddenCounts() {
-        let candidates = ATHLTHBasicFormatNames.previewCandidates(["A", "B", "", "C", "D", "E", "F"])
-        XCTAssertEqual(candidates.map(\.remaining), [0, 1, 2, 3, 4, 5])
-        XCTAssertEqual(candidates[0].text, "A · B · C · D · E · F")
-        XCTAssertEqual(candidates[3].text, "A · B · C")
-        XCTAssertEqual(candidates[5].text, "A")
-        let pair = ATHLTHBasicFormatNames.preview(["Drag", "Pause"])
-        XCTAssertEqual(pair.text, "Drag · Pause")
-        XCTAssertEqual(pair.remaining, 0)
-        XCTAssertTrue(ATHLTHBasicFormatNames.previewCandidates([]).isEmpty)
-        XCTAssertEqual(ATHLTHBasicFormatNames.preview([]).remaining, 0)
-    }
-
     func testOverviewKeepsFinalIntervalEffortInSameFormatCard() {
         let group = UUID()
         var recipe: [WorkoutTemplateBlock] = []
@@ -674,5 +599,4 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
             selection.contains($0.editorDragID)
         }.count, 7)
     }
-
 }

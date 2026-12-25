@@ -107,18 +107,6 @@ enum ATHLTHWorkoutSelectionOverview {
                     ? .walking : .running
             )
         }
-
-        var betweenSetRestSeconds: TimeInterval? {
-            let rests = steps.filter {
-                ATHLTHWorkoutSelectionOverview.isBetweenSetPause($0)
-            }
-            guard rests.allSatisfy({
-                $0.durationSeconds != nil &&
-                $0.durationSeconds!.isFinite &&
-                $0.durationSeconds! >= 0
-            }) else { return nil }
-            return rests.reduce(0) { $0 + ($1.durationSeconds ?? 0) }
-        }
     }
 
     static func metrics(

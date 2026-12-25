@@ -5,15 +5,6 @@ import MapKit
 /// Display-only geometry. Never replace the GPS route used for navigation,
 /// training evidence or saved routes with a simplified preview.
 enum ATHLTHExploreRoutePolicy {
-    static func isLoop(_ points: [CLLocationCoordinate2D]) -> Bool {
-        guard let first = points.first, let last = points.last,
-              CLLocationCoordinate2DIsValid(first),
-              CLLocationCoordinate2DIsValid(last) else { return false }
-        return CLLocation(latitude: first.latitude, longitude: first.longitude)
-            .distance(from: CLLocation(latitude: last.latitude,
-                                       longitude: last.longitude)) < 35
-    }
-
     /// Ramer-Douglas-Peucker with a fixed point budget: unlike a fixed stride,
     /// keeps sharp turns and switchbacks even when the data is very dense.
     static func displayPoints(

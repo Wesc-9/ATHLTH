@@ -9,12 +9,6 @@ enum ATHLTHCommunityMainTab: String, CaseIterable, Identifiable {
     case overview
     var id: String { rawValue }
 
-    var heroAssetName: String {
-        switch self {
-        case .overview: "CommunityHero"
-        }
-    }
-
     var title: String {
         switch self {
         case .overview:

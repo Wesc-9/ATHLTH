@@ -121,49 +121,6 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
         XCTAssertEqual(decoded.instructions, snapshot.instructions)
     }
 
-    func testCooperUsesOnlyMeasuredTwelveMinuteTestDistance() throws {
-        let result = try XCTUnwrap(ATHLTHAssessmentCalculation.cooperVO2Max(
-            measuredMeters: 2_400, testDurationSeconds: 720
-        ))
-        XCTAssertEqual(result, (2_400 - 504.9) / 44.73, accuracy: 0.001)
-        XCTAssertNil(ATHLTHAssessmentCalculation.cooperVO2Max(
-            measuredMeters: 2_400, testDurationSeconds: 360
-        ))
-        XCTAssertNil(ATHLTHAssessmentCalculation.cooperVO2Max(
-            measuredMeters: .nan, testDurationSeconds: 720
-        ))
-    }
-
-    func testStrengthEstimateRequiresValidWeightAndFewRepetitions() throws {
-        XCTAssertEqual(
-            ATHLTHAssessmentCalculation.estimatedOneRepMax(
-                weightKilograms: 100, completedRepetitions: 1
-            ), 100
-        )
-        let estimated = try XCTUnwrap(
-            ATHLTHAssessmentCalculation.estimatedOneRepMax(
-                weightKilograms: 80, completedRepetitions: 5
-            )
-        )
-        XCTAssertEqual(estimated, 80 * (1 + 5.0 / 30), accuracy: 0.001)
-        XCTAssertNil(ATHLTHAssessmentCalculation.estimatedOneRepMax(
-            weightKilograms: 80, completedRepetitions: 20
-        ))
-        XCTAssertNil(ATHLTHAssessmentCalculation.estimatedOneRepMax(
-            weightKilograms: -10, completedRepetitions: 5
-        ))
-    }
-
-    func testTimedRunPaceRequiresActualDistanceAndElapsedTime() {
-        XCTAssertEqual(ATHLTHAssessmentCalculation.measuredAveragePace(
-            distanceMeters: 1_000, elapsedSeconds: 240
-        ), 240)
-        XCTAssertNil(ATHLTHAssessmentCalculation.measuredAveragePace(
-            distanceMeters: 0, elapsedSeconds: 360
-        ))
-    }
-
-
     func testCooperRejectsWarmupPauseCooldownAndFiveMinuteDuration() {
         var warmup = step(phase: .warmup)
         warmup.durationSeconds = 600
@@ -178,18 +135,9 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
             vo2Protocol: .cooperTwelveMinutes
         )
 
-        XCTAssertTrue(scope.canCalculateCooper(from: all, anchorIndex: 1))
         XCTAssertEqual(scope.validate(
             method: .estimatedVO2Max, in: all, anchorIndex: 1
         ), .valid)
-        XCTAssertNotNil(ATHLTHAssessmentCalculation.validatedCooperVO2Max(
-            measuredMeters: 2_400, measuredDurationSeconds: 720,
-            scope: scope, blocks: all, anchorIndex: 1
-        ))
-        XCTAssertNil(ATHLTHAssessmentCalculation.validatedCooperVO2Max(
-            measuredMeters: 2_400, measuredDurationSeconds: 300,
-            scope: scope, blocks: all, anchorIndex: 1
-        ))
 
         scope.area = .entireWorkout
         var validation = scope.validate(
@@ -197,14 +145,8 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
         )
         XCTAssertTrue(validation.isBlocking)
         XCTAssertTrue(validation.message?.contains("oppvarming") == true)
-        XCTAssertFalse(scope.canCalculateCooper(from: all, anchorIndex: 1))
-        XCTAssertNil(ATHLTHAssessmentCalculation.validatedCooperVO2Max(
-            measuredMeters: 2_400, measuredDurationSeconds: 720,
-            scope: scope, blocks: all, anchorIndex: 1
-        ))
 
         scope.area = .mainSection
-        XCTAssertTrue(scope.canCalculateCooper(from: all, anchorIndex: 1))
 
         scope.includePauses = true
         validation = scope.validate(
@@ -221,9 +163,6 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
         )
         XCTAssertTrue(validation.isBlocking)
         XCTAssertTrue(validation.message?.contains("12") == true)
-        XCTAssertFalse(scope.canCalculateCooper(
-            from: fiveMinute, anchorIndex: 1
-        ))
     }
 
     func testUserCanSelectSpecificMainStepsButInvalidTestRemainsBlocked() {
@@ -244,7 +183,6 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
             vo2Protocol: .cooperTwelveMinutes
         )
         XCTAssertEqual(scope.includedIndices(in: all, anchorIndex: 1), [1])
-        XCTAssertTrue(scope.canCalculateCooper(from: all, anchorIndex: 1))
 
         scope.selectedStepIDs.append(secondMain.measurementStepID!)
         XCTAssertEqual(scope.includedIndices(in: all, anchorIndex: 1), [1, 2])
@@ -259,7 +197,6 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
 
         scope.selectedStepIDs = [main.measurementStepID!]
         scope.vo2Protocol = nil
-        XCTAssertFalse(scope.canCalculateCooper(from: all, anchorIndex: 1))
         XCTAssertFalse(scope.validate(
             method: .estimatedVO2Max, in: all, anchorIndex: 1
         ).isValid)
@@ -329,7 +266,6 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
         XCTAssertEqual(renumbered.measurementStepID, effort.measurementStepID)
     }
 
-
     @MainActor
     func testBuiltInCooperUsesGenericVO2NameAndCorrectTestOnlyScope() throws {
         XCTAssertEqual(ATHLTHAssessmentMethod.estimatedVO2Max.title,
@@ -351,14 +287,10 @@ final class ATHLTHAssessmentMethodTests: ATHLTHNorwegianTextTestCase {
         let scope = try XCTUnwrap(blocks[index].assessmentScope)
         XCTAssertEqual(scope.vo2Protocol, .cooperTwelveMinutes)
         XCTAssertEqual(scope.area, .currentStep)
-        XCTAssertTrue(scope.canCalculateCooper(
-            from: blocks, anchorIndex: index
-        ))
         var invalid = scope
         invalid.area = .entireWorkout
         XCTAssertTrue(invalid.validate(
             method: .estimatedVO2Max, in: blocks, anchorIndex: index
         ).isBlocking)
     }
-
 }

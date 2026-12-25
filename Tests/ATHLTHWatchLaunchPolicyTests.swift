@@ -44,4 +44,28 @@ final class ATHLTHWatchLaunchPolicyTests: XCTestCase {
         XCTAssertTrue(WatchSharedLobbyStartPolicy.permitsReady(independent: false, scheduledAt: nil))
     }
 
+    func testWatchHomeShowsTheNearestThingToDoFirst() {
+        let planned = WatchTodayWorkoutTransfer(
+            planID: UUID(), workoutID: UUID(), title: "Upper body", summary: "", kind: .strength,
+            scheduledStart: Date(), durationMinutes: 55, distanceKilometers: nil, routeID: nil,
+            runningWorkout: nil, audioCoach: nil, updatedAt: Date())
+        let shared = WatchSharedLobbyReference(sourceWorkoutID: UUID(), title: "Together", scheduledStart: nil)
+        func recipe(_ title: String, _ kind: WatchWorkoutKind) -> WatchPreparedWorkoutTransfer {
+            WatchPreparedWorkoutTransfer(id: UUID(), title: title, summary: "", kind: kind, routeID: nil,
+                                         runningWorkout: nil, audioCoach: nil, updatedAt: Date())
+        }
+        let sent = recipe("Sent", .running)
+        let advice = recipe("Easy walk", .walking)
+
+        let all = ATHLTHWatchHomeFirstPage.choose(planned: [planned], shared: [shared], sent: [sent], recommended: advice)
+        XCTAssertEqual(all, .planned(planned))
+        XCTAssertEqual(all.kind, .strength)
+        XCTAssertEqual(ATHLTHWatchHomeFirstPage.choose(planned: [], shared: [shared], sent: [sent], recommended: advice), .shared(shared))
+        XCTAssertEqual(ATHLTHWatchHomeFirstPage.choose(planned: [], shared: [], sent: [sent], recommended: advice), .sent(sent))
+        XCTAssertEqual(ATHLTHWatchHomeFirstPage.choose(planned: [], shared: [], sent: [], recommended: advice).title, "Easy walk")
+        let empty = ATHLTHWatchHomeFirstPage.choose(planned: [], shared: [], sent: [], recommended: nil)
+        XCTAssertEqual(empty, .freeRun)
+        XCTAssertEqual(empty.kind, .running)
+        XCTAssertNil(empty.title)
+    }
 }

@@ -26,8 +26,8 @@ struct ATHLTHCloudBackupView: View {
     var body: some View {
         ATHLTHSettingsScreen(
             title: tr("Cloud backup", "Sikkerhetskopiering"),
-            subtitle: tr("Keep a private copy of your training data in case you lose or change your phone.",
-                         "Ta vare på en privat kopi av treningsdataene dine hvis du mister eller bytter telefon.")
+            subtitle: tr("Your plans, exercises, routes and goals follow your account without this. A backup lets you go back to an earlier version.",
+                         "Planer, øvelser, ruter og mål følger kontoen uten dette. En sikkerhetskopi lar deg gå tilbake til en tidligere versjon.")
         ) {
             backupGroup
             if backups.enabled { copiesGroup }
@@ -158,10 +158,10 @@ struct ATHLTHCloudBackupView: View {
     private var contentsGroup: some View {
         ATHLTHSettingsGroup(title: tr("What is backed up", "Dette blir med")) {
             PremiumSettingsCard {
-                detail(tr("Included: plans, goals, saved routes, your own exercises and running workouts, Coach preferences, strength workouts and summaries of runs and walks recorded on iPhone.",
-                          "Med: planer, mål, lagrede ruter, egne øvelser og løpeøkter, valg for Coach, styrkeøkter og oppsummering av løpe- og gåturer registrert på iPhone."), top: true)
-                detail(tr("Not included: Apple Health data, heart rate, calories, recorded GPS tracks and photos.",
-                          "Ikke med: data fra Apple Helse, puls, kalorier, registrerte GPS-spor og bilder."))
+                detail(tr("Included: plans with notes, goals, saved routes, your own exercises and running workouts, strength workouts, Coach preferences and summaries of runs and walks recorded on iPhone.",
+                          "Med: planer med notater, mål, lagrede ruter, egne øvelser og løpeøkter, styrkeøkter, valg for Coach og oppsummering av løpe- og gåturer registrert på iPhone."), top: true)
+                detail(tr("Not included: Apple Health data, heart rate, calories, recorded GPS tracks, pictures, videos and the cycle diary.",
+                          "Ikke med: data fra Apple Health, puls, kalorier, registrerte GPS-spor, bilder, videoer og syklusdagboken."))
             }
         }
     }

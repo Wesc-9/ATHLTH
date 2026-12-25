@@ -16,14 +16,6 @@ final class ATHLTHStudioDayCompletionPolicyTests: XCTestCase {
         XCTAssertEqual(result.finished, [1, 2])
     }
 
-    func testWorkoutGridFitsTwoCardsOnWideIPadAndAdaptsToNarrowWindow() {
-        let width = ATHLTHStudioDayWorkoutLayout.contentWidth(viewport: 1366, accessibilityText: false)
-        XCTAssertEqual(ATHLTHStudioDayWorkoutLayout.columns(contentWidth: width, count: 3, accessibilityText: false), 2)
-        XCTAssertEqual(ATHLTHStudioDayWorkoutLayout.columns(contentWidth: width, count: 1, accessibilityText: false), 1)
-        XCTAssertEqual(ATHLTHStudioDayWorkoutLayout.columns(contentWidth: 500, count: 2, accessibilityText: false), 1)
-        XCTAssertEqual(ATHLTHStudioDayWorkoutLayout.columns(contentWidth: width, count: 2, accessibilityText: true), 1)
-    }
-
     func testEmptyDayIsNotCompleted() {
         XCTAssertFalse(
             ATHLTHStudioDayCompletionPolicy.allPlannedCompleted(

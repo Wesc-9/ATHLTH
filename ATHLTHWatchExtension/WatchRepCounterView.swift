@@ -245,7 +245,7 @@ struct WatchMotionSettingsView: View {
                         Button(tr("Calibrate head gestures", "Kalibrer hodebevegelser")) { showingHeadCalibration = true }
                             .sheet(isPresented: $showingHeadCalibration) { WatchHeadCalibrationView() }
                         Text(tr("Nod acknowledges count. Double tap still saves.", "Nikk godkjenner antall. Dobbeltrykk lagrer fortsatt."))
-                            .font(.caption2).foregroundStyle(WatchTheme.muted)
+                            .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                     }
                 }
                 if enabled && (automatic || handsFree) {
@@ -263,7 +263,7 @@ struct WatchMotionSettingsView: View {
                              "Tellingen fortsetter med senket håndledd. Løft for kontroll.")
                         : tr("Counting pauses when the screen becomes inactive.",
                              "Tellingen settes på pause når skjermen blir inaktiv."))
-                        .font(.caption2).foregroundStyle(WatchTheme.muted)
+                        .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                     Button {
                         experimentsExpanded.toggle()
                     } label: {
@@ -275,7 +275,7 @@ struct WatchMotionSettingsView: View {
                         if experimentalProfiles {
                             Text(tr("Includes rows. The Watch can only measure movement of the wrist wearing it.",
                                     "Inkluderer roing. Klokken måler kun bevegelsen til håndleddet den sitter på."))
-                                .font(.caption2).foregroundStyle(WatchTheme.muted)
+                                .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                         }
                         Toggle(tr("AirPods context", "AirPods-kontekst"), isOn: $headphoneContext)
                     }
@@ -288,17 +288,19 @@ struct WatchMotionSettingsView: View {
                         Text(tr("Every rep", "Hver rep")).tag(ATHLTHRepMotionVoiceLevel.everyRep.rawValue)
                     }
                     Text(tr("Minimal: last three seconds and count at review. Requires Audio Coach. Other Coach settings are unchanged.", "Minimal: de siste tre sekundene og antall ved kontroll. Krever Audio Coach. Øvrige Coach-innstillinger er uendret."))
-                        .font(.caption2).foregroundStyle(WatchTheme.muted)
+                        .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                 }
                 Text(automatic
                      ? tr("Supported exercises count after preparation. Double tap stops counting for review. Other exercises use manual counting.", "Støttede øvelser telles etter nedtelling. Dobbeltrykk stopper tellingen for kontroll. Andre øvelser bruker manuell telling.")
                      : tr("In the count screen, double tap adds one rep. Review the count before saving the set.", "I tellevisningen gir dobbeltrykk én rep. Kontroller antallet før du lagrer settet."))
-                    .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                 Text(tr("Experimental · Watch only. Counts are never saved automatically.", "Eksperimentelt · kun Watch. Antall lagres aldri automatisk."))
-                    .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
             }
             .padding(.horizontal, 6)
         }
+        .background(WatchNightTheme.canvas.ignoresSafeArea())
+        .foregroundStyle(WatchNightTheme.ink)
         .navigationTitle("Motion")
     }
 }
@@ -1068,7 +1070,7 @@ private struct WatchHeadCalibrationView: View {
                 Button(tr("Calibrate nod", "Kalibrer nikk")) { request = .yes }.disabled(request != nil)
                 Button(tr("Calibrate shake", "Kalibrer hoderisting")) { request = .no }.disabled(request != nil)
                 if saved?.ready == true {
-                    Label(tr("Ready", "Klar"), systemImage: "checkmark.circle").foregroundStyle(WatchTheme.accent)
+                    Label(tr("Ready", "Klar"), systemImage: "checkmark.circle").foregroundStyle(WatchNightTheme.accent)
                 }
                 if !status.isEmpty { Text(status).font(.caption2) }
                 Button(tr("Reset", "Nullstill"), role: .destructive) {

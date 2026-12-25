@@ -41,7 +41,7 @@ struct GarminPersonalSettingsView: View {
                         }
                         SettingsDivider()
                         VStack(alignment: .leading, spacing: 12) {
-                            SecureField(tr("Auth key · personal API key", "Auth key · personlig API-nøkkel"), text: $key)
+                            SecureField(tr("Personal key from Garmin", "Personlig nøkkel fra Garmin"), text: $key)
                                 .textContentType(.password)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -261,7 +261,7 @@ struct GarminPersonalSettingsView: View {
         let garmin: Double?
         switch metric {
         case .sleep: apple = health.sleep.totalAsleep; garmin = snapshot.sleepSeconds
-        case .steps: apple = health.training.stepsToday.map(Double.init); garmin = snapshot.steps.map(Double.init)
+        case .steps: apple = health.training.stepsToday.map { Double($0) }; garmin = snapshot.steps.map { Double($0) }
         case .hrv: apple = health.heart.hrvMilliseconds; garmin = snapshot.overnightHRV
         case .restingHeartRate: apple = health.heart.restingHeartRate; garmin = snapshot.restingHeartRate
         }

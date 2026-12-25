@@ -144,7 +144,6 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
             Set(ATHLTHCompetitionUnlock.allCases),
             Set([.interval, .everyoneFinished, .allAtStart])
         )
-        XCTAssertEqual(ATHLTHTournamentCompetitionSettings().missedExercisePoints, 0)
     }
 
     func testAllAtStartSurvivesDraftRoundTrip() throws {
@@ -226,7 +225,6 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
             from: JSONEncoder().encode(draft)
         )
         XCTAssertEqual(restored.competitionSettings, options)
-        XCTAssertTrue(restored.competitionSettings.requiresExplicitConsent)
         XCTAssertEqual(restored.competitionSettings.joinApproval, .participants)
         XCTAssertEqual(restored.competitionSettings.unlock, .everyoneFinished)
         XCTAssertNil(restored.seasonID)
@@ -252,7 +250,6 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
         XCTAssertEqual(old.competitionSettings.joinApproval, .admin)
         XCTAssertNil(old.competitionSettings.startsAt)
         XCTAssertEqual(old.competitionSettings.unlock, .interval)
-        XCTAssertFalse(old.competitionSettings.requiresExplicitConsent)
     }
 
     func testInvitationsDefaultToThreeDaysAndCancellation() {
@@ -367,5 +364,4 @@ final class ATHLTHTournamentCompetitionSettingsTests: XCTestCase {
         XCTAssertFalse(ATHLTHCompetitionWarmupPlan.permitsStart(status: "inviting", response: "invited", removed: false, ready: false))
         XCTAssertFalse(ATHLTHCompetitionWarmupPlan.permitsStart(status: "inviting", response: "accepted", removed: true, ready: false))
     }
-
 }

@@ -20,6 +20,7 @@ struct WatchWalkingDirectionsView: View {
     var isStillRelevant: () -> Bool = { true }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.watchNight) private var night
     @State private var result: MKRoute?
     @State private var calculation: MKDirections?
     @State private var task: Task<Void, Never>?
@@ -27,6 +28,8 @@ struct WatchWalkingDirectionsView: View {
     @State private var failed = false
     @State private var calculatedAt: Date?
     @State private var generation = UUID()
+
+    private var muted: Color { night ? WatchNightTheme.secondary : WatchTheme.muted }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -38,13 +41,13 @@ struct WatchWalkingDirectionsView: View {
                 Text(request.isRecovery ? tr("Back to route", "Tilbake til ruten") : tr("Way to start", "Veien til start"))
                     .font(.headline)
                 Text(tr("Apple Maps calculates a walking route using your location. Your ATHLTH course and workout stay unchanged.", "Apple Kart beregner en gangvei fra posisjonen din. ATHLTH-ruten og treningsøkten endres ikke."))
-                    .font(.caption2).foregroundStyle(WatchTheme.muted)
+                    .font(.caption2).foregroundStyle(muted)
                 if busy {
                     ProgressView().frame(maxWidth: .infinity)
                 }
                 if let result, let calculatedAt {
                     Map {
-                        MapPolyline(result.polyline).stroke(WatchTheme.premiumGold, lineWidth: 4)
+                        MapPolyline(result.polyline).stroke(WatchLiveTheme.mapRoute, lineWidth: 4)
                         Marker(tr("Destination", "Målpunkt"), coordinate: request.destination)
                     }
                     .frame(height: 116)
@@ -57,20 +60,20 @@ struct WatchWalkingDirectionsView: View {
                     HStack {
                         Text(tr("Calculated", "Beregnet"))
                         Text(calculatedAt, style: .time)
-                    }.font(.caption2).foregroundStyle(WatchTheme.muted)
+                    }.font(.caption2).foregroundStyle(muted)
                     Text(tr("Route preview, not live turn-by-turn navigation. Recalculate if you move.", "Ruteforslag, ikke løpende svingnavigasjon. Beregn på nytt dersom du har flyttet deg."))
-                        .font(.caption2).foregroundStyle(WatchTheme.muted)
+                        .font(.caption2).foregroundStyle(muted)
                     ForEach(Array(result.steps.filter { !$0.instructions.isEmpty }.prefix(8).enumerated()), id: \.offset) { step in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(step.element.instructions).font(.caption2)
                             Text(ATHLTHWorkoutSummaryEngine.distanceText(step.element.distance))
-                                .font(.system(size: 9)).foregroundStyle(WatchTheme.muted)
+                                .font(.system(size: 9)).foregroundStyle(muted)
                         }
                     }
                 }
                 if failed {
                     Text(tr("Walking directions unavailable. Your saved course and offline guidance still work.", "Gangvei er utilgjengelig. Lagret rute og lokal ruteveiledning fungerer fortsatt."))
-                        .font(.caption2).foregroundStyle(WatchTheme.muted)
+                        .font(.caption2).foregroundStyle(muted)
                 }
                 Button(result == nil ? tr("Calculate walking route", "Beregn gangvei") : tr("Recalculate", "Beregn på nytt")) {
                     calculate()

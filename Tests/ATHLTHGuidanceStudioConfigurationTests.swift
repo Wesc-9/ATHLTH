@@ -266,7 +266,6 @@ final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
     func testOneTapKilometerBundleCreatesOneNonDuplicatedVoiceRule() {
         var draft = AudioCoachDraft()
         draft.applySimpleAudioCoach()
-        XCTAssertTrue(draft.addKilometerMetricsBundle())
         XCTAssertEqual(draft.customRules.count, 1)
         XCTAssertEqual(draft.customRules.first?.validatedInterval, 1_000)
         XCTAssertEqual(draft.customRules.first?.selectedMetrics,
@@ -274,7 +273,6 @@ final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
         let config = draft.configuration()
         XCTAssertNil(config.distanceIntervalMeters)
         XCTAssertEqual(config.customRules?.count, 1)
-        XCTAssertFalse(draft.addKilometerMetricsBundle())
         XCTAssertEqual(draft.customRules.count, 1)
     }
 
@@ -283,7 +281,6 @@ final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
         draft.voiceIdentifier = "athlete-voice"
         draft.duckOtherAudio = false
         draft.language = .norwegian
-        XCTAssertTrue(draft.addKilometerMetricsBundle())
         XCTAssertEqual(draft.voiceIdentifier, "athlete-voice")
         XCTAssertFalse(draft.duckOtherAudio)
         XCTAssertEqual(draft.configuration().language, .norwegian)

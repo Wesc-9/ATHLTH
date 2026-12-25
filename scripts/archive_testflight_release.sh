@@ -26,7 +26,12 @@ ARCHIVE_ARGS=(
   DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-D3AX7B6RMW}"
 )
 if [ "${ATHLTH_GARMIN_INTERNAL_TEST:-0}" = "1" ]; then
-  test "${GITHUB_REF:-}" = "refs/heads/release/v3.0.3"
+  # Garmin's personal API is for the owner's own use. Only these branches may
+  # include it, and the workflow then forces an internal-only export.
+  case "${GITHUB_REF:-}" in
+    refs/heads/release/v3.0.3|refs/heads/release/v3.3.9|refs/heads/release/v3.4.0) ;;
+    *) echo "Garmin internal test is not allowed on this branch" >&2; exit 1 ;;
+  esac
   ARCHIVE_ARGS+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) ATHLTH_GARMIN_PERSONAL ATHLTH_GARMIN_INTERNAL_TEST')
 fi
 xcodebuild "${ARCHIVE_ARGS[@]}" archive > "$LOG" 2>&1 &

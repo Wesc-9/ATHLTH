@@ -1107,28 +1107,6 @@ final class HomeAssistantConnectionStore: NSObject, ObservableObject {
         }
     }
 
-    func connect(to instance: HomeAssistantDiscoveredInstance) {
-        guard let baseURL = instance.preferredURL else {
-            lastErrorMessage = ATHLTHLocalization.choose(
-                english:
-                    "Home Assistant was found, but it did not advertise a usable URL.",
-                norwegian:
-                    "Home Assistant ble funnet, men annonserte ingen brukbar URL."
-            )
-            connectionState = .error(lastErrorMessage ?? "")
-            return
-        }
-
-        beginAuthorization(
-            baseURL: baseURL,
-            instanceName: instance.name,
-            alternateURL:
-                instance.externalURL == baseURL
-                ? nil
-                : instance.externalURL
-        )
-    }
-
     func connectManually(address: String) {
         guard let baseURL = Self.normalizedBaseURL(from: address)
         else {

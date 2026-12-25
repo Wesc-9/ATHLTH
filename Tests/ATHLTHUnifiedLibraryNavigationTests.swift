@@ -40,26 +40,17 @@ final class ATHLTHUnifiedLibraryNavigationTests: XCTestCase {
         XCTAssertEqual(ExerciseLibrarySection.section(forSegmentedIndex: 2), .marketplace)
     }
 
-    func testAllWorkoutSheetHasTenActivitiesInRequestedGridOrder() {
+    func testAllWorkoutSheetOnlyShowsActivitiesThatCanStart() {
         let categories = ATHLTHTrainAllWorkoutCategoriesSheet.Category.allCases
         XCTAssertEqual(categories.map(\.rawValue), [
             "freeTraining", "walking", "running",
-            "strength", "cycling", "swimming",
-            "yoga", "meditation", "sports", "custom"
+            "strength", "sports", "custom"
         ])
     }
 
-    func testUnavailableWorkoutsStayVisibleButDisabled() {
-        let categories = ATHLTHTrainAllWorkoutCategoriesSheet.Category.allCases
-        let enabled = categories.filter(\.isAvailable).map(\.rawValue)
-        let disabled = categories.filter { !$0.isAvailable }.map(\.rawValue)
-
-        XCTAssertEqual(enabled, [
-            "freeTraining", "walking", "running", "strength", "sports", "custom"
-        ])
-        XCTAssertEqual(disabled, [
-            "cycling", "swimming", "yoga", "meditation"
-        ])
+    func testCyclingAndYogaStillStartFromTheCustomActivity() {
+        XCTAssertTrue(CustomQuickWorkoutActivity.allCases.contains(.cycling))
+        XCTAssertTrue(CustomQuickWorkoutActivity.allCases.contains(.yoga))
     }
 
     func testNorwegianMuscleFiltersAreAlphabeticalWithoutChangingRawKeys() {
@@ -76,14 +67,5 @@ final class ATHLTHUnifiedLibraryNavigationTests: XCTestCase {
         }
         XCTAssertEqual(sorted, ["Biceps", "Chest", "Core", "Back", "Shoulders"])
         XCTAssertEqual(source.first, "Shoulders") // no mutation of catalog order
-    }
-
-    func testBackMusclesUseTheBackAnatomyFigure() {
-        for group in ["Back", "Triceps", "Glutes", "Hamstrings", "Calves"] {
-            XCTAssertTrue(ATHLTHExerciseMuscleFilterPresentation.isBackMuscle(group))
-        }
-        for group in ["Chest", "Shoulders", "Core", "Biceps"] {
-            XCTAssertFalse(ATHLTHExerciseMuscleFilterPresentation.isBackMuscle(group))
-        }
     }
 }

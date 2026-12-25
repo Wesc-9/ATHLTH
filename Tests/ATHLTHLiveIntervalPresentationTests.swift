@@ -34,7 +34,6 @@ final class ATHLTHLiveIntervalPresentationTests: XCTestCase {
             steps: steps, currentIndex: 2
         )
         XCTAssertEqual(rest?.ordinal, 1)
-        XCTAssertEqual(rest?.nextOrdinal, 2)
         XCTAssertEqual(rest?.total, 4)
         XCTAssertEqual(rest?.isRecovery, true)
 

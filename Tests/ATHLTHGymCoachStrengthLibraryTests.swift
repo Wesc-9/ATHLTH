@@ -47,10 +47,6 @@ final class ATHLTHGymCoachStrengthLibraryTests: XCTestCase {
         XCTAssertNil(bench.targetRepetitionsMaximum)
         let executed = [bench].expandedForExecution().filter { $0.kind == .exercise }
         XCTAssertEqual(executed.compactMap(\.repetitions), [8, 6, 4, 4, 4, 5, 6, 7, 8])
-        let separated = ATHLTHWorkoutSetExpansion.separateSets(in: bench)
-        XCTAssertEqual(separated.filter { $0.kind == .exercise }.compactMap(\.repetitions),
-                       [8, 6, 4, 4, 4, 5, 6, 7, 8])
-        XCTAssertEqual(separated.filter { $0.kind == .rest }.count, 8)
         XCTAssertTrue(executed.allSatisfy { $0.targetWeightKilograms == nil })
         XCTAssertEqual(blocks[1].individualSetTargets?.compactMap(\.repetitions), [6, 5, 3, 5, 7, 4, 6, 8])
         XCTAssertNil(blocks[2].individualSetTargets)

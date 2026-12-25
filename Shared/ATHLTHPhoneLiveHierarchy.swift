@@ -42,10 +42,4 @@ enum ATHLTHPhoneLiveHierarchyResolver {
             return .init(primary: .elapsed, secondary: [])
         }
     }
-
-    /// This label never declares an unmeasured pace to be live.
-    static func paceIsAvailable(_ value: TimeInterval?) -> Bool {
-        guard let value else { return false }
-        return value.isFinite && (0 < value) && value < 3_600
-    }
 }

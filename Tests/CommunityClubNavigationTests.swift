@@ -36,14 +36,6 @@ final class CommunityClubNavigationTests: XCTestCase {
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Challenges"), .challenges)
     }
 
-    func testClubActivitiesHaveDistinctSections() {
-        XCTAssertEqual(CommunityGroupActivityCategory.allCases, [.events, .challenges])
-        XCTAssertNotEqual(
-            CommunityGroupActivityCategory.events.localizedTitle,
-            CommunityGroupActivityCategory.challenges.localizedTitle
-        )
-    }
-
     func testUnifiedActivitySectionsAndLegacyLinks() {
         XCTAssertEqual(CommunityClubActivitySection.allCases, [.calendar, .events, .challenges, .log])
         XCTAssertEqual(CommunityGroupsTab.activities.primaryTab, .events)

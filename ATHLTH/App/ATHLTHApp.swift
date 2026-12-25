@@ -322,6 +322,7 @@ private struct ATHLTHSceneRootView: View {
     private func sceneEnvironment6(_ content: AnyView) -> AnyView {
         AnyView(content
             .environmentObject(accountService)
+            .environmentObject(accountLibrary)
             .environmentObject(deviceRelay)
             .environmentObject(ATHLTHCrossDeviceWorkoutStore.shared))
     }
@@ -365,6 +366,7 @@ private struct ATHLTHSceneRootView: View {
                 appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
             )
             accountLibrary.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            calendarSync.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             strengthAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
@@ -492,6 +494,7 @@ private struct ATHLTHSceneRootView: View {
                 signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
             )
             accountLibrary.switchAccount(signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            calendarSync.switchAccount(signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             strengthAccountSync.switchAccount(
                 signedIn ? appSession.profile.userID : nil
             )
@@ -621,6 +624,7 @@ private struct ATHLTHSceneRootView: View {
                 appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil, settings: settings
             )
             accountLibrary.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
+            calendarSync.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             strengthAccountSync.switchAccount(
                 appSession.signedIn ? appSession.profile.userID : nil
             )
@@ -3266,9 +3270,15 @@ struct AppRootView: View {
                 await APNsPushManager.shared.syncCurrentToken()
             }
         }
-        .onChange(of: calendarSync.isEnabled) { _, enabled in
-            guard enabled, appSession.signedIn else { return }
-            Task { await syncCalendarIfAllowed() }
+        .onChange(of: calendarSync.trigger(
+            defaultStartMinuteOfDay: settings.plannedWorkoutStartMinuteOfDay
+        )) { previous, current in
+            guard current.enabled else { return }
+            Task {
+                // Asked for by hand: training partners are fetched again too.
+                if previous.request != current.request { await social.refresh() }
+                await syncCalendarIfAllowed()
+            }
         }
         .onChange(of: tournamentCalendar.items) { _, _ in
             guard appSession.signedIn else { return }
@@ -3902,61 +3912,68 @@ struct AppRootView: View {
 
 
     private func syncCalendarIfAllowed() async {
-        guard appSession.signedIn,
-              appSession.subscriptionAccess.hasPaidAccess,
-              calendarSync.isEnabled
-        else {
+        let owner = appSession.profile.userID
+        func mayUpdate() -> Bool {
+            appSession.signedIn && !appSession.previewModeEnabled &&
+                appSession.profile.userID == owner &&
+                appSession.subscriptionAccess.hasPaidAccess &&
+                // Unreadable local plans are not the same as no plans.
+                appSession.localPlansAreReadable
+        }
+        guard mayUpdate() else {
+            calendarSync.stopProgress()
             return
         }
-        // A failed network refresh must not delete previously synced
-        // tournament events as if the athlete had left every competition.
-        let tournamentRefreshed = await tournamentCalendar.refresh(
-            for: appSession.profile.userID, force: true
+        guard calendarSync.beginUpdate() else { return }
+
+        async let tournaments = tournamentCalendar.refresh(for: owner, force: true)
+        async let eventRefresh: Void = communityEvents.refresh()
+        async let groupCalendarRefresh: Void = communityGroups.refreshCalendarContent()
+        async let clubChallengeRefresh: Void = communityGroups.refreshCalendarChallenges()
+        let (tournamentsLoaded, _, _, _) = await (
+            tournaments, eventRefresh, groupCalendarRefresh, clubChallengeRefresh
         )
 
-        async let eventRefresh: Void =
-            communityEvents.refresh()
-        async let groupCalendarRefresh: Void =
-            communityGroups.refreshCalendarContent()
-        async let clubChallengeRefresh: Void =
-            communityGroups.refreshCalendarChallenges()
+        // Signing out while this was loading empties the plans. An update then
+        // would look as if every workout had been deleted.
+        if mayUpdate() {
+            _ = appSession.reconcileExpiredPlannedWorkouts(
+                healthWorkouts: health.workouts,
+                strengthHistory: strengthWorkout.workoutHistory
+            )
+            calendarSync.update(calendarSnapshot(owner: owner, tournamentsLoaded: tournamentsLoaded))
+        }
+        if calendarSync.endUpdate() { await syncCalendarIfAllowed() }
+    }
 
-        _ = await (
-            eventRefresh,
-            groupCalendarRefresh,
-            clubChallengeRefresh
-        )
-
-        _ = appSession.reconcileExpiredPlannedWorkouts(
+    private func calendarSnapshot(owner: UUID, tournamentsLoaded: Bool) -> AppleCalendarSnapshot {
+        var snapshot = AppleCalendarSnapshot(ownerID: owner)
+        snapshot.plans = ([appSession.activePlan].compactMap { $0 }) + appSession.scheduledPlans.filter {
+            !appSession.isTrainingPlanPaused($0.id) && !appSession.isTrainingPlanDeactivated($0.id)
+        }
+        snapshot.standaloneSessions = appSession.standalonePlannedSessions
+        snapshot.workoutStatuses = appSession.calendarWorkoutStatuses(
             healthWorkouts: health.workouts,
             strengthHistory: strengthWorkout.workoutHistory
         )
-        await calendarSync.syncIfEnabled(
-            plan: appSession.activePlan,
-            additionalPlans: appSession.scheduledPlans.filter {
-                !appSession.isTrainingPlanPaused($0.id) &&
-                !appSession.isTrainingPlanDeactivated($0.id)
-            },
-            standaloneSessions: appSession.standalonePlannedSessions,
-            workoutStatuses: appSession.calendarWorkoutStatuses(
-                healthWorkouts: health.workouts,
-                strengthHistory: strengthWorkout.workoutHistory
-            ),
-            communityEvents: communityEvents.events,
-            groupEvents: communityGroups.calendarEvents,
-            groupEventRSVPs:
-                communityGroups.calendarEventRSVPs,
-            clubChallenges: communityGroups.calendarClubChallenges,
-            clubChallengeParticipations:
-                communityGroups.calendarChallengeParticipations,
-            challenges: challengeStore.challenges,
-            tournamentExercises: tournamentRefreshed
-                ? tournamentCalendar.items : nil,
-            socialSessions: social.workoutSessions,
-            socialParticipants: social.workoutParticipants,
-            currentUserID:
-                appSession.profile.userID
-        )
+        snapshot.communityEvents = communityEvents.events
+        snapshot.groupEvents = communityGroups.calendarEvents
+        snapshot.groupEventRSVPs = communityGroups.calendarEventRSVPs
+        snapshot.clubChallenges = communityGroups.calendarClubChallenges
+        snapshot.clubChallengeParticipations = communityGroups.calendarChallengeParticipations
+        snapshot.challenges = challengeStore.challenges
+        snapshot.tournamentExercises = tournamentCalendar.items
+        snapshot.socialSessions = social.workoutSessions
+        snapshot.socialParticipants = social.workoutParticipants
+        snapshot.defaultStartMinuteOfDay = settings.plannedWorkoutStartMinuteOfDay
+
+        if appSession.accountPlansLoaded { snapshot.loaded.insert(.plans) }
+        if communityEvents.loadedOwner == owner { snapshot.loaded.insert(.communityEvents) }
+        if communityGroups.calendarEventsOwner == owner { snapshot.loaded.insert(.clubEvents) }
+        if communityGroups.calendarChallengesOwner == owner { snapshot.loaded.insert(.clubChallenges) }
+        if challengeStore.remoteOwner == owner { snapshot.loaded.insert(.challenges) }
+        if tournamentsLoaded { snapshot.loaded.insert(.tournaments) }
+        return snapshot
     }
 
 

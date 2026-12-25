@@ -525,36 +525,6 @@ struct ATHLTHWorkoutAudioDock: View {
         }
     }
 
-    private func modeButton(
-        _ mode: ATHLTHWorkoutAudioDockMode,
-        title: String,
-        systemImage: String
-    ) -> some View {
-        Button {
-            preferredMode = mode
-        } label: {
-            Label(title, systemImage: systemImage)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(
-                    selectedMode == mode
-                        ? ATHLTHTheme.accentDeep
-                        : ATHLTHTheme.mutedText
-                )
-                .padding(.horizontal, 10)
-                .frame(height: 27)
-                .background(
-                    selectedMode == mode
-                        ? ATHLTHTheme.accentSoft
-                        : Color.clear,
-                    in: Capsule()
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(
-            selectedMode == mode ? [.isSelected] : []
-        )
-    }
-
     private func roundAction(
         systemImage: String,
         label: String,

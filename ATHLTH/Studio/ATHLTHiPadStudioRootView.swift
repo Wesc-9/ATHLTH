@@ -177,14 +177,7 @@ struct ATHLTHiPadStudioRootView: View {
     // dashboard and restart its HealthKit, community and live child tasks.
     @State private var homeScrollRequest = 0
     @State private var communityTab: ATHLTHCommunityMainTab = .overview
-    @State private var selectedWorkout: WorkoutSummary?
     @State private var recordedSummaryDestination: WorkoutSummary?
-    @State private var pendingRecordedSummary: WorkoutSummary?
-    @State private var inspectedWeekDate: Date?
-    @State private var showingWorkoutDetail = false
-    @State private var pendingWeekTrainLaunch = false
-    @State private var pendingWeekStandaloneWorkout: PlannedSession?
-    @State private var pendingWeekPlanOverview: ATHLTHStudioSchedule.Occurrence?
     @State private var selectedCalendarPlanOverview: ATHLTHStudioSchedule.Occurrence?
     @State private var pendingCalendarPlanDetail = false
     @State private var pendingCalendarPlanStart: ATHLTHStudioSchedule.Occurrence?
@@ -310,7 +303,7 @@ struct ATHLTHiPadStudioRootView: View {
 
     var body: some View {
         let _ = appearanceTheme
-        studioWeekPresentation(studioInspectorPresentation(studioNavigationContent))
+        studioInspectorPresentation(studioNavigationContent)
     }
 
     // Build 160 on physical iPad overflowed its main-thread stack while
@@ -346,94 +339,6 @@ struct ATHLTHiPadStudioRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(canvas)
         .accessibilityAction(.escape, closeMessages)
-    }
-
-    @inline(never)
-    private func studioWeekPresentation(_ content: AnyView) -> AnyView {
-        AnyView(content
-        .sheet(isPresented: $showingWorkoutDetail, onDismiss: {
-            inspectedWeekDate = nil
-            selectedWorkout = nil
-            if let workout = pendingRecordedSummary {
-                pendingRecordedSummary = nil
-                recordedSummaryDestination = workout
-                return
-            }
-            // Launch a selected workout only after the detail sheet has
-            // fully dismissed, avoiding competing modal presentations.
-            if pendingWeekTrainLaunch {
-                pendingWeekTrainLaunch = false
-                showingTrain = true
-            } else if let occurrence = pendingWeekPlanOverview {
-                pendingWeekPlanOverview = nil
-                selectedCalendarPlanOverview = occurrence
-            } else if let standalone = pendingWeekStandaloneWorkout {
-                pendingWeekStandaloneWorkout = nil
-                selectedStandaloneWorkout = standalone
-            }
-        }) {
-            // Week days and recorded workouts remain accessible without
-            // occupying the Inbox-only right panel.
-            NavigationStack {
-                VStack(spacing: 0) {
-                    HStack {
-                        if selectedWorkout != nil && inspectedWeekDate != nil {
-                            Button {
-                                selectedWorkout = nil
-                            } label: {
-                                Label(
-                                    ATHLTHLocalization.choose(
-                                        english: "Back to selected day",
-                                        norwegian: "Tilbake til valgt dag"
-                                    ),
-                                    systemImage: "chevron.left"
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(ink)
-                        }
-                        Spacer(minLength: 0)
-                        Button {
-                            showingWorkoutDetail = false
-                        } label: {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Close", norwegian: "Lukk"
-                                ),
-                                systemImage: "xmark"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(ink)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-
-                    Divider().opacity(0.35)
-
-                    if let selectedWorkout {
-                        ATHLTHStudioWorkoutInspectionView(workout: selectedWorkout)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if let inspectedWeekDate {
-                        ATHLTHStudioWeekDayInspectorView(
-                            date: inspectedWeekDate,
-                            onOpenWorkout: { openWeekWorkout($0, start: false) },
-                            onStartWorkout: { openWeekWorkout($0, start: true) },
-                            onSendToWatch: sendWeekWorkoutToWatch,
-                            onInspectRecorded: inspectRecordedFromWeek,
-                            onPlanWorkout: planFromWeekDay
-                        )
-                        .id(Calendar.current.startOfDay(for: inspectedWeekDate))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }
-                .background(canvas.ignoresSafeArea())
-            }
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
-        )
     }
 
     private var studioPresentationContent: AnyView {
@@ -813,16 +718,9 @@ struct ATHLTHiPadStudioRootView: View {
         }
         .onChange(of: selectedHomeWeekDate) { _, date in
             savedHomeDayEpoch = date.timeIntervalSince1970
-            // Keep the selected day accurate if the week changes while
-            // its dedicated detail sheet is displayed.
-            if inspectedWeekDate != nil && showingWorkoutDetail &&
-                selectedWorkout == nil {
-                inspectedWeekDate = Calendar.current.startOfDay(for: date)
-            }
         }
         .onChange(of: focusedPlanningDate) { _, newDate in
             if newDate != nil {
-                clearWeekInspectorIfNeeded()
                 showingInspector = false
             }
             // The focused planning workspace temporarily hides Studio navigation.
@@ -1461,7 +1359,6 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func openLibrary(_ page: ATHLTHStudioLibraryPage) {
-        clearWeekInspectorIfNeeded()
         libraryExpanded = true
         focusedPlanningDate = nil
         resetDetailNavigation(force: true)
@@ -1480,7 +1377,6 @@ struct ATHLTHiPadStudioRootView: View {
             openStudio(.community)
             return
         }
-        clearWeekInspectorIfNeeded()
         focusedPlanningDate = nil
         resetDetailNavigation(force: true)
         libraryPage = nil
@@ -1502,7 +1398,6 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func openStudio(_ destination: ATHLTHStudioDestination) {
-        clearWeekInspectorIfNeeded()
         // Even a repeated Home or Plan Studio tap must return from an
         // implicit NavigationLink, not leave the old detail card above it.
         // Never reset this stack on scene activation: only explicit routing.
@@ -1712,14 +1607,7 @@ struct ATHLTHiPadStudioRootView: View {
         savedDetailPath = nil
         savedDetailPathAccount = ""
         showingInspector = false
-        showingWorkoutDetail = false
-        inspectedWeekDate = nil
-        selectedWorkout = nil
         recordedSummaryDestination = nil
-        pendingRecordedSummary = nil
-        pendingWeekTrainLaunch = false
-        pendingWeekStandaloneWorkout = nil
-        pendingWeekPlanOverview = nil
         selectedCalendarPlanOverview = nil
         pendingCalendarPlanDetail = false
         pendingCalendarPlanStart = nil
@@ -2111,18 +1999,6 @@ struct ATHLTHiPadStudioRootView: View {
         }
     }
 
-    private func clearWeekInspectorIfNeeded() {
-        guard inspectedWeekDate != nil || showingWorkoutDetail else { return }
-        showingWorkoutDetail = false
-        inspectedWeekDate = nil
-        selectedWorkout = nil
-    }
-
-    private func inspectRecordedFromWeek(_ workout: WorkoutSummary) {
-        pendingRecordedSummary = workout
-        showingWorkoutDetail = false
-    }
-
     private func studioCalendarPlanOverview(_ item: ATHLTHStudioSchedule.Occurrence) -> some View {
         let workout = item.planID.flatMap { session.trainingPlan(withID: $0) }?.weeks.flatMap(\.days).flatMap(\.sessions).first { $0.id == item.workout.id } ?? item.workout
         let completed = session.recordedTimes(for: workout.id)?.endedAt != nil || (item.planID.map { session.isPlanSessionCompleted(planID: $0, sessionID: workout.id, healthWorkouts: health.workouts, strengthHistory: strengthWorkout.workoutHistory) } ?? false)
@@ -2146,42 +2022,7 @@ struct ATHLTHiPadStudioRootView: View {
             }, calendarPlanID: item.planID)
     }
 
-    private func openWeekWorkout(
-        _ item: ATHLTHStudioSchedule.Occurrence,
-        start: Bool
-    ) {
-        if item.planID != nil && !start {
-            pendingWeekPlanOverview = item
-            showingWorkoutDetail = false
-        } else if let planID = item.planID {
-            trainRequest = start
-                ? .startPlannedWorkout(
-                    planID: planID, workoutID: item.workout.id
-                )
-                : .workout(
-                    planID: planID, workoutID: item.workout.id
-                )
-            pendingWeekTrainLaunch = true
-            showingWorkoutDetail = false
-        } else {
-            pendingWeekStandaloneWorkout = item.workout
-            showingWorkoutDetail = false
-        }
-    }
-
-    private func sendWeekWorkoutToWatch(
-        _ item: ATHLTHStudioSchedule.Occurrence
-    ) {
-        guard let planID = item.planID else { return }
-        trainRequest = .sendPlannedWorkoutToWatch(
-            planID: planID, workoutID: item.workout.id
-        )
-        pendingWeekTrainLaunch = true
-        showingWorkoutDetail = false
-    }
-
     private func planFromWeekDay(_ date: Date) {
-        showingWorkoutDetail = false
         focusedPlanningDate = Calendar.current.startOfDay(for: date)
     }
 
@@ -2195,7 +2036,6 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func inspect(_ workout: WorkoutSummary) {
-        inspectedWeekDate = nil
         recordedSummaryDestination = workout
     }
 }

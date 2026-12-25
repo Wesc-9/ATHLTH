@@ -1386,7 +1386,6 @@ struct WorkoutTemplateLibraryView: View {
     @State private var visibleLimit = ATHLTHLibraryPagination.pageSize
     @State private var visibleStartIndex = 0
     @State private var alphabetJumpRevision = 0
-    @State private var expandedWorkoutCardID: String?
     @State private var selectedMuscleFocus = "all"
     @State private var selectedWorkoutLevel = "all"
     @State private var selectedStrengthMuscles: Set<String> = []
@@ -1812,7 +1811,6 @@ struct WorkoutTemplateLibraryView: View {
                 strengthSource = source
                 favoritesOnly = source == .favorites
                 mineOnly = source == .mine
-                expandedWorkoutCardID = nil
             }
         )
     }
@@ -2536,7 +2534,6 @@ struct WorkoutTemplateLibraryView: View {
             }
         }
         .onChange(of: effectiveScope) { _, _ in
-            expandedWorkoutCardID = nil
             visibleStartIndex = 0
             visibleLimit = ATHLTHLibraryPagination.pageSize
             // Preserve search field identity when switching library scope.
@@ -13382,22 +13379,6 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
-    private func moveTimelineSection(from source: Int, to destination: Int) {
-        let starts = timelineStarts
-        guard let sourcePosition = starts.firstIndex(of: source),
-              let targetPosition = starts.firstIndex(of: destination),
-              sourcePosition != targetPosition else { return }
-
-        var sections = starts.map { start in
-            groupIndices(startingAt: start).map { blocks[$0] }
-        }
-        let moving = sections.remove(at: sourcePosition)
-        sections.insert(moving, at: targetPosition)
-        blocks = sections.flatMap { $0 }
-        resequence()
-        expandedBlockIndex = nil
-    }
-
     private func moveTimelineSection(startingAt index: Int, direction: Int) {
         let starts = timelineStarts
         guard let position = starts.firstIndex(of: index),
@@ -13857,9 +13838,6 @@ struct SavedWorkoutPickerView: View {
 }
 
 
-
-
-
 /// Workout-specific virtual Ghost settings. This does not change global Ghost
 /// preferences and keeps the simple on/off + pace flow above advanced options.
 private struct ATHLTHIntervalGhostSettingsView: View {
@@ -14071,7 +14049,6 @@ struct ATHLTHWorkoutWorkbenchHistory {
 }
 
 
-
 /// Lightweight library reference. Full instructions are only built when expanded.
 private struct ATHLTHStudioExerciseInfoRow: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
@@ -14223,89 +14200,12 @@ struct StudioTimeBudget {
     let keepCooldown: Bool
     let keepSets: Bool
 
-    static func reducedLoad(_ source: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
-        var lighter = source
-        for i in lighter.indices where StudioTimeBudget.ordinaryStrength(lighter[i]) && lighter[i].resolvedPhase == .main {
-            if (lighter[i].setCount ?? 1) >= 3 { lighter[i].setCount = (lighter[i].setCount ?? 1) - 1 }
-            if let effort = lighter[i].targetEffortRPE, effort > 6 {
-                lighter[i].targetEffortRPE = 6; lighter[i].targetWeightKilograms = nil
-            }
-        }
-        return lighter
-    }
-
-    // A preview only. Coach reports short rests without applying changes.
-    static func restAdjusted(_ source: [WorkoutTemplateBlock], minimum: TimeInterval) -> [WorkoutTemplateBlock] {
-        var preview = source
-        for i in source.indices where ordinaryStrength(source[i]) &&
-            (source[i].setCount ?? 1) > 1 && (source[i].restBetweenSetsSeconds ?? 90) < minimum {
-            preview[i].restBetweenSetsSeconds = minimum
-        }
-        return preview
-    }
-
     static func ordinaryStrength(_ step: WorkoutTemplateBlock) -> Bool {
         step.kind == .exercise && step.groupID == nil && step.groupKind == nil &&
         step.executionGroupID == nil && step.executionRound == nil && step.assessmentMethod == nil &&
         step.compoundExerciseID == nil && step.individualSetTargets?.isEmpty != false &&
         step.sourceLoadAlternativesKilograms?.isEmpty != false &&
         (step.repetitions ?? 0) > 0 && step.durationSeconds == nil
-    }
-
-    func fitTime(_ elapsed: TimeInterval) -> (title: String, reason: String, revised: [WorkoutTemplateBlock]?) {
-        let limit = Double(timeLimit * 60)
-        var revised = source
-        var estimate = elapsed
-        var changes: [String] = []
-        // Only trim standalone timed blocks. Preserve the entire interval recipe.
-        for phase in [WorkoutPhaseKind.cooldown, .warmup] {
-            if (phase == .warmup && keepWarmup) || (phase == .cooldown && keepCooldown) { continue }
-            let floorSeconds: Double = phase == .warmup ? 300 : 120
-            for i in revised.indices.reversed() where estimate > limit {
-                let step = revised[i]
-                guard step.resolvedPhase == phase, step.kind == .run,
-                      step.groupID == nil, step.groupKind == nil, step.executionGroupID == nil, step.executionRound == nil,
-                      step.distanceMeters == nil, step.routeID == nil, step.assessmentMethod == nil,
-                      step.compoundExerciseID == nil, step.manuallyAdvance != true,
-                      let seconds = step.durationSeconds, seconds > floorSeconds else { continue }
-                let adjusted = max(floorSeconds, seconds - ceil(estimate - limit))
-                revised[i].durationSeconds = adjusted
-                guard let next = ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised), next < estimate else {
-                    revised[i] = step
-                    continue
-                }
-                estimate = next
-                changes.append(phase.title + " " + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
-                    + " → " + ATHLTHWorkoutDurationEstimator.conciseDuration(adjusted))
-            }
-        }
-        if !keepSets {
-            for i in revised.indices.reversed() where estimate > limit {
-                let step = revised[i]
-                guard Self.ordinaryStrength(step), step.resolvedPhase == .main,
-                      let sets = step.setCount, (3...20).contains(sets) else { continue }
-                var count = sets
-                while count > 2 && estimate > limit {
-                    revised[i].setCount = count - 1
-                    guard let next = ATHLTHWorkoutDurationEstimator.previewSeconds(for: revised), next < estimate else {
-                        revised[i].setCount = count
-                        break
-                    }
-                    count -= 1
-                    estimate = next
-                }
-                if count < sets { changes.append(ATHLTHLocalization.choose(english: "\(step.title) from \(sets) to \(count) sets", norwegian: "\(step.title) fra \(sets) til \(count) sett")) }
-            }
-        }
-        let summary = changes.joined(separator: " · ")
-        if estimate > limit {
-            let gap = ATHLTHWorkoutDurationEstimator.conciseDuration(ceil(estimate - limit))
-            let minimum = ATHLTHWorkoutDurationEstimator.conciseDuration(estimate)
-            return (title: ATHLTHLocalization.choose(english: "\(gap) over", norwegian: "Mangler \(gap)"), reason: [summary, ATHLTHLocalization.choose(english: "With these choices the estimate is \(minimum). Add more time or adjust the workout manually.", norwegian: "Med disse valgene blir estimatet \(minimum). Øk tiden eller juster økten manuelt.")].filter { !$0.isEmpty }.joined(separator: ". "), revised: nil)
-        }
-        return (title: ATHLTHLocalization.choose(english: "Fit to \(timeLimit) min", norwegian: "Tilpass til \(timeLimit) min"),
-                        reason: changes.isEmpty ? ATHLTHLocalization.choose(english: "The workout is already within the time limit.", norwegian: "Økten er allerede innenfor tidsgrensen.") : summary,
-                        revised: changes.isEmpty ? nil : revised)
     }
 }
 

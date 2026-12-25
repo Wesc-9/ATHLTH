@@ -200,15 +200,6 @@ enum ProfileVisibility: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct ATHLTHUser: Identifiable, Codable, Hashable {
-    let id: UUID
-    var email: String?
-    var appleUserIdentifier: String?
-    var username: String
-    var displayName: String
-    var createdAt: Date
-}
-
 enum TrainingPresenceState: String, Codable, Hashable {
     case offline
     case available
@@ -1776,23 +1767,4 @@ struct TrainingRoute: Identifiable, Codable, Hashable {
     // Never publish these home markers as route metadata.
     var hideSharedStartNearHome: Bool? = nil
     var hideSharedEndNearHome: Bool? = nil
-}
-
-struct HealthSnapshot: Equatable, Hashable {
-    var activeCalories: Double
-    var activeCaloriesGoal: Double
-    var steps: Int
-    var sleepDuration: TimeInterval
-    var restingHeartRate: Double?
-    var hrvMilliseconds: Double?
-    var recoveryScore: Int?
-}
-
-struct RecoverySnapshot: Equatable, Hashable {
-    var score: Int
-    var sleepScore: Int
-    var sleepDuration: TimeInterval
-    var hrvMilliseconds: Double?
-    var restingHeartRate: Double?
-    var readinessText: String
 }

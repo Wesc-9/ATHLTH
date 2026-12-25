@@ -18,7 +18,7 @@ struct WatchWorkoutStartView: View {
                             .font(.headline)
                         Text(String(format: "%.1f km route", route.distanceKilometers))
                             .font(.caption2)
-                            .foregroundStyle(WatchTheme.muted)
+                            .foregroundStyle(WatchNightTheme.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(11)
@@ -62,7 +62,7 @@ struct WatchWorkoutStartView: View {
                             )
                             .font(.system(size: 10, weight: .bold))
                         }
-                        .foregroundStyle(WatchTheme.textPrimary)
+                        .foregroundStyle(WatchNightTheme.ink)
                         .padding(10)
                         .watchSurface(radius: 16)
                     }
@@ -97,14 +97,15 @@ struct WatchWorkoutStartView: View {
                 if let errorMessage = workoutManager.errorMessage {
                     Text(errorMessage)
                         .font(.caption2)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(WatchNightTheme.danger)
                         .multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 10)
         }
-        .background(WatchTheme.canvas.ignoresSafeArea())
+        .background(WatchNightTheme.canvas.ignoresSafeArea())
+        .foregroundStyle(WatchNightTheme.ink)
         .navigationTitle(route == nil ? "Workout" : "Start Route")
     }
 
@@ -147,18 +148,18 @@ struct WatchWorkoutStartView: View {
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
-                        .fill(WatchTheme.green.opacity(0.11))
+                        .fill(WatchNightTheme.accent.opacity(0.11))
                         .frame(width: 36, height: 36)
 
                     Image(systemName: sports ? "sportscourt.fill" : kind.systemImage)
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(WatchTheme.green)
+                        .foregroundStyle(WatchNightTheme.accent)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(sports ? ATHLTHLocalization.choose(english: "Sports", norwegian: "Idrett") : kind == .other ? ATHLTHLocalization.choose(english: "Free workout", norwegian: "Fri trening") : kind.title)
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(WatchTheme.textPrimary)
+                        .foregroundStyle(WatchNightTheme.ink)
 
                     Text(
                         kind.supportsDistanceMetric
@@ -166,14 +167,14 @@ struct WatchWorkoutStartView: View {
                             : ATHLTHLocalization.choose(english: "Heart rate · calories · duration", norwegian: "Puls · kalorier · varighet")
                     )
                     .font(.system(size: 9))
-                    .foregroundStyle(WatchTheme.muted)
+                    .foregroundStyle(WatchNightTheme.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "play.fill")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(WatchTheme.green)
+                    .foregroundStyle(WatchNightTheme.accent)
             }
             .padding(11)
             .watchSurface()
@@ -1894,8 +1895,8 @@ struct WatchActiveWorkoutView: View {
                    valid.contains(where: { $0.durationSeconds > 0 }) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(result.nativeHeartRateZonesUseATHLTHScale == true
-                            ? ATHLTHLocalization.choose(english: "ATHLTH zones · Apple Health", norwegian: "ATHLTH-soner · Apple Helse")
-                            : ATHLTHLocalization.choose(english: "Apple Health heart rate zones", norwegian: "Pulssoner fra Apple Helse"))
+                            ? ATHLTHLocalization.choose(english: "ATHLTH zones · Apple Health", norwegian: "ATHLTH-soner · Apple Health")
+                            : ATHLTHLocalization.choose(english: "Apple Health heart rate zones", norwegian: "Pulssoner fra Apple Health"))
                             .font(.caption.weight(.semibold))
                         ForEach(valid) { zone in
                             HStack {
@@ -3560,7 +3561,7 @@ private struct WatchCompletedEffortRatingView: View {
 
             if let savedScore {
                 Text("\(savedScore)/10 · " + ATHLTHLocalization.choose(
-                    english: "Saved in Apple Health", norwegian: "Lagret i Apple Helse"
+                    english: "Saved in Apple Health", norwegian: "Lagret i Apple Health"
                 ))
                 .font(.caption)
             } else if saving {

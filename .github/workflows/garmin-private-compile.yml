@@ -2,14 +2,10 @@ name: Garmin private code compile check
 on:
   workflow_dispatch:
   push:
-    branches: [release/v3.0.1, release/v3.0.2, release/v3.0.3]
+    # Macs are scarce, so this runs only when the Garmin code itself changes.
+    branches: [release/v3.3.9, release/v3.4.0]
     paths:
       - 'ATHLTH/Wearables/**'
-      - 'ATHLTH/Views/ProductRootTabView.swift'
-      - 'ATHLTH/Insights/ATHLTHInsightsView.swift'
-      - 'ATHLTH/Social/WorkoutHistoryViews.swift'
-      - 'ATHLTH/Settings/ATHLTHSettingsView.swift'
-      - 'project.yml'
       - '.github/workflows/garmin-private-compile.yml'
 permissions:
   contents: read
@@ -48,5 +44,5 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/GarminPrivateDerivedData" \
             CODE_SIGNING_ALLOWED=NO \
-            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG ATHLTH_GARMIN_PERSONAL' \
+            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG ATHLTH_GARMIN_PERSONAL ATHLTH_GARMIN_INTERNAL_TEST' \
             build

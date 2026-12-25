@@ -95,7 +95,6 @@ final class ATHLTHAudioCoachPaceAndPRTests: XCTestCase {
         XCTAssertTrue(words[0].contains("personlig rekord"))
         XCTAssertTrue(due(rule: rule, context: context, elapsed: 1501,
                           journal: &journal).isEmpty)
-        XCTAssertFalse(ATHLTHAudioCoachRule.Metric.personalRecord.requiresInternet)
     }
 
     func testStrengthProgressNeedsActualComparableEvidence() {

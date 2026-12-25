@@ -72,42 +72,6 @@ struct CommunityRouteRecord: Codable, Identifiable, Hashable {
     }
 }
 
-/// A bounded local lookup prevents the global newest-routes page from
-/// crowding older routes out of the Explore map in a particular city.
-struct RouteDiscoveryNearbyBounds {
-    let minLatitude: Double
-    let maxLatitude: Double
-    let minLongitude: Double?
-    let maxLongitude: Double?
-
-    init?(coordinate: CLLocationCoordinate2D, radiusKilometers: Double) {
-        guard CLLocationCoordinate2DIsValid(coordinate),
-              coordinate.latitude.isFinite,
-              coordinate.longitude.isFinite,
-              radiusKilometers.isFinite,
-              radiusKilometers > 0 else { return nil }
-
-        let latitudeDelta = radiusKilometers / 111.2
-        let latitudeRadians = coordinate.latitude * .pi / 180
-        let longitudeDelta = radiusKilometers /
-            (111.2 * max(0.01, abs(cos(latitudeRadians))))
-        minLatitude = max(-90, coordinate.latitude - latitudeDelta)
-        maxLatitude = min(90, coordinate.latitude + latitudeDelta)
-
-        // Near the dateline/poles the longitude range wraps. Use the
-        // latitude-only server filter and exact distance check locally.
-        if longitudeDelta >= 180 ||
-            coordinate.longitude - longitudeDelta < -180 ||
-            coordinate.longitude + longitudeDelta > 180 {
-            minLongitude = nil
-            maxLongitude = nil
-        } else {
-            minLongitude = coordinate.longitude - longitudeDelta
-            maxLongitude = coordinate.longitude + longitudeDelta
-        }
-    }
-}
-
 /// The exact visible viewport is the source of truth for Explore searches.
 /// Bounds are intentionally not tied to the user's GPS position.
 struct RouteDiscoveryRegionBounds {
@@ -235,72 +199,6 @@ final class SupabaseRouteDiscoveryService {
             .limit(min(max(limit, 12), 80))
             .execute()
             .value
-    }
-
-    func loadDiscoverableRoutes(
-        near location: CLLocation,
-        radiusKilometers: Double = 50,
-        limit: Int = 80
-    ) async throws -> [CommunityRouteRecord] {
-        guard let bounds = RouteDiscoveryNearbyBounds(
-            coordinate: location.coordinate,
-            radiusKilometers: radiusKilometers
-        ) else { return [] }
-
-        var query = client.from("community_routes")
-            .select()
-            .gte("center_latitude", value: bounds.minLatitude)
-            .lte("center_latitude", value: bounds.maxLatitude)
-
-        if let west = bounds.minLongitude,
-           let east = bounds.maxLongitude {
-            query = query.gte("center_longitude", value: west)
-                .lte("center_longitude", value: east)
-        }
-
-        let candidates: [CommunityRouteRecord] = try await query
-            .order("created_at", ascending: false)
-            .limit(min(max(limit, 12), 100))
-            .execute()
-            .value
-
-        let maxDistance = radiusKilometers * 1_000
-        return candidates.filter { route in
-            CLLocation(
-                latitude: route.centerLatitude,
-                longitude: route.centerLongitude
-            ).distance(from: location) <= maxDistance
-        }
-    }
-
-    func loadDiscoverableRoutes(
-        in region: MKCoordinateRegion,
-        limit: Int = 100
-    ) async throws -> [CommunityRouteRecord] {
-        guard let bounds = RouteDiscoveryRegionBounds(region: region)
-        else { return [] }
-
-        var query = client.from("community_routes")
-            .select()
-            .gte("center_latitude", value: bounds.south)
-            .lte("center_latitude", value: bounds.north)
-
-        if let west = bounds.west, let east = bounds.east {
-            query = query.gte("center_longitude", value: west)
-                .lte("center_longitude", value: east)
-        }
-
-        let candidates: [CommunityRouteRecord] = try await query
-            .order("created_at", ascending: false)
-            .limit(min(max(limit, 12), 100))
-            .execute()
-            .value
-        return candidates.filter {
-            bounds.contains(
-                latitude: $0.centerLatitude,
-                longitude: $0.centerLongitude
-            )
-        }
     }
 
     private struct OverviewParams: Encodable {
@@ -562,50 +460,6 @@ final class RouteDiscoveryStore: ObservableObject {
         } catch {
             guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
-        }
-    }
-
-    func refreshNearby(
-        near location: CLLocation,
-        radiusKilometers: Double = 50,
-        force: Bool = false
-    ) async {
-        guard CLLocationCoordinate2DIsValid(location.coordinate),
-              radiusKilometers.isFinite, radiusKilometers > 0 else { return }
-
-        if !force,
-           let lastNearbyRefreshAt,
-           let lastNearbyCenter, lastNearbyRadius == radiusKilometers,
-           Date().timeIntervalSince(lastNearbyRefreshAt) < 180,
-           location.distance(from: lastNearbyCenter) < min(1_500, radiusKilometers * 100) {
-            return
-        }
-
-        // Home is lower priority than a deliberate Explore viewport search.
-        guard !isLoadingNearby else { return }
-        nearbyGeneration &+= 1
-        let generation = nearbyGeneration
-        isLoadingNearby = true
-        defer { if nearbyGeneration == generation { isLoadingNearby = false } }
-
-        do {
-            let found = try await service.loadDiscoverableRoutes(
-                near: location,
-                radiusKilometers: radiusKilometers
-            )
-            guard !Task.isCancelled, nearbyGeneration == generation else { return }
-            localRoutes = found
-            lastNearbyCenter = location
-            lastNearbyRadius = radiusKilometers
-            lastNearbyRefreshAt = Date()
-            errorMessage = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            guard !Task.isCancelled else { return }
-            if nearbyGeneration == generation, localRoutes.isEmpty && routes.isEmpty {
-                errorMessage = error.localizedDescription
-            }
         }
     }
 

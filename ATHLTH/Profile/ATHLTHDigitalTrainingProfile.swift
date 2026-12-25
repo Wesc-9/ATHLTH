@@ -99,7 +99,6 @@ enum ATHLTHDigitalTrainingProfile {
     struct Snapshot: Equatable {
         var metrics: [Metric]
         var activityShares: [ActivityShare] = []
-        var availableCount: Int { metrics.compactMap(\.score).count }
         static var empty: Self {
             .init(metrics: Axis.allCases.map { .init(axis: $0, score: nil, evidence: tr("Not enough data", "For lite data")) })
         }

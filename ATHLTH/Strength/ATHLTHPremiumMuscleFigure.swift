@@ -60,11 +60,6 @@ enum ATHLTHPremiumMuscleAtlas {
     private static let neutral = Color(red: 0.899, green: 0.912, blue: 0.911)
     private static let warm = Color(red: 0.993, green: 0.976, blue: 0.964)
 
-    /// Kept internal for the lightweight map-coverage regression test.
-    static func coveredRegions(isFront: Bool) -> Set<StrengthMuscleRegion> {
-        Set((isFront ? frontPanels : backPanels).map(\.region))
-    }
-
     /// Hit-test the exact same paths and transform as the drawing.
     static func region(at point: CGPoint, size: CGSize, isFront: Bool) -> StrengthMuscleRegion? {
         guard size.width > 0, size.height > 0 else { return nil }

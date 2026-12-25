@@ -16,8 +16,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "3.3.9"
-    CURRENT_PROJECT_VERSION: "176"
+    MARKETING_VERSION: "3.4.0"
+    CURRENT_PROJECT_VERSION: "177"
     DEVELOPMENT_TEAM: D3AX7B6RMW
   configs:
     Release:
@@ -66,9 +66,10 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSFaceIDUsageDescription: "ATHLTH uses Face ID only to unlock the app when you enable the optional local app lock."
         NSPhotoLibraryAddUsageDescription: "ATHLTH saves a workout share image to Photos only when you explicitly choose Save image."
-        NSCameraUsageDescription: "ATHLTH uses the camera only when you choose to photograph gym equipment to suggest compatible exercises. The photo is sent for AI analysis only after you confirm."
+        NSCameraUsageDescription: "ATHLTH uses the camera only when you choose to photograph gym equipment to suggest compatible exercises. The photo is analyzed on your phone and is not sent anywhere."
         NSMotionUsageDescription: "ATHLTH reads movement for optional cadence coaching during walking and running, or when you explicitly test headphone sensors. No raw motion samples are saved or uploaded."
-        NSMicrophoneUsageDescription: "ATHLTH uses the microphone only when you explicitly start an AI Coach conversation during a workout. Audio is sent to the selected AI voice provider while the conversation is active, and stops when you end it."
+        NSMicrophoneUsageDescription: "ATHLTH uses the microphone only when you ask your coach a question during a workout. It stops when you are done, and the recording is deleted right away."
+        NSSpeechRecognitionUsageDescription: "ATHLTH turns your spoken question to the coach into text. This happens on your phone when iOS supports it for your language, otherwise with Apple."
         NSHealthShareUsageDescription: "ATHLTH reads only the Apple Health measurements you allow, including activity, sleep, vital signs, nutrition, and additional health metrics, to show private history and personalized training insights."
         NSHealthUpdateUsageDescription: "ATHLTH saves workouts and related training data to Apple Health so workouts recorded with ATHLTH and Apple Watch stay in sync."
         NSLocationWhenInUseUsageDescription: "ATHLTH uses location to show local weather on Home, center nearby routes and events, and support location-based workout features you choose to use."

@@ -55,9 +55,6 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
     case system = "system"
     case english = "en"
     case norwegian = "nb"
-    case spanish = "es"
-    case italian = "it"
-    case chineseSimplified = "zh-Hans"
 
     var id: String { rawValue }
 
@@ -82,9 +79,6 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
         case .system: return "System"
         case .english: return "English"
         case .norwegian: return "Norsk"
-        case .spanish: return "Español"
-        case .italian: return "Italiano"
-        case .chineseSimplified: return "简体中文"
         }
     }
 
@@ -194,7 +188,6 @@ enum AppAppearance: String, CaseIterable, Identifiable, Codable {
         }
     }
 }
-
 
 enum TrainingDeviceProvider: String, CaseIterable, Identifiable, Codable {
     case appleWatch
@@ -477,33 +470,6 @@ enum WorkoutSetupActivity {
     case strength
 }
 
-enum IntegrationKind: String, CaseIterable, Identifiable {
-    case appleHealth
-    case appleWatch
-    case spotify
-    case homeAssistant
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .appleHealth: return "Apple Health"
-        case .appleWatch: return "Apple Watch"
-        case .spotify: return "Spotify"
-        case .homeAssistant: return "Home Assistant"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .appleHealth: return "heart.fill"
-        case .appleWatch: return "applewatch"
-        case .spotify: return "music.note"
-        case .homeAssistant: return "house.and.flag.fill"
-        }
-    }
-}
-
 @MainActor
 final class AppSettingsStore: ObservableObject {
     @Published var language: AppLanguage {
@@ -523,15 +489,6 @@ final class AppSettingsStore: ObservableObject {
     @Published var defaultActivityVisibility: ProfileVisibility { didSet { persist() } }
     @Published var shareTrainingPresence: Bool { didSet { persist() } }
     @Published var hideRouteStartAndEnd: Bool { didSet { persist() } }
-
-    @Published var profileSetupPromptDismissed: Bool { didSet { persist() } }
-    @Published var profileSetupCompleted: Bool { didSet { persist() } }
-    @Published var showTrainingFocusOnProfile: Bool { didSet { persist() } }
-    @Published var showTrainingStatusOnProfile: Bool { didSet { persist() } }
-    @Published var showCurrentGoalOnProfile: Bool { didSet { persist() } }
-    @Published var showProfileStatsOnProfile: Bool { didSet { persist() } }
-    @Published var showPerformanceStatsOnProfile: Bool { didSet { persist() } }
-    @Published var showWorkoutHistoryOnProfile: Bool { didSet { persist() } }
 
     @Published var trainingDeviceProvider: TrainingDeviceProvider { didSet { persist() } }
     @Published var preferredWorkoutCapture: WorkoutCapturePreference { didSet { persist() } }
@@ -579,8 +536,6 @@ final class AppSettingsStore: ObservableObject {
     /// Retained for storage compatibility. Public activity never contains HealthKit measurements.
     @Published var includeWorkoutHealthDataByDefault: Bool { didSet { persist() } }
     @Published var workoutSharingChoiceCompleted: Bool { didSet { persist() } }
-    @Published var audioCuesEnabled: Bool { didSet { persist() } }
-    @Published var hapticCuesEnabled: Bool { didSet { persist() } }
     @Published var achievementEffects:
         AchievementEffectPreference {
         didSet { persist() }
@@ -703,6 +658,24 @@ final class AppSettingsStore: ObservableObject {
     }
     @Published var plannedWorkoutStartMinuteOfDay: Int { didSet { persist() } }
 
+    /// The calendar had its own start time until 3.3.9. A time chosen there is
+    /// kept when nothing else has been chosen for planned workouts.
+    static func storedWorkoutStartMinuteOfDay(_ defaults: UserDefaults) -> Int {
+        let key = "settings.plannedWorkoutStartMinuteOfDay"
+        let hourKey = "calendarSync.defaultStartHour", minuteKey = "calendarSync.defaultStartMinute"
+        let stored = defaults.object(forKey: key) as? Int
+        if let hour = defaults.object(forKey: hourKey) as? Int {
+            let earlier = min(1439, max(0, hour * 60 + (defaults.object(forKey: minuteKey) as? Int ?? 0)))
+            defaults.removeObject(forKey: hourKey)
+            defaults.removeObject(forKey: minuteKey)
+            if stored == nil || stored == 1080 {
+                defaults.set(earlier, forKey: key)
+                return earlier
+            }
+        }
+        return min(1439, max(0, stored ?? 1080))
+    }
+
     func defaultPlannedWorkoutStart(on date: Date, calendar: Calendar = .current) -> Date {
         let minutes = min(1439, max(0, plannedWorkoutStartMinuteOfDay))
         return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60,
@@ -758,7 +731,6 @@ final class AppSettingsStore: ObservableObject {
         )
     }
 
-    @Published var healthConnected: Bool = false
     @Published var watchConnected: Bool { didSet { persist() } }
     private static func savedSpotifyPlaylist(
         _ defaults: UserDefaults, key: String
@@ -781,7 +753,6 @@ final class AppSettingsStore: ObservableObject {
     }
 
     @Published var spotifyConnected: Bool { didSet { persist() } }
-    @Published var homeAssistantConnected: Bool { didSet { persist() } }
 
     private let defaults: UserDefaults
     private var isInitializing = true
@@ -865,19 +836,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(resolvedActivityVisibility.rawValue, forKey: activityVisibilityKey)
         shareTrainingPresence = defaults.object(forKey: "settings.shareTrainingPresence") as? Bool ?? false
         hideRouteStartAndEnd = defaults.object(forKey: "settings.hideRouteStartAndEnd") as? Bool ?? true
-
-        profileSetupPromptDismissed = defaults.object(forKey: "settings.profileSetupPromptDismissed") as? Bool ?? false
-        let resolvedProfileSetupCompleted =
-            defaults.object(forKey: "settings.profileSetupCompleted") as? Bool
-            ?? false
-        profileSetupCompleted = resolvedProfileSetupCompleted
-
-        showTrainingFocusOnProfile = defaults.object(forKey: "settings.showTrainingFocusOnProfile") as? Bool ?? false
-        showTrainingStatusOnProfile = defaults.object(forKey: "settings.showTrainingStatusOnProfile") as? Bool ?? false
-        showCurrentGoalOnProfile = defaults.object(forKey: "settings.showCurrentGoalOnProfile") as? Bool ?? false
-        showProfileStatsOnProfile = defaults.object(forKey: "settings.showProfileStatsOnProfile") as? Bool ?? false
-        showPerformanceStatsOnProfile = defaults.object(forKey: "settings.showPerformanceStatsOnProfile") as? Bool ?? false
-        showWorkoutHistoryOnProfile = defaults.object(forKey: "settings.showWorkoutHistoryOnProfile") as? Bool ?? false
 
         let resolvedProvider: TrainingDeviceProvider
         if let storedProvider = defaults.string(
@@ -995,8 +953,6 @@ final class AppSettingsStore: ObservableObject {
         workoutSharingChoiceCompleted = defaults.object(
             forKey: "settings.workoutSharingChoiceCompleted"
         ) as? Bool ?? false
-        audioCuesEnabled = defaults.object(forKey: "settings.audioCues") as? Bool ?? true
-        hapticCuesEnabled = defaults.object(forKey: "settings.hapticCues") as? Bool ?? true
         achievementEffects =
             AchievementEffectPreference(
                 rawValue:
@@ -1294,8 +1250,7 @@ final class AppSettingsStore: ObservableObject {
                 defaults.object(forKey: "settings.dailyCheckInReminderMinuteOfDay")
                     as? Int ?? ATHLTHDailyCheckInReminderScheduler.defaultMinuteOfDay
             )
-        plannedWorkoutStartMinuteOfDay = min(1439, max(0,
-            defaults.object(forKey: "settings.plannedWorkoutStartMinuteOfDay") as? Int ?? 1080))
+        plannedWorkoutStartMinuteOfDay = Self.storedWorkoutStartMinuteOfDay(defaults)
         workoutRemindersEnabled = defaults.object(forKey: "settings.workoutReminders") as? Bool ?? true
         friendActivityNotificationsEnabled = defaults.object(forKey: "settings.friendActivityNotifications") as? Bool ?? true
         challengeNotificationsEnabled = defaults.object(forKey: "settings.challengeNotifications") as? Bool ?? true
@@ -1337,7 +1292,6 @@ final class AppSettingsStore: ObservableObject {
             defaults.object(
                 forKey: "settings.spotifyConnected"
             ) as? Bool ?? false
-        homeAssistantConnected = defaults.object(forKey: "settings.homeAssistantConnected") as? Bool ?? false
 
         audioCoachEditedAt = defaults.object(
             forKey: "settings.audioCoach.lastLocalEdit.v1"
@@ -1377,14 +1331,6 @@ final class AppSettingsStore: ObservableObject {
         take(\.appearance)
         take(\.defaultActivityVisibility)
         take(\.hideRouteStartAndEnd)
-        take(\.profileSetupPromptDismissed)
-        take(\.profileSetupCompleted)
-        take(\.showTrainingFocusOnProfile)
-        take(\.showTrainingStatusOnProfile)
-        take(\.showCurrentGoalOnProfile)
-        take(\.showProfileStatsOnProfile)
-        take(\.showPerformanceStatsOnProfile)
-        take(\.showWorkoutHistoryOnProfile)
         take(\.lastRunAdvancedSetup)
         take(\.lastWalkAdvancedSetup)
         take(\.lastStrengthAdvancedSetup)
@@ -1398,8 +1344,6 @@ final class AppSettingsStore: ObservableObject {
         take(\.externalWorkoutImportMode)
         take(\.autoPublishCompletedWorkouts)
         take(\.workoutSharingChoiceCompleted)
-        take(\.audioCuesEnabled)
-        take(\.hapticCuesEnabled)
         take(\.achievementEffects)
         take(\.achievementUnlockSoundsEnabled)
         take(\.achievementUnlockHapticsEnabled)
@@ -1456,15 +1400,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(shareTrainingPresence, forKey: "settings.shareTrainingPresence")
         defaults.set(hideRouteStartAndEnd, forKey: "settings.hideRouteStartAndEnd")
 
-        defaults.set(profileSetupPromptDismissed, forKey: "settings.profileSetupPromptDismissed")
-        defaults.set(profileSetupCompleted, forKey: "settings.profileSetupCompleted")
-        defaults.set(showTrainingFocusOnProfile, forKey: "settings.showTrainingFocusOnProfile")
-        defaults.set(showTrainingStatusOnProfile, forKey: "settings.showTrainingStatusOnProfile")
-        defaults.set(showCurrentGoalOnProfile, forKey: "settings.showCurrentGoalOnProfile")
-        defaults.set(showProfileStatsOnProfile, forKey: "settings.showProfileStatsOnProfile")
-        defaults.set(showPerformanceStatsOnProfile, forKey: "settings.showPerformanceStatsOnProfile")
-        defaults.set(showWorkoutHistoryOnProfile, forKey: "settings.showWorkoutHistoryOnProfile")
-
         defaults.set(trainingDeviceProvider.rawValue, forKey: "settings.trainingDeviceProvider")
         defaults.set(preferredWorkoutCapture.rawValue, forKey: "settings.preferredWorkoutCapture")
         defaults.set(defaultStrengthTracking.rawValue, forKey: "settings.defaultStrengthTracking")
@@ -1500,8 +1435,6 @@ final class AppSettingsStore: ObservableObject {
             workoutSharingChoiceCompleted,
             forKey: "settings.workoutSharingChoiceCompleted"
         )
-        defaults.set(audioCuesEnabled, forKey: "settings.audioCues")
-        defaults.set(hapticCuesEnabled, forKey: "settings.hapticCues")
         defaults.set(
             achievementEffects.rawValue,
             forKey:
@@ -1811,7 +1744,6 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(spotifyQuickPlaylistTwoEmoji, forKey: "settings.spotifyQuickPlaylistTwoEmoji")
         defaults.set(watchConnected, forKey: "settings.watchConnected")
         defaults.set(spotifyConnected, forKey: "settings.spotifyConnected")
-        defaults.set(homeAssistantConnected, forKey: "settings.homeAssistantConnected")
     }
 
     // Account-scoped preference. Only an explicit user choice is authored;
@@ -2193,14 +2125,5 @@ final class AppSettingsStore: ObservableObject {
             liveConnectionAlerts:
                 ghostRaceLiveConnectionAlerts
         )
-    }
-
-    func connectionState(for integration: IntegrationKind) -> Bool {
-        switch integration {
-        case .appleHealth: return healthConnected
-        case .appleWatch: return watchConnected
-        case .spotify: return spotifyConnected
-        case .homeAssistant: return homeAssistantConnected
-        }
     }
 }

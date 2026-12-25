@@ -74,7 +74,9 @@ enum ATHLTHAccountPreferenceKeys {
         "libraryColumnPreferenceV1",
         "strengthBarDefaultMassV1",
         "strengthBarExerciseMassV1",
-        "spotifyMusicPresets"
+        "strengthAvailablePlatesV1",
+        "spotifyMusicPresets",
+        "calendarSyncEnabled"
     ]
 
     /// Stored once per phone until now.
@@ -85,14 +87,6 @@ enum ATHLTHAccountPreferenceKeys {
         "settings.appearance",
         "settings.defaultActivityVisibility",
         "settings.hideRouteStartAndEnd",
-        "settings.profileSetupPromptDismissed",
-        "settings.profileSetupCompleted",
-        "settings.showTrainingFocusOnProfile",
-        "settings.showTrainingStatusOnProfile",
-        "settings.showCurrentGoalOnProfile",
-        "settings.showProfileStatsOnProfile",
-        "settings.showPerformanceStatsOnProfile",
-        "settings.showWorkoutHistoryOnProfile",
         "settings.lastRunAdvancedSetup",
         "settings.lastWalkAdvancedSetup",
         "settings.lastStrengthAdvancedSetup",
@@ -106,8 +100,6 @@ enum ATHLTHAccountPreferenceKeys {
         "settings.externalWorkoutImportMode",
         "settings.autoPublishCompletedWorkouts",
         "settings.workoutSharingChoiceCompleted",
-        "settings.audioCues",
-        "settings.hapticCues",
         "settings.achievements.effects",
         "settings.achievements.unlockSounds",
         "settings.achievements.unlockHaptics",

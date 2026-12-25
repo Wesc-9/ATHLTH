@@ -8,20 +8,6 @@ final class PublicRouteBrowseRegressionTests: XCTestCase {
         XCTAssertEqual(PublicRouteBrowseFilter.friends.toggled(.all), .all)
     }
 
-
-    func testRouteLibrarySeparatesPublicAndSavedCollections() {
-        XCTAssertEqual(
-            RouteLibraryCollection.allCases,
-            [.publicRoutes, .savedRoutes]
-        )
-        XCTAssertNotEqual(
-            RouteLibraryCollection.publicRoutes.id,
-            RouteLibraryCollection.savedRoutes.id
-        )
-        XCTAssertFalse(RouteLibraryCollection.publicRoutes.title.isEmpty)
-        XCTAssertFalse(RouteLibraryCollection.savedRoutes.title.isEmpty)
-    }
-
     func testPublicFiltersOnlyOfferAllFavoritesAndMutualFriends() {
         XCTAssertEqual(
             PublicRouteBrowseFilter.allCases,

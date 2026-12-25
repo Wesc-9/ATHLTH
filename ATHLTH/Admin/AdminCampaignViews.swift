@@ -69,9 +69,6 @@ struct AdminGeneralCampaignComposerView: View {
                 }
                 .disabled(!canPrepare)
 
-                Button("Send to Free users") {}
-                    .disabled(true)
-
                 if savedPreview {
                     Label(
                         "Campaign was added to history as blocked / not sent.",

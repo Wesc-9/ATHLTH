@@ -9,6 +9,7 @@ struct ATHLTHQuickRunStartFooter: View {
     let starting: Bool
     let scheduledDate: Date?
     let defaultCountdownSeconds: Int
+    let preferredDevice: WorkoutCapturePreference
     let onIPhonePreferred: () -> Void
     let onWatchPreferred: () -> Void
     let onIPhoneNow: () -> Void
@@ -28,7 +29,8 @@ struct ATHLTHQuickRunStartFooter: View {
     @State private var startOption: StartOption = .preferred
     @State private var customMinutes = 2
     @State private var showingCustomDelay = false
-    @State private var simpleDevice: WorkoutCaptureDevice = .iPhone
+    /// Chosen for this workout only. Otherwise the choice in Settings applies.
+    @State private var chosenDevice: WorkoutCaptureDevice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -100,13 +102,15 @@ struct ATHLTHQuickRunStartFooter: View {
         }
     }
 
-    private var resolvedSimpleDevice: WorkoutCaptureDevice { simpleDevice }
+    private var simpleDevice: WorkoutCaptureDevice {
+        chosenDevice ?? (preferredDevice == .appleWatch && watchAvailable ? .appleWatch : .iPhone)
+    }
 
     private var simpleDeviceAvailable: Bool {
         simpleDevice == .iPhone || watchAvailable
     }
 
-    private var usesWatch: Bool { resolvedSimpleDevice == .appleWatch }
+    private var usesWatch: Bool { simpleDevice == .appleWatch }
 
     /// Choices that only exist on the Watch never follow over to iPhone.
     private var activeOption: StartOption {
@@ -147,7 +151,7 @@ struct ATHLTHQuickRunStartFooter: View {
         case .now: usesWatch ? onWatchNow() : onIPhoneNow()
         case .watchCountdown: onWatchCountDown()
         case .onWatch: onWatchManual()
-        case .delay(let seconds): onDelay(resolvedSimpleDevice, seconds)
+        case .delay(let seconds): onDelay(simpleDevice, seconds)
         }
     }
 
@@ -155,17 +159,17 @@ struct ATHLTHQuickRunStartFooter: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Menu {
-                    Button { simpleDevice = .iPhone } label: {
+                    Button { chosenDevice = .iPhone } label: {
                         Label("iPhone", systemImage: simpleDevice == .iPhone ? "checkmark" : "iphone")
                     }
                     if watchAvailable {
-                        Button { simpleDevice = .appleWatch } label: {
+                        Button { chosenDevice = .appleWatch } label: {
                             Label("Apple Watch", systemImage: simpleDevice == .appleWatch ? "checkmark" : "applewatch")
                         }
                     }
                 } label: {
-                    Label(resolvedSimpleDevice == .appleWatch ? "Apple Watch" : "iPhone",
-                          systemImage: resolvedSimpleDevice == .appleWatch ? "applewatch" : "iphone")
+                    Label(simpleDevice == .appleWatch ? "Apple Watch" : "iPhone",
+                          systemImage: simpleDevice == .appleWatch ? "applewatch" : "iphone")
                         .font(.subheadline.weight(.medium))
                         .frame(minHeight: 44)
                 }

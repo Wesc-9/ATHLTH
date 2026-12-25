@@ -39,10 +39,6 @@ struct RouteAttemptRecord: Codable, Identifiable, Hashable {
         case avatarURL = "avatar_url"
     }
 
-    var deviationPercent: Double {
-        max(0, 100 - routeMatchPercent)
-    }
-
     var leaderboardEligible: Bool {
         routeMatchPercent >= 85
     }

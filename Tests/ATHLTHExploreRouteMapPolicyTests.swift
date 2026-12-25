@@ -183,30 +183,6 @@ final class ATHLTHExploreRouteMapPolicyTests: XCTestCase {
         )
     }
 
-    func testDirectionCuesAreAtTurnsNotAnArbitraryThirdOfTheRoute() {
-        let route = [
-            point(63.4400, 10.4100),
-            point(63.4415, 10.4100),
-            point(63.4430, 10.4100),
-            point(63.4430, 10.4130),
-            point(63.4430, 10.4160)
-        ]
-        let turns = ATHLTHExploreRouteMapPolicy.directionCues(for: route)
-        XCTAssertEqual(turns.count, 1)
-        XCTAssertEqual(turns[0].id, 2)
-        XCTAssertEqual(turns[0].bearingDegrees, 90, accuracy: 7)
-        XCTAssertTrue(turns[0].coordinate.longitude > route[2].longitude)
-        XCTAssertEqual(
-            ATHLTHExploreRouteMapPolicy.directionCues(
-                for: [point(63.4400, 10.4100),
-                      point(63.4420, 10.4100),
-                      point(63.4440, 10.4100)]
-            ).count,
-            0,
-            "Do not clutter straight segments with false turn arrows"
-        )
-    }
-
     func testTravelArrowsIncludeDepartureAndReverseDirection() throws {
         let route = [point(63.4400, 10.4100), point(63.4400, 10.4200)]
         let forward = ATHLTHExploreRouteMapPolicy.travelCues(for: route)

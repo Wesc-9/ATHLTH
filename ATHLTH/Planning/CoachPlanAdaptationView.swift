@@ -292,8 +292,8 @@ struct CoachPlanAdaptationView: View {
                 }
                 .buttonStyle(.plain)
                 Text(ATHLTHLocalization.choose(
-                    english: "The recovery score stays on your device. Only the request you choose to add is sent to ATHLTH Coach.",
-                    norwegian: "Restitusjonsscoren forblir på enheten. Bare forespørselen du velger å legge til, sendes til ATHLTH Coach."))
+                    english: "The recovery score stays on your phone. ATHLTH Coach only uses the request you choose to add.",
+                    norwegian: "Restitusjonsscoren blir på telefonen. ATHLTH Coach bruker bare forespørselen du velger å legge til."))
                     .font(.caption2).foregroundStyle(ATHLTHTheme.mutedText)
             }
             .padding(16)

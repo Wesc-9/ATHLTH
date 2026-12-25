@@ -178,16 +178,13 @@ final class ATHLTHWorkoutMainSectionTests: XCTestCase {
         XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.capture(workout, userID: user))
         let stored = try XCTUnwrap(ATHLTHWorkoutMainSectionLibrary.load(userID: user).first)
         XCTAssertEqual(stored.blocks.count, 8)
-        XCTAssertTrue(stored.isRunningOnly)
         XCTAssertTrue(stored.blocks.filter(\.isActiveRecovery).allSatisfy { $0.cardioActivity == .walking })
         var walkingOnly = stored
         walkingOnly.blocks = stored.blocks.filter(\.isActiveRecovery)
-        XCTAssertFalse(walkingOnly.isRunningOnly)
         var mixed = stored
         var walkingEffort = try XCTUnwrap(stored.blocks.first { !$0.isRestOrActiveRecovery })
         walkingEffort.cardioActivity = .walking
         mixed.blocks.append(walkingEffort)
-        XCTAssertFalse(mixed.isRunningOnly)
         XCTAssertEqual(
             stored.blocks.compactMap(\.durationSeconds),
             Array(repeating: [240.0, 180.0], count: 4).flatMap { $0 }
@@ -247,7 +244,6 @@ final class ATHLTHWorkoutMainSectionTests: XCTestCase {
         XCTAssertTrue(ATHLTHWorkoutMainSectionLibrary.capture(workout, userID: user))
         let saved = try XCTUnwrap(ATHLTHWorkoutMainSectionLibrary.load(userID: user).first)
         XCTAssertEqual(saved.blocks.count, 1)
-        XCTAssertFalse(saved.isRunningOnly)
     }
 
     private func makeWorkout(id: UUID, kind: WorkoutKind,

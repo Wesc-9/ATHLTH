@@ -76,7 +76,6 @@ final class ATHLTHWorkoutSelectionOverviewTests: XCTestCase {
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows[0].sets, 3)
         XCTAssertEqual(rows[0].betweenSetPauses, 2)
-        XCTAssertEqual(rows[0].betweenSetRestSeconds, 180)
         XCTAssertEqual(rows[0].title, "Back Extension")
     }
 

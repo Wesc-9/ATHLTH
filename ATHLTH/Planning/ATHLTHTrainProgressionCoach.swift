@@ -225,27 +225,6 @@ enum ATHLTHTrainProgressionCoach {
         let sourceWorkoutIDs: [UUID]
     }
 
-    /// Separate entry points, one shared scan/policy for both results.
-    static func volumeReviewSuggestions(
-        plan: TrainingPlan,
-        strengthHistory: [StrengthWorkoutLog],
-        completedSessionIDs: Set<UUID>,
-        skippedSessionIDs: Set<UUID>,
-        range: ATHLTHCoachStrengthRepetitionVolume.RepRange,
-        now: Date = Date(),
-        calendar: Calendar = .current
-    ) -> [VolumeReviewSuggestion] {
-        progressionReviews(
-            plan: plan,
-            strengthHistory: strengthHistory,
-            completedSessionIDs: completedSessionIDs,
-            skippedSessionIDs: skippedSessionIDs,
-            range: range,
-            now: now,
-            calendar: calendar
-        ).volumes
-    }
-
     /// An explicit range is required; goal comes from the saved plan.
     /// No future workout, completed workout, or saved history is modified.
     static func repetitionSuggestions(

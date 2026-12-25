@@ -1499,7 +1499,7 @@ struct OnboardingFlowView: View {
                         .padding(.top, 1)
 
                     Text(
-                        ATHLTHLocalization.choose(english: "ATHLTH adapts to your setup. Apple Health can still power workouts, activity and compatible health insights. Watch-only sections stay hidden when they have no data, and if you skip Apple Health too, ATHLTH keeps the experience focused on features you can use without a wearable.", norwegian: "ATHLTH tilpasser seg oppsettet ditt. Apple Helse kan fortsatt gi økter, aktivitet og helseinnsikt. Det som krever klokke, skjules når det ikke finnes data. Hopper du også over Apple Helse, viser ATHLTH det du kan bruke uten klokke.")
+                        ATHLTHLocalization.choose(english: "ATHLTH adapts to your setup. Apple Health can still power workouts, activity and compatible health insights. Watch-only sections stay hidden when they have no data, and if you skip Apple Health too, ATHLTH keeps the experience focused on features you can use without a wearable.", norwegian: "ATHLTH tilpasser seg oppsettet ditt. Apple Health kan fortsatt gi økter, aktivitet og helseinnsikt. Det som krever klokke, skjules når det ikke finnes data. Hopper du også over Apple Health, viser ATHLTH det du kan bruke uten klokke.")
                     )
                     .font(.caption)
                     .foregroundStyle(OnboardingTheme.mutedText)
@@ -1745,7 +1745,7 @@ struct OnboardingFlowView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(
                             health.hasRequestedAuthorization
-                                ? ATHLTHLocalization.choose(english: "Apple Health setup finished", norwegian: "Apple Helse er satt opp")
+                                ? ATHLTHLocalization.choose(english: "Apple Health setup finished", norwegian: "Apple Health er satt opp")
                                 : ATHLTHLocalization.choose(english: "Your health. In one place.", norwegian: "Helsen din. På ett sted.")
                         )
                         .font(.title3.weight(.bold))
@@ -1821,7 +1821,7 @@ struct OnboardingFlowView: View {
                     .padding(.horizontal, 4)
             } else if let backgroundError = health.backgroundSyncError {
                 Label(
-                    ATHLTHLocalization.choose(english: "Background Health sync needs attention: \(backgroundError)", norwegian: "Synkroniseringen med Apple Helse trenger tilsyn: \(backgroundError)"),
+                    ATHLTHLocalization.choose(english: "Background Health sync needs attention: \(backgroundError)", norwegian: "Synkroniseringen med Apple Health trenger tilsyn: \(backgroundError)"),
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption)
@@ -2397,114 +2397,7 @@ struct OnboardingFlowView: View {
             parts.append(sex.title)
         }
 
-        return parts.isEmpty ? ATHLTHLocalization.choose(english: "Apple Health data is available to ATHLTH.", norwegian: "ATHLTH har tilgang til data fra Apple Helse.") : parts.joined(separator: " · ")
-    }
-
-    @ViewBuilder
-    private func connectionRow(
-        title: String,
-        subtitle: String,
-        detail: String? = nil,
-        icon: String,
-        iconTint: Color,
-        complete: Bool,
-        actionTitle: String,
-        actionDisabled: Bool = false,
-        actionLoading: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 15) {
-            Image(systemName: icon)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(iconTint)
-                .frame(width: 48, height: 48)
-                .background(
-                    iconTint.opacity(0.09),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(iconTint.opacity(0.12), lineWidth: 1)
-                }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(OnboardingTheme.primaryText)
-
-                    if complete {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(OnboardingTheme.success)
-                    }
-                }
-
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(OnboardingTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if let detail {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(complete ? OnboardingTheme.success : OnboardingTheme.accent)
-                            .frame(width: 5, height: 5)
-
-                        Text(detail)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(OnboardingTheme.faintText)
-                            .lineLimit(1)
-                    }
-                    .padding(.top, 1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            Button {
-                action()
-            } label: {
-                HStack(spacing: 6) {
-                    if actionLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-
-                    Text(actionTitle)
-                        .lineLimit(1)
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(
-                    complete
-                        ? OnboardingTheme.success
-                        : OnboardingTheme.primaryText
-                )
-                .padding(.horizontal, 13)
-                .frame(minHeight: 36)
-                .background(
-                    complete
-                        ? OnboardingTheme.success.opacity(0.09)
-                        : OnboardingTheme.subtleFill,
-                    in: Capsule()
-                )
-                .overlay {
-                    Capsule()
-                        .stroke(
-                            complete
-                                ? OnboardingTheme.success.opacity(0.18)
-                                : OnboardingTheme.border,
-                            lineWidth: 1
-                        )
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(actionDisabled)
-            .opacity(actionDisabled && !actionLoading ? 0.68 : 1)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 17)
-        .frame(minHeight: 92)
+        return parts.isEmpty ? ATHLTHLocalization.choose(english: "Apple Health data is available to ATHLTH.", norwegian: "ATHLTH har tilgang til data fra Apple Health.") : parts.joined(separator: " · ")
     }
 
     private func routeAuthenticatedUser(

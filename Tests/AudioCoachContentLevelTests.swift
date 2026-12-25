@@ -141,37 +141,6 @@ final class AudioCoachContentLevelTests: XCTestCase {
         XCTAssertEqual(active.distanceIntervalKilometers, 0.5)
     }
 
-    func testRunningExperiencePreservesVoiceAndAppliesFrequency() {
-        for preset in ATHLTHCoachExperiencePreset.allCases {
-            var draft = AudioCoachDraft()
-            draft.language = .norwegian
-            draft.voiceIdentifier = "my-favorite-voice"
-            draft.speechRate = 0.55
-            draft.speechVolume = 0.7
-            draft.duckOtherAudio = false
-            draft.timeTriggerEnabled = true
-            draft.speechStyle = .motivating
-
-            draft.applyExperience(preset)
-
-            XCTAssertTrue(draft.enabled)
-            XCTAssertTrue(draft.distanceTriggerEnabled)
-            XCTAssertFalse(draft.timeTriggerEnabled)
-            XCTAssertEqual(
-                draft.distanceIntervalKilometers,
-                preset.distanceIntervalKilometers
-            )
-            XCTAssertEqual(draft.experiencePreset, preset)
-            XCTAssertEqual(draft.speechStyle, .motivating)
-            XCTAssertEqual(draft.voiceIdentifier, "my-favorite-voice")
-            XCTAssertEqual(draft.language, .norwegian)
-            XCTAssertEqual(draft.speechRate, 0.55)
-            XCTAssertEqual(draft.speechVolume, 0.7)
-            XCTAssertFalse(draft.duckOtherAudio)
-        }
-    }
-
-
     func testWatchExperiencePresetsPreserveDeliveryAndUseSportSpecificCues() {
         var original = WatchAudioCoachConfiguration.disabled
         original.language = .norwegian
@@ -217,7 +186,6 @@ final class AudioCoachContentLevelTests: XCTestCase {
             }
         }
     }
-
 
     func testRoutineCoachDefersToStructuredStepTransitions() {
         let timed = WatchRunningWorkoutStep(
@@ -275,7 +243,6 @@ final class AudioCoachContentLevelTests: XCTestCase {
         XCTAssertTrue(english.contains("Target pace 5:00–5:30"))
     }
 
-
     func testStructuredStepRemainingSummaryOnlyAnnouncesExplicitTargets() {
         let step = WatchRunningWorkoutStep(
             id: UUID(), title: "Drag",
@@ -314,7 +281,6 @@ final class AudioCoachContentLevelTests: XCTestCase {
             )
         )
     }
-
 
     func testMotivationNeedsFreshPaceAndPlannedTarget() {
         let now = Date(timeIntervalSince1970: 1_000_000)

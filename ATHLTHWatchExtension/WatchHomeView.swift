@@ -1,13 +1,28 @@
 import SwiftUI
 
 private enum WatchShortcutDestination: Hashable {
-    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, more, motion
+    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, motion
+}
+
+/// Turn the Digital Crown to move between them.
+private enum WatchHomePage: String, Hashable {
+    case today, start, workouts
+
+    static var first: WatchHomePage {
+        #if DEBUG
+        // Lets a simulator screenshot open a given page.
+        if let name = UserDefaults.standard.string(forKey: "athlth.debug.watchHomePage"),
+           let page = WatchHomePage(rawValue: name) { return page }
+        #endif
+        return .today
+    }
 }
 
 struct WatchHomeView: View {
     @EnvironmentObject private var routeStore: WatchRouteStore
     @EnvironmentObject private var workoutManager: WatchWorkoutManager
     @State private var shortcutPath: [WatchShortcutDestination] = []
+    @State private var homePage = WatchHomePage.first
     @State private var launchError: String?
     @State private var selectedSharedLobby: WatchSharedLobbyReference?
 
@@ -67,50 +82,25 @@ struct WatchHomeView: View {
                 if workoutManager.saveNeedsRetry {
                     ScrollView {
                         VStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle").foregroundStyle(WatchTheme.warning)
+                            Image(systemName: "exclamationmark.triangle").foregroundStyle(WatchNightTheme.warning)
                             Text(tr("Workout not saved", "Økten er ikke lagret")).font(.headline)
                             if let message = workoutManager.errorMessage { Text(message).font(.caption2) }
                             Button(tr("Retry save", "Prøv å lagre igjen")) { workoutManager.retryOriginalSave() }
-                                .buttonStyle(.borderedProminent).tint(WatchTheme.liveAction)
+                                .buttonStyle(WatchPrimaryButtonStyle())
                         }
                         .multilineTextAlignment(.center)
                     }
                 } else if workoutManager.prioritizesCheckpointRecovery {
                     ProgressView(tr("Resuming workout…", "Gjenopptar økt …"))
-                        .foregroundStyle(WatchTheme.planInk)
+                        .foregroundStyle(WatchNightTheme.ink)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    GeometryReader { proxy in
-                        let compact = proxy.size.width < 180
-                        let headerHeight: CGFloat = 26
-                        let quickHeight: CGFloat = compact ? 46 : 50
-                        let spacing: CGFloat = 4
-                        let bottomPadding: CGFloat = 2
-                        // Two shortcuts, each with a minimum 44-point target.
-                        let minimumCardHeight: CGFloat = 44 * 2 + spacing
-                        let fixedHeight = headerHeight + quickHeight + spacing * 2 + bottomPadding
-                        let cardHeight = min(compact ? 104 : 116,
-                                             max(minimumCardHeight, proxy.size.height - fixedHeight))
-                        let dashboard = dashboardContent(width: proxy.size.width, spacing: spacing,
-                                                         headerHeight: headerHeight, cardHeight: cardHeight,
-                                                         quickHeight: quickHeight, bottomPadding: bottomPadding)
-                        Group {
-                            if proxy.size.height < fixedHeight + minimumCardHeight {
-                                ScrollView { dashboard }
-                            } else {
-                                dashboard
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    }
+                    homePages
                 }
             }
-            // Fill the background, not the controls, through the system
-            // insets. The clock and the bottom quick actions stay clear.
-            .background(WatchTheme.planCanvas.ignoresSafeArea())
-            .foregroundStyle(WatchTheme.planInk)
-            .toolbar(.hidden, for: .navigationBar)
+            .background(WatchNightTheme.canvas.ignoresSafeArea())
+            .foregroundStyle(WatchNightTheme.ink)
             .navigationDestination(for: WatchShortcutDestination.self) { target in
                 switch target {
                 case .routes: WatchRoutesListView()
@@ -125,7 +115,6 @@ struct WatchHomeView: View {
                 case .connection: connectionPage
                 case .walking: activityPage(.walking)
                 case .running: activityPage(.running)
-                case .more: morePage
                 case .motion: WatchMotionSettingsView()
                 }
             }
@@ -159,7 +148,7 @@ struct WatchHomeView: View {
                   !workoutManager.recoveryInProgress,
                   !workoutManager.prioritizesCheckpointRecovery else { return }
             switch url.host {
-            case "home": shortcutPath.removeAll(); routeStore.requestTodayWorkoutSnapshot()
+            case "home": shortcutPath.removeAll(); homePage = .today; routeStore.requestTodayWorkoutSnapshot()
             case "today": shortcutPath = [.planned]
             case "daily-form": shortcutPath = [.dailyForm]; routeStore.requestTodayWorkoutSnapshot()
             case "sent": shortcutPath = [.sent]
@@ -208,7 +197,7 @@ struct WatchHomeView: View {
         }
         .onChange(of: workoutManager.state) { _, state in
             if state == .running || state == .paused { selectedSharedLobby = nil }
-            if state == .completed || state == .idle { shortcutPath.removeAll() }
+            if state == .completed || state == .idle { shortcutPath.removeAll(); homePage = .today }
         }
         .fullScreenCover(isPresented: Binding(
             get: { workoutManager.isWorkoutPresented },
@@ -216,222 +205,255 @@ struct WatchHomeView: View {
                 if !presented, workoutManager.state == .completed { workoutManager.reset() }
             }
         )) {
+            // The workout keeps its own light pages and high-contrast colours.
             WatchActiveWorkoutView()
                 .environmentObject(workoutManager)
                 .environmentObject(routeStore)
+                .environment(\.watchNight, false)
+                .environment(\.colorScheme, .light)
+                .tint(WatchTheme.actionTint)
         }
+        .environment(\.watchNight, true)
+        .environment(\.colorScheme, .dark)
+        .tint(WatchNightTheme.action)
     }
 
-    private func dashboardContent(width: CGFloat, spacing: CGFloat, headerHeight: CGFloat,
-                                  cardHeight: CGFloat, quickHeight: CGFloat,
-                                  bottomPadding: CGFloat) -> some View {
-        VStack(spacing: spacing) {
-            header.frame(height: headerHeight)
-            HStack(spacing: spacing) {
-                nextCard.frame(maxWidth: .infinity)
-                dashboardShortcuts(spacing: spacing)
-                    .frame(width: max(0, (width - 10 - spacing) * 0.46))
-            }.frame(height: cardHeight)
-            quickActions(height: quickHeight)
+    private var homePages: some View {
+        TabView(selection: $homePage) {
+            todayPage.tag(WatchHomePage.today)
+            startPage.tag(WatchHomePage.start)
+            workoutsPage.tag(WatchHomePage.workouts)
         }
-        .padding(.horizontal, 5)
-        .padding(.bottom, bottomPadding)
-    }
-
-    private var header: some View {
-        HStack(spacing: 5) {
-            Button { shortcutPath.append(.dailyForm) } label: {
-                ZStack {
-                    Circle().fill(WatchTheme.planSelected)
-                    Circle().strokeBorder(WatchTheme.planBorder, lineWidth: 2)
-                    if let score = dailyForm?.validScore {
-                        Circle().trim(from: 0, to: CGFloat(score) / 100)
-                            .stroke(formTint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                            .rotationEffect(.degrees(-90)).padding(1)
-                    }
-                    Text(dailyForm?.validScore.map(String.init) ?? "–")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(formTint)
-                        .monospacedDigit()
-                }.frame(width: 26, height: 26)
-            }.buttonStyle(.plain)
-            .accessibilityLabel(tr("Daily form", "Dagens form"))
-            .accessibilityValue(dailyForm?.validScore.map { String($0) + " / 100" } ?? tr("Unavailable", "Ikke tilgjengelig"))
-            Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                // Use the exact approved iPhone side-menu artwork and mask,
-                // scaled uniformly to fit the compact Watch header.
-                Color.black
-                    .frame(width: 26, height: 26 * 34 / 44)
-                    .mask {
-                        Image("ATHLTHOfficialBrandMaster")
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                            .frame(width: 26 * 56 / 44, height: 26 * 56 / 44)
-                            .colorInvert()
-                            .contrast(2)
-                            .luminanceToAlpha()
-                    }
-                    .accessibilityHidden(true)
-                Text("ATHLTH").font(.system(size: 11, weight: .medium)).tracking(2)
-                    .lineLimit(1).minimumScaleFactor(0.75)
+        .tabViewStyle(.verticalPage)
+        .navigationTitle(homeTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if homePage == .today {
+                ToolbarItem(placement: .topBarLeading) { formButton }
             }
-            .foregroundStyle(.black)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("ATHLTH")
-            Spacer(minLength: 0)
-            Button { shortcutPath.append(.connection) } label: {
-                Group {
-                    if workoutManager.errorMessage != nil {
-                        Image(systemName: "exclamationmark.circle").font(.system(size: 12))
-                            .foregroundStyle(WatchTheme.warning)
-                    } else {
-                        Circle().fill(routeStore.companionLinked ? WatchTheme.planConnected : WatchTheme.planSecondary)
-                            .frame(width: 6, height: 6)
-                    }
-                }.frame(width: 26, height: 26).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            .accessibilityLabel(tr("Connection and status", "Tilkobling og status"))
-            .accessibilityValue(routeStore.companionLinked ? tr("Connected", "Tilkoblet") : tr("Offline", "Frakoblet"))
         }
     }
 
-    private var nextCard: some View {
-        Button {
-            if let next = upcoming.first, let recipe = ATHLTHWatchTodayLaunchAdapter.prepared(from: next),
-               routeStore.automaticStartCountdownSeconds == nil, workoutManager.canAcceptPreparedWorkout() {
-                launch(recipe)
-            } else if upcoming.isEmpty, let shared = sharedLobbies.first {
-                selectedSharedLobby = shared
-            } else { shortcutPath.append(.planned) }
-        } label: {
-            GeometryReader { proxy in
-                let next = upcoming.first
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 14).fill(WatchTheme.heroBackground)
-                    Image(next?.kind == .strength ? "WatchHomeStrength" : next?.kind == .walking ? "WatchHomeWalking" : "WatchHomeRunning")
-                        .resizable().scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height).clipped()
-                    LinearGradient(colors: [.black.opacity(0.82), .black.opacity(0.68), .black.opacity(0.62)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "calendar").font(.system(size: 8))
-                    Text(tr("NEXT WORKOUT", "NESTE ØKT")).font(.system(size: 9, weight: .bold)).tracking(0.5)
-                        }.foregroundStyle(WatchTheme.heroLabel)
-                        Text(next?.title ?? sharedLobbies.first?.title ?? tr("No planned workout", "Ingen planlagt økt"))
-                        .font(.system(size: 14, weight: .semibold, design: .rounded)).lineLimit(2).minimumScaleFactor(0.75)
-                        if let next {
-                            if let date = next.scheduledStart {
-                                Text(when(date))
-                                    .font(.system(size: 8)).lineLimit(1).minimumScaleFactor(0.75)
-                            }
-                            HStack(spacing: 3) {
-                                Text(next.durationMinutes.map { "\($0) min" } ?? next.kind.title)
-                                    .font(.system(size: 8)).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Image(systemName: "play.circle.fill").font(.system(size: 19))
-                            }
-                        } else if let shared = sharedLobbies.first {
-                            Text(shared.scheduledStart.map { when($0) } ?? tr("Shared workout", "Fellesøkt"))
-                                .font(.system(size: 8)).lineLimit(1)
-                        } else {
-                            Text(tr("Open schedule", "Se kalender")).font(.system(size: 8))
-                        }
-                    }.padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).foregroundStyle(.white)
-                }.clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-        }.buttonStyle(.plain)
-        .accessibilityLabel(upcoming.first.map { tr("Start ", "Start ") + $0.title } ?? tr("Upcoming", "Planlagte økter"))
-    }
-
-    private func dashboardShortcuts(spacing: CGFloat) -> some View {
-        VStack(spacing: spacing) {
-            dashboardShortcut(.favoriteWorkouts, icon: "star.fill",
-                              title: tr("Favorite workouts", "Favorittøkter"))
-            dashboardShortcut(.more, icon: "ellipsis.circle",
-                              title: tr("More", "Mer"), badge: sent.isEmpty ? nil : sent.count)
-                .accessibilityValue(sent.isEmpty ? "" : tr("\(sent.count) sent to Watch",
-                                                            "\(sent.count) sendt til klokken"))
+    private var homeTitle: String {
+        switch homePage {
+        case .today: ""
+        case .start: tr("Start", "Start økt")
+        case .workouts: tr("Workouts", "Øktene dine")
         }
     }
 
-    private func dashboardShortcut(_ destination: WatchShortcutDestination, icon: String,
-                                   title: String, badge: Int? = nil) -> some View {
-        Button { shortcutPath.append(destination) } label: {
-            VStack(spacing: 2) {
-                HStack(spacing: 4) {
-                    Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-                    if let badge {
-                        Text(String(badge)).font(.system(size: 9, weight: .bold, design: .rounded))
-                            .monospacedDigit().padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(WatchTheme.planSelected, in: Capsule())
-                            .accessibilityHidden(true)
-                    }
-                }.foregroundStyle(WatchTheme.planAccent)
-                Text(title).font(.system(size: 11, weight: .semibold))
-                    .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 3)
-            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(WatchTheme.planBorder, lineWidth: 0.7) }
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-    }
-
-    private var morePage: some View {
-        page(tr("More", "Mer")) {
-            moreShortcut(.planned, icon: "calendar", title: tr("Upcoming", "Planlagte økter"), count: upcoming.count + sharedLobbies.count)
-            moreShortcut(.sent, icon: "applewatch.and.arrow.forward",
-                         title: tr("Sent to Watch", "Sendt til klokken"),
-                         count: sent.isEmpty ? nil : sent.count)
-            moreShortcut(.favoriteRoutes, icon: "map", title: tr("Favorite routes", "Favorittruter"))
-            moreShortcut(.recommendation, icon: "bolt.fill", title: tr("Recommended", "Anbefalt økt"))
-            moreShortcut(.motion, icon: "gyroscope", title: "ATHLTH Motion")
-        }
-    }
-
-    private func moreShortcut(_ destination: WatchShortcutDestination, icon: String, title: String,
-                              count: Int? = nil) -> some View {
-        Button { shortcutPath.append(destination) } label: {
-            HStack(spacing: 7) {
-                Image(systemName: icon).foregroundStyle(WatchTheme.planAccent).frame(width: 19)
-                Text(title).lineLimit(2)
-                Spacer(minLength: 0)
-                if let count {
-                    Text(String(count)).font(.caption.weight(.bold)).foregroundStyle(WatchTheme.planAccent)
+    private var formButton: some View {
+        Button { shortcutPath.append(.dailyForm) } label: {
+            ZStack {
+                Circle().stroke(WatchNightTheme.track, lineWidth: 3)
+                if let score = dailyForm?.validScore {
+                    Circle().trim(from: 0, to: CGFloat(score) / 100)
+                        .stroke(formTint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
                 }
-                Image(systemName: "chevron.right").font(.caption2)
-                    .foregroundStyle(WatchTheme.planSecondary).accessibilityHidden(true)
+                Text(dailyForm?.validScore.map(String.init) ?? "–")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.white)
+                    .privacySensitive()
             }
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .watchSurface(radius: 12)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+            .frame(width: 30, height: 30)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Daily form", "Dagens form"))
+        .accessibilityValue(dailyForm?.validScore.map { String($0) + " / 100" } ?? tr("Unavailable", "Ikke tilgjengelig"))
     }
 
-    private func quickActions(height: CGFloat) -> some View {
-        HStack(spacing: 4) {
-            quickTile(tr("Walk", "Gå"), "figure.walk") { shortcutPath.append(.walking) }
-            quickTile(tr("Run", "Løping"), "figure.run") { shortcutPath.append(.running) }
-            quickTile(tr("Strength", "Styrke"), "dumbbell.fill") { quickStart(.strength) }
-            quickTile(tr("Other", "Andre økter"), "square.grid.2x2") { shortcutPath.append(.other) }
-        }.frame(height: height)
+    // MARK: First page
+
+    private var firstPage: ATHLTHWatchHomeFirstPage {
+        .choose(planned: upcoming, shared: sharedLobbies, sent: sent,
+                recommended: recommendation?.recommendation)
     }
 
-    private func quickTile(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+    private var todayPage: some View {
+        let content = firstPage
+        // Larger text sizes scroll instead of being cut off.
+        return ViewThatFits(in: .vertical) {
+            todayDetails(content)
+            ScrollView { todayDetails(content) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .scenePadding(.horizontal)
+        .containerBackground(for: .tabView) { WatchHomeBackdrop(kind: content.kind) }
+    }
+
+    private func todayDetails(_ content: ATHLTHWatchHomeFirstPage) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(todayEyebrow(content))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WatchNightTheme.accent)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(todayTitle(content))
+                .font(.title2.weight(.semibold))
+                .lineLimit(2).minimumScaleFactor(0.65)
+            if let notice = homeNotice {
+                Button { shortcutPath.append(.connection) } label: {
+                    Label(notice, systemImage: "exclamationmark.circle")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(WatchNightTheme.warning)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else if let detail = todayDetail(content) {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Button { open(content) } label: {
+                if case .shared = content {
+                    Text(tr("Open", "Åpne"))
+                } else {
+                    Label(tr("Start", "Start"), systemImage: "play.fill")
+                }
+            }
+            .buttonStyle(WatchPrimaryButtonStyle())
+            .padding(.top, 7)
+            .accessibilityHint(todayTitle(content))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { WatchHomeTextShade() }
+    }
+
+    /// Being away from the phone is normal, so only real problems are shown.
+    private var homeNotice: String? {
+        if workoutManager.errorMessage != nil { return tr("See status", "Se status") }
+        if routeStore.companionAccountID == nil { return tr("Open ATHLTH on iPhone", "Åpne ATHLTH på iPhone") }
+        return nil
+    }
+
+    private func todayEyebrow(_ content: ATHLTHWatchHomeFirstPage) -> String {
+        switch content {
+        case .planned(let workout): workout.scheduledStart.map(when) ?? tr("Planned", "Planlagt")
+        case .shared(let reference): reference.scheduledStart.map(when) ?? tr("Shared workout", "Fellesøkt")
+        case .sent: tr("Sent from iPhone", "Sendt fra iPhone")
+        case .recommended: tr("Recommended today", "Anbefalt i dag")
+        case .freeRun: tr("Nothing planned", "Ingen planlagt økt")
+        }
+    }
+
+    private func todayTitle(_ content: ATHLTHWatchHomeFirstPage) -> String {
+        content.title ?? tr("Free run", "Fri løpetur")
+    }
+
+    private func todayDetail(_ content: ATHLTHWatchHomeFirstPage) -> String? {
+        switch content {
+        case .planned(let workout):
+            var parts: [String] = []
+            if let minutes = workout.durationMinutes, minutes > 0 { parts.append("\(minutes) min") }
+            if let kilometers = workout.distanceKilometers, kilometers > 0 {
+                parts.append(kilometers.formatted(.number.precision(.fractionLength(0...1))) + " km")
+            }
+            return parts.isEmpty ? workout.kind.title : parts.joined(separator: ", ")
+        case .shared(let reference):
+            return reference.scheduledStart == nil ? nil : tr("Shared workout", "Fellesøkt")
+        case .sent(let recipe), .recommended(let recipe):
+            return recipe.summary.isEmpty ? recipe.kind.title : recipe.summary
+        case .freeRun:
+            return nil
+        }
+    }
+
+    private func open(_ content: ATHLTHWatchHomeFirstPage) {
+        let ready = routeStore.automaticStartCountdownSeconds == nil && workoutManager.canAcceptPreparedWorkout()
+        switch content {
+        case .planned(let workout):
+            if ready, let recipe = ATHLTHWatchTodayLaunchAdapter.prepared(from: workout) { launch(recipe) }
+            else { shortcutPath.append(.planned) }
+        case .shared(let reference): selectedSharedLobby = reference
+        case .sent(let recipe): if ready { launch(recipe) } else { shortcutPath.append(.sent) }
+        case .recommended(let recipe): if ready { launch(recipe) } else { shortcutPath.append(.recommendation) }
+        case .freeRun: quickStart(.running)
+        }
+    }
+
+    // MARK: Start a workout
+
+    private var startPage: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                startTile(tr("Run", "Løping"), "figure.run") { shortcutPath.append(.running) }
+                startTile(tr("Strength", "Styrke"), "dumbbell.fill") { quickStart(.strength) }
+            }
+            HStack(spacing: 6) {
+                startTile(tr("Walk", "Gå"), "figure.walk") { shortcutPath.append(.walking) }
+                startTile(tr("Other", "Andre"), "square.grid.2x2") { shortcutPath.append(.other) }
+                    .accessibilityLabel(tr("Other workouts", "Andre økter"))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scenePadding(.horizontal)
+        .containerBackground(WatchNightTheme.canvas, for: .tabView)
+    }
+
+    private func startTile(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-                Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(2)
-                    .minimumScaleFactor(0.78).multilineTextAlignment(.center)
-            }.foregroundStyle(.black)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(WatchTheme.planBorder, lineWidth: 0.7) }
+            VStack(alignment: .leading, spacing: 2) {
+                Image(systemName: icon).font(.system(size: 25, weight: .medium))
+                    .frame(height: 28)
+                Spacer(minLength: 0)
+                Text(title).font(.body.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 13).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(WatchNightTheme.tile, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Your workouts
+
+    private var workoutsPage: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                workoutsRow(.planned, icon: "calendar", title: tr("Planned", "Planlagt"),
+                            count: upcoming.count + sharedLobbies.count)
+                workoutsRow(.favoriteWorkouts, icon: "star", title: tr("Favorites", "Favoritter"))
+                workoutsRow(.sent, icon: "applewatch", title: tr("Sent here", "Sendt hit"), count: sent.count)
+                workoutsRow(.favoriteRoutes, icon: "map", title: tr("Routes", "Ruter"))
+                workoutsRow(.recommendation, icon: "bolt", title: tr("Recommended", "Anbefalt"))
+                workoutsRow(.motion, icon: "gyroscope", title: "ATHLTH Motion")
+                workoutsRow(.connection, icon: routeStore.companionLinked ? "iphone" : "iphone.slash",
+                            title: tr("Connection", "Tilkobling"))
+                    .accessibilityValue(routeStore.companionLinked
+                        ? tr("Connected", "Tilkoblet") : tr("Offline", "Frakoblet"))
+            }
+            .scenePadding(.horizontal)
+            .padding(.bottom, 8)
+        }
+        .containerBackground(WatchNightTheme.canvas, for: .tabView)
+    }
+
+    private func workoutsRow(_ destination: WatchShortcutDestination, icon: String, title: String,
+                             count: Int = 0) -> some View {
+        Button { shortcutPath.append(destination) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: icon).font(.body)
+                    .foregroundStyle(WatchNightTheme.accent).frame(width: 24)
+                Text(title).font(.body.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+                if count > 0 {
+                    Text(String(count)).font(.body).monospacedDigit()
+                        .foregroundStyle(WatchNightTheme.secondary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .watchSurface(radius: 23)
+            .contentShape(Capsule())
         }.buttonStyle(.plain)
     }
 
@@ -461,11 +483,11 @@ struct WatchHomeView: View {
         return VStack(spacing: 3) {
         Button { launch(recipe) } label: {
             HStack(spacing: 8) {
-                Image(systemName: recipe.kind.systemImage).foregroundStyle(WatchTheme.planAccent)
+                Image(systemName: recipe.kind.systemImage).foregroundStyle(WatchNightTheme.accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(recipe.title).font(.headline).lineLimit(2)
                     Text(recipe.sharedLobbySourceID == nil ? recipe.summary : tr("Shared workout", "Fellesøkt"))
-                        .font(.caption2).foregroundStyle(WatchTheme.planSecondary)
+                        .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                 }
                 Spacer(minLength: 2)
                 Image(systemName: ready ? "play.circle.fill" : "arrow.triangle.2.circlepath")
@@ -485,8 +507,8 @@ struct WatchHomeView: View {
 
     private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         ScrollView { VStack(spacing: 7) { content() }.padding(6) }
-            .background(WatchTheme.planCanvas.ignoresSafeArea())
-            .foregroundStyle(WatchTheme.planInk).navigationTitle(title)
+            .background(WatchNightTheme.canvas.ignoresSafeArea())
+            .foregroundStyle(WatchNightTheme.ink).navigationTitle(title)
     }
 
     private func empty(_ message: String) -> some View {
@@ -579,9 +601,9 @@ struct WatchHomeView: View {
 
     private var formTint: Color {
         switch dailyForm?.state {
-        case "recover": return WatchTheme.danger
-        case "takeItEasy": return WatchTheme.warning
-        default: return Color(red: 0.52, green: 0.37, blue: 0.19)
+        case "recover": return WatchNightTheme.danger
+        case "takeItEasy": return WatchNightTheme.warning
+        default: return .white
         }
     }
 
@@ -597,7 +619,7 @@ struct WatchHomeView: View {
 
     private func formMetric(_ title: String, _ value: String, _ icon: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).foregroundStyle(WatchTheme.planAccent).frame(width: 18)
+            Image(systemName: icon).foregroundStyle(WatchNightTheme.accent).frame(width: 18)
             Text(title).font(.caption)
             Spacer(minLength: 2)
             Text(value).font(.caption.weight(.semibold)).monospacedDigit()
@@ -621,7 +643,7 @@ struct WatchHomeView: View {
             if let form = dailyForm {
                 VStack(spacing: 5) {
                     ZStack {
-                        Circle().stroke(WatchTheme.planBorder, lineWidth: 5)
+                        Circle().stroke(WatchNightTheme.track, lineWidth: 5)
                         if let score = form.validScore {
                             Circle().trim(from: 0, to: CGFloat(score) / 100)
                                 .stroke(formTint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
@@ -630,7 +652,7 @@ struct WatchHomeView: View {
                         VStack(spacing: 0) {
                             Text(form.validScore.map(String.init) ?? "–")
                                 .font(.system(size: 32, weight: .semibold, design: .rounded))
-                            Text("/100").font(.caption2).foregroundStyle(WatchTheme.planSecondary)
+                            Text("/100").font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                         }
                     }.frame(width: 74, height: 74)
                     Text(formStateTitle(form.state)).font(.headline).multilineTextAlignment(.center)
@@ -646,7 +668,7 @@ struct WatchHomeView: View {
                 }
                 if let explanation = form.explanation { empty(explanation) }
                 Text(tr("Updated", "Oppdatert") + " " + form.updatedAt.formatted(date: .omitted, time: .shortened))
-                    .font(.caption2).foregroundStyle(WatchTheme.planSecondary)
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
             } else {
                 empty(tr("Today's form is not available yet. Open ATHLTH on iPhone to sync.", "Dagens form er ikke tilgjengelig ennå. Åpne ATHLTH på iPhone for å synkronisere."))
             }
@@ -660,9 +682,7 @@ struct WatchHomeView: View {
         page(kind == .walking ? tr("Walk", "Gå") : tr("Run", "Løping")) {
             Button { quickStart(kind) } label: {
                 Label(tr("Start workout", "Start økt"), systemImage: "play.fill")
-                    .font(.headline).frame(maxWidth: .infinity).padding(10)
-                    .background(WatchTheme.planSelected, in: RoundedRectangle(cornerRadius: 13))
-            }.buttonStyle(.plain)
+            }.buttonStyle(WatchPrimaryButtonStyle())
             WatchPetSelectionButton()
             link(.favoriteRoutes, tr("Favorite routes", "Favorittruter"), "star")
             link(.routes, tr("All routes", "Alle ruter"), "map")
@@ -711,7 +731,7 @@ private struct WatchRoutesListView: View {
                         )
                         .font(.title2)
                         .foregroundStyle(
-                            WatchTheme.accent
+                            WatchNightTheme.accent
                         )
 
                         Text("No routes yet")
@@ -722,7 +742,7 @@ private struct WatchRoutesListView: View {
                         )
                         .font(.caption2)
                         .foregroundStyle(
-                            WatchTheme.muted
+                            WatchNightTheme.secondary
                         )
                         .multilineTextAlignment(
                             .center
@@ -745,8 +765,7 @@ private struct WatchRoutesListView: View {
                                 ZStack {
                                     Circle()
                                         .fill(
-                                            WatchTheme
-                                                .accent
+                                            WatchNightTheme.accent
                                                 .opacity(
                                                     0.14
                                                 )
@@ -761,8 +780,7 @@ private struct WatchRoutesListView: View {
                                             "map.fill"
                                     )
                                     .foregroundStyle(
-                                        WatchTheme
-                                            .accent
+                                        WatchNightTheme.accent
                                     )
                                 }
 
@@ -797,8 +815,7 @@ private struct WatchRoutesListView: View {
                                         )
                                     )
                                     .foregroundStyle(
-                                        WatchTheme
-                                            .muted
+                                        WatchNightTheme.secondary
                                     )
                                 }
 
@@ -816,7 +833,7 @@ private struct WatchRoutesListView: View {
                                     )
                                 )
                                 .foregroundStyle(
-                                    WatchTheme.muted
+                                    WatchNightTheme.secondary
                                 )
                             }
                             .padding(10)
@@ -830,11 +847,11 @@ private struct WatchRoutesListView: View {
             .padding(.bottom, 10)
         }
         .background(
-            WatchTheme.canvas
+            WatchNightTheme.canvas
                 .ignoresSafeArea()
         )
         .foregroundStyle(
-            WatchTheme.textPrimary
+            WatchNightTheme.ink
         )
         .navigationTitle("Routes")
     }
@@ -905,7 +922,7 @@ private struct WatchMinimalSharedLobby: View {
                         Text(person.name).lineLimit(1)
                         Spacer()
                         Image(systemName: person.ready ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(person.ready ? Color.green : Color.secondary)
+                            .foregroundStyle(person.ready ? Color.green : WatchNightTheme.secondary)
                     }.font(.caption)
                 }
                 if disconnected {

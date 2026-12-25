@@ -513,7 +513,6 @@ final class OriginalCoreExerciseCatalogTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: source) }
 
         let imported = try ExerciseStudioVideoStorage.importVideo(from: source)
-        XCTAssertTrue(ExerciseStudioVideoStorage.isOwnedVideo(imported))
         XCTAssertTrue(FileManager.default.fileExists(atPath: imported.path))
         XCTAssertNotEqual(imported, source)
 

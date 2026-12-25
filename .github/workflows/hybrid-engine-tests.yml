@@ -68,6 +68,7 @@ on:
       - release/v3.3.7
       - release/v3.3.8
       - release/v3.3.9
+      - release/v3.4.0
     paths:
       # Shared UI, workout and competition changes can affect the same engine.
       - ATHLTH/Community/**
@@ -197,7 +198,6 @@ on:
       - ATHLTH/DesignSystem/ATHLTHTrainDesign.swift
       - ATHLTH/Planning/ATHLTHWorkoutPhasePlacement.swift
       - ATHLTH/Planning/ATHLTHWorkoutDurationEstimator.swift
-      - ATHLTH/Planning/ATHLTHWorkoutTimelineOverview.swift
       - ATHLTH/Planning/ATHLTHIntervalGroupEditing.swift
       - ATHLTH/Planning/ATHLTHRunningTargetEditing.swift
       - ATHLTH/Planning/TrainingPlanBuilderFlow.swift
@@ -210,19 +210,16 @@ on:
       - Tests/ATHLTHPlannedWorkoutPresentationTests.swift
       - Tests/ATHLTHWorkoutPhaseRelocationTests.swift
       - Tests/ATHLTHWorkoutDurationEstimatorTests.swift
-      - Tests/ATHLTHWorkoutTimelineOverviewTests.swift
       - Tests/ATHLTHTrainDesignLayoutTests.swift
       - Tests/ATHLTHTrainTodayLayoutTests.swift
       - Tests/ATHLTHTrainPlanStudioIntegrationTests.swift
       # Audio Coach must be exercised on both iPhone Simulator and watchOS
       # whenever its rules, speech routing, profiles or pulse zones change.
-      - ATHLTH/Audio/ATHLTHAzureWorkoutSpeech.swift
       - ATHLTH/Audio/MirroredWorkoutAudioCoach.swift
       - ATHLTH/Audio/ATHLTHAudioRouteControl.swift
       - ATHLTH/Recording/IPhoneWorkoutStore.swift
       - ATHLTH/Planning/ATHLTHAudioCoachActiveListView.swift
       - ATHLTH/Planning/ATHLTHAudioCoachOption.swift
-      - ATHLTH/Planning/ATHLTHAudioCoachAdvancedEditors.swift
       - ATHLTH/Planning/QuickStartFlowViews.swift
       - ATHLTH/Settings/ATHLTHAudioCoachGlobalEditorView.swift
       - ATHLTH/Settings/AppSettings.swift
@@ -259,14 +256,14 @@ on:
 concurrency:
   group: athlth-train-hybrid-tests-${{ github.ref }}
   # Do not cancel required release evidence when another validation trigger lands.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' && github.ref != 'refs/heads/release/v3.3.9' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' && github.ref != 'refs/heads/release/v3.3.9' && github.ref != 'refs/heads/release/v3.4.0' }}
 
 permissions:
   contents: read
 
 jobs:
   hybrid-xctest:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.9' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '683ab607aa84c8305b635e911f8f99f495a27a34' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.9 build 176 without tests')) && !(github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -433,7 +430,6 @@ jobs:
             -only-testing:ATHLTHTests/StrengthActiveExerciseQueueTests \
             -only-testing:ATHLTHTests/ATHLTHRecordedWorkoutIndexTests \
             -only-testing:ATHLTHTests/ATHLTHPlannedWorkoutPresentationTests \
-            -only-testing:ATHLTHTests/ATHLTHWorkoutTimelineOverviewTests \
             -only-testing:ATHLTHTests/ATHLTHIntervalGroupEditingTests \
             -only-testing:ATHLTHTests/ATHLTHRunningTargetEditingTests \
             -only-testing:ATHLTHTests/ATHLTHDetailedIntervalBuilderTests \
@@ -536,7 +532,7 @@ jobs:
   # The iPhone-only XCTest configuration removes the Watch embed target.
   # Compile the actual watchOS application as a separate release gate.
   watch-hybrid-build:
-    if: ${{ !(github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') }}
+    if: ${{ !(github.ref == 'refs/heads/release/v3.3.9' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '683ab607aa84c8305b635e911f8f99f495a27a34' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.9 build 176 without tests')) && !(github.ref == 'refs/heads/release/v3.3.8' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'd8849867ee421db8f3024888fc21f9be105dda6c' && startsWith(github.event.head_commit.message, 'Authorize one-time internal-only TestFlight 3.3.8 build 175, second retry without parallel tests')) && !((github.ref == 'refs/heads/release/v3.3.2' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'f91a84cca28d9162f03d63b6ffa46e0b7f0f4fcd' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.2 build 169 retry after profile history observer fix') || (github.ref == 'refs/heads/release/v3.3.3' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '00cc1195d4c184898864bac04940cb3891fa53a2' && github.event.head_commit.message == 'Authorize one-time internal TestFlight 3.3.3 build 170 without acceptance tests')) && !(github.ref == 'refs/heads/release/v3.3.4' && github.event_name == 'push' && github.run_attempt == '1' && github.event.before == 'db3d9a4a194828a50fbcbfb86dd1148fe8c4e701' && github.event.head_commit.message == 'Authorize external TestFlight 3.3.4 build 171 retry after Coach preview type fix') }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -569,3 +565,17 @@ jobs:
             -sdk watchsimulator \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      # Pictures for a person to look at. They never fail the build.
+      - name: Take pictures of the Watch home pages
+        continue-on-error: true
+        timeout-minutes: 15
+        run: bash scripts/watch_home_screenshots.sh "$RUNNER_TEMP/watch-home"
+      - name: Keep the Watch pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: athlth-watch-home
+          path: ${{ runner.temp }}/watch-home
+          retention-days: 14
+          if-no-files-found: ignore

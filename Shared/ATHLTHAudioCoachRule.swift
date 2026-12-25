@@ -343,10 +343,6 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
         case currentEffort, remainingEfforts, nextEffort, currentSet, remainingSets
         case ghostTimeDifference, ghostDistanceDifference
         var id: String { rawValue }
-        /// Sensor readings, measured pace and device-verified records do not
-        /// require connectivity. When online commands are introduced, flag
-        /// ONLY those commands rather than incorrectly marking local PRs.
-        var requiresInternet: Bool { false }
         var category: ATHLTHCoachMetricCategory {
             switch self {
             case .heartRate, .heartRateZone, .averageHeartRate: return .heartRate

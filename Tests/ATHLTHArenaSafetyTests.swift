@@ -3,19 +3,6 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHArenaSafetyTests: XCTestCase {
-    func testTeamQuickStartRequiresBalancedMinimumRoster() {
-        // Organizer is always the first member. Three invited athletes
-        // therefore make two teams of two; two invitees cannot.
-        XCTAssertFalse(ATHLTHArenaTeamStartRules.validInviteeCount(0))
-        XCTAssertFalse(ATHLTHArenaTeamStartRules.validInviteeCount(1))
-        XCTAssertFalse(ATHLTHArenaTeamStartRules.validInviteeCount(2))
-        XCTAssertTrue(ATHLTHArenaTeamStartRules.validInviteeCount(3))
-        XCTAssertFalse(ATHLTHArenaTeamStartRules.validInviteeCount(4))
-        XCTAssertTrue(ATHLTHArenaTeamStartRules.validInviteeCount(5))
-        XCTAssertTrue(ATHLTHArenaTeamStartRules.validInviteeCount(19))
-        XCTAssertFalse(ATHLTHArenaTeamStartRules.validInviteeCount(20))
-    }
-
     private func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -46,80 +33,6 @@ final class ATHLTHArenaSafetyTests: XCTestCase {
         return try decoder().decode(
             ATHLTHArenaRemoteSeries.self,
             from: Data(("{"+fields.joined(separator: ",")+"}").utf8)
-        )
-    }
-
-    func testArenaHomePutsUrgentCompetitionsFirst() throws {
-        let expired = try overviewSeries(
-            status: "active", endsAt: "2026-10-11T12:00:00Z"
-        )
-        let tonight = try overviewSeries(
-            status: "active", endsAt: "2026-10-11T23:00:00Z"
-        )
-        let nextWeek = try overviewSeries(
-            status: "active", endsAt: "2026-10-20T12:00:00Z"
-        )
-        let missingDate = try overviewSeries(status: "active")
-        let alreadyDone = try overviewSeries(
-            status: "completed", endsAt: "2026-10-11T11:00:00Z"
-        )
-        let ordered = ATHLTHArenaSeriesOverview.orderedActive(
-            [missingDate, nextWeek, tonight, alreadyDone, expired]
-        )
-        XCTAssertEqual(
-            ordered.map(\.id),
-            [expired.id, tonight.id, nextWeek.id, missingDate.id]
-        )
-    }
-
-    func testArenaHomeDeadlineUsesRealMinutesHoursAndDays() throws {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func subject(_ delta: TimeInterval) throws -> ATHLTHArenaRemoteSeries {
-            let series = try overviewSeries(
-                status: "active",
-                endsAt: ISO8601DateFormatter().string(
-                    from: now.addingTimeInterval(delta)
-                )
-            )
-            return series
-        }
-        XCTAssertEqual(
-            ATHLTHArenaSeriesOverview.urgency(for: try subject(-1), at: now),
-            .review
-        )
-        XCTAssertEqual(
-            ATHLTHArenaSeriesOverview.urgency(for: try subject(59), at: now),
-            .minutes(1)
-        )
-        XCTAssertEqual(
-            ATHLTHArenaSeriesOverview.urgency(for: try subject(3_600), at: now),
-            .hours(1)
-        )
-        XCTAssertEqual(
-            ATHLTHArenaSeriesOverview.urgency(for: try subject(48 * 3_600), at: now),
-            .days(2)
-        )
-        XCTAssertNil(
-            ATHLTHArenaSeriesOverview.urgency(for: try subject(4 * 86_400), at: now)
-        )
-    }
-
-    func testArenaHomeCompletedHistoryNewestFirst() throws {
-        let early = try overviewSeries(
-            status: "completed", completedAt: "2026-09-01T09:00:00Z"
-        )
-        let late = try overviewSeries(
-            status: "completed", completedAt: "2026-10-11T19:00:00Z"
-        )
-        let active = try overviewSeries(status: "active")
-        XCTAssertEqual(
-            ATHLTHArenaSeriesOverview.orderedCompleted(
-                [early, active, late]
-            ).map(\.id),
-            [late.id, early.id]
-        )
-        XCTAssertNil(
-            ATHLTHArenaSeriesOverview.urgency(for: late, at: Date())
         )
     }
 
@@ -1027,72 +940,6 @@ final class ATHLTHArenaSafetyTests: XCTestCase {
         )
     }
 
-    func testSeasonHomePrioritizesActiveAndUpcomingOverRecentHistory() {
-        let active = clubSeason(
-            "Active", start: "2026-10-01", end: "2026-10-25"
-        )
-        let old = clubSeason(
-            "Finished", start: "2026-09-01", end: "2026-09-30"
-        )
-        let soon = clubSeason(
-            "Next", start: "2026-10-12", end: "2026-10-31"
-        )
-        let history = [
-            old,
-            clubSeason("Older", start: "2026-08-01", end: "2026-08-31"),
-            clubSeason("Much older", start: "2026-07-01", end: "2026-07-31"),
-            clubSeason("Historic", start: "2026-06-01", end: "2026-06-30")
-        ]
-        XCTAssertEqual(
-            ATHLTHArenaSeasonPresentation.prioritizedSeasons(
-                history + [soon, active],
-                today: "2026-10-11"
-            ).prefix(4).map(\.id),
-            [active.id, soon.id, old.id, history[1].id]
-        )
-    }
-
-    func testSeasonHomeShowsNearestActiveDeadlineAndUpcomingStartFirst() {
-        let activeLate = clubSeason(
-            "Long", start: "2026-10-01", end: "2026-12-31"
-        )
-        let activeSoon = clubSeason(
-            "Soon", start: "2026-10-10", end: "2026-10-11"
-        )
-        let nextMonth = clubSeason(
-            "Later", start: "2026-11-01", end: "2026-11-30"
-        )
-        let tomorrow = clubSeason(
-            "Tomorrow", start: "2026-10-12", end: "2026-10-15"
-        )
-        let order = ATHLTHArenaSeasonPresentation.prioritizedSeasons(
-            [nextMonth, activeLate, tomorrow, activeSoon],
-            today: "2026-10-11"
-        )
-        XCTAssertEqual(
-            order.map(\.id),
-            [activeSoon.id, activeLate.id, tomorrow.id, nextMonth.id]
-        )
-    }
-
-    func testCompletedSeasonHistoryOrdersLatestFirstAndTiesAreStable() {
-        let recent = clubSeason(
-            "Recent", start: "2026-08-01", end: "2026-09-30"
-        )
-        let old = clubSeason(
-            "Old", start: "2026-07-01", end: "2026-07-31"
-        )
-        let rows = [old, recent]
-        let first = ATHLTHArenaSeasonPresentation.prioritizedSeasons(
-            rows, today: "2026-10-11"
-        )
-        let second = ATHLTHArenaSeasonPresentation.prioritizedSeasons(
-            Array(rows.reversed()), today: "2026-10-11"
-        )
-        XCTAssertEqual(first.map(\.id), [recent.id, old.id])
-        XCTAssertEqual(first.map(\.id), second.map(\.id))
-    }
-
     func testUnresolvedSeasonCompetitionHasDistinctStatus() {
         let unresolved = seasonSeries(
             status: "completed", completionReason: "deadline_unresolved"
@@ -1103,6 +950,4 @@ final class ATHLTHArenaSafetyTests: XCTestCase {
             ATHLTHArenaSeasonCompetitionTimeline.status(settled)
         )
     }
-
-
 }

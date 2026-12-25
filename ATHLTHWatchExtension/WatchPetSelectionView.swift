@@ -3,6 +3,9 @@ import SwiftUI
 /// Watch stores only names and IDs; all personal pet details stay on iPhone.
 struct WatchPetSelectionButton: View {
     @EnvironmentObject private var routeStore: WatchRouteStore
+    @Environment(\.watchNight) private var night
+    private var accent: Color { night ? WatchNightTheme.accent : WatchTheme.planAccent }
+    private var secondary: Color { night ? WatchNightTheme.secondary : WatchTheme.planSecondary }
 
     var body: some View {
         if !routeStore.petCatalog.isEmpty {
@@ -11,7 +14,7 @@ struct WatchPetSelectionButton: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "pawprint.fill")
-                        .foregroundStyle(WatchTheme.planAccent)
+                        .foregroundStyle(accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ATHLTHLocalization.choose(
                             english: "My companions", norwegian: "Mine turkamerater"))
@@ -23,12 +26,12 @@ struct WatchPetSelectionButton: View {
                              : "\(selected) " + ATHLTHLocalization.choose(
                                  english: "selected", norwegian: "valgt"))
                             .font(.system(size: 9))
-                            .foregroundStyle(WatchTheme.planSecondary)
+                            .foregroundStyle(secondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(WatchTheme.planSecondary)
+                        .foregroundStyle(secondary)
                 }
                 .padding(10)
                 .watchSurface(radius: 13)
@@ -41,6 +44,9 @@ struct WatchPetSelectionButton: View {
 struct WatchPetSelectionView: View {
     @EnvironmentObject private var routeStore: WatchRouteStore
     @EnvironmentObject private var workoutManager: WatchWorkoutManager
+    @Environment(\.watchNight) private var night
+    private var accent: Color { night ? WatchNightTheme.accent : WatchTheme.planAccent }
+    private var secondary: Color { night ? WatchNightTheme.secondary : WatchTheme.planSecondary }
 
     var body: some View {
         ScrollView {
@@ -52,7 +58,7 @@ struct WatchPetSelectionView: View {
                     english: "Select your companions before or during a workout.",
                     norwegian: "Velg turkamerater før eller under økten."))
                     .font(.caption2)
-                    .foregroundStyle(WatchTheme.planSecondary)
+                    .foregroundStyle(secondary)
                 ForEach(routeStore.petCatalog) { pet in
                     Button {
                         var selection = routeStore.selectedPetIDs
@@ -68,7 +74,7 @@ struct WatchPetSelectionView: View {
                     } label: {
                         HStack(spacing: 9) {
                             Image(systemName: "pawprint")
-                                .foregroundStyle(WatchTheme.planAccent)
+                                .foregroundStyle(accent)
                             Text(pet.name)
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
@@ -76,7 +82,7 @@ struct WatchPetSelectionView: View {
                             Image(systemName: routeStore.selectedPetIDs.contains(pet.id)
                                 ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(routeStore.selectedPetIDs.contains(pet.id)
-                                    ? WatchTheme.planAccent : WatchTheme.planSecondary)
+                                    ? accent : secondary)
                         }
                         .padding(11)
                         .watchSurface(radius: 13)
@@ -89,8 +95,8 @@ struct WatchPetSelectionView: View {
             .padding(.horizontal, 7)
             .padding(.bottom, 12)
         }
-        .background(WatchTheme.planCanvas.ignoresSafeArea())
-        .foregroundStyle(WatchTheme.planInk)
+        .background((night ? WatchNightTheme.canvas : WatchTheme.planCanvas).ignoresSafeArea())
+        .foregroundStyle(night ? WatchNightTheme.ink : WatchTheme.planInk)
         .navigationTitle(ATHLTHLocalization.choose(
             english: "Companions", norwegian: "Turkamerater"))
     }

@@ -5,29 +5,6 @@ import XCTest
 
 final class ATHLTHExploreRoutePolicyTests: XCTestCase {
 
-    func testGradeColorsUseMeasuredAltitudeAndReverseDirection() {
-        let points = [
-            RouteCoordinate(latitude: 63.43, longitude: 10.39, altitude: 20, sequence: 0),
-            RouteCoordinate(latitude: 63.431, longitude: 10.39, altitude: 30, sequence: 1),
-            RouteCoordinate(latitude: 63.432, longitude: 10.39, altitude: 40, sequence: 2)
-        ]
-        var route = TrainingRoute(id: UUID(), ownerID: UUID(), title: "Grade",
-            visibility: .privateOnly, coordinates: points, distanceKilometers: 0.22,
-            elevationGainMeters: 20, importedFilename: nil, createdAt: Date())
-        let forward = ExploreRouteMapStylePolicy.gradeSegments(route, reversed: false)
-        let reverse = ExploreRouteMapStylePolicy.gradeSegments(route, reversed: true)
-        XCTAssertEqual(forward.count, 2)
-        XCTAssertEqual(reverse.count, 2)
-        XCTAssertTrue(forward.allSatisfy { $0.gradient > 6 })
-        XCTAssertTrue(reverse.allSatisfy { $0.gradient < -6 })
-        route.coordinates = [
-            points[0],
-            RouteCoordinate(latitude: 63.431, longitude: 10.39, altitude: nil, sequence: 1),
-            points[2]
-        ]
-        XCTAssertTrue(ExploreRouteMapStylePolicy.gradeSegments(route, reversed: false).isEmpty)
-    }
-
     func testRouteConditionsSampleEndpointsAndDistanceAlongSegments() throws {
         let route = TrainingRoute(id: UUID(), ownerID: UUID(), title: "Conditions",
             visibility: .privateOnly, coordinates: [
@@ -200,13 +177,6 @@ final class ATHLTHExploreRoutePolicyTests: XCTestCase {
             abs($0.latitude - 63.4) < 0.000001 &&
             abs($0.longitude - 10.402) < 0.000001
         })
-    }
-
-    func testLoopVersusPointToPoint() {
-        let start = CLLocationCoordinate2D(latitude: 63.4, longitude: 10.4)
-        let finish = CLLocationCoordinate2D(latitude: 63.4, longitude: 10.401)
-        XCTAssertTrue(ATHLTHExploreRoutePolicy.isLoop([start, start]))
-        XCTAssertFalse(ATHLTHExploreRoutePolicy.isLoop([start, finish]))
     }
 
     func testReversingAWorkoutDoesNotChangeSavedSource() {

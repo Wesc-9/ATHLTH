@@ -39,18 +39,4 @@ enum ATHLTHPlannedHeartRatePreview {
             norwegian: " (ca. \(range.lowerBound)–\(range.upperBound) slag/min)"
         )
     }
-
-    static func rangeText(
-        for block: WorkoutTemplateBlock,
-        maximumBPM: Double?,
-        suggestedZones: ClosedRange<Int>? = nil
-    ) -> String? {
-        guard let range = expectedBPM(for: block, maximumBPM: maximumBPM, suggestedZones: suggestedZones) else {
-            return nil
-        }
-        return ATHLTHLocalization.choose(
-            english: "Estimated target: ~\(range.lowerBound)–\(range.upperBound) bpm",
-            norwegian: "Estimert pulsmål: ca. \(range.lowerBound)–\(range.upperBound) slag/min"
-        )
-    }
 }
