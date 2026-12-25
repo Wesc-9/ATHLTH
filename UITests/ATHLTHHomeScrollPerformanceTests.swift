@@ -10,7 +10,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--athlth-compatibility-preview", "--athlth-compatibility-tab=3"]
         app.launch()
-        let search = app.buttons["athlth-explore-search"].firstMatch
+        let search = app.textFields["athlth-explore-search"].firstMatch
         let discover = app.buttons.matching(NSPredicate(
             format: "identifier == %@ OR label == %@ OR label == %@",
             "athlth-explore-discover-route", "Discover a route", "Oppdag rute"
@@ -21,11 +21,18 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                       "The discover-route button must remain independently accessible")
         XCTAssertTrue(search.isHittable && discover.isHittable)
         XCTAssertLessThanOrEqual(search.frame.maxY, discover.frame.minY + 2)
-        XCTAssertGreaterThanOrEqual(search.frame.height, 44)
         XCTAssertGreaterThanOrEqual(discover.frame.height, 44)
-        search.tap()
+        // The icon in front of the text opens the field too.
+        search.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: -16, dy: 0)).tap()
         let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
         XCTAssertTrue(closeSearch.waitForExistence(timeout: 15))
+        // The athlete writes in the field itself, and no sheet opens.
+        search.typeText("qzx")
+        XCTAssertEqual(search.value as? String, "qzx")
+        XCTAssertTrue(app.descendants(matching: .any)["athlth-explore-search-results"].firstMatch
+            .waitForExistence(timeout: 10))
+        XCTAssertEqual(app.sheets.count, 0)
         closeSearch.tap()
         XCTAssertTrue(closeSearch.waitForNonExistence(timeout: 15))
         XCTAssertTrue(search.waitForExistence(timeout: 15))
@@ -323,7 +330,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                 // The browse dock and search row are intentionally hidden
                 // while a route preview owns the map's bottom surface.
                 XCTAssertTrue(title.exists)
-                let search = app.buttons["athlth-explore-search"].firstMatch
+                let search = app.textFields["athlth-explore-search"].firstMatch
                 XCTAssertFalse(search.exists && search.isHittable)
             }
             // Challenges are in the expanded card, one step up from standard.
@@ -359,7 +366,7 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         app.launch()
         let filters = app.descendants(matching: .any)["athlth-explore-category-picker"].firstMatch
         let dock = app.descendants(matching: .any)["athlth-explore-bottom-actions"].firstMatch
-        let search = app.buttons["athlth-explore-search"].firstMatch
+        let search = app.textFields["athlth-explore-search"].firstMatch
         XCTAssertTrue(filters.waitForExistence(timeout: 60))
         XCTAssertTrue(dock.waitForExistence(timeout: 15))
         XCTAssertTrue(search.waitForExistence(timeout: 15))

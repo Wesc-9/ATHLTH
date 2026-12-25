@@ -617,7 +617,7 @@ struct AroundYouExploreView: View {
     @State private var selectedRoute: TrainingRoute?
     @State private var routePreviewLevel: ExploreRoutePreviewLevel = .standard
     @State private var routeContext: TrainingRoute?
-    @State private var showMapSearch = false
+    @State private var isMapSearchActive = false
     @State private var selectedRouteIsOverview = false
     @State private var hydrationFailed = false
     @State private var hydrationRetry = 0
@@ -863,6 +863,15 @@ struct AroundYouExploreView: View {
 
     private var mapAndLifecycleContent: some View {
         ZStack {
+            // The size of the map, which the keyboard does not change.
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { proxy in
+                    proxy.size
+                } action: { size in
+                    studioMapWidth = size.width
+                    studioMapHeight = size.height
+                }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
             MapReader { proxy in
                 let projectedFacilities = projectedFacilityLayout(using: proxy)
                 let displayFacilities = projectedFacilities.map(\.facility)
@@ -1021,6 +1030,10 @@ struct AroundYouExploreView: View {
                     }
                 }
                 .onTapGesture { point in
+                    if isMapSearchActive {
+                        isMapSearchActive = false
+                        return
+                    }
                     // A tap on an event or public workout annotation must
                     // not be reinterpreted as a nearby route-polyline tap.
                     guard selectedEvent == nil,
@@ -1137,6 +1150,8 @@ struct AroundYouExploreView: View {
                 .animation(.spring(response: 0.34, dampingFraction: 0.86),
                            value: selectedPublicWorkout?.id)
             }
+            // The keyboard lifts the search field, never the map.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
 
             // Categories stay in the safe-area top overlay; area search
             // appears directly below them only when the viewport needs it.
@@ -1145,37 +1160,32 @@ struct AroundYouExploreView: View {
                 hasEvent: selectedEvent != nil,
                 hasPublicWorkout: selectedPublicWorkout != nil
             ) {
-                exploreFloatingControls
-                    .frame(maxWidth: embeddedInStudio
-                        ? (ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? 460)
-                        : 460)
-                    .padding(.trailing, embeddedInStudio && !studioWideMap ? 44 : 0)
-                    .padding(.top, 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                exploreMapQuickActions
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity,
-                        alignment: .trailing
-                    )
-                    .padding(.trailing, embeddedInStudio ? 16 : 12)
-                    .padding(.bottom, embeddedInStudio ? 0 : 72)
+                // The results need the space above the keyboard.
+                if !isMapSearchActive {
+                    exploreFloatingControls
+                        .frame(maxWidth: embeddedInStudio
+                            ? (ATHLTHExploreStudioLayoutPolicy.controlsWidth(width: studioMapWidth) ?? 460)
+                            : 460)
+                        .padding(.trailing, embeddedInStudio && !studioWideMap ? 44 : 0)
+                        .padding(.top, 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    exploreMapQuickActions
+                        .frame(
+                            maxWidth: .infinity,
+                            maxHeight: .infinity,
+                            alignment: .trailing
+                        )
+                        .padding(.trailing, embeddedInStudio ? 16 : 12)
+                        .padding(.bottom, embeddedInStudio ? 0 : 72)
+                }
 
                 exploreActionDock
                 .frame(maxWidth: 460)
                 .padding(.horizontal, 14)
-                // Keep all required attributions in their existing positions.
-                .padding(.bottom, ATHLTHExploreRouteMapPolicy.browseDockAttributionClearance)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { size in
-            studioMapWidth = size.width
-            studioMapHeight = size.height
-        }
         .background(ATHLTHPremiumCanvas())
         .navigationTitle(
             embeddedInStudio ? ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk") :
@@ -1313,7 +1323,7 @@ struct AroundYouExploreView: View {
         .onChange(of: session.profile.userID) { _, _ in
             routePresentationCache.clear()
             routeCatalogRevision &+= 1
-            showMapSearch = false
+            isMapSearchActive = false
             routeContext = nil
             selectedRoute = nil
             selectedGeometry = nil
@@ -1461,30 +1471,6 @@ struct AroundYouExploreView: View {
         }
         .sheet(item: $routeContext) { route in
             ExploreRouteConditionsView(route: route, allowNetwork: !session.previewModeEnabled)
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showMapSearch) {
-            ExploreMapSearchView(routes: mapSearchRoutes, region: visibleRegion,
-                allowNetwork: !session.previewModeEnabled,
-                onRoute: { route in
-                    if filter == .all || filter == .routes {
-                        selectRoute(route)
-                    } else {
-                        pendingCreatedRoute = route
-                        filter = .routes
-                    }
-                },
-                onPlace: { item in
-                    selectedRoute = nil
-                    selectedEvent = nil
-                    selectedPublicWorkout = nil
-                    let coordinate = item.placemark.coordinate
-                    guard CLLocationCoordinate2DIsValid(coordinate) else { return }
-                    withAnimation(.easeInOut(duration: 0.28)) {
-                        mapPosition = .region(MKCoordinateRegion(center: coordinate,
-                            span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)))
-                    }
-                })
                 .presentationDetents([.large])
         }
         .sheet(isPresented: $showAdvancedFilters) {
@@ -1636,7 +1622,12 @@ struct AroundYouExploreView: View {
 
     private var exploreActionDock: some View {
         ExploreBottomActionDock(
-            onSearch: { showMapSearch = true },
+            isSearching: $isMapSearchActive,
+            searchRoutes: { mapSearchRoutes },
+            searchRegion: visibleRegion,
+            allowsPlaceSearch: !session.previewModeEnabled,
+            onRoute: openSearchedRoute,
+            onPlace: showSearchedPlace,
             onLocate: {
                 locationStore.start()
                 centerOnUser()
@@ -1646,6 +1637,27 @@ struct AroundYouExploreView: View {
             onManualRoute: { creationMode = .manual },
             onCoachRoute: { creationMode = .coach }
         )
+    }
+
+    private func openSearchedRoute(_ route: TrainingRoute) {
+        if filter == .all || filter == .routes {
+            selectRoute(route)
+        } else {
+            pendingCreatedRoute = route
+            filter = .routes
+        }
+    }
+
+    private func showSearchedPlace(_ item: MKMapItem) {
+        selectedRoute = nil
+        selectedEvent = nil
+        selectedPublicWorkout = nil
+        let coordinate = item.placemark.coordinate
+        guard CLLocationCoordinate2DIsValid(coordinate) else { return }
+        withAnimation(.easeInOut(duration: 0.28)) {
+            mapPosition = .region(MKCoordinateRegion(center: coordinate,
+                span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)))
+        }
     }
 
     private var exploreCategoryPicker: some View {
@@ -4535,58 +4547,142 @@ private struct ExploreRouteConditionsView: View {
 /// destinations instead of creating another route library.
 private struct ExploreBottomActionDock: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let onSearch: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var isSearching: Bool
+    let searchRoutes: () -> [TrainingRoute]
+    let searchRegion: MKCoordinateRegion?
+    let allowsPlaceSearch: Bool
+    let onRoute: (TrainingRoute) -> Void
+    let onPlace: (MKMapItem) -> Void
     let onLocate: () -> Void
     let onDiscover: () -> Void
     let onRecommendations: () -> Void
     let onManualRoute: () -> Void
     let onCoachRoute: () -> Void
 
+    @State private var query = ""
+    @State private var matches: [TrainingRoute] = []
+    @State private var compared: [TrainingRoute] = []
+    @State private var placeSearch = ExploreMapPlaceSearch()
+    @FocusState private var isFieldFocused: Bool
+
+    private var term: String { ExploreMapSearchPolicy.term(query) }
+
     var body: some View {
         VStack(spacing: 10) {
+            if isSearching && !term.isEmpty {
+                ExploreMapSearchResults(
+                    query: term, routes: matches, places: placeSearch.phase,
+                    allowsPlaces: allowsPlaceSearch, compared: compared,
+                    onRoute: { route in
+                        isSearching = false
+                        onRoute(route)
+                    },
+                    onCompare: toggleComparison,
+                    onSearchPlaces: searchPlaces,
+                    onPlace: { item in
+                        isSearching = false
+                        onPlace(item)
+                    })
+            }
             searchRow
-            shortcuts
+            if !isSearching { shortcuts }
         }
         .padding(10)
-        .exploreMapControl(cornerRadius: 24)
+        .modifier(ExploreMapSurface(
+            shape: RoundedRectangle(cornerRadius: 24, style: .continuous),
+            kind: isSearching && !term.isEmpty ? .reading : .control))
         // Keep the dock's identifier on its own accessibility container.
         // Without this boundary SwiftUI can expose the parent identifier on
         // its buttons instead of their individual identifiers.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athlth-explore-bottom-actions")
+        // Room for the required attributions, which the keyboard covers anyway.
+        .padding(.bottom, isFieldFocused ? 8 : ATHLTHExploreRouteMapPolicy.browseDockAttributionClearance)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isSearching)
+        .onChange(of: isFieldFocused) { _, focused in
+            if focused { isSearching = true } else if term.isEmpty { isSearching = false }
+        }
+        .onChange(of: query) { _, text in
+            matches = ExploreMapSearchPolicy.matches(searchRoutes(), query: text)
+            placeSearch.reset()
+        }
+        .onChange(of: isSearching) { _, searching in
+            guard !searching else { return }
+            isFieldFocused = false
+            query = ""
+            compared = []
+            placeSearch.reset()
+        }
+        .onDisappear { isSearching = false }
+    }
+
+    private func searchPlaces() {
+        guard allowsPlaceSearch else { return }
+        placeSearch.search(term, near: searchRegion)
+    }
+
+    private func toggleComparison(_ route: TrainingRoute) {
+        if let index = compared.firstIndex(where: { $0.id == route.id }) {
+            compared.remove(at: index)
+        } else if compared.count < 2 {
+            compared.append(route)
+        }
     }
 
     private var searchRow: some View {
         HStack(spacing: 0) {
-            Button(action: onSearch) {
-                HStack(spacing: 9) {
-                    Image(systemName: "magnifyingglass")
-                    Text(ATHLTHLocalization.choose(english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(ATHLTHTheme.mutedText)
+                    .accessibilityHidden(true)
+                TextField(
+                    text: $query,
+                    prompt: Text(ATHLTHLocalization.choose(
+                        english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
+                        .foregroundStyle(ATHLTHTheme.mutedText)
+                ) {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Search places or routes", norwegian: "Søk etter sted eller rute"))
                 }
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .padding(.leading, 14)
-                .frame(minHeight: 46)
-                .contentShape(Rectangle())
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .tint(ATHLTHTheme.accent)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFieldFocused)
+                .onSubmit(searchPlaces)
+                .accessibilityIdentifier("athlth-explore-search")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-explore-search")
+            .font(.subheadline)
+            .padding(.leading, 14)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            // The icon and the space around the text open the field too.
+            .contentShape(Rectangle())
+            .onTapGesture { isFieldFocused = true }
 
-            Button(action: onLocate) {
-                Image(systemName: "location.north.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .frame(width: 36, height: 36)
-                    .background(ExploreMapInnerFill.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .frame(width: 46, height: 46)
-                    .contentShape(Rectangle())
+            if isSearching {
+                rowButton("xmark") { isSearching = false }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Close search", norwegian: "Lukk søket"))
+                    .accessibilityIdentifier("athlth-explore-search-close")
+            } else {
+                rowButton("location.north.fill", action: onLocate)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
         }
         .background(ExploreMapInnerFill.field, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+    }
+
+    private func rowButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .frame(width: 36, height: 36)
+                .background(ExploreMapInnerFill.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .frame(width: 46, height: 46)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var shortcuts: some View {
@@ -4663,160 +4759,6 @@ private struct ExploreMapToolIcon: View {
             .foregroundStyle(ATHLTHTheme.accentDeep)
             .frame(width: 44, height: 44)
             .exploreMapControl(cornerRadius: 14, stroke: active ? ATHLTHTheme.accent : nil)
-    }
-}
-
-@MainActor
-private struct ExploreMapSearchView: View {
-    @Environment(\.dismiss) private var dismiss
-    let routes: [TrainingRoute]
-    let region: MKCoordinateRegion?
-    let allowNetwork: Bool
-    let onRoute: (TrainingRoute) -> Void
-    let onPlace: (MKMapItem) -> Void
-    @State private var query = ""
-    @State private var placeQuery = ""
-    @State private var searchingPlaces = false
-    @State private var places: [MKMapItem] = []
-    @State private var searching = false
-    @State private var searchFailed = false
-    @State private var comparisonIDs: Set<UUID> = []
-
-    private var matches: [TrainingRoute] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Array(routes.filter { term.isEmpty || $0.title.localizedCaseInsensitiveContains(term) }.prefix(40))
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Picker(ATHLTHLocalization.choose(english: "Search type", norwegian: "Søketype"), selection: $searchingPlaces) {
-                        Text(ATHLTHLocalization.choose(english: "Routes", norwegian: "Ruter")).tag(false)
-                        Text(ATHLTHLocalization.choose(english: "Places", norwegian: "Steder")).tag(true)
-                    }.pickerStyle(.segmented)
-                }
-                if !comparisonIDs.isEmpty && !searchingPlaces {
-                    Section(ATHLTHLocalization.choose(english: "Compare routes", norwegian: "Sammenlign ruter")) {
-                        ForEach(routes.filter { comparisonIDs.contains($0.id) }, id: \.id) { route in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(route.title).font(.headline)
-                                Text("\(route.distanceKilometers, specifier: "%.1f") km")
-                                if let elevation = route.elevationGainMeters {
-                                    Text("\(Int(elevation.rounded())) hm")
-                                }
-                                Text(ATHLTHRouteDetailsPolicy.shape(route).label)
-                                    .foregroundStyle(.secondary)
-                                if let surface = ATHLTHRouteDetailsPolicy.compactSurfaceLabel(route.surfacePercentages ?? [:]) {
-                                    Text(surface).foregroundStyle(.secondary)
-                                }
-                                if let estimates = ATHLTHExploreRouteMapPolicy.estimatedTimes(
-                                    distanceKilometers: route.distanceKilometers, publicWalkSeconds: nil, publicRunSeconds: nil) {
-                                    Text(ATHLTHLocalization.choose(english: "Estimated", norwegian: "Estimert") +
-                                         " · " + ATHLTHLocalization.choose(english: "Walk", norwegian: "Gå") +
-                                         " " + String(Int((estimates.walk / 60).rounded())) + " min · " +
-                                         ATHLTHLocalization.choose(english: "Run", norwegian: "Løp") +
-                                         " " + String(Int((estimates.run / 60).rounded())) + " min")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .font(.subheadline)
-                        }
-                        Button(ATHLTHLocalization.choose(english: "Clear comparison", norwegian: "Nullstill sammenligning")) {
-                            comparisonIDs.removeAll()
-                        }
-                    }
-                }
-                if !searchingPlaces {
-                Section(ATHLTHLocalization.choose(english: "Loaded routes", norwegian: "Tilgjengelige ruter")) {
-                    if matches.isEmpty {
-                        Text(ATHLTHLocalization.choose(english: "No matching loaded routes", norwegian: "Ingen treff blant innlastede ruter"))
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(matches, id: \.id) { route in
-                        HStack {
-                            Button {
-                                onRoute(route)
-                                dismiss()
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(route.title).font(.subheadline.weight(.semibold))
-                                    Text("\(route.distanceKilometers, specifier: "%.1f") km").font(.caption).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.plain)
-                            Button {
-                                if comparisonIDs.contains(route.id) { comparisonIDs.remove(route.id) }
-                                else if comparisonIDs.count < 2 { comparisonIDs.insert(route.id) }
-                            } label: {
-                                Image(systemName: comparisonIDs.contains(route.id) ? "checkmark.circle.fill" : "plus.circle")
-                                    .foregroundStyle(ATHLTHTheme.accentDeep)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(comparisonIDs.count == 2 && !comparisonIDs.contains(route.id))
-                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Compare route", norwegian: "Sammenlign rute") + " " + route.title)
-                        }
-                    }
-                }
-                } else {
-                Section(ATHLTHLocalization.choose(english: "Places and addresses", norwegian: "Steder og adresser")) {
-                    if searching { ProgressView() }
-                    else if searchFailed { Text(ATHLTHLocalization.choose(english: "Search unavailable. Try again.", norwegian: "Søket er utilgjengelig. Prøv igjen.")) }
-                    else if !allowNetwork { Text(ATHLTHLocalization.choose(english: "Place search is unavailable in preview", norwegian: "Stedssøk er utilgjengelig i forhåndsvisning")).foregroundStyle(.secondary) }
-                    else if placeQuery.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { Text(ATHLTHLocalization.choose(english: "Enter at least three characters", norwegian: "Skriv minst tre tegn")).foregroundStyle(.secondary) }
-                    else if places.isEmpty { Text(ATHLTHLocalization.choose(english: "No places found", norwegian: "Ingen steder funnet")).foregroundStyle(.secondary) }
-                    ForEach(Array(places.enumerated()), id: \.offset) { entry in
-                        Button {
-                            onPlace(entry.element)
-                            dismiss()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(entry.element.name ?? ATHLTHLocalization.choose(english: "Place", norwegian: "Sted"))
-                                if let address = entry.element.placemark.title {
-                                    Text(address).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
-            .searchable(text: searchingPlaces ? $placeQuery : $query, prompt: searchingPlaces
-                ? ATHLTHLocalization.choose(english: "Place or address", norwegian: "Sted eller adresse")
-                : ATHLTHLocalization.choose(english: "Route name", norwegian: "Rutenavn"))
-            .navigationTitle(ATHLTHLocalization.choose(english: "Explore", norwegian: "Utforsk"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
-                    .accessibilityIdentifier("athlth-explore-search-close")
-            } }
-            .task(id: "\(searchingPlaces)|\(placeQuery)") {
-                places = []
-                searchFailed = false
-                searching = false
-                let term = placeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                // Private route titles stay on device. Only the explicitly
-                // selected place-search mode sends the entered text to MapKit.
-                guard searchingPlaces, allowNetwork, term.count >= 3 else { return }
-                searching = true
-                do {
-                    try await Task.sleep(for: .milliseconds(450))
-                    let request = MKLocalSearch.Request()
-                    request.naturalLanguageQuery = term
-                    if let region { request.region = region }
-                    request.resultTypes = [.address, .pointOfInterest]
-                    let result = try await MKLocalSearch(request: request).start()
-                    guard !Task.isCancelled else { return }
-                    places = Array(result.mapItems.prefix(15))
-                    searching = false
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    searching = false
-                    searchFailed = true
-                }
-            }
-        }
     }
 }
 
