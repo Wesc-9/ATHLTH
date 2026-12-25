@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     # Macs are scarce, so this runs only when the Garmin code itself changes.
-    branches: [release/v3.3.9]
+    branches: [release/v3.3.9, release/v3.4.0]
     paths:
       - 'ATHLTH/Wearables/**'
       - '.github/workflows/garmin-private-compile.yml'

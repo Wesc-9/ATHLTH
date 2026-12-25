@@ -20,7 +20,7 @@ export PATH="$tmp/bin:$PATH"
 script="$root/scripts/archive_testflight_release.sh"
 bash -n "$script"
 
-for variant in 0:v3.0.3 1:v3.0.3 0:v3.3.9 1:v3.3.9; do
+for variant in 0:v3.0.3 1:v3.0.3 0:v3.3.9 1:v3.3.9 0:v3.4.0 1:v3.4.0; do
   mode="${variant%%:*}"
   export RUNNER_TEMP="$tmp/run-$mode-${variant##*:}"
   export ATHLTH_GARMIN_INTERNAL_TEST="$mode"
@@ -39,7 +39,7 @@ done
 
 export RUNNER_TEMP="$tmp/wrong-branch"
 mkdir "$RUNNER_TEMP"
-for ref in main release/v3.3.8 release/v3.3.90; do
+for ref in main release/v3.3.8 release/v3.3.90 release/v3.4.00; do
   export GITHUB_REF="refs/heads/$ref" ATHLTH_GARMIN_INTERNAL_TEST=1
   if bash "$script"; then exit 1; fi
   test ! -f "$RUNNER_TEMP/args"

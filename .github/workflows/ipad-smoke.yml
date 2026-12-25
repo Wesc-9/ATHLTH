@@ -83,6 +83,7 @@ on:
       - release/v3.3.7
       - release/v3.3.8
       - release/v3.3.9
+      - release/v3.4.0
       # Run an independent iPad smoke check on v2.2.5 as well as the
       # 11/13-inch checks that follow the complete XCTest build. This
       # detects iPad compile/launch regressions without waiting for the
@@ -113,7 +114,7 @@ on:
 concurrency:
   group: athlth-ipad-compatibility-${{ github.ref }}
   # Do not cancel required release evidence when another validation trigger lands.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' && github.ref != 'refs/heads/release/v3.3.9' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' && github.ref != 'refs/heads/release/v3.3.9' && github.ref != 'refs/heads/release/v3.4.0' }}
 
 permissions:
   contents: read
