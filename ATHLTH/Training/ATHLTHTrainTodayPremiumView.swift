@@ -1208,7 +1208,7 @@ struct ATHLTHTrainTodayPremiumView: View {
                 detail: tr("Race a route, time or previous run.", "Løp mot en rute, måltid eller tidligere økt."),
                 detailWidth: 150
             ) {
-                cardArtwork("GhostRaceHero", share: 0.66, maximumWidth: 300, fadeEnd: 0.46, lift: 0.03)
+                ATHLTHGhostRaceTrackArtwork()
             }
         }
         .buttonStyle(.plain)
@@ -1233,7 +1233,7 @@ struct ATHLTHTrainTodayPremiumView: View {
                     .foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    // Two short lines leave the faces clear.
+                    // Two short lines leave the artwork clear.
                     .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : detailWidth, alignment: .leading)
             }
             Spacer(minLength: 4)
@@ -1257,31 +1257,6 @@ struct ATHLTHTrainTodayPremiumView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .contentShape(Rectangle())
-    }
-
-    /// The picture stands on the right and fades into the card. `lift` moves
-    /// it up by a share of its width, so that the faces are in view.
-    private func cardArtwork(
-        _ name: String, share: CGFloat, maximumWidth: CGFloat, fadeEnd: CGFloat, lift: CGFloat
-    ) -> some View {
-        GeometryReader { card in
-            let width = min(card.size.width * share, maximumWidth)
-            Image(name)
-                .resizable()
-                .scaledToFit()
-                .frame(width: width)
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .black.opacity(0.35), location: fadeEnd * 0.48),
-                            .init(color: .black, location: fadeEnd)
-                        ],
-                        startPoint: .leading, endPoint: .trailing)
-                }
-                .offset(y: -width * lift)
-                .frame(width: card.size.width, height: card.size.height, alignment: .topTrailing)
-        }
     }
 
     @inline(never)
