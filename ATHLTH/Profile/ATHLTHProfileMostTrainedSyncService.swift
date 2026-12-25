@@ -228,6 +228,20 @@ struct ATHLTHProfileSummaryRevision: Codable, Equatable {
     }
 }
 
+/// The last summary this app has seen on the account.
+struct ATHLTHProfileSummaryConfirmation: Equatable {
+    static let validity: TimeInterval = 10 * 60
+
+    let owner: UUID
+    let payload: ATHLTHProfileSummaryRevision.Payload
+    let date: Date
+
+    func covers(owner: UUID, payload: ATHLTHProfileSummaryRevision.Payload, now: Date) -> Bool {
+        let age = now.timeIntervalSince(date)
+        return self.owner == owner && self.payload == payload && age >= 0 && age < Self.validity
+    }
+}
+
 @MainActor
 enum ATHLTHSharedProfileService {
     private struct Row: Codable {
@@ -240,6 +254,7 @@ enum ATHLTHSharedProfileService {
     private static let summaryKey = "profile-summary.v1"
     private static let revisionKey = "profileSharedSummaryRevision.v1"
     private static let deletionKey = "profileSharedSummaryDeletion.v1"
+    private static var confirmed: ATHLTHProfileSummaryConfirmation?
 
     static func noteLocalDeletion(owner: UUID) {
         AccountLocalStorage.write(Date.now, name: deletionKey, userID: owner)
@@ -279,6 +294,10 @@ enum ATHLTHSharedProfileService {
               let countsJSON = String(data: c, encoding: .utf8),
               let durationsJSON = String(data: d, encoding: .utf8),
               countsJSON.count <= 140, durationsJSON.count <= 240 else { return }
+        // The account already has exactly these numbers. Opening the profile
+        // again shortly after needs no new request.
+        let current = ATHLTHProfileSummaryRevision.Payload(counts: countsJSON, durations: durationsJSON)
+        if confirmed?.covers(owner: owner, payload: current, now: .now) == true { return }
         do {
             let old: [Row] = try await client.from("athlth_profile_record_values")
                 .select("user_id,record_key,display_value,supporting_detail").eq("user_id", value: owner)
@@ -297,6 +316,7 @@ enum ATHLTHSharedProfileService {
                     revision.publishedAt = .now
                 }
                 AccountLocalStorage.write(revision, name: revisionKey, userID: owner)
+                confirmed = .init(owner: owner, payload: next, date: .now)
                 return
             }
             guard revision.mayPublish(next, replacing: remote, deletion: deletion) else {
@@ -324,6 +344,7 @@ enum ATHLTHSharedProfileService {
             revision.published = next
             revision.publishedAt = .now
             AccountLocalStorage.write(revision, name: revisionKey, userID: owner)
+            confirmed = .init(owner: owner, payload: next, date: .now)
         } catch { /* Offline: keep last verified account summary. */ }
     }
     static func read(target: UUID) async -> ATHLTHSharedProfileProjection? {
