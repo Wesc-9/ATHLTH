@@ -74,6 +74,7 @@ enum ATHLTHAccountPreferenceKeys {
         "libraryColumnPreferenceV1",
         "strengthBarDefaultMassV1",
         "strengthBarExerciseMassV1",
+        "strengthAvailablePlatesV1",
         "spotifyMusicPresets",
         "calendarSyncEnabled"
     ]

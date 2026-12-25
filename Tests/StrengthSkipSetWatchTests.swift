@@ -647,6 +647,31 @@ final class StrengthSkipSetWatchTests: XCTestCase {
     }
 
     @MainActor
+    func testRestForRemainingSetsLeavesDoneSetsAndTypedValuesAlone() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        store.appendExercise(exercise(), sets: 4, reps: 8, restSeconds: 90)
+        let item = try XCTUnwrap(store.activeWorkout?.exercises.first)
+        store.completeCurrentDraftSet()
+        store.skipRest()
+        store.setDraft(reps: 6, weightKilograms: 72.5)
+        XCTAssertTrue(store.updatePendingStrengthSet(
+            exerciseID: item.id, setID: item.sets[2].id, reps: 10, duration: nil,
+            weight: nil, rest: 120, resistance: nil, restForRemainingSets: true
+        ))
+        let sets = try XCTUnwrap(store.activeWorkout?.exercises.first?.sets)
+        XCTAssertEqual(sets.map(\.restSeconds), [90, 120, 120, 120])
+        XCTAssertEqual(sets[1].plannedReps, 8)
+        XCTAssertEqual(sets[2].plannedReps, 10)
+        XCTAssertEqual(store.draftRestSeconds, 120)
+        XCTAssertEqual(store.draftReps, 6)
+        XCTAssertEqual(store.draftWeightKilograms, 72.5)
+        XCTAssertEqual(StrengthWorkoutStore.setsSharingRest(
+            with: sets[0].id, in: try XCTUnwrap(store.activeWorkout?.exercises.first)
+        ), [])
+    }
+
+    @MainActor
     func testPendingTargetEditAndUndoNeverRewriteOtherRecordedSets() throws {
         let store = StrengthWorkoutStore()
         store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
