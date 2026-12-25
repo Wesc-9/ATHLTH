@@ -942,13 +942,7 @@ struct AroundYouExploreView: View {
                                         .foregroundStyle(ATHLTHTheme.primaryText)
                                         .padding(.horizontal, 8)
                                         .frame(height: 28)
-                                        .background(.regularMaterial, in: Capsule())
-                                        .overlay {
-                                            Capsule().stroke(
-                                                Color.white.opacity(0.8),
-                                                lineWidth: 0.8
-                                            )
-                                        }
+                                        .background(ATHLTHTheme.card.opacity(0.96), in: Capsule())
                                         .frame(minWidth: 44, minHeight: 44)
                                         .contentShape(Rectangle())
                                     }
@@ -1115,10 +1109,7 @@ struct AroundYouExploreView: View {
                         )
                         .padding(.horizontal, 9)
                         .frame(height: 26)
-                        .background(
-                            .ultraThinMaterial,
-                            in: Capsule()
-                        )
+                        .exploreMapCapsule()
                         // Open-data credit opposite MapKit's lower-left legal link.
                         // Never hide or reposition Apple's required attribution.
                         .padding(.trailing, 10)
@@ -1658,14 +1649,7 @@ struct AroundYouExploreView: View {
     }
 
     private var exploreCategoryPicker: some View {
-        Picker("Map filter", selection: $filter) {
-            ForEach(AroundYouFilter.allCases) { option in
-                Text(option.title).tag(option)
-            }
-        }
-        .pickerStyle(.segmented)
-        .padding(3)
-        .background(.regularMaterial, in: Capsule())
+        ExploreMapCategoryBar(options: AroundYouFilter.allCases, selection: $filter, title: \.title)
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Map filters", norwegian: "Kartfiltre"))
         .accessibilityIdentifier("athlth-explore-category-picker")
     }
@@ -1706,15 +1690,7 @@ struct AroundYouExploreView: View {
                 )
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(
-                    .regularMaterial,
-                    in: Capsule()
-                )
-                .overlay {
-                    Capsule().stroke(
-                        Color.white.opacity(0.55), lineWidth: 0.8
-                    )
-                }
+                .exploreMapCapsule()
             }
             .buttonStyle(.plain)
             .disabled(isSearchingVisibleArea)
@@ -1752,19 +1728,8 @@ struct AroundYouExploreView: View {
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(ATHLTHTheme.accentDeep)
                     .frame(width: 44, height: 44)
-                    .background(
-                        .regularMaterial,
-                        in: RoundedRectangle(cornerRadius: 14)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(
-                                is3DMapEnabled
-                                    ? ATHLTHInsightsStyle.accent.opacity(0.78)
-                                    : .white.opacity(0.72),
-                                lineWidth: 1
-                            )
-                    }
+                    .exploreMapControl(
+                        cornerRadius: 14, stroke: is3DMapEnabled ? ATHLTHTheme.accent : nil)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ATHLTHLocalization.choose(
@@ -1772,7 +1737,6 @@ struct AroundYouExploreView: View {
                 norwegian: is3DMapEnabled ? "Bytt til 2D-kart" : "Bytt til 3D-kart"
             ))
         }
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
     }
 
     private func toggleMapPitch() {
@@ -1838,17 +1802,7 @@ struct AroundYouExploreView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 36)
-            .background(
-                .ultraThinMaterial,
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .stroke(
-                        Color.white.opacity(0.68),
-                        lineWidth: 1
-                    )
-            }
+            .exploreMapCapsule()
         } else if let publicTrailError =
                     publicTrailDiscovery
                         .errorMessage,
@@ -1868,14 +1822,7 @@ struct AroundYouExploreView: View {
             )
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(
-                .ultraThinMaterial,
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 13,
-                        style: .continuous
-                    )
-            )
+            .exploreMapControl(cornerRadius: 14)
         }
     }
 
@@ -1972,13 +1919,7 @@ struct AroundYouExploreView: View {
             .tint(ATHLTHTheme.accentDeep)
         }
         .padding(15)
-        .background(.regularMaterial,
-                    in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                .stroke(.white.opacity(0.75), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.12), radius: 14, y: 7)
+        .exploreMapCard()
     }
 
     private func publicWorkoutPreviewCard(_ post: TrainTogetherPost) -> some View {
@@ -2051,13 +1992,7 @@ struct AroundYouExploreView: View {
             .tint(ATHLTHTheme.vitality)
         }
         .padding(15)
-        .background(.regularMaterial,
-                    in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 21, style: .continuous)
-                .stroke(.white.opacity(0.75), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.12), radius: 14, y: 7)
+        .exploreMapCard()
     }
 
     @MapContentBuilder
@@ -2381,7 +2316,7 @@ struct AroundYouExploreView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .exploreMapCard()
     }
 
     // Build 167 crashed in Swift's type decoder while constructing this card
@@ -2562,15 +2497,7 @@ struct AroundYouExploreView: View {
         .padding(.horizontal, 18)
         .padding(.top, 14)
         .padding(.bottom, 14)
-        // Nearly solid: the map must not show through behind small text.
-        .background(ATHLTHTheme.card.opacity(0.93), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(.white.opacity(0.7), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: .black.opacity(0.14), radius: 18, y: 7)
+        .exploreMapCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athlth-explore-route-preview"))
     }
@@ -4621,8 +4548,7 @@ private struct ExploreBottomActionDock: View {
             shortcuts
         }
         .padding(10)
-        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
+        .exploreMapControl(cornerRadius: 24)
         // Keep the dock's identifier on its own accessibility container.
         // Without this boundary SwiftUI can expose the parent identifier on
         // its buttons instead of their individual identifiers.
@@ -4653,14 +4579,14 @@ private struct ExploreBottomActionDock: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ATHLTHTheme.primaryText)
                     .frame(width: 36, height: 36)
-                    .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .background(ExploreMapInnerFill.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .frame(width: 46, height: 46)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ATHLTHLocalization.choose(english: "Center on my location", norwegian: "Sentrer på min posisjon"))
         }
-        .background(ATHLTHTheme.surfaceStone, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .background(ExploreMapInnerFill.field, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
     private var shortcuts: some View {
@@ -4709,7 +4635,7 @@ private struct ExploreBottomActionDock: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(prominent ? Color.white : ATHLTHTheme.primaryText)
                 .frame(width: 44, height: 44)
-                .background(prominent ? ATHLTHTheme.accentDeep : ATHLTHTheme.surfaceStone, in: Circle())
+                .background(prominent ? ATHLTHTheme.accentDeep : ExploreMapInnerFill.field, in: Circle())
                 .accessibilityHidden(true)
             // Very large text does not fit four columns; the label is still
             // read by VoiceOver.
@@ -4734,10 +4660,9 @@ private struct ExploreMapToolIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(active ? ATHLTHTheme.premiumGold : ATHLTHTheme.accentDeep)
+            .foregroundStyle(ATHLTHTheme.accentDeep)
             .frame(width: 44, height: 44)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.72), lineWidth: 1) }
+            .exploreMapControl(cornerRadius: 14, stroke: active ? ATHLTHTheme.accent : nil)
     }
 }
 
@@ -5935,7 +5860,7 @@ private struct ExplorePersonalWorkoutMap: View {
                         if preparing {
                             ProgressView("Forbereder aktivitetskart…")
                                 .font(.caption)
-                                .padding(10).background(.regularMaterial, in: Capsule())
+                                .padding(10).exploreMapCapsule()
                                 .padding(.top, 8)
                         }
                     }
@@ -6037,7 +5962,7 @@ private struct ExploreRouteHeatmapView: View {
                 .overlay(alignment: .top) {
                     if loading {
                         ProgressView("Henter popularitet…").padding(10)
-                            .background(.regularMaterial, in: Capsule()).padding(10)
+                            .exploreMapCapsule().padding(10)
                     }
                 }
                 HStack(spacing: 12) {
