@@ -236,6 +236,25 @@ else
   PHONE=$(pick iOS "iPhone 17 Pro Max" "iPhone 16 Pro Max" "Pro Max")
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
   test -n "$PHONE"; test -n "$PAD"
+  # [ipad pages] takes only the English iPad pages and saves each one at once.
+  if titled "ipad pages"; then
+    udid="${PAD%%|*}"
+    bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
+    bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
+    bounded 900 xcrun simctl install "$udid" "$APP"
+    bounded 60 xcrun simctl privacy "$udid" grant location "$BUNDLE" || true
+    bounded 60 xcrun simctl location "$udid" set 59.9105,10.6846 || true
+    photograph "$udid" "warmup" en en_US --athlth-compatibility-tab=0 || true
+    rm -f "$OUT/warmup.png"
+    speak "$udid" ipad en en_US
+    page() { local file="$1"; shift; photograph "$udid" "ipad-$file-en" en en_US "$@" || true; save "iPad $file"; }
+    page home --athlth-compatibility-tab=0
+    page plan --athlth-compatibility-tab=1
+    page insights --athlth-compatibility-tab=2
+    page explore --athlth-compatibility-tab=3
+    page library --athlth-compatibility-library=exercises
+    exit 0
+  fi
   # [ipad start] tries which panels an iPad opens with, with real taps.
   if titled "ipad start"; then
     # [writing] beside it only opens a conversation and writes in it.
