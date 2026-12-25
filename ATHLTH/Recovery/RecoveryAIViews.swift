@@ -536,6 +536,9 @@ struct RecoveryCoachView: View {
     var insightMostTrainedMuscles: [RecoveryAIMuscleInput]? = nil
 
     @State private var coachInsightExpanded = false
+    /// True when little height is left above the keyboard. The insight row and
+    /// the starter buttons then make room for the message field.
+    @State private var isShortOfRoom = false
 
     @State private var didHandleIncomingQuestion = false
     @State private var incomingQuestionAwaitingConsent: String?
@@ -607,8 +610,10 @@ struct RecoveryCoachView: View {
 
                 // Keep Today's Insight anchored above the conversation while
                 // chat history scrolls independently beneath it.
-                coachPinnedInsight
-                    .zIndex(2)
+                if coachInsightExpanded || !isShortOfRoom {
+                    coachPinnedInsight
+                        .zIndex(2)
+                }
 
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -785,6 +790,7 @@ struct RecoveryCoachView: View {
         ) {
             coachComposer
         }
+        .modifier(ATHLTHConversationRoomReader(isShortOfRoom: $isShortOfRoom))
         .navigationTitle("")
         .navigationBarTitleDisplayMode(
             .inline
@@ -1993,8 +1999,8 @@ struct RecoveryCoachView: View {
         some View {
         VStack(spacing: 8) {
             // Contextual next steps belong to the latest answer, not the keyboard.
-            // Keep the full starter grid for a new conversation.
-            if messages.isEmpty {
+            // Keep the full starter grid for a new conversation when it fits.
+            if messages.isEmpty && !isShortOfRoom {
             ATHLTHCoachStarterActions(
                 onSelect: { action in
                     if action == .createPlan {
