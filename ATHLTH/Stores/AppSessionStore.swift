@@ -1030,14 +1030,31 @@ final class AppSessionStore: ObservableObject {
         }
         guard let linkedID = linkedHealthWorkoutID(
             planID: planID, sessionID: sessionID
-        ),
-              let matchingWorkout = healthWorkouts.first(where: { $0.id == linkedID })
-        else {
-            return false
+        ) else { return false }
+        guard let matchingWorkout = healthWorkouts.first(where: { $0.id == linkedID }) else {
+            guard !healthWorkouts.isEmpty else { return true }
+            return ATHLTHPlanLinkedCompletionPolicy.staysCompleted(
+                plannedDate: planSessionDate(planID: planID, sessionID: sessionID),
+                oldestLoaded: healthWorkouts.map(\.startDate).min())
         }
         // A link does not remain a valid completion when the planned workout
         // has since been changed to an incompatible activity.
         return Self.healthWorkout(matchingWorkout, matches: planned)
+    }
+
+    /// The day a plan workout belongs to, also when it has no clock time.
+    private func planSessionDate(planID: UUID, sessionID: UUID) -> Date? {
+        guard let plan = trainingPlan(withID: planID) else { return nil }
+        for (weekIndex, week) in plan.weeks.enumerated() {
+            for day in week.days {
+                guard let workout = day.sessions.first(where: { $0.id == sessionID }) else { continue }
+                if let date = workout.scheduledStart { return date }
+                return plan.startDate.flatMap {
+                    Calendar.current.date(byAdding: .day, value: weekIndex * 7 + max(day.dayIndex - 1, 0), to: $0)
+                }
+            }
+        }
+        return nil
     }
 
     func beginTrainingStatus(for session: PlannedSession) {
@@ -1771,6 +1788,7 @@ final class AppSessionStore: ObservableObject {
                 }
                 .map(\.sourceWorkoutID)
         )
+        let oldestLoaded = healthWorkouts.map(\.startDate).min()
         var completedIDs = Set<UUID>()
         var skippedIDs = Set<UUID>()
 
@@ -1802,9 +1820,11 @@ final class AppSessionStore: ObservableObject {
             if let linked = linkedHealthWorkoutID(
                 planID: plan.id,
                 sessionID: planned.id
-            ), let matchingWorkout = healthByID[linked],
-               Self.healthWorkout(matchingWorkout, matches: planned) {
-                completedIDs.insert(planned.id)
+            ) {
+                let isCompleted = healthByID[linked].map { Self.healthWorkout($0, matches: planned) }
+                    ?? ATHLTHPlanLinkedCompletionPolicy.staysCompleted(
+                        plannedDate: occurrence.date, oldestLoaded: oldestLoaded)
+                if isCompleted { completedIDs.insert(planned.id) }
             }
         }
 
@@ -6531,3 +6551,17 @@ extension AppSessionStore {
     }
 }
 #endif
+
+/// A plan workout was linked to its Apple Health recording when it was
+/// finished. The app only keeps the latest months of recordings in memory, so
+/// a recording that is merely not loaded must not undo the completion.
+enum ATHLTHPlanLinkedCompletionPolicy {
+    /// Call only when a link exists and its recording is not in the list.
+    /// Within the loaded period a missing recording has been deleted.
+    static func staysCompleted(plannedDate: Date?, oldestLoaded: Date?) -> Bool {
+        guard let oldestLoaded else { return true }
+        guard let plannedDate else { return false }
+        // The workout may have been done some days before or after its day.
+        return plannedDate < oldestLoaded.addingTimeInterval(7 * 86_400)
+    }
+}

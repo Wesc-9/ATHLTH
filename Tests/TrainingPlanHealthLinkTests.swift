@@ -371,4 +371,35 @@ final class TrainingPlanHealthLinkTests: XCTestCase {
             healthRun, toPlan: plan.id, sessionID: first.id
         ))
     }
+
+    @MainActor
+    func testCompletedRunStaysCompletedWhenItsRecordingIsNoLongerLoaded() throws {
+        let (store, defaults, suite) = makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let start = Calendar.current.startOfDay(for: Date())
+        let plan = try XCTUnwrap(store.createTrainingPlan(
+            title: "Marathon", summary: "", weekCount: 16, startDate: start))
+        let planned = addRun(store: store, planID: plan.id, dayID: plan.weeks[0].days[0].id, time: start)
+        let run = workout(activity: .running, startedAt: start)
+        XCTAssertTrue(store.linkHealthWorkout(run, toPlan: plan.id, sessionID: planned.id))
+        func completed(_ loaded: [WorkoutSummary]) throws -> (Bool, Int) {
+            let current = try XCTUnwrap(store.trainingPlan(withID: plan.id))
+            return (store.isPlanSessionCompleted(planID: plan.id, sessionID: planned.id,
+                                                healthWorkouts: loaded, strengthHistory: []),
+                    store.trainingPlanProgress(current, healthWorkouts: loaded, strengthHistory: [],
+                                               referenceDate: start).completedSessions)
+        }
+        let later = workout(activity: .running, startedAt: start.addingTimeInterval(95 * 86_400))
+        let earlier = workout(activity: .running, startedAt: start.addingTimeInterval(-30 * 86_400))
+
+        var result = try completed([])
+        XCTAssertTrue(result.0, "Apple Health is not read yet")
+        XCTAssertEqual(result.1, 1)
+        result = try completed([later])
+        XCTAssertTrue(result.0, "Older than the loaded months")
+        XCTAssertEqual(result.1, 1)
+        result = try completed([later, earlier])
+        XCTAssertFalse(result.0, "Deleted in Apple Health")
+        XCTAssertEqual(result.1, 0)
+    }
 }

@@ -1538,7 +1538,8 @@ final class HealthKitManager: ObservableObject {
         async let workoutsTask = fetchWorkouts(
             startDate: start,
             endDate: end,
-            limit: 100
+            // Three months, also for someone who trains several times a day.
+            limit: 400
         )
         async let sleepTask = fetchLatestSleep()
         async let heartTask = fetchHeartSummary()
@@ -6030,8 +6031,9 @@ final class HealthKitManager: ObservableObject {
             .removeAll(
                 keepingCapacity: true
             )
+        // Newest first. More than the limit would push out the newest ones.
         cacheWorkoutObjects(
-            workouts
+            Array(workouts.prefix(Self.workoutObjectCacheLimit))
         )
     }
 
