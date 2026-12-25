@@ -322,6 +322,7 @@ private struct ATHLTHSceneRootView: View {
     private func sceneEnvironment6(_ content: AnyView) -> AnyView {
         AnyView(content
             .environmentObject(accountService)
+            .environmentObject(accountLibrary)
             .environmentObject(deviceRelay)
             .environmentObject(ATHLTHCrossDeviceWorkoutStore.shared))
     }

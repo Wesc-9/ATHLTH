@@ -105,7 +105,7 @@ struct ATHLTHStudioWorkoutInspectionView: View {
                     } else if nativeGroups.isEmpty {
                         Text(ATHLTHLocalization.choose(
                             english: "No native zone data is available for this workout. Health permissions, recording source, and OS version may affect availability.",
-                            norwegian: "Ingen native sonedata er tilgjengelige for økten. Health-tillatelser, datakilde og OS-versjon kan påvirke tilgjengeligheten."
+                            norwegian: "Ingen native sonedata er tilgjengelige for økten. Apple Health-tillatelser, datakilde og OS-versjon kan påvirke tilgjengeligheten."
                         ))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

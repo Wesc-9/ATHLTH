@@ -1499,7 +1499,7 @@ struct OnboardingFlowView: View {
                         .padding(.top, 1)
 
                     Text(
-                        ATHLTHLocalization.choose(english: "ATHLTH adapts to your setup. Apple Health can still power workouts, activity and compatible health insights. Watch-only sections stay hidden when they have no data, and if you skip Apple Health too, ATHLTH keeps the experience focused on features you can use without a wearable.", norwegian: "ATHLTH tilpasser seg oppsettet ditt. Apple Helse kan fortsatt gi økter, aktivitet og helseinnsikt. Det som krever klokke, skjules når det ikke finnes data. Hopper du også over Apple Helse, viser ATHLTH det du kan bruke uten klokke.")
+                        ATHLTHLocalization.choose(english: "ATHLTH adapts to your setup. Apple Health can still power workouts, activity and compatible health insights. Watch-only sections stay hidden when they have no data, and if you skip Apple Health too, ATHLTH keeps the experience focused on features you can use without a wearable.", norwegian: "ATHLTH tilpasser seg oppsettet ditt. Apple Health kan fortsatt gi økter, aktivitet og helseinnsikt. Det som krever klokke, skjules når det ikke finnes data. Hopper du også over Apple Health, viser ATHLTH det du kan bruke uten klokke.")
                     )
                     .font(.caption)
                     .foregroundStyle(OnboardingTheme.mutedText)
@@ -1745,7 +1745,7 @@ struct OnboardingFlowView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(
                             health.hasRequestedAuthorization
-                                ? ATHLTHLocalization.choose(english: "Apple Health setup finished", norwegian: "Apple Helse er satt opp")
+                                ? ATHLTHLocalization.choose(english: "Apple Health setup finished", norwegian: "Apple Health er satt opp")
                                 : ATHLTHLocalization.choose(english: "Your health. In one place.", norwegian: "Helsen din. På ett sted.")
                         )
                         .font(.title3.weight(.bold))
@@ -1821,7 +1821,7 @@ struct OnboardingFlowView: View {
                     .padding(.horizontal, 4)
             } else if let backgroundError = health.backgroundSyncError {
                 Label(
-                    ATHLTHLocalization.choose(english: "Background Health sync needs attention: \(backgroundError)", norwegian: "Synkroniseringen med Apple Helse trenger tilsyn: \(backgroundError)"),
+                    ATHLTHLocalization.choose(english: "Background Health sync needs attention: \(backgroundError)", norwegian: "Synkroniseringen med Apple Health trenger tilsyn: \(backgroundError)"),
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption)
@@ -2397,7 +2397,7 @@ struct OnboardingFlowView: View {
             parts.append(sex.title)
         }
 
-        return parts.isEmpty ? ATHLTHLocalization.choose(english: "Apple Health data is available to ATHLTH.", norwegian: "ATHLTH har tilgang til data fra Apple Helse.") : parts.joined(separator: " · ")
+        return parts.isEmpty ? ATHLTHLocalization.choose(english: "Apple Health data is available to ATHLTH.", norwegian: "ATHLTH har tilgang til data fra Apple Health.") : parts.joined(separator: " · ")
     }
 
     @ViewBuilder

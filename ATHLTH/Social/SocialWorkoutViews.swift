@@ -866,7 +866,7 @@ struct WorkoutPublishView: View {
                     )) {
                         Label(ATHLTHLocalization.choose(
                             english: "HealthKit data, heart rate, zones and calories always stay private in the friends feed.",
-                            norwegian: "Apple Helse-data, puls, pulssoner og kalorier er alltid private i vennefeeden."
+                            norwegian: "Apple Health-data, puls, pulssoner og kalorier er alltid private i vennefeeden."
                         ), systemImage: "lock.shield")
                         .font(.caption)
                         .foregroundStyle(.secondary)

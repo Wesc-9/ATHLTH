@@ -2735,11 +2735,11 @@ struct ActiveStrengthWorkoutView: View {
             return health.canWriteWorkouts
                 ? ATHLTHLocalization.choose(
                     english: "Your workout is saved in ATHLTH and also sent to Apple Health when available.",
-                    norwegian: "Økten lagres i ATHLTH og sendes også til Apple Helse når det er tilgjengelig."
+                    norwegian: "Økten lagres i ATHLTH og sendes også til Apple Health når det er tilgjengelig."
                 )
                 : ATHLTHLocalization.choose(
                     english: "Your workout is saved in ATHLTH. Apple Health requires write permission.",
-                    norwegian: "Økten lagres i ATHLTH. Apple Helse krever skrivetilgang."
+                    norwegian: "Økten lagres i ATHLTH. Apple Health krever skrivetilgang."
                 )
         }
     }

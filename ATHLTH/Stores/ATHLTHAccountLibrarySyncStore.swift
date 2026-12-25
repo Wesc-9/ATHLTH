@@ -3,6 +3,14 @@ import CryptoKit
 import Foundation
 import Supabase
 
+/// Shown in Settings. Separate from the store, so that only that page is
+/// redrawn when a check starts or ends.
+@MainActor
+final class ATHLTHAccountLibraryStatus: ObservableObject {
+    @Published fileprivate(set) var isSyncing = false
+    @Published fileprivate(set) var lastSuccessfulSync: Date?
+}
+
 /// Keeps own exercises, intervals, running workouts, saved workouts, routes,
 /// training places and athlete tools on the account. The phone holds a copy that works offline.
 @MainActor
@@ -59,9 +67,10 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
     private var account: UUID?
     private var generation = UUID()
     private var task: Task<Void, Never>?
-    private var busy = false
+    private var busy = false { didSet { if status.isSyncing != busy { status.isSyncing = busy } } }
     private var pending = false
-    private var lastSuccess: Date?
+    let status = ATHLTHAccountLibraryStatus()
+    private var lastSuccess: Date? { didSet { status.lastSuccessfulSync = lastSuccess } }
     private var toolsChange: AnyCancellable?
     private var memo: [Key: (source: AnyHashable, item: LocalItem)] = [:]
     private var imageVersions: [String: (size: Int, date: Date, version: String)] = [:]
@@ -100,6 +109,19 @@ final class ATHLTHAccountLibrarySyncStore: ObservableObject {
         }
         if let lastSuccess, Date().timeIntervalSince(lastSuccess) < minimumInterval { return }
         schedule()
+    }
+
+    /// The athlete asked for a check, so it starts at once.
+    func syncNow(session: AppSessionStore, exercises: ExerciseLibraryStore, running: RunningWorkoutLibraryStore) async {
+        guard session.signedIn, !session.previewModeEnabled else { return }
+        self.session = session
+        self.exercises = exercises
+        self.running = running
+        switchAccount(session.profile.userID)
+        guard !busy else { return }
+        task?.cancel()
+        task = nil
+        await sync()
     }
 
     private func schedule() {

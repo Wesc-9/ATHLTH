@@ -1727,7 +1727,7 @@ struct IPhoneWorkoutView: View {
 
                                 if workout.healthID == nil || workout.healthRoutePending == true {
                                     Button(
-                                        workout.healthID == nil ? ATHLTHLocalization.choose(english: "Copy to Apple Health", norwegian: "Kopier til Apple Helse") : ATHLTHLocalization.choose(english: "Try GPS transfer again", norwegian: "Prøv GPS-overføring på nytt")
+                                        workout.healthID == nil ? ATHLTHLocalization.choose(english: "Copy to Apple Health", norwegian: "Kopier til Apple Health") : ATHLTHLocalization.choose(english: "Try GPS transfer again", norwegian: "Prøv GPS-overføring på nytt")
                                     ) {
                                         Task {
                                             await health
@@ -2005,7 +2005,7 @@ struct IPhoneWorkoutView: View {
                 .presentationDetents([.medium])
             }
             .sheet(isPresented: $showingAIConversation.keepingPresentedWhenInactive(scenePhase)) {
-                ATHLTHGroqVoiceCoachView()
+                ATHLTHVoiceCoachView()
                     .environmentObject(recorder)
                     .environmentObject(settings)
                     .presentationDetents([.large])

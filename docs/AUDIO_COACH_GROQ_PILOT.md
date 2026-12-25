@@ -1,3 +1,9 @@
+> **Retired in 3.3.9.** The app no longer uses Groq. Voice questions are turned into text with Apple's
+> speech recognition and answered by the same on-device Coach as the chat (`ATHLTHVoiceTranscriber`,
+> `ATHLTHVoiceCoachView`). The server function stays until 3.3.8 is no longer in use, then it can be removed.
+> Groq still checks public pictures and route texts on the server (`publish-public-image`,
+> `moderate-community-routes`); that check must not run on the phone.
+
 # ATHLTH Groq Voice Coach — manual test pilot
 
 - Uses existing `GROQ_API_KEY` in Supabase, **not** an OpenAI Realtime key.

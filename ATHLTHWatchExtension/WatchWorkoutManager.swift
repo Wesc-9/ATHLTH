@@ -1788,7 +1788,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 } catch {
                     await MainActor.run {
                         self.errorMessage =
-                            ATHLTHLocalization.choose(english: "Lap was recorded in ATHLTH, but Apple Health couldn't attach the lap event: \(error.localizedDescription)", norwegian: "Runden er registrert i ATHLTH, men kunne ikke lagres i Apple Helse: \(error.localizedDescription)")
+                            ATHLTHLocalization.choose(english: "Lap was recorded in ATHLTH, but Apple Health couldn't attach the lap event: \(error.localizedDescription)", norwegian: "Runden er registrert i ATHLTH, men kunne ikke lagres i Apple Health: \(error.localizedDescription)")
                     }
                 }
             }
@@ -5953,7 +5953,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         let unavailable = NSError(domain: "ATHLTH.WorkoutEffort", code: 1,
             userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
                 english: "The rating could not be saved to Apple Health.",
-                norwegian: "Vurderingen kunne ikke lagres i Apple Helse."
+                norwegian: "Vurderingen kunne ikke lagres i Apple Health."
             )])
         guard (1...10).contains(score), !effortSaveInProgress,
               state == .completed, completedResult?.id == resultID,
@@ -12409,7 +12409,7 @@ enum WatchWorkoutError: LocalizedError {
                 english: "Open ATHLTH on your paired iPhone to finish account setup. Then you can train without your iPhone nearby.",
                 norwegian: "Åpne ATHLTH på den sammenkoblede iPhonen for å fullføre kontooppsettet. Deretter kan du trene uten iPhone i nærheten.")
         case .healthDataUnavailable:
-            return ATHLTHLocalization.choose(english: "HealthKit isn't available on this Apple Watch.", norwegian: "Apple Helse er ikke tilgjengelig på denne klokken.")
+            return ATHLTHLocalization.choose(english: "HealthKit isn't available on this Apple Watch.", norwegian: "Apple Health er ikke tilgjengelig på denne klokken.")
         case .workoutAuthorizationDenied:
             return ATHLTHLocalization.choose(english: "Allow ATHLTH to save workouts in Health on Apple Watch, then try again.", norwegian: "La ATHLTH lagre økter i Helse på Apple Watch, og prøv igjen.")
         case .collectionCouldNotStart:
@@ -12417,7 +12417,7 @@ enum WatchWorkoutError: LocalizedError {
         case .collectionCouldNotEnd:
             return ATHLTHLocalization.choose(english: "ATHLTH couldn't finish workout data collection.", norwegian: "ATHLTH kunne ikke avslutte registreringen av økten.")
         case .workoutCouldNotSave:
-            return ATHLTHLocalization.choose(english: "ATHLTH couldn't save the workout to Apple Health.", norwegian: "ATHLTH kunne ikke lagre økten i Apple Helse.")
+            return ATHLTHLocalization.choose(english: "ATHLTH couldn't save the workout to Apple Health.", norwegian: "ATHLTH kunne ikke lagre økten i Apple Health.")
         }
     }
 }

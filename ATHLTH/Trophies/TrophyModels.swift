@@ -716,7 +716,7 @@ enum TrophyCatalog {
     static let recoveryNights = TrophySeriesDefinition(
         id: "recovery.restored-nights",
         title: ATHLTHLocalization.choose(english: "Restored", norwegian: "Godt restituert"),
-        subtitle: ATHLTHLocalization.choose(english: "Nights with at least seven hours of sleep recorded in Apple Health.", norwegian: "Netter med minst sju timer søvn i Apple Helse."),
+        subtitle: ATHLTHLocalization.choose(english: "Nights with at least seven hours of sleep recorded in Apple Health.", norwegian: "Netter med minst sju timer søvn i Apple Health."),
         category: .recovery,
         verificationSource: .appleHealth,
         systemImage: "moon.stars.fill",

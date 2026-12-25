@@ -1,16 +1,25 @@
 import AVFoundation
 import Foundation
-import Supabase
 import SwiftUI
 
-/// Groq pilot: user-initiated, short push-to-talk turns rather than a
-/// permanently open microphone. Apple system speech handles Norwegian TTS.
+/// Short push-to-talk questions during a workout, never a permanently open
+/// microphone. Apple turns the speech into text, and the answer comes from the
+/// same private Coach as the chat, made on the phone.
 @MainActor
-final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+final class ATHLTHVoiceCoachTurn: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     enum Phase: Equatable {
         case idle, recording, processing, speaking
         case error(String)
     }
+
+    struct Voice {
+        let language: WatchAudioCoachLanguage
+        let identifier: String?
+        let rate: Float
+        let volume: Float
+    }
+
+    static let maximumSeconds = 20
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var question: String?
@@ -19,11 +28,12 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
     private var recorder: AVAudioRecorder?
     private let synthesizer = AVSpeechSynthesizer()
     private var recordingURL: URL?
+    private var recordingVoice: Voice?
     private var recordingExpiryTask: Task<Void, Never>?
     private var turnTask: Task<Void, Never>?
     private var turnGeneration = UUID()
     private var ownsMicrophoneSession = false
-    private let speechOwner = "groq-reply-" + UUID().uuidString
+    private let speechOwner = "voice-coach-reply-" + UUID().uuidString
     private var currentReply: AVSpeechUtterance?
 
     override init() {
@@ -61,24 +71,28 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         }
     }
 
-    func startRecording() async -> Bool {
+    func startRecording(voice: Voice) async -> Bool {
         guard !isBusy else { return false }
         let generation = UUID()
         turnGeneration = generation
         question = nil
         answer = nil
 
-        let allowed = await withCheckedContinuation {
-            (continuation: CheckedContinuation<Bool, Never>) in
-            AVAudioApplication.requestRecordPermission {
-                continuation.resume(returning: $0)
-            }
-        }
+        let microphoneAllowed = await ATHLTHVoiceTranscriber.requestMicrophone()
         guard turnGeneration == generation else { return false }
-        guard allowed else {
+        guard microphoneAllowed else {
             phase = .error(ATHLTHLocalization.choose(
                 english: "Allow the microphone in iPhone settings.",
                 norwegian: "Gi mikrofontillatelse i iPhone-innstillingene."
+            ))
+            return false
+        }
+        let recognitionAllowed = await ATHLTHVoiceTranscriber.requestRecognition()
+        guard turnGeneration == generation else { return false }
+        guard recognitionAllowed else {
+            phase = .error(ATHLTHLocalization.choose(
+                english: "Allow speech recognition in iPhone settings.",
+                norwegian: "Gi tilgang til talegjenkjenning i iPhone-innstillingene."
             ))
             return false
         }
@@ -92,7 +106,7 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
                                     options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
             try session.setActive(true)
             let target = FileManager.default.temporaryDirectory
-                .appendingPathComponent("athlth-groq-\(UUID().uuidString).wav")
+                .appendingPathComponent("athlth-voice-\(UUID().uuidString).wav")
             let settings: [String: Any] = [
                 AVFormatIDKey: Int(kAudioFormatLinearPCM),
                 AVSampleRateKey: 16000,
@@ -105,26 +119,17 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
             recordingURL = target
             let current = try AVAudioRecorder(url: target, settings: settings)
             guard current.prepareToRecord(), current.record() else {
-                throw ATHLTHGroqTurnFailure.microphone
+                throw TurnFailure.microphone
             }
             recorder = current
+            recordingVoice = voice
             phase = .recording
             recordingExpiryTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(Self.maximumSeconds))
                 guard !Task.isCancelled, let self,
                       self.turnGeneration == generation else { return }
-                self.recorder?.stop()
-                self.recorder = nil
                 self.recordingExpiryTask = nil
-                self.restoreAudioSession()
-                self.phase = .idle
-                // User must explicitly tap Send. A timed-out clip never
-                // silently leaves the device.
-                self.removeTemporaryRecording()
-                self.phase = .error(ATHLTHLocalization.choose(
-                    english: "Recording limit is 10 seconds. Try again.",
-                    norwegian: "Du kan snakke i opptil 10 sekunder. Prøv igjen."
-                ))
+                self.answerRecording()
             }
             return true
         } catch {
@@ -138,81 +143,68 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         }
     }
 
-    func sendRecording(
-        language: WatchAudioCoachLanguage,
-        motivating: Bool,
-        selectedVoice: String?,
-        voiceRate: Float,
-        voiceVolume: Float
-    ) {
-        guard phase == .recording, let recorder, let recordingURL else { return }
+    func answerRecording() {
+        guard phase == .recording, let recorder, let recordingURL, let voice = recordingVoice else { return }
         let recordingSeconds = recorder.currentTime
         recorder.stop()
         restoreAudioSession()
         self.recorder = nil
         recordingExpiryTask?.cancel()
         recordingExpiryTask = nil
-        guard recordingSeconds >= 0.25,
-              let raw = try? Data(contentsOf: recordingURL),
-              raw.count >= 3200,
-              raw.count <= 390_000 else {
+        guard recordingSeconds >= 0.25 else {
             removeTemporaryRecording()
-            restoreAudioSession()
-            phase = .error(ATHLTHLocalization.choose(
-                english: "No clear voice recording. Try speaking again.",
-                norwegian: "Fant ikke et tydelig lydopptak. Prøv igjen."
-            ))
+            phase = .error(Self.noSpeechText)
             return
         }
-        removeTemporaryRecording()
         phase = .processing
         let generation = turnGeneration
+        let norwegian = Self.isNorwegian(voice.language)
         turnTask = Task { [weak self] in
-            guard let self else { return }
             do {
-                let request = GroqRequest(
-                    providerConsent: true,
-                    microphoneConsent: true,
-                    language: self.resolvedLanguage(language),
-                    tone: motivating ? "motivating" : "balanced",
-                    audioBase64: raw.base64EncodedString()
-                )
-                let output: GroqReply = try await SupabaseEnvironment.client.functions.invoke(
-                    "audio-coach-groq-turn",
-                    options: FunctionInvokeOptions(body: request)
-                )
-                guard self.turnGeneration == generation,
-                      !Task.isCancelled else { return }
-                self.question = output.transcript
-                self.answer = output.reply
-                do {
-                    try ATHLTHSpokenAudioSession.activate(
-                        duckOtherAudio: false, owner: self.speechOwner
-                    )
-                } catch {
-                    // The transcript remains readable while another audio owner is active.
-                    self.phase = .idle
-                    return
+                let heard = try await ATHLTHModelDeadline.run(timeout: .seconds(15)) {
+                    try await ATHLTHVoiceTranscriber.transcript(of: recordingURL, norwegian: norwegian)
                 }
-                self.phase = .speaking
-                let utterance = AVSpeechUtterance(string: output.reply)
-                utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
-                    selectedIdentifier: selectedVoice,
-                    language: language
-                )
-                utterance.rate = voiceRate
-                utterance.volume = voiceVolume
-                self.currentReply = utterance
-                self.synthesizer.speak(utterance)
+                guard let self, self.turnGeneration == generation, !Task.isCancelled else { return }
+                self.removeTemporaryRecording()
+                self.question = heard
+                let reply = try await Self.reply(to: heard, norwegian: norwegian)
+                guard self.turnGeneration == generation, !Task.isCancelled else { return }
+                self.answer = reply
+                self.speak(reply, voice: voice)
             } catch {
-                guard self.turnGeneration == generation else { return }
+                guard let self, self.turnGeneration == generation else { return }
+                self.removeTemporaryRecording()
                 self.restoreAudioSession()
-                self.phase = .error(ATHLTHLocalization.choose(
-                    english: "Groq is unavailable or not activated on the server. Your workout continues.",
-                    norwegian: "Groq er utilgjengelig eller ikke aktivert på serveren. Treningen fortsetter."
-                ))
+                self.phase = .error(Self.errorText(error))
             }
         }
+    }
+
+    private static func reply(to question: String, norwegian: Bool) async throws -> String {
+        if let warning = ATHLTHVoiceCoachSafety.warning(for: question, norwegian: norwegian) { return warning }
+        if let smallTalk = ATHLTHCoachSmallTalk.reply(to: question, appIsNorwegian: norwegian) { return smallTalk.text }
+        return try await ATHLTHPrivateHealthInsights.coach(
+            question: question, context: nil, norwegian: norwegian).answer
+    }
+
+    private func speak(_ text: String, voice: Voice) {
+        do {
+            try ATHLTHSpokenAudioSession.activate(duckOtherAudio: false, owner: speechOwner)
+        } catch {
+            // The answer remains readable while another audio owner is active.
+            phase = .idle
+            return
+        }
+        phase = .speaking
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
+            selectedIdentifier: voice.identifier,
+            language: voice.language
+        )
+        utterance.rate = voice.rate
+        utterance.volume = voice.volume
+        currentReply = utterance
+        synthesizer.speak(utterance)
     }
 
     /// Stops local capture/playback immediately and cancels pending responses.
@@ -228,15 +220,30 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         phase = .idle
     }
 
-    private func resolvedLanguage(_ choice: WatchAudioCoachLanguage) -> String {
+    static func isNorwegian(_ choice: WatchAudioCoachLanguage) -> Bool {
         switch choice {
-        case .norwegian: return "no"
-        case .english: return "en"
+        case .norwegian: return true
+        case .english: return false
         case .system:
             let language = Locale.autoupdatingCurrent.language.languageCode?
                 .identifier.lowercased() ?? "no"
-            return ["nb", "nn", "no"].contains(language) ? "no" : "en"
+            return ["nb", "nn", "no"].contains(language)
         }
+    }
+
+    private static var noSpeechText: String {
+        ATHLTHLocalization.choose(
+            english: "I didn't hear a clear question. Try again.",
+            norwegian: "Jeg hørte ikke et tydelig spørsmål. Prøv igjen."
+        )
+    }
+
+    private static func errorText(_ error: Error) -> String {
+        if (error as? ATHLTHVoiceTranscriber.Failure) == .noSpeech { return noSpeechText }
+        return ATHLTHLocalization.choose(
+            english: "Speech recognition is not available right now. Your workout continues.",
+            norwegian: "Talegjenkjenning er ikke tilgjengelig akkurat nå. Treningen fortsetter."
+        )
     }
 
     private func restoreAudioSession() {
@@ -253,6 +260,7 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
     private func clearRecording() {
         recorder?.stop()
         recorder = nil
+        recordingVoice = nil
         removeTemporaryRecording()
     }
 
@@ -263,23 +271,10 @@ final class ATHLTHGroqVoiceTurn: NSObject, ObservableObject, AVSpeechSynthesizer
         }
     }
 
-    private enum ATHLTHGroqTurnFailure: Error { case microphone }
-
-    private struct GroqRequest: Encodable {
-        let providerConsent: Bool
-        let microphoneConsent: Bool
-        let language: String
-        let tone: String
-        let audioBase64: String
-    }
-
-    private struct GroqReply: Decodable {
-        let transcript: String
-        let reply: String
-    }
+    private enum TurnFailure: Error { case microphone }
 }
 
-struct ATHLTHGroqVoiceCoachView: View {
+struct ATHLTHVoiceCoachView: View {
     enum Source { case phoneWorkout, mirroredWatchWorkout }
     let source: Source
     init(source: Source = .phoneWorkout) { self.source = source }
@@ -290,8 +285,8 @@ struct ATHLTHGroqVoiceCoachView: View {
     @EnvironmentObject private var settings: AppSettingsStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var coach = ATHLTHGroqVoiceTurn()
-    @State private var consent = false
+    @StateObject private var coach = ATHLTHVoiceCoachTurn()
+    @State private var speechStaysOnPhone = true
     @State private var previousPhoneCoachWasPlaying = false
     @State private var hasPhoneCoachLease = false
     @State private var hasWatchCoachLease = false
@@ -304,8 +299,8 @@ struct ATHLTHGroqVoiceCoachView: View {
                     feature: .audioCoach,
                     title: "ATHLTH Coach",
                     message: ATHLTHLocalization.choose(
-                        english: "Groq voice coaching is an ATHLTH+ feature.",
-                        norwegian: "Groq talecoach er en ATHLTH+-funksjon."
+                        english: "Asking your coach by voice is an ATHLTH+ feature.",
+                        norwegian: "Å spørre coachen med stemmen er en ATHLTH+-funksjon."
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 16) {
@@ -314,7 +309,7 @@ struct ATHLTHGroqVoiceCoachView: View {
                                 ? "waveform.circle.fill" : "mic.circle.fill")
                                 .font(.system(size: 54))
                                 .foregroundStyle(ATHLTHTheme.accentDeep)
-                            Text("ATHLTH · Groq")
+                            Text("ATHLTH Coach")
                                 .font(.title2.weight(.bold))
                             Text(phaseText)
                                 .font(.subheadline)
@@ -324,18 +319,10 @@ struct ATHLTHGroqVoiceCoachView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 19)
 
-                        Toggle(ATHLTHLocalization.choose(
-                            english: "I agree that my voice is sent to Groq for transcription and a reply.",
-                            norwegian: "Jeg godtar at stemmen sendes til Groq for transkribering og svar."
-                        ), isOn: $consent)
-                        .font(.subheadline)
-
-                        Text(ATHLTHLocalization.choose(
-                            english: "Speak for up to 10 seconds, then tap Send. No workout metrics, GPS, heart rate, health history or location are shared in this pilot. Your normal workout continues.",
-                            norwegian: "Snakk i opptil 10 sekunder, og trykk Send. Ingen øktdata, GPS, puls, helsehistorikk eller posisjon deles i denne testutgaven. Treningsøkten fortsetter."
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
+                        Text(privacyText)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHTheme.mutedText)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         if let warning {
                             Label(warning, systemImage: "exclamationmark.triangle")
@@ -367,16 +354,10 @@ struct ATHLTHGroqVoiceCoachView: View {
 
                         if coach.phase == .recording {
                             Button {
-                                coach.sendRecording(
-                                    language: settings.audioCoachLanguage,
-                                    motivating: settings.audioCoachSpeechStyle == .motivating,
-                                    selectedVoice: settings.audioCoachVoiceIdentifier,
-                                    voiceRate: Float(settings.audioCoachSpeechRate),
-                                    voiceVolume: Float(settings.audioCoachSpeechVolume)
-                                )
+                                coach.answerRecording()
                             } label: {
                                 Label(ATHLTHLocalization.choose(
-                                    english: "Send question", norwegian: "Send spørsmål"
+                                    english: "Get answer", norwegian: "Få svar"
                                 ), systemImage: "arrow.up.circle.fill")
                                     .frame(maxWidth: .infinity, minHeight: 52)
                             }
@@ -386,7 +367,7 @@ struct ATHLTHGroqVoiceCoachView: View {
                             Button {
                                 Task {
                                     guard activateCoachAudioIfPossible() else { return }
-                                    let success = await coach.startRecording()
+                                    let success = await coach.startRecording(voice: voice)
                                     if !success { restoreOrdinaryCoachAudio() }
                                 }
                             } label: {
@@ -397,7 +378,7 @@ struct ATHLTHGroqVoiceCoachView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(ATHLTHTheme.accentDeep)
-                            .disabled(!consent || coach.isBusy)
+                            .disabled(coach.isBusy)
                         }
 
                         Button(role: .destructive) {
@@ -415,7 +396,7 @@ struct ATHLTHGroqVoiceCoachView: View {
                 }
             }
             .background(ATHLTHTheme.canvasBottom.ignoresSafeArea())
-            .navigationTitle("ATHLTH Coach · Groq")
+            .navigationTitle(ATHLTHLocalization.choose(english: "Ask your coach", norwegian: "Spør coachen"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -427,8 +408,13 @@ struct ATHLTHGroqVoiceCoachView: View {
                     }
                 }
             }
+            .task(id: settings.audioCoachLanguage) {
+                speechStaysOnPhone = ATHLTHVoiceTranscriber.staysOnPhone(
+                    norwegian: ATHLTHVoiceCoachTurn.isNorwegian(settings.audioCoachLanguage))
+            }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active { stopAll() }
+                // The permission questions from iOS make the app inactive for a moment.
+                if phase == .background || (phase == .inactive && coach.isBusy) { stopAll() }
             }
             .onChange(of: recorder.active?.id) { _, current in
                 if case .phoneWorkout = source, current == nil {
@@ -449,18 +435,44 @@ struct ATHLTHGroqVoiceCoachView: View {
     private var phaseText: String {
         switch coach.phase {
         case .idle: return ATHLTHLocalization.choose(
-            english: "Ask your coach in Norwegian or English.",
-            norwegian: "Still et spørsmål til coachen.")
+            english: "Ask about training, technique or recovery.",
+            norwegian: "Spør om trening, teknikk eller restitusjon.")
         case .recording: return ATHLTHLocalization.choose(
-            english: "Listening · Tap Send when finished.",
-            norwegian: "Lytter · Trykk Send når du er ferdig.")
+            english: "Listening · Tap Get answer when you're done.",
+            norwegian: "Lytter · Trykk Få svar når du er ferdig.")
         case .processing: return ATHLTHLocalization.choose(
-            english: "Groq is thinking…", norwegian: "Groq finner et svar …")
+            english: "Finding an answer…", norwegian: "Finner et svar …")
         case .speaking: return ATHLTHLocalization.choose(
             english: "Answer spoken with your system voice.",
             norwegian: "Svaret leses med den valgte systemstemmen.")
         case .error(let issue): return issue
         }
+    }
+
+    private var privacyText: String {
+        let shared = ATHLTHLocalization.choose(
+            english: "Your workout continues, and no workout data, heart rate or location is used.",
+            norwegian: "Treningen fortsetter, og øktdata, puls og posisjon brukes ikke."
+        )
+        let speech = speechStaysOnPhone
+            ? ATHLTHLocalization.choose(
+                english: "Speak for up to 20 seconds. Your voice is turned into text on the phone, and the answer is made there too.",
+                norwegian: "Snakk i opptil 20 sekunder. Stemmen gjøres om til tekst på telefonen, og svaret lages også der."
+            )
+            : ATHLTHLocalization.choose(
+                english: "Speak for up to 20 seconds. Apple turns your voice into text for this language, and the answer is made on the phone.",
+                norwegian: "Snakk i opptil 20 sekunder. Apple gjør om stemmen til tekst for dette språket, og svaret lages på telefonen."
+            )
+        return speech + " " + shared
+    }
+
+    private var voice: ATHLTHVoiceCoachTurn.Voice {
+        ATHLTHVoiceCoachTurn.Voice(
+            language: settings.audioCoachLanguage,
+            identifier: settings.audioCoachVoiceIdentifier,
+            rate: Float(settings.audioCoachSpeechRate),
+            volume: Float(settings.audioCoachSpeechVolume)
+        )
     }
 
     private func activateCoachAudioIfPossible() -> Bool {
@@ -510,6 +522,5 @@ struct ATHLTHGroqVoiceCoachView: View {
     private func stopAll() {
         coach.stop()
         restoreOrdinaryCoachAudio()
-        consent = false
     }
 }

@@ -38,7 +38,7 @@ struct WatchWorkoutKitExportButton: View {
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) {}
         } message: {
-            Text(tr("Apple records a separate workout. ATHLTH Coach, live sharing and app-specific guidance are not included. Import the result through your normal Apple Health inbox; your ATHLTH plan is not marked complete automatically.", "Apple registrerer en separat økt. ATHLTH Coach, live-deling og appens egne veiledninger følger ikke med. Importer resultatet via vanlig Apple Helse-innboks. ATHLTH-planen markeres ikke automatisk som fullført."))
+            Text(tr("Apple records a separate workout. ATHLTH Coach, live sharing and app-specific guidance are not included. Import the result through your normal Apple Health inbox; your ATHLTH plan is not marked complete automatically.", "Apple registrerer en separat økt. ATHLTH Coach, live-deling og appens egne veiledninger følger ikke med. Importer resultatet via vanlig Apple Health-innboks. ATHLTH-planen markeres ikke automatisk som fullført."))
         }
         .alert(tr("Could not open Apple Workout", "Kunne ikke åpne Apple Trening"), isPresented: $failed) {
             Button("OK", role: .cancel) {}

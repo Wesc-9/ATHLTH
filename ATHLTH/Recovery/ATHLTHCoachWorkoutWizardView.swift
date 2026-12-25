@@ -88,8 +88,8 @@ struct ATHLTHCoachWorkoutWizardView: View {
 
                 Section {
                     Label(
-                        tr("You can review your training profile and injury notes before sending anything to AI.",
-                           "Du kan gjennomgå treningsprofilen og skadeopplysninger før noe sendes til AI."),
+                        tr("You can review your training profile and injury notes before Coach uses them. They stay on your phone.",
+                           "Du kan gjennomgå treningsprofilen og skadeopplysninger før Coach bruker dem. De blir på telefonen."),
                         systemImage: "lock.shield"
                     )
                     .font(.footnote)

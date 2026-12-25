@@ -1668,7 +1668,7 @@ struct GoalDetailView: View {
 
     private func completionText(_ method: GoalCompletionMethod) -> String {
         switch method {
-        case .automaticAppleHealth: return ATHLTHLocalization.choose(english: "Completed from Apple Health", norwegian: "Fullført fra Apple Helse")
+        case .automaticAppleHealth: return ATHLTHLocalization.choose(english: "Completed from Apple Health", norwegian: "Fullført fra Apple Health")
         case .automaticATHLTH: return ATHLTHLocalization.choose(english: "Completed from ATHLTH", norwegian: "Fullført fra ATHLTH")
         case .manual: return ATHLTHLocalization.choose(english: "Completed manually", norwegian: "Fullført manuelt")
         }
@@ -5037,7 +5037,7 @@ struct GoalCreationView: View {
                     GoalMilestone(
                         createdAt: createdAt,
                         title: "Reach \(targetValue.cleanNumber) kg",
-                        targetDescription: ATHLTHLocalization.choose(english: "Manual until an Apple Health baseline is available", norwegian: "Manuelt til det finnes et utgangspunkt i Apple Helse"),
+                        targetDescription: ATHLTHLocalization.choose(english: "Manual until an Apple Health baseline is available", norwegian: "Manuelt til det finnes et utgangspunkt i Apple Health"),
                         completesGoal: true
                     )
                 ]
@@ -5049,7 +5049,7 @@ struct GoalCreationView: View {
                     GoalMilestone(
                         createdAt: createdAt,
                         title: "Maintain \(targetValue.cleanNumber) kg",
-                        targetDescription: ATHLTHLocalization.choose(english: "New Apple Health weight sample", norwegian: "Ny vektmåling i Apple Helse"),
+                        targetDescription: ATHLTHLocalization.choose(english: "New Apple Health weight sample", norwegian: "Ny vektmåling i Apple Health"),
                         automationRule: GoalAutomationRule(
                             dataSource: .appleHealth,
                             metric: .bodyWeightKilograms,

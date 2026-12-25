@@ -2441,7 +2441,7 @@ struct HomeActivityStrengthDetailView: View {
         if !session
             .aiHealthDataSharingEnabled {
             return
-                ATHLTHLocalization.choose(english: "Enable Coach health-data sharing in Settings to analyze this workout.", norwegian: "Slå på deling av helsedata med Coach i innstillingene for å analysere økten.")
+                ATHLTHLocalization.choose(english: "Turn on Workout insight under AI & data consent in Settings to have this workout explained.", norwegian: "Slå på Innsikt i økter under AI og datasamtykker i innstillingene for å få økten forklart.")
         }
 
         if resolvedStrengthWorkout == nil {

@@ -222,7 +222,7 @@ struct ATHLTHRunningPulseZoneGauge: View {
                 Text(feedback)
                 Spacer(minLength: 0)
                 if appleLiveHeartRateZones != nil {
-                    Text(tr("Apple Health", "Apple Helse")).foregroundStyle(muted)
+                    Text(tr("Apple Health", "Apple Health")).foregroundStyle(muted)
                 } else if let maximum {
                     Text("\(tr("HRmax", "Makspuls")) \(Int(maximum.rounded()))")
                         .foregroundStyle(muted)

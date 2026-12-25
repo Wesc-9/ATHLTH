@@ -69,7 +69,7 @@ private struct GuidedRoutePreferences: Sendable {
 #endif
 
 enum ATHLTHIntelligenceProvider: String, CaseIterable, Sendable {
-    case rules, appleLocal, appleCloud, appleVision, groq, openAIRealtime
+    case rules, appleLocal, appleCloud, appleVision
 
     var title: String {
         switch self {
@@ -77,19 +77,18 @@ enum ATHLTHIntelligenceProvider: String, CaseIterable, Sendable {
         case .appleLocal: return "Apple · On-device"
         case .appleCloud: return "Apple · Private Cloud Compute"
         case .appleVision: return "Apple · Vision (on-device)"
-        case .groq: return "Groq"
-        case .openAIRealtime: return "OpenAI Realtime"
         }
     }
 }
 
+/// Every AI feature in the app runs on Apple's models or on fixed ATHLTH rules.
 /// Explicit feature routing: do not infer consent from a provider's availability.
 /// Health insights and ordinary Coach chat are private, with no cloud fallback.
 enum ATHLTHIntelligenceFeature: String, CaseIterable, Sendable {
     case dailyFormCalculation, dailyRecommendation, fixedAudioCoach
     case workoutInsight, recoveryInsight, coachQuestion, trainingProgram
     case strengthSession, planAdaptation, equipmentRecognition, pushToTalk
-    case realtimeConversation, localDiagnostic, dailyRecommendationExplanation, privateHistorySearch
+    case localDiagnostic, dailyRecommendationExplanation, privateHistorySearch
     case trophyInscription, sharedWorkoutDraft, competitionDraft
 
     var title: String {
@@ -108,8 +107,7 @@ enum ATHLTHIntelligenceFeature: String, CaseIterable, Sendable {
         case .strengthSession: return "Strength session"
         case .planAdaptation: return "Plan adaptation"
         case .equipmentRecognition: return "Equipment recognition"
-        case .pushToTalk: return "Push-to-talk pilot"
-        case .realtimeConversation: return "Realtime conversation"
+        case .pushToTalk: return "Voice question during a workout"
         case .localDiagnostic: return "Local AI diagnostic"
         case .dailyRecommendationExplanation: return "Daily recommendation explanation (pilot)"
         }
@@ -124,15 +122,11 @@ enum ATHLTHIntelligenceRoutingPolicy {
         switch feature {
         case .dailyFormCalculation, .dailyRecommendation, .fixedAudioCoach, .sharedWorkoutDraft, .competitionDraft, .privateHistorySearch:
             return .rules
-        case .workoutInsight, .recoveryInsight, .coachQuestion, .trophyInscription:
+        case .workoutInsight, .recoveryInsight, .coachQuestion, .trophyInscription, .pushToTalk:
             return localAvailable ? .appleLocal : .rules
         case .equipmentRecognition: return .appleVision
         case .trainingProgram, .strengthSession, .planAdaptation:
             return localAvailable ? .appleLocal : .rules
-        case .pushToTalk:
-            return .groq
-        case .realtimeConversation:
-            return .openAIRealtime
         case .localDiagnostic:
             // No remote fallback: a local-only request must stay local.
             return adminPilotEnabled && isAdministrator && localAvailable ? .appleLocal : nil
@@ -216,20 +210,10 @@ enum ATHLTHIntelligenceRoutingPolicy {
     }
 
     static let recommendationPilotKey = "athlth.intelligence.recommendationPilot.v1"
-
-    /// Central endpoint selection for existing authenticated callers. The
-    /// request bodies, SDK, budgets and consent checks remain with the caller.
-    static func groqEndpoint(for feature: ATHLTHIntelligenceFeature) throws -> String {
-        guard provider(for: feature) == .groq else { throw ATHLTHIntelligenceDiagnosticError.unavailable }
-        switch feature {
-        case .pushToTalk: return "audio-coach-groq-turn"
-        default: throw ATHLTHIntelligenceDiagnosticError.unavailable
-        }
-    }
 }
 
-/// Reject explicitly health-derived payloads before they reach Supabase or
-/// Groq. This is not a classifier for arbitrary user-authored free text.
+/// Reject explicitly health-derived payloads before they leave the phone.
+/// This is not a classifier for arbitrary user-authored free text.
 enum ATHLTHPrivateAITransferPolicy {
     static func requireNoKnownHealthContext(containsHealthContext: Bool) throws {
         if containsHealthContext { throw ATHLTHPrivateAITransferError.healthContextRequiresLocalProvider }

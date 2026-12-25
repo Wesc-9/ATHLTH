@@ -1894,8 +1894,8 @@ struct WatchActiveWorkoutView: View {
                    valid.contains(where: { $0.durationSeconds > 0 }) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(result.nativeHeartRateZonesUseATHLTHScale == true
-                            ? ATHLTHLocalization.choose(english: "ATHLTH zones · Apple Health", norwegian: "ATHLTH-soner · Apple Helse")
-                            : ATHLTHLocalization.choose(english: "Apple Health heart rate zones", norwegian: "Pulssoner fra Apple Helse"))
+                            ? ATHLTHLocalization.choose(english: "ATHLTH zones · Apple Health", norwegian: "ATHLTH-soner · Apple Health")
+                            : ATHLTHLocalization.choose(english: "Apple Health heart rate zones", norwegian: "Pulssoner fra Apple Health"))
                             .font(.caption.weight(.semibold))
                         ForEach(valid) { zone in
                             HStack {
@@ -3560,7 +3560,7 @@ private struct WatchCompletedEffortRatingView: View {
 
             if let savedScore {
                 Text("\(savedScore)/10 · " + ATHLTHLocalization.choose(
-                    english: "Saved in Apple Health", norwegian: "Lagret i Apple Helse"
+                    english: "Saved in Apple Health", norwegian: "Lagret i Apple Health"
                 ))
                 .font(.caption)
             } else if saving {

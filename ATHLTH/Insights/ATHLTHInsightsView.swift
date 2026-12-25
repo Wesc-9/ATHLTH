@@ -568,7 +568,7 @@ struct ATHLTHInsightsView: View {
             }
             if garminReading(.sleep) != nil || garminReading(.restingHeartRate) != nil || garminReading(.hrv) != nil {
                 Text(tr("Garmin measurements are displayed here. Measured recovery still uses the Apple Health baseline.",
-                        "Garmin-målinger vises her. Målt restitusjon bruker fortsatt grunnlinjen fra Apple Helse."))
+                        "Garmin-målinger vises her. Målt restitusjon bruker fortsatt grunnlinjen fra Apple Health."))
                     .font(.caption2)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
             }
@@ -714,7 +714,7 @@ struct ATHLTHInsightsView: View {
         case .buildingBaseline:
             return health.recovery.diagnostics == nil
                 ? tr("Reading Apple Health measurements.",
-                     "Henter målinger fra Apple Helse.")
+                     "Henter målinger fra Apple Health.")
                 : health.recovery.detail
         }
     }

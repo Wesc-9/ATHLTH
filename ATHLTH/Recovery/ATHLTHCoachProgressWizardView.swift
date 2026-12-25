@@ -59,8 +59,8 @@ struct ATHLTHCoachProgressWizardView: View {
 
                 Section {
                     Label(tr(
-                        "Selecting data does not share it. ATHLTH Coach requests approval for this question before any data leaves your device; unselected categories remain excluded.",
-                        "Å velge data deler dem ikke. ATHLTH Coach ber om godkjenning før data sendes for dette spørsmålet; kategorier du ikke velger, utelates."
+                        "ATHLTH Coach asks for your approval before it uses this data. It stays on your phone, and categories you leave out are not used.",
+                        "ATHLTH Coach ber om godkjenning før den bruker opplysningene. De blir på telefonen, og det du ikke velger, blir ikke brukt."
                     ), systemImage: "lock.shield")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

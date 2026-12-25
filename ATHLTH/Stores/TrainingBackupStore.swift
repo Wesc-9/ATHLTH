@@ -36,34 +36,43 @@ struct TrainingBackupPayload: Codable, Equatable {
 
     static let names = ["training", "goals", "strengthHistory", "runningLibrary", "exerciseLibrary", "coach", "phoneHistory"]
 
+    /// Heart rate and calories from Apple Health never leave with a copy.
+    static func withoutHealthMeasurements(_ log: StrengthWorkoutLog) -> StrengthWorkoutLog {
+        var copy = log
+        copy.healthMetrics = LinkedHealthWorkoutMetrics(
+            healthKitWorkoutUUID: log.healthMetrics.healthKitWorkoutUUID, duration: nil,
+            activeCalories: nil, averageHeartRate: nil, maxHeartRate: nil)
+        return copy
+    }
+
+    static func withoutTracksAndMeasurements(_ workout: PhoneWorkout) -> PhoneWorkout {
+        var copy = workout
+        copy.points = []
+        copy.ghostTrack = nil
+        copy.plannedRouteCoordinates = nil
+        copy.measuredActiveCalories = nil
+        copy.measuredAverageHeartRate = nil
+        copy.measuredMaximumHeartRate = nil
+        if var minutes = copy.recordedRunningMinutes {
+            for index in minutes.indices { minutes[index].watchHeartRateBPM = nil }
+            copy.recordedRunningMinutes = minutes
+        }
+        copy.healthRoutePending = nil
+        copy.healthExportPending = nil
+        return copy
+    }
+
     static func capture(userID: UUID) throws -> Self {
         var records: [String: Data] = [:]
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         for name in names {
             if name == "strengthHistory" {
-                var logs = try WorkoutHistoryDatabase.load(StrengthWorkoutLog.self, name, userID)
-                for index in logs.indices {
-                    logs[index].healthMetrics = LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: logs[index].healthMetrics.healthKitWorkoutUUID, duration: nil, activeCalories: nil, averageHeartRate: nil, maxHeartRate: nil)
-                }
-                records[name] = try encoder.encode(logs)
+                let logs = try WorkoutHistoryDatabase.load(StrengthWorkoutLog.self, name, userID)
+                records[name] = try encoder.encode(logs.map(withoutHealthMeasurements))
             } else if name == "phoneHistory" {
-                var logs = try WorkoutHistoryDatabase.load(PhoneWorkout.self, name, userID)
-                for index in logs.indices {
-                    logs[index].points = []
-                    logs[index].ghostTrack = nil
-                    logs[index].plannedRouteCoordinates = nil
-                    logs[index].measuredActiveCalories = nil
-                    logs[index].measuredAverageHeartRate = nil
-                    logs[index].measuredMaximumHeartRate = nil
-                    if var minutes = logs[index].recordedRunningMinutes {
-                        for i in minutes.indices { minutes[i].watchHeartRateBPM = nil }
-                        logs[index].recordedRunningMinutes = minutes
-                    }
-                    logs[index].healthRoutePending = nil
-                    logs[index].healthExportPending = nil
-                }
-                records[name] = try encoder.encode(logs)
+                let logs = try WorkoutHistoryDatabase.load(PhoneWorkout.self, name, userID)
+                records[name] = try encoder.encode(logs.map(withoutTracksAndMeasurements))
             } else if let data = UserDefaults.standard.data(forKey: AccountLocalStorage.key(name, userID: userID)) {
                 if name == "training" {
                     _ = try JSONDecoder().decode(AccountTrainingContent.self, from: data)

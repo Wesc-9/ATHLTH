@@ -17055,32 +17055,12 @@
         }
       }
     },
-    "ATHLTH reads the request allowance reported by Groq after AI calls. This is the actual project/organization limit, not a hard-coded Free-plan estimate.": {
-      "localizations": {
-        "nb": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ATHLTH leser forespørselskvoten Groq rapporterer etter AI-kall. Dette er den faktiske prosjekt-/organisasjonsgrensen, ikke et hardkodet estimat for gratisplanen."
-          }
-        }
-      }
-    },
     "Quota": {
       "localizations": {
         "nb": {
           "stringUnit": {
             "state": "translated",
             "value": "Kvote"
-          }
-        }
-      }
-    },
-    "Use an ATHLTH AI feature once. The next Groq response will populate the live quota here.": {
-      "localizations": {
-        "nb": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bruk en ATHLTH AI-funksjon én gang. Neste svar fra Groq fyller inn live-kvoten her."
           }
         }
       }
@@ -35600,7 +35580,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lagret i Apple Helse"
+            "value": "Lagret i Apple Health"
           }
         }
       }
@@ -35616,7 +35596,7 @@
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mangler i Apple Helse"
+            "value": "Mangler i Apple Health"
           }
         }
       }

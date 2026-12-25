@@ -27,7 +27,7 @@ private enum ATHLTHSettingsCategory: String, CaseIterable, Identifiable {
         case .health: return ATHLTHLocalization.choose(english: "Apple Health, Watch and services", norwegian: "Apple Health, Watch og tjenester")
         case .training: return ATHLTHLocalization.choose(english: "Workout defaults, guidance and feedback", norwegian: "Øktoppsett, veiledning og tilbakemelding")
         case .membership: return ATHLTHLocalization.choose(english: "ATHLTH+, purchases and billing", norwegian: "ATHLTH+, kjøp og betaling")
-        case .developer: return ATHLTHLocalization.choose(english: "Diagnostics, AI usage and testing", norwegian: "Diagnostikk, AI-bruk og testing")
+        case .developer: return ATHLTHLocalization.choose(english: "Diagnostics, AI status and testing", norwegian: "Diagnostikk, AI-status og testing")
         }
     }
 
@@ -55,6 +55,8 @@ enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
     case healthProfile, maximumHeartRate, account, pets, language, measurements, timeFormat, widgets
     case privacy, coachPrivacy, termsOfService, privacyPolicy, calendar, garmin, homeAssistant
     case barWeight, strengthLive, guidancePriority, achievements
+    // Pages under Account & security that people search for directly.
+    case accountContent, backup, dataExport, aiConsent
 
     private var terms: String {
         switch self {
@@ -69,7 +71,7 @@ enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
         case .spotify: return "spotify musikk music spilleliste playlist"
         case .healthProfile: return "helseprofil helse treningsprofil health profile fødselsdato kjønn vekt høyde samtykke privat kontosynkronisering"
         case .maximumHeartRate: return "makspuls maksimal puls hrmax maximum heart rate pulssoner soner z1 z2 z3 z4 z5"
-        case .account: return "konto account sikkerhet security innlogging passord epost e-post face id touch id applås logg ut slett konto data eksport enheter"
+        case .account: return "konto account sikkerhet security innlogging passord epost e-post face id touch id applås logg ut slett konto delete data enheter"
         case .pets: return "kjæledyr hund katt dyr pets turkamerater"
         case .language: return "språk language norsk engelsk"
         case .measurements: return "måleenheter enheter metriske metrisk imperial measurements units kg km"
@@ -85,6 +87,10 @@ enum ATHLTHSettingsShortcut: CaseIterable, Hashable {
         case .barWeight: return "stangvekt stang bar weight styrke"
         case .strengthLive: return "styrkeøkt ipad live styrke deling strength"
         case .guidancePriority: return "prioritering av varsler veiledningsmeldinger alert priority"
+        case .accountContent: return "følger kontoen kontosynkronisering ny telefon bytte new phone transfer egne øvelser exercises ruter routes treningssteder treningssted møtepunkter places utstyr gear"
+        case .backup: return "sikkerhetskopi sikkerhetskopiering backup gjenopprett gjenopprette restore ny telefon icloud sky"
+        case .dataExport: return "eksporter data eksport export kopi copy last ned download gdpr innsyn"
+        case .aiConsent: return "ai ki datasamtykker samtykke samtykker consent treningshistorikk innsikt insight coach"
         case .achievements: return "prestasjoner medaljer trofeer achievements animasjoner feiring vibrasjon"
         }
     }
@@ -600,7 +606,7 @@ private struct ATHLTHSettingsShortcutGroup: View {
         case .diagnostics:
             NavigationLink { ATHLTHSystemDiagnosticsView() } label: {
                 trainingPreferenceRow("stethoscope", ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"), "Systemdiagnostikk",
-                                      "Performance, storage, Health and Watch", "Ytelse, lagring, Apple Helse og Watch")
+                                      "Performance, storage, Health and Watch", "Ytelse, lagring, Apple Health og Watch")
             }.buttonStyle(.plain)
         case .health: ATHLTHSettingsDestinationHost(destination: .connection(.health))
         case .watch: ATHLTHSettingsDestinationHost(destination: .connection(.watch))
@@ -639,7 +645,7 @@ private struct ATHLTHSettingsShortcutGroup: View {
                        "Feed, workout sharing and profile visibility", "Feed, øktdeling og profilsynlighet") { ATHLTHPrivacyCenterView() }
         case .coachPrivacy:
             directLink("sparkles", "ATHLTH Coach", "ATHLTH Coach",
-                       "AI access and optional health context", "AI-tilgang og valgfri bruk av helsedata") { ATHLTHCoachPrivacySettingsView() }
+                       "AI chat and optional use of health data", "AI-chat og valgfri bruk av helsedata") { ATHLTHCoachPrivacySettingsView() }
         case .termsOfService:
             directLink("doc.text", "Terms of Service", "Brukervilkår",
                        "Read the ATHLTH terms", "Les vilkårene for ATHLTH") { LegalDocumentView(kind: .terms) }
@@ -655,6 +661,18 @@ private struct ATHLTHSettingsShortcutGroup: View {
         case .guidancePriority:
             directLink("list.number", "Alert priority", "Prioritering av varsler",
                        "Order of guidance messages", "Rekkefølge på veiledningsmeldinger") { ATHLTHGuidancePrioritySettingsView() }
+        case .accountContent:
+            directLink("checkmark.icloud", "Follows your account", "Følger kontoen",
+                       "What you have with you on a new phone", "Det du har med deg til en ny telefon") { ATHLTHAccountContentView() }
+        case .backup:
+            directLink("externaldrive.badge.icloud", "Cloud backup", "Sikkerhetskopiering",
+                       "Go back to an earlier version", "Gå tilbake til en tidligere versjon") { ATHLTHCloudBackupView() }
+        case .dataExport:
+            directLink("square.and.arrow.up", "Export ATHLTH data", "Eksporter ATHLTH-data",
+                       "Get a copy of your data", "Få en kopi av opplysningene dine") { ATHLTHDataExportView() }
+        case .aiConsent:
+            directLink("shield.lefthalf.filled", "AI & data consent", "AI og datasamtykker",
+                       "What Coach can use on your phone", "Hva Coach får bruke på telefonen") { ATHLTHAccountAIConsentView() }
         case .achievements:
             directLink("medal.fill", "Achievements", "Prestasjoner",
                        "Animations, sound and haptics", "Animasjoner, lyd og vibrasjon") { ATHLTHAchievementSettingsView() }
@@ -1154,7 +1172,7 @@ if session.currentRole.canAccessControlCenter {
                                     PremiumSettingsRow(
                                         icon: "stethoscope",
                                         title: ATHLTHLocalization.choose(english: "System Diagnostics", norwegian: "Systemdiagnostikk"),
-                                        subtitle: ATHLTHLocalization.choose(english: "Performance, storage, Health and Watch", norwegian: "Ytelse, lagring, Apple Helse og Watch")
+                                        subtitle: ATHLTHLocalization.choose(english: "Performance, storage, Health and Watch", norwegian: "Ytelse, lagring, Apple Health og Watch")
                                     ) {
                                         Image(systemName: "chevron.right")
                                             .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
@@ -1173,8 +1191,8 @@ if session.currentRole.canAccessControlCenter {
                                 } label: {
                                     PremiumSettingsRow(
                                         icon: "sparkles.rectangle.stack",
-                                        title: ATHLTHLocalization.choose(english: "AI Usage", norwegian: "AI-bruk"),
-                                        subtitle: "Live Groq quota and prompt-saving status"
+                                        title: ATHLTHLocalization.choose(english: "AI status", norwegian: "AI-status"),
+                                        subtitle: ATHLTHLocalization.choose(english: "Apple AI status and tests", norwegian: "Status og test av Apple AI")
                                     ) {
                                         Image(systemName: "chevron.right")
                                             .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
@@ -1356,8 +1374,8 @@ settingsSection(ATHLTHLocalization.choose(
                             PremiumSettingsRow(
                                 icon: "heart",
                                 title: ATHLTHLocalization.choose(
-                                    english: "Automatic Health sync",
-                                    norwegian: "Automatisk Health-synkronisering"
+                                    english: "Automatic synchronization",
+                                    norwegian: "Automatisk synkronisering"
                                 ),
                                 subtitle: backgroundHealthSubtitle
                             ) {
@@ -1450,7 +1468,7 @@ settingsSection(ATHLTHLocalization.choose(
                                 ) {
                                     connectionTrailing(
                                         healthRequestInProgress
-                                            ? "Syncing"
+                                            ? ATHLTHLocalization.choose(english: "Syncing", norwegian: "Synkroniserer")
                                             : health.hasRequestedAuthorization
                                                 ? ATHLTHLocalization.choose(english: "Sync now", norwegian: "Synkroniser nå")
                                                 : ATHLTHLocalization.choose(english: "Connect", norwegian: "Koble til"),
@@ -2086,8 +2104,11 @@ settingsSection(ATHLTHLocalization.choose(
                 norwegian: "Ikke tilkoblet"
             )
         }
+        if health.isHealthReadingPaused {
+            return ATHLTHLocalization.choose(english: "On hold", norwegian: "På pause")
+        }
         if health.shouldDeferAutomaticHealthWork {
-            return ATHLTHLocalization.choose(english: "Deferred", norwegian: "Utsatt")
+            return ATHLTHLocalization.choose(english: "Waiting", norwegian: "Venter")
         }
         if healthSyncHasIssue {
             return ATHLTHLocalization.choose(
@@ -2135,6 +2156,18 @@ settingsSection(ATHLTHLocalization.choose(
         if healthRequestInProgress || health.isRefreshing {
             return ATHLTHLocalization.choose(
                 english: "Synchronizing…", norwegian: "Synkroniserer…"
+            )
+        }
+        if health.isHealthReadingPaused {
+            return ATHLTHLocalization.choose(
+                english: "Paused after an interruption. Tap Sync now to get today's numbers.",
+                norwegian: "Satt på pause etter et avbrudd. Trykk Synkroniser nå for å hente dagens tall."
+            )
+        }
+        if health.isWaitingForWatchWorkout {
+            return ATHLTHLocalization.choose(
+                english: "Continues when the workout on Apple Watch is finished",
+                norwegian: "Fortsetter når økten på Apple Watch er ferdig"
             )
         }
         if let last = health.lastSuccessfulRefreshAt, health.hasReadableHealthData {
@@ -2196,6 +2229,13 @@ settingsSection(ATHLTHLocalization.choose(
             )
         }
 
+        if health.isHealthReadingPaused {
+            return ATHLTHLocalization.choose(
+                english: "Reading was interrupted several times, so ATHLTH paused it. Nothing in Apple Health is lost. Tap Sync now to continue.",
+                norwegian: "Lesingen ble avbrutt flere ganger, så ATHLTH satte den på pause. Ingenting i Apple Health er borte. Trykk Synkroniser nå for å fortsette."
+            )
+        }
+
         if let lastRefresh = health.lastSuccessfulRefreshAt, health.hasCompletedHealthReadThisLaunch {
             let synced = healthSyncTimestamp(lastRefresh)
 
@@ -2209,20 +2249,20 @@ settingsSection(ATHLTHLocalization.choose(
 
                 return ATHLTHLocalization.choose(
                     english: "Apple Health data was imported \(synced), but workout write access is off. Tap Sync now to review Health permissions.",
-                    norwegian: "Apple Health-data ble importert \(synced), men skrivetilgang for økter er av. Trykk Synkroniser nå for å kontrollere Health-tillatelser."
+                    norwegian: "Apple Health-data ble importert \(synced), men skrivetilgang for økter er av. Trykk Synkroniser nå for å kontrollere Apple Health-tillatelser."
                 )
             }
 
             if health.personalDetails.hasAnyValue {
                 return ATHLTHLocalization.choose(
                     english: "Apple Health profile values were imported, but ATHLTH found no readable workouts, activity, sleep or heart data. Review Health read access, then tap Sync now.",
-                    norwegian: "Profilverdier fra Apple Health ble importert, men ATHLTH fant ingen lesbare økter, aktivitets-, søvn- eller hjertedata. Kontroller lesetilgangen i Health og trykk deretter Synkroniser nå."
+                    norwegian: "Profilverdier fra Apple Health ble importert, men ATHLTH fant ingen lesbare økter, aktivitets-, søvn- eller hjertedata. Kontroller lesetilgangen i Apple Health og trykk deretter Synkroniser nå."
                 )
             }
 
             return ATHLTHLocalization.choose(
                 english: "Apple Health responded, but ATHLTH found no readable compatible data. Review Health read access, then tap Sync now.",
-                norwegian: "Apple Health svarte, men ATHLTH fant ingen kompatible data som kunne leses. Kontroller lesetilgangen i Health og trykk deretter Synkroniser nå."
+                norwegian: "Apple Health svarte, men ATHLTH fant ingen kompatible data som kunne leses. Kontroller lesetilgangen i Apple Health og trykk deretter Synkroniser nå."
             )
         }
 
@@ -2309,8 +2349,14 @@ settingsSection(ATHLTHLocalization.choose(
         if healthRequestInProgress || health.isRefreshing {
             return ATHLTHLocalization.choose(english: "Reading Apple Health data…", norwegian: "Leser data fra Apple Health…")
         }
+        if health.isHealthReadingPaused {
+            return ATHLTHLocalization.choose(english: "Connected · paused after an interruption, tap Sync now", norwegian: "Tilkoblet · på pause etter et avbrudd, trykk Synkroniser nå")
+        }
+        if health.isWaitingForWatchWorkout {
+            return ATHLTHLocalization.choose(english: "Connected · continues after the workout on Apple Watch", norwegian: "Tilkoblet · fortsetter etter økten på Apple Watch")
+        }
         if health.shouldDeferAutomaticHealthWork {
-            return ATHLTHLocalization.choose(english: "Configured · sync temporarily deferred", norwegian: "Konfigurert · synkronisering midlertidig utsatt")
+            return ATHLTHLocalization.choose(english: "Connected · continues shortly", norwegian: "Tilkoblet · fortsetter om litt")
         }
         if healthSyncHasIssue {
             return ATHLTHLocalization.choose(english: "Configured · synchronization needs attention", norwegian: "Konfigurert · synkronisering krever oppmerksomhet")
@@ -2318,7 +2364,7 @@ settingsSection(ATHLTHLocalization.choose(
         if health.authorizationReviewNeeded && health.hasReadableHealthData {
             return ATHLTHLocalization.choose(
                 english: "Connected · optional new Health permissions are available",
-                norwegian: "Tilkoblet · valgfrie nye Health-tillatelser er tilgjengelige"
+                norwegian: "Tilkoblet · valgfrie nye Apple Health-tillatelser er tilgjengelige"
             )
         }
 
@@ -3795,8 +3841,8 @@ private struct ATHLTHCoachPrivacySettingsView: View {
                 }
             } footer: {
                 Text(ATHLTHLocalization.choose(
-                    english: "Ordinary chat with ATHLTH Coach uses local Apple AI when available, otherwise built-in guidance. Separate plan tools may use an external provider. Health context is optional and requires confirmation per question. Automatic sharing is not enabled. To approve AI chat, open ATHLTH Coach.",
-                    norwegian: "Vanlig chat med ATHLTH Coach bruker lokal Apple AI når tilgjengelig, ellers innebygd veiledning. Separate planverktøy kan bruke en ekstern leverandør. Helsedata er valgfrie og krever bekreftelse per spørsmål. Automatisk deling er ikke aktivert. Åpne ATHLTH Coach for å godkjenne AI-chat."
+                    english: "Chat, plans and suggestions are made on your phone with Apple AI when it is available, otherwise with ATHLTH's built-in guidance. If you choose Apple Private Cloud Compute for a suggestion, you see what Apple receives before you confirm. Health data is optional, and Coach asks before every question that uses it. To approve AI chat, open ATHLTH Coach.",
+                    norwegian: "Chat, planer og forslag lages på telefonen med Apple AI når det er tilgjengelig, ellers med innebygd veiledning fra ATHLTH. Velger du Apple Private Cloud Compute for et forslag, ser du hva Apple mottar før du bekrefter. Helsedata er valgfritt, og Coach spør før hvert spørsmål som bruker dem. Åpne ATHLTH Coach for å godkjenne AI-chat."
                 ))
             }
             Section {

@@ -79,8 +79,8 @@ struct ATHLTHCoachWorkoutRequestSheet: View {
                                         "Inkluder skadeopplysninger i denne forespørselen"))
                                     .font(.subheadline.weight(.semibold))
                                 Text(tr(
-                                    "Off by default. Choosing this will also require the separate AI health-sharing confirmation before the request is sent.",
-                                    "Av som standard. Du må også godkjenne deling av helsedata før forespørselen sendes."
+                                    "Off by default. Coach asks you once more before it uses these notes.",
+                                    "Av som standard. Coach spør deg en gang til før den bruker opplysningene."
                                 ))
                                 .font(.caption2)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)

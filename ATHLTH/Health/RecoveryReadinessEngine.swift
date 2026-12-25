@@ -266,7 +266,7 @@ enum RecoveryReadinessEngine {
             let names = diagnostic.failedSignals.map(\.title).joined(separator: ", ")
             return ATHLTHLocalization.choose(
                 english: "Could not read Apple Health history for: \(names). Refresh or check Health access.",
-                norwegian: "Kunne ikke lese historikk fra Apple Helse for: \(names). Oppdater eller kontroller Helse-tilgangen."
+                norwegian: "Kunne ikke lese historikk fra Apple Health for: \(names). Oppdater, eller kontroller tilgangen til Apple Health."
             )
         }
         if diagnostic.completeDays < diagnostic.requiredDays {

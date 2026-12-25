@@ -183,7 +183,7 @@ struct ATHLTHPetsSettingsView: View {
 
                 Text(ATHLTHLocalization.choose(
                     english: "Manage your pets and their activity here. Choose who joins a workout from its optional pet menu. Pet data is not written to Apple Health.",
-                    norwegian: "Administrer kjæledyr og aktivitet her. Velg hvem som blir med fra den valgfrie turkameratmenyen under trening. Kjæledyrdata skrives ikke til Apple Helse."))
+                    norwegian: "Administrer kjæledyr og aktivitet her. Velg hvem som blir med fra den valgfrie turkameratmenyen under trening. Kjæledyrdata skrives ikke til Apple Health."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPetStyle.muted)
 

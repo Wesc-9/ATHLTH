@@ -147,7 +147,7 @@ struct MirroredWorkoutLiveView: View {
             ))
         }
         .sheet(isPresented: $showingAIConversation) {
-            ATHLTHGroqVoiceCoachView(source: .mirroredWatchWorkout)
+            ATHLTHVoiceCoachView(source: .mirroredWatchWorkout)
                 .environmentObject(settings)
                 .environmentObject(mirroring)
                 .presentationDetents([.large])

@@ -19,7 +19,7 @@ enum WearableDisplayPreference: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .automatic: return ATHLTHLocalization.choose(english: "Automatic", norwegian: "Automatisk")
-        case .appleHealth: return ATHLTHLocalization.choose(english: "Apple Health first", norwegian: "Apple Helse først")
+        case .appleHealth: return ATHLTHLocalization.choose(english: "Apple Health first", norwegian: "Apple Health først")
         case .garmin: return ATHLTHLocalization.choose(english: "Garmin first", norwegian: "Garmin først")
         }
     }

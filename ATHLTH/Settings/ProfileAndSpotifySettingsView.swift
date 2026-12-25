@@ -2798,7 +2798,7 @@ struct PersonalHealthProfileView: View {
         } catch {
             workoutHeartRatePeakError = ATHLTHLocalization.choose(
                 english: "Couldn't read workout heart rates. Check Health access and retry.",
-                norwegian: "Kunne ikke lese treningspuls. Sjekk Helse-tilgang og prøv igjen."
+                norwegian: "Kunne ikke lese treningspuls. Sjekk tilgangen til Apple Health og prøv igjen."
             )
         }
     }
@@ -3209,7 +3209,7 @@ struct ATHLTHPrivacyCenterView: View {
 
                     group(tr("Workouts", "Økter"),
                           note: tr("You can still choose Private for a single workout. Turning this off also hides workouts you have shared before. GPS and Apple Health measurements stay private.",
-                                   "Du kan fortsatt velge Privat for enkeltøkter. Slår du av, skjules også økter du har delt før. GPS og målinger fra Apple Helse forblir private.")) {
+                                   "Du kan fortsatt velge Privat for enkeltøkter. Slår du av, skjules også økter du har delt før. GPS og målinger fra Apple Health forblir private.")) {
                         toggleRow("person.2.wave.2.fill", tr("Share with friends", "Del med venner"),
                                   tr("Friends is selected when you save a workout", "Venner er forhåndsvalgt når du lagrer en økt"),
                                   isOn: sharingBinding)
@@ -3508,22 +3508,22 @@ struct ATHLTHAccountAIConsentView: View {
     }
     var body: some View {
         ATHLTHSettingsScreen(title: tr("AI & data consent", "AI og datasamtykker"),
-                             subtitle: tr("You choose what Coach can use.", "Du velger hva Coach får bruke.")) {
+                             subtitle: tr("You choose what Coach can use. It all happens on your phone.", "Du velger hva Coach får bruke. Alt skjer på telefonen.")) {
             ATHLTHSettingsGroup(title: tr("ATHLTH Coach", "ATHLTH Coach")) {
                 PremiumSettingsCard {
                     consentRow("clock.arrow.circlepath", tr("Training history", "Treningshistorikk"),
-                               tr("Summary of up to 28 days", "Sammendrag av opptil 28 dager"),
+                               tr("Your earlier workouts in suggestions", "Tidligere økter i forslagene"),
                                Binding(get: { historyConsent }, set: { enabled in
                                    guard session.signedIn else { return }
                                    AccountLocalStorage.write(enabled, name: "coachHistoryConsent", userID: session.profile.userID)
                                    historyConsent = enabled
                                }))
-                    detail(tr("When you request a plan, an optional workout summary is sent to Groq. Routes, sleep, heart rate and other raw health readings are excluded from this history summary.", "Når du ber om en plan, kan et valgfritt øktsammendrag sendes til Groq. Ruter, søvn, puls og andre rå helsemålinger er utelatt fra dette historikksammendraget."))
+                    detail(tr("Coach looks at workouts you have done when it suggests weights, distance and muscle groups. The history is read on your phone and is not sent to an AI service.", "Coach ser på økter du har gjort når den foreslår vekt, distanse og muskelgrupper. Historikken leses på telefonen og sendes ikke til en AI-tjeneste."))
                     SettingsDivider()
-                    consentRow("heart.text.square", tr("Health context", "Helseopplysninger"),
-                               tr("Separate permission for AI", "Eget samtykke til AI"),
+                    consentRow("heart.text.square", tr("Workout insight", "Innsikt i økter"),
+                               tr("Uses heart rate and workout data", "Bruker puls og øktdata"),
                                Binding(get: { session.aiHealthDataSharingEnabled }, set: { session.setAIHealthDataSharingEnabled($0) }))
-                    detail(tr("If enabled, minimum relevant health context such as sleep, HRV, heart rate and workout metrics may be sent through ATHLTH's backend to the AI provider. Off by default. You can revoke either permission at any time.", "Hvis aktivert, kan et minimum av relevant helsekontekst som søvn, HRV, puls og treningsmålinger sendes gjennom ATHLTHs backend til AI-leverandøren. Av som standard. Begge samtykker kan trekkes tilbake når som helst."))
+                    detail(tr("Coach explains a completed workout from its measurements, with Apple AI on your phone when it is available. The measurements are not sent to an AI service. Both choices are off until you turn them on, and you can change your mind at any time.", "Coach forklarer en fullført økt ut fra målingene, med Apple AI på telefonen når det er tilgjengelig. Målingene sendes ikke til en AI-tjeneste. Begge valgene er av til du slår dem på, og du kan ombestemme deg når som helst."))
                 }
             }
             ATHLTHSettingsGroup(title: tr("Personalization", "Personalisering")) {
@@ -3825,10 +3825,19 @@ struct ATHLTHAccountSecurityView: View {
                 accountSection(tr("Privacy & data", "Personvern og data")) {
                     PremiumSettingsCard {
                         NavigationLink {
+                            ATHLTHAccountContentView()
+                        } label: {
+                            accountLinkRow(icon: "checkmark.icloud", title: tr("Follows your account", "Følger kontoen"),
+                                           subtitle: tr("What you have with you on a new phone", "Det du har med deg til en ny telefon"))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("athlth-settings-account-content")
+                        SettingsDivider()
+                        NavigationLink {
                             ATHLTHAccountAIConsentView()
                         } label: {
                             accountLinkRow(icon: "shield.lefthalf.filled", title: tr("AI & data consent", "AI og datasamtykker"),
-                                           subtitle: tr("Manage consent and AI access", "Administrer samtykker og AI-tilgang"))
+                                           subtitle: tr("What Coach can use on your phone", "Hva Coach får bruke på telefonen"))
                         }
                         .buttonStyle(.plain)
                         SettingsDivider()
@@ -3836,7 +3845,7 @@ struct ATHLTHAccountSecurityView: View {
                             ATHLTHCloudBackupView()
                         } label: {
                             accountLinkRow(icon: "externaldrive.badge.icloud", title: tr("Cloud backup", "Sikkerhetskopiering"),
-                                           subtitle: tr("Back up and restore training data", "Sikkerhetskopier og gjenopprett treningsdata"))
+                                           subtitle: tr("Go back to an earlier version", "Gå tilbake til en tidligere versjon"))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("athlth-settings-cloud-backup")

@@ -1964,8 +1964,8 @@ struct HomeActivityRunDetailView: View {
         }
         if !session.aiHealthDataSharingEnabled {
             return tr(
-                "Enable Coach health-data sharing in Settings to analyze this workout.",
-                "Aktiver deling av helsedata med Coach i Innstillinger for å analysere økten."
+                "Turn on Workout insight under AI & data consent in Settings to have this workout explained.",
+                "Slå på Innsikt i økter under AI og datasamtykker i innstillingene for å få økten forklart."
             )
         }
         return tr(

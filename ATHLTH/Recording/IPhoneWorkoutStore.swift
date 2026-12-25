@@ -103,9 +103,9 @@ private enum IPhoneWorkoutHealthError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .operationFailed(let operation):
-            return ATHLTHLocalization.choose(english: "Apple Health could not \(operation).", norwegian: "Apple Helse kunne ikke fullføre: \(operation).")
+            return ATHLTHLocalization.choose(english: "Apple Health could not \(operation).", norwegian: "Apple Health kunne ikke fullføre: \(operation).")
         case .workoutNotCreated:
-            return ATHLTHLocalization.choose(english: "Apple Health did not return the completed workout.", norwegian: "Apple Helse returnerte ikke den fullførte økten.")
+            return ATHLTHLocalization.choose(english: "Apple Health did not return the completed workout.", norwegian: "Apple Health returnerte ikke den fullførte økten.")
         }
     }
 }
@@ -2343,7 +2343,7 @@ final class IPhoneWorkoutStore:
               let end = workout.end,
               healthStore.authorizationStatus(for: .workoutType()) == .sharingAuthorized
         else {
-            message = ATHLTHLocalization.choose(english: "Workout saved in ATHLTH. Enable Apple Health workout access to copy it to your history.", norwegian: "Økten er lagret i ATHLTH. Gi tilgang til treningsøkter i Apple Helse for å kopiere den dit.")
+            message = ATHLTHLocalization.choose(english: "Workout saved in ATHLTH. Enable Apple Health workout access to copy it to your history.", norwegian: "Økten er lagret i ATHLTH. Gi tilgang til treningsøkter i Apple Health for å kopiere den dit.")
             return
         }
 
@@ -2403,7 +2403,7 @@ final class IPhoneWorkoutStore:
                 guard history.first(where: {
                     $0.id == workout.id
                 })?.healthID == nil else {
-                    message = ATHLTHLocalization.choose(english: "This workout is already linked to Apple Health. No duplicate was created.", norwegian: "Økten er allerede koblet til Apple Helse.")
+                    message = ATHLTHLocalization.choose(english: "This workout is already linked to Apple Health. No duplicate was created.", norwegian: "Økten er allerede koblet til Apple Health.")
                     return
                 }
                 let result = try await buildHealthWorkout(
@@ -2434,7 +2434,7 @@ final class IPhoneWorkoutStore:
             guard ATHLTHPhoneHealthExportPolicy.canLinkHealthKitWorkout(
                 saved.uuid, to: workout.id, history: history
             ) else {
-                message = ATHLTHLocalization.choose(english: "Apple Health recording identity conflicts with saved workout history.", norwegian: "Økten i Apple Helse er koblet til en annen registrering i historikken.")
+                message = ATHLTHLocalization.choose(english: "Apple Health recording identity conflicts with saved workout history.", norwegian: "Økten i Apple Health er koblet til en annen registrering i historikken.")
                 return
             }
 
@@ -2458,7 +2458,7 @@ final class IPhoneWorkoutStore:
             } catch {
                 message = ATHLTHLocalization.choose(
                     english: "Saved to Apple Health. ATHLTH could not finish saving the local link. Retry the sync.",
-                    norwegian: "Lagret i Apple Helse. ATHLTH kunne ikke fullføre lokal lagring av koblingen. Prøv å synkronisere igjen."
+                    norwegian: "Lagret i Apple Health. ATHLTH kunne ikke fullføre lokal lagring av koblingen. Prøv å synkronisere igjen."
                 )
                 return
             }
@@ -2523,16 +2523,16 @@ final class IPhoneWorkoutStore:
             if routeCopyFailed {
                 message = ATHLTHLocalization.choose(
                     english: "Workout saved to Apple Health. The GPS route is available in ATHLTH.",
-                    norwegian: "Økten er lagret i Apple Helse. GPS-ruten finnes i ATHLTH."
+                    norwegian: "Økten er lagret i Apple Health. GPS-ruten finnes i ATHLTH."
                 )
             } else {
                 if workout.distanceMeters > 0,
                    !distanceWritten {
                     message =
-                        ATHLTHLocalization.choose(english: "Workout saved to ATHLTH and Apple Health. Allow ATHLTH to write walking/running distance in Health settings to include distance there.", norwegian: "Økten er lagret i ATHLTH og Apple Helse. Gi ATHLTH skrivetilgang til gang- og løpsdistanse i Helse for å ta med distansen.")
+                        ATHLTHLocalization.choose(english: "Workout saved to ATHLTH and Apple Health. Allow ATHLTH to write walking/running distance in Health settings to include distance there.", norwegian: "Økten er lagret i ATHLTH og Apple Health. Gi ATHLTH skrivetilgang til gang- og løpsdistanse i Helse for å ta med distansen.")
                 } else {
                     message =
-                        ATHLTHLocalization.choose(english: "Workout saved to ATHLTH and Apple Health.", norwegian: "Økten er lagret i ATHLTH og Apple Helse.")
+                        ATHLTHLocalization.choose(english: "Workout saved to ATHLTH and Apple Health.", norwegian: "Økten er lagret i ATHLTH og Apple Health.")
                 }
             }
 
@@ -2540,7 +2540,7 @@ final class IPhoneWorkoutStore:
         } catch {
             if accountID == userID {
                 message =
-                    ATHLTHLocalization.choose(english: "Saved in ATHLTH. Apple Health copy failed: \(error.localizedDescription). You can retry below.", norwegian: "Lagret i ATHLTH. Kopiering til Apple Helse mislyktes. \(error.localizedDescription) Prøv igjen nedenfor.")
+                    ATHLTHLocalization.choose(english: "Saved in ATHLTH. Apple Health copy failed: \(error.localizedDescription). You can retry below.", norwegian: "Lagret i ATHLTH. Kopiering til Apple Health mislyktes. \(error.localizedDescription) Prøv igjen nedenfor.")
             }
         }
     }

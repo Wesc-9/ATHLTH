@@ -178,8 +178,7 @@ enum ATHLTHEquipmentScannerError: LocalizedError, Equatable {
 
 /// Generate a bounded JPEG with exactly 1 pixel per renderer point.
 /// The old default UIGraphicsImageRenderer used the iPhone's 3x display
-/// scale, silently increasing a nominally 1000px photo to 3000px and
-/// generating requests that Groq rejects with HTTP 413.
+/// scale, silently increasing a nominally 1000px photo to 3000px.
 @MainActor
 enum ATHLTHEquipmentPhotoEncoder {
     static let maximumJPEGBytes = 240_000

@@ -842,7 +842,7 @@ struct ATHLTHWorkoutReplayCard: View {
 
                     Text(ATHLTHLocalization.choose(
                         english: "We omit unreliable pace, effort rankings and finishing claims. Review the workout in Apple Health if its times or distance are incorrect. Confirming here does not modify Apple Health.",
-                        norwegian: "Vi skjuler upålitelige tempo- og prestasjonspåstander. Kontroller treningsøkten i Apple Helse hvis tid eller distanse er feil. Bekreftelse her endrer ikke Apple Helse."
+                        norwegian: "Vi skjuler upålitelige tempo- og prestasjonspåstander. Kontroller treningsøkten i Apple Health hvis tid eller distanse er feil. Bekreftelse her endrer ikke Apple Health."
                     ))
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTheme.mutedText)

@@ -41,13 +41,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH uses the camera only when you choose to photograph gym equipment to suggest compatible exercises. The photo is sent for AI analysis only after you confirm."
+            "value" : "ATHLTH uses the camera only when you choose to photograph gym equipment to suggest compatible exercises. The photo is analyzed on your phone and is not sent anywhere."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH bruker kameraet bare når du velger å ta bilde av treningsutstyr for å få forslag til øvelser. Bildet sendes til AI-analyse først når du bekrefter."
+            "value" : "ATHLTH bruker kameraet bare når du velger å ta bilde av treningsutstyr for å få forslag til øvelser. Bildet analyseres på telefonen og sendes ikke videre."
           }
         }
       }
@@ -81,7 +81,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH leser bare målingene i Apple Helse som du tillater, blant annet aktivitet, søvn, vitale tegn, ernæring og andre helsedata, for å vise din private historikk og gi personlig innsikt i treningen."
+            "value" : "ATHLTH leser bare målingene i Apple Health som du tillater, blant annet aktivitet, søvn, vitale tegn, ernæring og andre helsedata, for å vise din private historikk og gi personlig innsikt i treningen."
           }
         }
       }
@@ -98,7 +98,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH lagrer økter og tilhørende treningsdata i Apple Helse, slik at økter fra ATHLTH og Apple Watch holdes like."
+            "value" : "ATHLTH lagrer økter og tilhørende treningsdata i Apple Health, slik at økter fra ATHLTH og Apple Watch holdes like."
           }
         }
       }
@@ -143,13 +143,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH uses the microphone only when you explicitly start an AI Coach conversation during a workout. Audio is sent to the selected AI voice provider while the conversation is active, and stops when you end it."
+            "value" : "ATHLTH uses the microphone only when you ask your coach a question during a workout. It stops when you are done, and the recording is deleted right away."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH bruker mikrofonen bare når du selv starter en samtale med AI Coach under en økt. Lyden sendes til valgt AI-taleleverandør mens samtalen pågår, og stopper når du avslutter den."
+            "value" : "ATHLTH bruker mikrofonen bare når du stiller coachen et spørsmål under en økt. Den stopper når du er ferdig, og opptaket slettes med en gang."
           }
         }
       }
@@ -184,6 +184,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ATHLTH lagrer et treningsbilde i Bilder bare når du selv velger å lagre det."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH turns your spoken question to the coach into text. This happens on your phone when iOS supports it for your language, otherwise with Apple."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATHLTH gjør om det du spør coachen om til tekst. Det skjer på telefonen når iOS støtter det for språket ditt, ellers hos Apple."
           }
         }
       }

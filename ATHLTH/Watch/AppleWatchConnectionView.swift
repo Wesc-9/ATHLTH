@@ -32,7 +32,7 @@ struct AppleWatchConnectionView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label(tr("External heart rate", "Ekstern pulsmåling"), systemImage: "heart.text.square")
                             .font(.subheadline.weight(.semibold))
-                        Text(tr("Pair a compatible Bluetooth heart-rate belt in Settings → Bluetooth on your Apple Watch. Apple Health handles measurements during your workout. ATHLTH uses the existing HealthKit pulse stream.", "Koble til et kompatibelt Bluetooth-pulsbelte i Innstillinger → Bluetooth på Apple Watch. Apple Helse håndterer målingene under økten. ATHLTH bruker den eksisterende pulsstrømmen fra HealthKit."))
+                        Text(tr("Pair a compatible Bluetooth heart-rate belt in Settings → Bluetooth on your Apple Watch. Apple Health handles measurements during your workout. ATHLTH uses the existing HealthKit pulse stream.", "Koble til et kompatibelt Bluetooth-pulsbelte i Innstillinger → Bluetooth på Apple Watch. Apple Health håndterer målingene under økten. ATHLTH bruker den eksisterende pulsstrømmen fra HealthKit."))
                             .font(.footnote).foregroundStyle(ATHLTHTheme.mutedText)
                         Text(tr("This screen does not confirm an external sensor is connected.", "Denne visningen bekrefter ikke at en ekstern sensor er tilkoblet."))
                             .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)

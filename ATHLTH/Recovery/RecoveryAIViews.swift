@@ -1114,8 +1114,8 @@ struct RecoveryCoachView: View {
         }
         .alert(
             recoveryAIText(
-                "Share health data with AI?",
-                "Dele helsedata med AI?"
+                "Use health data in the answer?",
+                "Bruke helsedata i svaret?"
             ),
             isPresented: $showingHealthShareConfirmation
         ) {
@@ -1126,7 +1126,7 @@ struct RecoveryCoachView: View {
                 pendingHealthQuestion = nil
                 shareHealthForNextQuestion = false
             }
-            Button(recoveryAIText("Share and send", "Del og send")) {
+            Button(recoveryAIText("Use health data", "Bruk helsedata")) {
                 guard let pending = pendingHealthQuestion else { return }
                 pendingHealthQuestion = nil
                 shareHealthForNextQuestion = false
@@ -1137,15 +1137,15 @@ struct RecoveryCoachView: View {
         } message: {
             Text(
                 recoveryAIText(
-                    "This approval allows local health context for this question only. Automatic plan changes are disabled in private chat.",
-                    "Godkjenningen gir tilgang til lokal helseinformasjon kun for dette spørsmålet. Automatiske planendringer er deaktivert i privat chat."
+                    "This applies to this question only. The data stays on your phone, and Coach does not change your plan.",
+                    "Dette gjelder bare dette spørsmålet. Opplysningene blir på telefonen, og Coach endrer ikke planen din."
                 )
             )
         }
     }
 
 
-    // First-use opt-in for third-party AI; health sharing is a separate,
+    // First-use opt-in for the AI chat; health data is a separate,
     // default-off choice, and must still be confirmed for each message.
     private var coachConsentSheet: some View {
         NavigationStack {
@@ -1168,8 +1168,8 @@ struct RecoveryCoachView: View {
                     .foregroundStyle(ATHLTHTheme.primaryText)
 
                     Text(recoveryAIText(
-                        "Ordinary chat with ATHLTH Coach uses local Apple AI when available, with built-in ATHLTH guidance otherwise. Separate plan tools may still use an external provider.",
-                        "Vanlig chat med ATHLTH Coach bruker lokal Apple AI når tilgjengelig, ellers innebygd veiledning fra ATHLTH. Separate planverktøy kan fortsatt bruke en ekstern leverandør."
+                        "ATHLTH Coach runs on your phone. It uses Apple AI when your phone supports it, and built-in ATHLTH guidance otherwise.",
+                        "ATHLTH Coach kjører på telefonen. Den bruker Apple AI når telefonen støtter det, ellers innebygd veiledning fra ATHLTH."
                     ))
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHTheme.mutedText)
@@ -1198,8 +1198,8 @@ struct RecoveryCoachView: View {
                         Toggle(isOn: $draftHealthPermission) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(recoveryAIText(
-                                    "Allow optional health-data sharing",
-                                    "Tillat frivillig deling av helsedata"
+                                    "Let Coach use health data (optional)",
+                                    "La Coach bruke helsedata (valgfritt)"
                                 ))
                                 .font(.subheadline.weight(.semibold))
 
@@ -1215,52 +1215,12 @@ struct RecoveryCoachView: View {
                         .tint(ATHLTHTheme.accentDeep)
 
                         Text(recoveryAIText(
-                            "This does not send health metrics automatically. Health-related ATHLTH Coach actions require a separate confirmation for each question.",
-                            "Dette sender ikke helsemålinger automatisk. ATHLTH Coach-funksjoner som bruker helseopplysninger krever egen bekreftelse for hvert spørsmål."
+                            "Health data stays on your phone. Coach asks you every time before it uses it in an answer.",
+                            "Helsedata blir på telefonen. Coach spør deg hver gang før den bruker dem i et svar."
                         ))
                         .font(.caption)
                         .foregroundStyle(ATHLTHTheme.mutedText)
                         .fixedSize(horizontal: false, vertical: true)
-
-                        Divider()
-
-                        Toggle(isOn: $draftAutomaticHealthPermission) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(recoveryAIText(
-                                    "ATHLTH Coach · automatic health access",
-                                    "ATHLTH Coach · automatisk helsetilgang"
-                                ))
-                                .font(.subheadline.weight(.semibold))
-
-                                Text(recoveryAIText(
-                                    "Separate ongoing health access is not enabled in this release. Existing permissions do not enable it automatically.",
-                                    "Kontinuerlig helsetilgang er ikke aktivert i denne versjonen. Tidligere tillatelser aktiverer den ikke automatisk."
-                                ))
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHTheme.mutedText)
-                                .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .tint(ATHLTHTheme.accentDeep)
-                        .disabled(
-                            !RecoveryCoachHealthSharingPreferences
-                                .automaticTransferApprovedForRelease ||
-                            !draftHealthPermission
-                        )
-
-                        if !RecoveryCoachHealthSharingPreferences
-                            .automaticTransferApprovedForRelease {
-                            Label(
-                                recoveryAIText(
-                                    "Not available yet. Automatic sharing remains blocked until the provider agreement, international transfers, retention and risk assessment have been verified.",
-                                    "Ikke tilgjengelig ennå. Automatisk deling er sperret til databehandleravtale, overføring, lagring og risikovurdering er verifisert."
-                                ),
-                                systemImage: "lock.shield"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
                     }
                     .padding(17)
                     .background(

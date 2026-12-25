@@ -884,7 +884,7 @@ final class OfficialWeeklyChallengeStore: ObservableObject {
 
             if reportError {
                 errorMessage =
-                    "The challenge was saved, but its Groq-directed cover could not be created."
+                    "The challenge was saved, but its cover could not be created."
             }
 
             return false

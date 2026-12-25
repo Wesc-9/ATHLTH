@@ -47,7 +47,7 @@ struct ATHLTHPrivateProfileDetailsView: View {
             notesCard
             Text(localized(
                 "Manual body measurements synchronize privately between your signed-in devices. Personal notes and injury restrictions remain on this device. None of this appears on your public profile or is automatically shared with Coach or Apple Health.",
-                "Kroppsmål du registrerer selv synkroniseres privat mellom innloggede enheter. Personlige notater og skadebegrensninger beholdes på denne enheten. Ingenting vises på din offentlige profil eller deles automatisk med Coach eller Apple Helse."
+                "Kroppsmål du registrerer selv synkroniseres privat mellom innloggede enheter. Personlige notater og skadebegrensninger beholdes på denne enheten. Ingenting vises på din offentlige profil eller deles automatisk med Coach eller Apple Health."
             ))
             .font(.caption)
             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
