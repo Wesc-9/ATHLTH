@@ -203,8 +203,11 @@ struct ATHLTHiPadStudioRootView: View {
     // Recreating the detail stack when a sidebar item is tapped guarantees
     // that a deep Settings/Widgets page cannot remain above the new destination.
     @State private var detailNavigationIdentity = UUID()
-    /// The right inspector is for Messages only; Activity remains in Notifications.
+    /// The right panel is for Messages only; Activity remains in Notifications.
+    /// It is the app's own panel: the system inspector on a split view restores
+    /// itself, so iPad opened with menu and messages on top of Home.
     @State private var showingInspector = false
+    @State private var messagesLayout = ATHLTHStudioMessagesPanelLayout(pageWidth: 1_032)
     /// Secondary Studio tools also replace the detail column, not modal sheets.
     @State private var sidebarPage: ATHLTHSideMenuDestination?
     @State private var sidebarSearchQuery = ""
@@ -322,27 +325,27 @@ struct ATHLTHiPadStudioRootView: View {
         #if ATHLTH_GARMIN_PERSONAL && (DEBUG || ATHLTH_GARMIN_INTERNAL_TEST)
         .background { GarminPersonalAccountBoundary().frame(width: 0, height: 0) }
         #endif
-        .inspector(isPresented: $showingInspector) {
-            // The message view now owns its back, search and compose controls.
-            // Removing the separate "Inbox panel" bar gives the messages
-            // their full height and prevents duplicate navigation chrome.
-            NavigationStack {
-                MessageInboxDestinationView(
-                    onBack: {
-                        withAnimation(messagePanelAnimation) {
-                            showingInspector = false
-                        }
-                    },
-                    isInspectorPanel: true
-                )
+        .overlay(alignment: .trailing) {
+            if showingInspector {
+                messagesPanel
+                    .frame(maxWidth: messagesLayout.width)
+                    .transition(.move(edge: .trailing))
             }
-            // Ensure a previous account's open thread cannot be reused.
-            .id(session.profile.userID)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(canvas)
-            .inspectorColumnWidth(min: 340, ideal: 420, max: 510)
         }
         )
+    }
+
+    // The message view owns its back, search and compose controls.
+    // A separate "Inbox panel" bar would duplicate navigation chrome.
+    private var messagesPanel: some View {
+        NavigationStack {
+            MessageInboxDestinationView(onBack: closeMessages, isInspectorPanel: true)
+        }
+        // Ensure a previous account's open thread cannot be reused.
+        .id(session.profile.userID)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(canvas)
+        .accessibilityAction(.escape, closeMessages)
     }
 
     @inline(never)
@@ -664,13 +667,13 @@ struct ATHLTHiPadStudioRootView: View {
                 }
             }
             #if targetEnvironment(simulator)
-            if ATHLTHStoreDemo.isActive {
-                // Store pictures in portrait: the whole home screen, no panels.
+            if ATHLTHStoreDemo.isActive,
+               !ProcessInfo.processInfo.arguments.contains("--athlth-store-menu") {
+                // Store pictures in portrait: the whole home screen, no menu.
                 sidebarVisibility = .detailOnly
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(4))
                     sidebarVisibility = .detailOnly
-                    showingInspector = false
                 }
             }
             if ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-preview"),
@@ -856,13 +859,44 @@ struct ATHLTHiPadStudioRootView: View {
                     max: ATHLTHStudioSidebarLayoutPolicy.fixedWidth
                 )
         } detail: {
-            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailStack() })
+            ATHLTHStudioDeferredNavigationContent(makeContent: { makeStudioDetailColumn() })
         })
     }
 
     @inline(never)
     private func makeStudioSidebar() -> AnyView {
         AnyView(sidebar)
+    }
+
+    /// The page makes room for the messages when both fit. In a narrow window
+    /// they lie over it, and a tap on the dimmed page closes them.
+    @inline(never)
+    private func makeStudioDetailColumn() -> AnyView {
+        let covered = showingInspector && !messagesLayout.isBesidePage
+        return AnyView(makeStudioDetailStack()
+            .accessibilityHidden(covered)
+            .padding(.trailing, showingInspector && !covered ? messagesLayout.width : 0)
+            .overlay {
+                if covered {
+                    Button(action: closeMessages) {
+                        Color.black.opacity(0.22).ignoresSafeArea()
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity)
+                    .accessibilityLabel(ATHLTHLocalization.choose(
+                        english: "Hide Inbox",
+                        norwegian: "Skjul innboks"
+                    ))
+                    .accessibilityIdentifier("athlth-ipad-message-backdrop")
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: ATHLTHStudioMessagesPanelLayout.self) { proxy in
+                ATHLTHStudioMessagesPanelLayout(pageWidth: proxy.size.width)
+            } action: { layout in
+                // A page that is not on screen yet has no width to go by.
+                if layout.width > 0 { messagesLayout = layout }
+            })
     }
 
     @inline(never)
@@ -958,6 +992,12 @@ struct ATHLTHiPadStudioRootView: View {
     private func openMessageHub() {
         withAnimation(messagePanelAnimation) {
             showingInspector = true
+        }
+    }
+
+    private func closeMessages() {
+        withAnimation(messagePanelAnimation) {
+            showingInspector = false
         }
     }
 

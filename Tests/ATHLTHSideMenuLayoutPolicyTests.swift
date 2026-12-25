@@ -170,6 +170,38 @@ final class ATHLTHStudioInboxPanelGesturePolicyTests: XCTestCase {
     }
 }
 
+final class ATHLTHStudioMessagesPanelLayoutTests: XCTestCase {
+    func testMessagesSitBesideThePageWhenBothFit() {
+        // 13-inch landscape with the menu, then portrait with and without it.
+        for page: CGFloat in [1_096, 752, 1_032] {
+            let layout = ATHLTHStudioMessagesPanelLayout(pageWidth: page)
+            XCTAssertTrue(layout.isBesidePage)
+            XCTAssertGreaterThanOrEqual(page - layout.width, 372)
+            XCTAssertGreaterThanOrEqual(layout.width, 340)
+            XCTAssertLessThanOrEqual(layout.width, 420)
+        }
+        XCTAssertEqual(ATHLTHStudioMessagesPanelLayout(pageWidth: 752).width, 380, accuracy: 0.01)
+    }
+
+    func testMessagesLieOverThePageWhenItWouldBecomeTooNarrow() {
+        // iPad mini and 11-inch in portrait with the menu open.
+        for page: CGFloat in [476, 554, 711] {
+            let layout = ATHLTHStudioMessagesPanelLayout(pageWidth: page)
+            XCTAssertFalse(layout.isBesidePage)
+            XCTAssertEqual(layout.width, 420, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(page - layout.width, 56)
+        }
+    }
+
+    func testMessagesFillASmallWindow() {
+        for page: CGFloat in [0, 320, 375] {
+            let layout = ATHLTHStudioMessagesPanelLayout(pageWidth: page)
+            XCTAssertFalse(layout.isBesidePage)
+            XCTAssertEqual(layout.width, page, accuracy: 0.01)
+        }
+    }
+}
+
 final class ATHLTHiPadStudioSidebarPolicyTests: XCTestCase {
     func testSidebarWidthStaysAtScreenshotSize() {
         // The expanded Studio sidebar on regular-width iPads is 280pt.
