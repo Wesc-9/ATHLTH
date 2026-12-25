@@ -93,6 +93,18 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
             owner: owner, ownEnvironments: [workout: true]), false)
     }
 
+    func testTreadmillRunsAreRememberedWhenHealthIsNotRead() throws {
+        let suite = "run-environment-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID(), treadmill = UUID(), outside = UUID()
+        _ = ATHLTHRunEnvironmentMemory.remember([treadmill: true, outside: false], userID: owner, defaults: defaults)
+        XCTAssertEqual(ATHLTHRunEnvironmentMemory.remember([:], userID: owner, defaults: defaults),
+                       [treadmill: true, outside: false], "An empty Health read forgets nothing")
+        XCTAssertEqual(ATHLTHRunEnvironmentMemory.remember([outside: true], userID: owner, defaults: defaults)[outside], true)
+        XCTAssertTrue(ATHLTHRunEnvironmentMemory.load(userID: UUID(), defaults: defaults).isEmpty)
+    }
+
     func testSportsFeedUsesBundledArtworkAndStableCategory() {
         XCTAssertNotNil(UIImage(named: ATHLTHHomeSportsFeedPhoto.assetName))
         XCTAssertEqual(ATHLTHSportCategory.title(from: ["sport_category": "cageball"]), "Cageball")

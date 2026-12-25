@@ -1407,6 +1407,7 @@ struct HomePersonalRecentActivitySection: View {
     var ownWorkoutSummaries: [WorkoutSummary] = []
     var onOpenWorkout: ((SocialFeedItem) -> Void)? = nil
     @State private var fallbackWorkout: SocialFeedItem?
+    @State private var rememberedEnvironments: [UUID: Bool] = [:]
 
     // Explicit simulator preview flag only. No backend reads or actions are
     // performed for this deterministic mixed feed performance workload.
@@ -1450,7 +1451,9 @@ struct HomePersonalRecentActivitySection: View {
             $0.actor.userID == $0.activity.actorID &&
             ATHLTHHomeSocialFeedPolicy.includes($0.activity, owner: accountID, mutualFriends: mutual, excluded: excluded)
         }
-        let ownEnvironments = accountID == nil ? [:] : ATHLTHHomeRunningFeedPolicy.environments(ownWorkoutSummaries)
+        let currentEnvironments: [UUID: Bool] = accountID == nil
+            ? [:] : ATHLTHHomeRunningFeedPolicy.environments(ownWorkoutSummaries)
+        let ownEnvironments = rememberedEnvironments.merging(currentEnvironments) { _, new in new }
         return LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Activity feed", "Aktivitetsfeed"))
@@ -1523,7 +1526,11 @@ struct HomePersonalRecentActivitySection: View {
             guard isActive, !parentOwnsInitialRefresh, !session.previewModeEnabled, accountID != nil else { return }
             await social.refreshHomeFriendsAndFeed()
         }
+        .onChange(of: currentEnvironments, initial: true) { _, current in
+            rememberEnvironments(current)
+        }
         .onChange(of: accountID) { _, _ in
+            rememberEnvironments(ATHLTHHomeRunningFeedPolicy.environments(ownWorkoutSummaries))
             visibleLimit = 6
             fallbackWorkout = nil
             scopeRefreshTask?.cancel()
@@ -1549,6 +1556,14 @@ struct HomePersonalRecentActivitySection: View {
                 await social.refreshHomeFriendsAndFeed()
             }
         }
+    }
+
+    private func rememberEnvironments(_ current: [UUID: Bool]) {
+        guard let accountID, !session.previewModeEnabled else {
+            rememberedEnvironments = [:]
+            return
+        }
+        rememberedEnvironments = ATHLTHRunEnvironmentMemory.remember(current, userID: accountID)
     }
 
     private func showOlderActivities(authorizedCount: Int) {
@@ -2909,6 +2924,36 @@ enum ATHLTHHomeRunningFeedPolicy {
         case "false": return false
         default: return nil
         }
+    }
+}
+
+/// Older posts do not say whether a run was on a treadmill; only the phone's
+/// own history does. Remember it, so that a feed shown before Apple Health is
+/// read, or for runs older than that read, keeps the right picture.
+enum ATHLTHRunEnvironmentMemory {
+    private static let storageName = "runEnvironments"
+    static let limit = 2_000
+
+    static func load(userID: UUID, defaults: UserDefaults = .standard) -> [UUID: Bool] {
+        let stored = AccountLocalStorage.read([String: Bool].self, name: storageName, userID: userID,
+                                              defaults: defaults) ?? [:]
+        var values: [UUID: Bool] = [:]
+        for (key, indoor) in stored {
+            if let id = UUID(uuidString: key) { values[id] = indoor }
+        }
+        return values
+    }
+
+    /// What is known now always wins over what was remembered.
+    static func remember(_ current: [UUID: Bool], userID: UUID, defaults: UserDefaults = .standard) -> [UUID: Bool] {
+        let known = load(userID: userID, defaults: defaults)
+        let merged = known.merging(current) { _, new in new }
+        guard merged != known else { return known }
+        let kept = merged.count > limit ? current : merged
+        var stored: [String: Bool] = [:]
+        for (id, indoor) in kept { stored[id.uuidString] = indoor }
+        AccountLocalStorage.write(stored, name: storageName, userID: userID, defaults: defaults)
+        return kept
     }
 }
 

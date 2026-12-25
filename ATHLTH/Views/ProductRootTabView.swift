@@ -9582,7 +9582,8 @@ struct ATHLTHProfileView: View {
         )
         let activityDays = ATHLTHProfileActivityDay.week(dates: combined.map(\.startDate))
         if weeklyActivity != activityDays { weeklyActivity = activityDays }
-        let runEnvironments = ATHLTHHomeRunningFeedPolicy.environments(combined)
+        let runEnvironments = ATHLTHRunEnvironmentMemory.remember(
+            ATHLTHHomeRunningFeedPolicy.environments(combined), userID: session.profile.userID)
         if ownRunEnvironments != runEnvironments { ownRunEnvironments = runEnvironments }
         let profile = ATHLTHDigitalTrainingProfile.build(
             workouts: combined,
