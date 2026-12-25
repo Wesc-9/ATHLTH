@@ -47,14 +47,14 @@ photograph() { # udid, file, language, locale, extra arguments
   sleep "${SETTLE:-40}"
   bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png"
   # An empty page is a tiny file: the app has not drawn anything yet.
-  local again
+  local again smallest="${SMALLEST:-150000}"
   for again in 1 2 3 4 5; do
-    [ "$(stat -f%z "$OUT/$file.png" 2>/dev/null || echo 0)" -lt 150000 ] || break
+    [ "$(stat -f%z "$OUT/$file.png" 2>/dev/null || echo 0)" -lt "$smallest" ] || break
     echo "::notice::$file is empty, waiting ($again). Running: $(bounded 30 xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -F "$BUNDLE" || echo no)"
     sleep 45
     bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/$file.png" || true
   done
-  if [ "$(stat -f%z "$OUT/$file.png" 2>/dev/null || echo 0)" -lt 150000 ]; then
+  if [ "$(stat -f%z "$OUT/$file.png" 2>/dev/null || echo 0)" -lt "$smallest" ]; then
     echo "::warning::$file stayed empty"
     find ~/Library/Logs/DiagnosticReports -name 'ATHLTH*' -mmin -20 -exec head -c 6000 {} \; 2>/dev/null || true
   fi
@@ -228,10 +228,36 @@ run() { # label, udid|name, kinds of picture
   bounded 120 xcrun simctl shutdown "$udid" || true
 }
 
+# The pages of the Watch home, English first. Each language is saved at once.
+watch_pages() { # udid|name
+  local udid="${1%%|*}" name="${1#*|}" pair language locale
+  echo "::notice::watch pictures on $name"
+  bounded 300 xcrun simctl boot "$udid" 2>/dev/null || true
+  bounded 600 xcrun simctl bootstatus "$udid" -b > /dev/null || true
+  bounded 900 xcrun simctl install "$udid" "$APP"
+  # The first launch is slow; it is thrown away.
+  SMALLEST=0 photograph "$udid" warmup en en_US || true
+  rm -f "$OUT/warmup.png"
+  for pair in en:en_US nb:nb_NO; do
+    language="${pair%%:*}"; locale="${pair#*:}"
+    speak "$udid" watch "$language" "$locale"
+    # The first page has a photo. The two others are dark and small.
+    SMALLEST=60000 photograph "$udid" "watch-today-$language" "$language" "$locale" -athlth.debug.watchHomePage today
+    SMALLEST=9000 SETTLE=20 photograph "$udid" "watch-start-$language" "$language" "$locale" -athlth.debug.watchHomePage start || true
+    SMALLEST=9000 SETTLE=20 photograph "$udid" "watch-workouts-$language" "$language" "$locale" -athlth.debug.watchHomePage workouts || true
+    save "watch, $language"
+    # Today's form, opened the same way as from the watch face.
+    bounded 60 xcrun simctl openurl "$udid" athlth-watch://daily-form && sleep 12 &&
+      bounded 120 xcrun simctl io "$udid" screenshot --type=png "$OUT/watch-form-$language.png" || true
+    save "watch form, $language"
+  done
+  bounded 120 xcrun simctl shutdown "$udid" || true
+}
+
 if [ "$PLATFORM" = watch ]; then
-  WATCH=$(pick watchOS "Series 11 (46mm)" "Series 10 (46mm)" "46mm" "Ultra 3")
+  WATCH=$(pick watchOS "Series 12 (46mm)" "Series 11 (46mm)" "Series 10 (46mm)" "46mm" "Ultra 3")
   test -n "$WATCH"
-  run watch "$WATCH"
+  watch_pages "$WATCH"
 else
   PHONE=$(pick iOS "iPhone 17 Pro Max" "iPhone 16 Pro Max" "Pro Max")
   PAD=$(pick iOS "iPad Pro 13-inch" "iPad Pro (12.9" "iPad Air 13-inch")
