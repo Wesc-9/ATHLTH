@@ -6307,24 +6307,28 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     /// Type-erased: this editor is already at the limit of nested view types.
-    private var workoutExtrasAndGear: AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 13) {
-            if !blocks.isEmpty {
-                ATHLTHActiveWorkoutExtrasCard(
-                    extras: activeWorkoutExtras,
-                    motionOwner: canOpenMotionSettings ? session.profile.userID : nil,
-                    onOpen: openWorkoutExtra, onRemove: removeWorkoutExtra,
-                    onOpenMotion: { selectedWorkoutExtra = .motion })
-            }
-            if basicHasStandaloneGear {
-                ATHLTHOverviewGearCard(
-                    selectedGearIDs: $selectedWorkoutGearIDs,
-                    activity: initialActivity == .walking ? .walking : .running,
-                    fillsInDefault: quickStartFooter != nil && !gearSelectionTouched
-                )
-                .accessibilityIdentifier("athlth-basic-workout-gear")
-            }
-        })
+    private var workoutGearSection: AnyView {
+        guard basicHasStandaloneGear else { return AnyView(EmptyView()) }
+        return AnyView(
+            ATHLTHOverviewGearCard(
+                selectedGearIDs: $selectedWorkoutGearIDs,
+                activity: initialActivity == .walking ? .walking : .running,
+                fillsInDefault: quickStartFooter != nil && !gearSelectionTouched
+            )
+            .accessibilityIdentifier("athlth-basic-workout-gear")
+        )
+    }
+
+    /// Last in the overview, right above the Coach actions.
+    private var activeWorkoutExtrasSection: AnyView {
+        guard !blocks.isEmpty else { return AnyView(EmptyView()) }
+        return AnyView(
+            ATHLTHActiveWorkoutExtrasCard(
+                extras: activeWorkoutExtras,
+                motionOwner: canOpenMotionSettings ? session.profile.userID : nil,
+                onOpen: openWorkoutExtra, onRemove: removeWorkoutExtra,
+                onOpenMotion: { selectedWorkoutExtra = .motion })
+        )
     }
 
     /// Choosing a playlist for a quick start is choosing to play it.
@@ -6930,6 +6934,7 @@ struct WorkoutTemplateBuilderView: View {
                             plannedStudio
                         } else {
                             simplePlannedWorkoutComposer
+                            activeWorkoutExtrasSection
                             overviewCoachActions
                         }
                     }
@@ -8133,6 +8138,7 @@ struct WorkoutTemplateBuilderView: View {
                             .foregroundStyle(studioAccent)
                     }
                     if !studioAdvanced {
+                        activeWorkoutExtrasSection
                         overviewCoachActions
                     }
                     if draftNotice {
@@ -9287,7 +9293,7 @@ struct WorkoutTemplateBuilderView: View {
                     ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
                 }
             }
-            workoutExtrasAndGear
+            workoutGearSection
 
             Text(tr("Make it yours", "Gjør økten til din"))
                 .font(.headline)

@@ -34,6 +34,28 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         )
     }
 
+    func testWorkoutGearHasOneSlotPerCategoryInAFixedOrder() {
+        func item(_ name: String, _ category: ProfileGearCategory) -> ProfileGearItem {
+            ProfileGearItem(id: UUID(), userID: UUID(), category: category, name: name,
+                imageURL: nil, isFeatured: false, createdAt: nil, updatedAt: nil)
+        }
+        let airpods = item("AirPods", .headphones), sony = item("Sony", .headphones)
+        let shoes = item("Shoes", .shoes), retired = item("Old shoes", .shoes)
+        let active = [airpods, sony, shoes]
+        let all = active + [retired]
+
+        let slots = ATHLTHWorkoutGearSlot.slots(active: active, all: all, selected: [sony.id])
+        XCTAssertEqual(slots.map(\.category), [.shoes, .headphones])
+        XCTAssertEqual(slots[0].items, [shoes])
+        XCTAssertTrue(slots[0].chosen.isEmpty)
+        XCTAssertEqual(slots[1].items, [airpods, sony])
+        XCTAssertEqual(slots[1].chosen, [sony])
+
+        // A retired product is only offered where it is already in use.
+        let earlier = ATHLTHWorkoutGearSlot.slots(active: active, all: all, selected: [retired.id])
+        XCTAssertEqual(earlier[0].chosen, [retired])
+    }
+
     func testExclusiveGearReplacesOnlyItsOwnCategory() {
         let owner = UUID()
         func item(_ name: String, _ category: ProfileGearCategory, featured: Bool = false) -> ProfileGearItem {

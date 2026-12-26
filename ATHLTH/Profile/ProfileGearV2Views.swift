@@ -374,33 +374,38 @@ struct ProfileGearCategoryIcon: View {
     }
 }
 
-/// The gear tile from the profile. Workouts reuse it as a selectable choice.
+/// The product picture, or its category symbol when there is none.
+struct ProfileGearThumbnail: View {
+    let item: ProfileGearItem
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.black.opacity(0.025))
+            if let imageURL = item.imageURL, let url = URL(string: imageURL) {
+                ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit().padding(5)
+                    default:
+                        ProfileGearCategoryIcon(category: item.category, size: 18)
+                    }
+                }
+            } else {
+                ProfileGearCategoryIcon(category: item.category, size: 18)
+            }
+        }
+    }
+}
+
+/// The gear tile on the profile.
 struct ProfileGearTile: View {
     let item: ProfileGearItem
-    /// Nil on the profile, where a tile is not a choice.
-    var isSelected: Bool? = nil
-
-    private var selected: Bool { isSelected == true }
 
     var body: some View {
         HStack(spacing: 5) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.black.opacity(0.025))
-                if let imageURL = item.imageURL, let url = URL(string: imageURL) {
-                    ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit().padding(5)
-                        default:
-                            ProfileGearCategoryIcon(category: item.category, size: 18)
-                        }
-                    }
-                } else {
-                    ProfileGearCategoryIcon(category: item.category, size: 18)
-                }
-            }
-            .frame(width: 30, height: 32)
+            ProfileGearThumbnail(item: item)
+                .frame(width: 30, height: 32)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name)
@@ -422,46 +427,31 @@ struct ProfileGearTile: View {
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
         .background(
-            selected ? ATHLTHPlanDesign.selectedSurface : Color.white.opacity(0.72),
+            Color.white.opacity(0.72),
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    selected ? ATHLTHPlanDesign.accentInk : Color.black.opacity(isSelected == nil ? 0.04 : 0.09),
-                    lineWidth: selected ? 1.5 : 0.7
-                )
-        }
-        .overlay(alignment: .topTrailing) {
-            if selected {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(Color.white, ATHLTHPlanDesign.accentInk)
-                    .padding(4)
-                    .accessibilityHidden(true)
-            }
+                .strokeBorder(Color.black.opacity(0.04), lineWidth: 0.7)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.name), \(item.category.shortTitle)")
     }
 }
 
-/// One horizontal line of the athlete's gear. Tap a tile to use it in this
-/// workout and tap it again to remove it.
+/// One slot per gear category, side by side. A slot shows what this workout
+/// uses; a category with several products opens a short menu.
 struct WorkoutGearSelectionCard: View {
     @EnvironmentObject private var gear: ProfileGearStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @Binding var selectedGearIDs: Set<UUID>
     let activity: WorkoutActivity
 
-    private static let categoryOrder: [ProfileGearCategory] = [.shoes, .headphones, .watch, .other]
-
-    /// Stable order: a tile never moves when it is selected.
-    private var eligibleItems: [ProfileGearItem] {
-        let active = gear.activeItems(for: activity)
-        return Self.categoryOrder.flatMap { category in active.filter { $0.category == category } }
+    private var gearSlots: [ATHLTHWorkoutGearSlot] {
+        ATHLTHWorkoutGearSlot.slots(
+            active: gear.activeItems(for: activity), all: gear.items, selected: selectedGearIDs)
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -483,15 +473,11 @@ struct WorkoutGearSelectionCard: View {
     }
 
     var body: some View {
-        let options = eligibleItems
+        let slots = gearSlots
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "shoeprints.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .accessibilityHidden(true)
                 Text(tr("Workout gear", "Utstyr for økten"))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
@@ -509,33 +495,21 @@ struct WorkoutGearSelectionCard: View {
                 }
                 .buttonStyle(.plain)
             }
-            if options.isEmpty {
+            if slots.isEmpty {
                 Text(gear.isLoading ? tr("Loading equipment…", "Laster utstyr…") :
                     tr("No equipment registered yet.", "Du har ikke registrert utstyr ennå."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            } else if options.count <= 3 {
-                // Exactly the profile line: equal tiles across the card.
-                HStack(spacing: 8) {
-                    ForEach(options) { choice($0) }
-                }
+            } else if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 8) { ForEach(slots) { slotControl($0) } }
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(options) { item in
-                            choice(item).frame(width: 118)
-                        }
-                    }
-                }
+                HStack(alignment: .top, spacing: 8) { ForEach(slots) { slotControl($0) } }
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(10)
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.45), in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(ATHLTHPlanDesign.warmDivider, lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 20)
         .task {
             if gear.items.isEmpty && !gear.isLoading { await gear.refresh() }
             normalizeSelection()
@@ -544,18 +518,89 @@ struct WorkoutGearSelectionCard: View {
         .onChange(of: selectedGearIDs) { _, _ in normalizeSelection() }
     }
 
-    private func choice(_ item: ProfileGearItem) -> some View {
-        let selected = selectedGearIDs.contains(item.id)
-        return Button { toggle(item) } label: {
-            ProfileGearTile(item: item, isSelected: selected)
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+    @ViewBuilder
+    private func slotControl(_ slot: ATHLTHWorkoutGearSlot) -> some View {
+        Group {
+            if slot.items.count == 1, let item = slot.items.first {
+                Button { toggle(item) } label: { slotLabel(slot) }
+            } else {
+                Menu {
+                    ForEach(slot.items) { item in
+                        Button { toggle(item) } label: {
+                            if selectedGearIDs.contains(item.id) {
+                                Label(item.name, systemImage: "checkmark")
+                            } else {
+                                Text(item.name)
+                            }
+                        }
+                    }
+                    if !slot.chosen.isEmpty {
+                        Divider()
+                        Button(tr("None for this workout", "Ingen i denne økten")) {
+                            selectedGearIDs.subtract(slot.chosen.map(\.id))
+                        }
+                    }
+                } label: { slotLabel(slot) }
+            }
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(selected
-            ? tr("Remove from this workout", "Fjern fra denne økten")
-            : tr("Use in this workout", "Bruk i denne økten"))
-        .accessibilityIdentifier("athlth-gear-choice-" + item.id.uuidString)
+        .accessibilityLabel(slot.category.shortTitle)
+        .accessibilityValue(slotValue(slot))
+        .accessibilityAddTraits(slot.chosen.isEmpty ? [] : .isSelected)
+        .accessibilityIdentifier("athlth-gear-slot-" + slot.category.rawValue)
+    }
+
+    private func slotValue(_ slot: ATHLTHWorkoutGearSlot) -> String {
+        switch slot.chosen.count {
+        case 0: return tr("Choose", "Velg")
+        case 1: return slot.chosen[0].name
+        default: return tr("\(slot.chosen.count) chosen", "\(slot.chosen.count) valgt")
+        }
+    }
+
+    private func slotLabel(_ slot: ATHLTHWorkoutGearSlot) -> some View {
+        let used = !slot.chosen.isEmpty
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        return VStack(spacing: 4) {
+            Group {
+                if let item = slot.chosen.first {
+                    ProfileGearThumbnail(item: item)
+                } else {
+                    ProfileGearCategoryIcon(category: slot.category, size: 20,
+                                            color: ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            .frame(width: 44, height: 40)
+            HStack(spacing: 3) {
+                Text(slot.category.shortTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if slot.items.count > 1 {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(slotValue(slot))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(used ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.accentInk)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity)
+        .background(used ? ATHLTHPlanDesign.selectedSurface : Color.white.opacity(0.72), in: shape)
+        .overlay {
+            shape.strokeBorder(used ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.warmDivider,
+                               lineWidth: used ? 1.5 : 0.8)
+                .allowsHitTesting(false)
+        }
+        .contentShape(shape)
     }
 }
 

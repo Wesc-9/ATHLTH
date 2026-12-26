@@ -77,6 +77,29 @@ enum ATHLTHWorkoutGearSelectionPolicy {
     }
 }
 
+/// One gear category in a workout, with the products to choose between.
+struct ATHLTHWorkoutGearSlot: Identifiable, Equatable {
+    static let order: [ProfileGearCategory] = [.shoes, .watch, .headphones, .other]
+
+    let category: ProfileGearCategory
+    let items: [ProfileGearItem]
+    let chosen: [ProfileGearItem]
+    var id: String { category.rawValue }
+
+    /// Categories without products are left out. A retired product stays
+    /// visible while this workout still uses it.
+    static func slots(active: [ProfileGearItem], all: [ProfileGearItem],
+                      selected: Set<UUID>) -> [ATHLTHWorkoutGearSlot] {
+        let activeIDs = Set(active.map(\.id))
+        let available = active + all.filter { selected.contains($0.id) && !activeIDs.contains($0.id) }
+        return order.compactMap { category in
+            let items = available.filter { $0.category == category }
+            return items.isEmpty ? nil : ATHLTHWorkoutGearSlot(
+                category: category, items: items, chosen: items.filter { selected.contains($0.id) })
+        }
+    }
+}
+
 struct ProfileGearItem: Codable, Identifiable, Hashable {
     let id: UUID
     let userID: UUID

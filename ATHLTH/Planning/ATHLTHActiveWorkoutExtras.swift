@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// An add-on that will run in this workout. The overview lists exactly
-/// these below the exercises; whatever is not listed stays off.
+/// these above the Coach actions; whatever is not listed stays off.
 enum ATHLTHWorkoutExtraKind: String, Identifiable {
     case audioCoach, spotify, ghostRace, navigation
     var id: String { rawValue }
