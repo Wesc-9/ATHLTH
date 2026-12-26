@@ -23,9 +23,11 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
         XCTAssertLessThanOrEqual(search.frame.maxY, discover.frame.minY + 2)
         XCTAssertGreaterThanOrEqual(discover.frame.height, 44)
         let closeSearch = app.buttons["athlth-explore-search-close"].firstMatch
-        // The icon in front of the text opens the field too.
+        // The field is exposed as the whole row, icon included, so the icon is
+        // just inside its leading edge. A tap before that edge hits the map.
+        XCTAssertGreaterThanOrEqual(search.frame.height, 44)
         search.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .withOffset(CGVector(dx: -16, dy: 0)).tap()
+            .withOffset(CGVector(dx: 23, dy: 0)).tap()
         XCTAssertTrue(closeSearch.waitForExistence(timeout: 15),
                       "The search icon did not open the search\n" + app.debugDescription)
         closeSearch.tap()
