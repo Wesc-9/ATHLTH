@@ -618,6 +618,7 @@ struct AroundYouExploreView: View {
     @State private var routePreviewLevel: ExploreRoutePreviewLevel = .standard
     @State private var routeContext: TrainingRoute?
     @State private var isMapSearchActive = false
+    @State private var mapSearchOpenedAt = Date.distantPast
     @State private var selectedRouteIsOverview = false
     @State private var hydrationFailed = false
     @State private var hydrationRetry = 0
@@ -1031,7 +1032,10 @@ struct AroundYouExploreView: View {
                 }
                 .onTapGesture { point in
                     if isMapSearchActive {
-                        isMapSearchActive = false
+                        // Never let the tap that opened the search close it too.
+                        if Date.now.timeIntervalSince(mapSearchOpenedAt) > 0.5 {
+                            isMapSearchActive = false
+                        }
                         return
                     }
                     // A tap on an event or public workout annotation must
@@ -1622,7 +1626,12 @@ struct AroundYouExploreView: View {
 
     private var exploreActionDock: some View {
         ExploreBottomActionDock(
-            isSearching: $isMapSearchActive,
+            isSearching: Binding(
+                get: { isMapSearchActive },
+                set: { active in
+                    if active, !isMapSearchActive { mapSearchOpenedAt = .now }
+                    isMapSearchActive = active
+                }),
             searchRoutes: { mapSearchRoutes },
             searchRegion: visibleRegion,
             allowsPlaceSearch: !session.previewModeEnabled,
@@ -4604,25 +4613,31 @@ private struct ExploreBottomActionDock: View {
         .padding(.bottom, isFieldFocused ? 8 : ATHLTHExploreRouteMapPolicy.browseDockAttributionClearance)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isSearching)
         .onChange(of: isFieldFocused) { _, focused in
-            if focused { isSearching = true } else if term.isEmpty { isSearching = false }
+            // Losing the keyboard never closes the search. The field can lose it
+            // for a moment while the dock moves up, and the search then closed
+            // itself right after it opened.
+            if focused { isSearching = true }
         }
         .onChange(of: query) { _, text in
             matches = ExploreMapSearchPolicy.matches(searchRoutes(), query: text)
             placeSearch.reset()
         }
         .onChange(of: isSearching) { _, searching in
-            guard !searching else {
-                // The field has its final place now, so it can take the keyboard
-                // also when the tap was on the icon and not on the text.
-                if !isFieldFocused { isFieldFocused = true }
-                return
-            }
+            guard !searching else { return }
             isFieldFocused = false
             query = ""
             compared = []
             placeSearch.reset()
         }
-        .onDisappear { isSearching = false }
+        .task(id: isSearching) {
+            // Ask once more when the dock has reached its place above the keyboard.
+            guard isSearching else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, isSearching, !isFieldFocused, term.isEmpty else { return }
+            isFieldFocused = true
+        }
+        // A new dock starts closed, for instance after a route has been open.
+        .onAppear { isSearching = false }
     }
 
     /// The search opens by the tap itself, not only once the keyboard answers.
@@ -4664,7 +4679,9 @@ private struct ExploreBottomActionDock: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($isFieldFocused)
-                .onSubmit(searchPlaces)
+                .onSubmit {
+                    if term.isEmpty { isSearching = false } else { searchPlaces() }
+                }
                 .accessibilityIdentifier("athlth-explore-search")
             }
             .font(.subheadline)
