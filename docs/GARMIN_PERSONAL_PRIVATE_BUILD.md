@@ -6,7 +6,7 @@ For an owner-only local Debug build, add ATHLTH_GARMIN_PERSONAL to the app targe
 SWIFT_ACTIVE_COMPILATION_CONDITIONS while retaining DEBUG and inherited flags.
 Do not enable this in ordinary Release, external TestFlight, App Store,
 distributed project settings or normal CI builds. For strictly personal admin
-testing, the manual TestFlight workflow on release/v3.0.3, release/v3.3.9 and release/v3.4.0 has an explicit
+testing, the manual TestFlight workflow on release/v3.0.3, release/v3.3.9, release/v3.4.0 and release/v3.4.1 has an explicit
 garmin_internal_test option, which compiles the settings-only personal client
 and forces Apple's TestFlight internal-testing-only export. It cannot be used
 for App Store release or external testing. Use only your own Garmin data and
