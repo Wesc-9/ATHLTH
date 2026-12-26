@@ -2829,22 +2829,8 @@ private struct GarminConnectionSetupView: View {
             }
         }
         #else
-        ATHLTHSettingsGroup(title: tr("Private test", "Privat test")) {
-            PremiumSettingsCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("Not part of this version", "Ikke med i denne versjonen"))
-                        .font(.system(size: 16.5, weight: .medium))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                    Text(tr("Your account is allowed to test. Garmin only lets a personal key be used in your own private app, so the test is only in the internal test version of ATHLTH.",
-                            "Kontoen din har lov til å teste. Garmin tillater en personlig nøkkel bare i din egen, private app, så testen finnes bare i den interne testversjonen av ATHLTH."))
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHTheme.mutedText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-            }
-        }
+        // Without the private test everyone sees the same, admins included.
+        comingSoon
         #endif
     }
 

@@ -24,6 +24,8 @@ Activity history is bounded to 30 days and 500 records. Some wellness response
 fields require real-device verification; missing values are shown as missing.
 No claim that Garmin HRV is equivalent to HealthKit HRV.
 
+release/v3.4.2 is meant for external testers, so the option is not allowed there.
+
 ## Business connection (future)
 User taps Connect Garmin, then authenticates and consents on Garmin's official
 OAuth page. The approved ATHLTH backend must exchange the authorization code,

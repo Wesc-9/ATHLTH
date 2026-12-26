@@ -1,5 +1,13 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-26 — 3.4.1)
-- Current active development: `release/v3.4.1`, marketing version 3.4.1, build 178. All new code, fixes, tests and release workflow changes belong exclusively here.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-26 — 3.4.2)
+- Current active development: `release/v3.4.2`, marketing version 3.4.2, build 179. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.4.2 is meant for external TestFlight groups. The private Garmin test must stay out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
+- 3.4.1 build 178 was uploaded to Apple (internal-only, with the private Garmin test, TestFlight run 51983171732) after all required tests passed. It is frozen at `92cd4f1a7a0169210246229feb1281d957c414e1`, the uploaded commit, in `release/v3.4.1`, `locked/v3.4.1` and `backup/v3.4.1-locked`. Never move or modify these refs.
+- 2026-12-26: The owner asked for 3.4.2 without Garmin, to share externally. Upload to TestFlight only through the ordinary release gates, with no exceptions from the tests.
+
+---
+
+# FROZEN: ATHLTH 3.4.1 (2026-12-26)
+- Development of 3.4.1 took place in `release/v3.4.1`, marketing version 3.4.1, build 178. Frozen; no further changes here.
 - 3.4.0 build 177 was uploaded to Apple (internal-only, TestFlight run 51863000095) with a user-authorized one-time exception without the acceptance tests. The full test suite has not passed on that code; run it on 3.4.1. It is frozen at `8893b7125458c27633c59e85faff42b29d0e2e94`, the uploaded commit, in `release/v3.4.0`, `locked/v3.4.0` and `backup/v3.4.0-locked`. Never move or modify these refs.
 - No inherited TestFlight exceptions. Do not upload 3.4.1 without new explicit user authorization and the ordinary release gates.
 

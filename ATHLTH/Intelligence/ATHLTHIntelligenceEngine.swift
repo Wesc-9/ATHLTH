@@ -365,7 +365,18 @@ enum ATHLTHIntelligenceEngine {
         return .unavailable
     }
 
+    /// The screen tests use fixed content and never ask a model. Even asking
+    /// whether one is available starts the model services in the simulator.
+    private static var isScreenTest: Bool {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.arguments.contains("--athlth-compatibility-preview")
+        #else
+        false
+        #endif
+    }
+
     static var isLocalAvailable: Bool {
+        guard !isScreenTest else { return false }
         guard UserDefaults.standard.object(forKey: "athlth.intelligence.localEnabled.v1") as? Bool != false else { return false }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
@@ -376,6 +387,7 @@ enum ATHLTHIntelligenceEngine {
     }
 
     static var isCloudAvailable: Bool {
+        guard !isScreenTest else { return false }
         guard ATHLTHNetworkAvailability.permitsNetworkAttempt else { return false }
         guard UserDefaults.standard.object(forKey: "athlth.intelligence.pccEnabled.v1") as? Bool != false else { return false }
         #if canImport(FoundationModels)

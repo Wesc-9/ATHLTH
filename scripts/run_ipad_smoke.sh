@@ -423,7 +423,13 @@ for FLOW in workout plan; do
   for STAGE in intake generating preview; do
     COACH_ARGS=(--athlth-compatibility-preview "--athlth-coach-stage=$STAGE")
     if [ "$FLOW" = "plan" ]; then COACH_ARGS+=(--athlth-coach-plan); fi
-    COACH_OUTPUT=$(simctl_bounded "launch iPad Coach $FLOW $STAGE" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth "${COACH_ARGS[@]}" 2>&1)
+    COACH_OUTPUT=$(simctl_bounded "launch iPad Coach $FLOW $STAGE" 65 launch --terminate-running-process "$UDID" com.wesc9.athlth "${COACH_ARGS[@]}" 2>&1) || {
+      # The output is captured, so a stalled launch was silent. Show it, and what kept the Mac busy.
+      result=$?
+      echo "$COACH_OUTPUT"
+      ps -Ao pcpu,pid,etime,comm -r | head -n 20
+      exit "$result"
+    }
     echo "$COACH_OUTPUT"
     COACH_PID=$(echo "$COACH_OUTPUT" | awk -F': ' '/com\.wesc9\.athlth:/ {print $2}')
     sleep 5
