@@ -3843,8 +3843,8 @@ struct WorkoutTemplateDetailView: View {
                                 .font(.subheadline.weight(.semibold))
                             if entry.tags.contains("hyrox") {
                                 Text(tr(
-                                    "HYROX loads vary by division. Confirm race load before starting.",
-                                    "HYROX-belastning varierer med klasse. Kontroller konkurransevekten før start."
+                                    "Race loads vary by division. Confirm the load before starting.",
+                                    "Belastningen varierer med klasse. Kontroller konkurransevekten før start."
                                 ))
                                 .font(.caption)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -4140,7 +4140,7 @@ extension WorkoutTemplateCatalogEntry {
                         "C3000000-0000-0000-0000-000000000001"
                 )!,
                 slug: "hyrox-full-race-simulation",
-                title: "HYROX Full Race Simulation",
+                title: "Hybrid Race Simulation",
                 summary:
                     ATHLTHLocalization.choose(english: "Full race-order simulation with eight 1 km runs and all eight stations.", norwegian: "Full simulering i konkurranserekkefølge med åtte løp på 1 km og alle åtte stasjonene."),
                 category: "hybrid",
@@ -4151,10 +4151,8 @@ extension WorkoutTemplateCatalogEntry {
                     "hybrid",
                     "race-simulation"
                 ],
-                sourceLabel:
-                    "HYROX official race format",
-                sourceURL:
-                    "https://hyrox.com/the-fitness-race/",
+                sourceLabel: "ATHLTH",
+                sourceURL: nil,
                 blocks: hyroxFullBlocks,
                 sortOrder: 10
             ),
@@ -4164,7 +4162,7 @@ extension WorkoutTemplateCatalogEntry {
                         "C3000000-0000-0000-0000-000000000002"
                 )!,
                 slug: "hyrox-half-simulation",
-                title: "HYROX Half Simulation",
+                title: "Hybrid Race Half Simulation",
                 summary:
                     ATHLTHLocalization.choose(english: "Shorter race-order session with 500 m runs and reduced station volume.", norwegian: "Kortere økt i konkurranserekkefølge med løp på 500 m og mindre mengde på stasjonene."),
                 category: "hybrid",
@@ -4175,10 +4173,8 @@ extension WorkoutTemplateCatalogEntry {
                     "hybrid",
                     "simulation"
                 ],
-                sourceLabel:
-                    "ATHLTH adaptation of HYROX race format",
-                sourceURL:
-                    "https://hyrox.com/the-fitness-race/",
+                sourceLabel: "ATHLTH",
+                sourceURL: nil,
                 blocks: hyroxHalfBlocks,
                 sortOrder: 20
             ),
@@ -4188,16 +4184,15 @@ extension WorkoutTemplateCatalogEntry {
                         "C3000000-0000-0000-0000-000000000003"
                 )!,
                 slug: "hyrox-pft",
-                title: "HYROX PFT",
+                title: "Hybrid Fitness Test",
                 summary:
-                    ATHLTHLocalization.choose(english: "Official HYROX Physical Fitness Test performed for time.", norwegian: "Den offisielle HYROX Physical Fitness Test på tid."),
+                    ATHLTHLocalization.choose(english: "A timed test of running and functional stations.", norwegian: "En test på tid med løp og funksjonelle stasjoner."),
                 category: "hybrid",
                 difficulty: ATHLTHLocalization.choose(english: "All levels", norwegian: "Alle nivåer"),
                 estimatedDurationMinutes: 35,
                 tags: ["hyrox", "pft", "fitness-test"],
-                sourceLabel: "HYROX PFT",
-                sourceURL:
-                    "https://register.hyrox.com/event/hyrox-pft---new-york/",
+                sourceLabel: "ATHLTH",
+                sourceURL: nil,
                 blocks: hyroxPFTBlocks,
                 sortOrder: 30
             )
@@ -4380,7 +4375,7 @@ extension WorkoutTemplateCatalogEntry {
                 durationSeconds: nil,
                 targetWeightKilograms: nil,
                 loadNote:
-                    "6 kg / 4 kg as specified by the HYROX PFT",
+                    "6 kg / 4 kg as specified for the hybrid fitness test",
                 notes: nil
             )
         ]

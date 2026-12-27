@@ -5140,143 +5140,135 @@ struct SessionEditorView: View {
             Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            ATHLTHPlanSurface {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Øktdetaljer").font(.headline)
-                    TextField("Navn på treningsøkten", text: $directSetupName)
-                        .textFieldStyle(.plain)
-                        .font(.body)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .frame(minHeight: 44)
-                        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.18), lineWidth: 0.8)
-                                .allowsHitTesting(false)
-                        }
-                    // The picker range changes only at minute boundaries, not on
-                    // every unrelated store notification or keystroke.
-                    TimelineView(.everyMinute) { context in
-                        DatePicker("Dato og klokkeslett", selection: $scheduledTime,
-                                   in: context.date..., displayedComponents: [.date, .hourAndMinute])
-                    }
-                    Text("Dere godkjenner økten før trening. Vennen kan foreslå et annet tidspunkt.")
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-            }
+            ATHLTHSessionDetailsCard(name: $directSetupName, scheduledTime: $scheduledTime)
             participants
-            ATHLTHPlanSurface {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Oppsett av økten").font(.headline)
-                    choiceRow(ATHLTHLocalization.choose(english: "Send a finished workout", norwegian: "Send ferdig økt"), subtitle: ATHLTHLocalization.choose(english: "You set it up. Your friend approves.", norwegian: "Du setter opp. Vennen godkjenner."),
-                              icon: "doc.text", selected: !allowInviteeExercises) {
+            ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "How it is built", norwegian: "Oppsett av økten")) {
+                HStack(spacing: 8) {
+                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Send a finished workout", norwegian: "Send ferdig økt"),
+                                    subtitle: ATHLTHLocalization.choose(english: "You set it up. Your friend approves.", norwegian: "Du setter opp. Vennen godkjenner."),
+                                    icon: "doc.text", selected: !allowInviteeExercises) {
                         allowInviteeExercises = false
                     }
-                    choiceRow(ATHLTHLocalization.choose(english: "Build one together", norwegian: "Lag en sammen"), subtitle: ATHLTHLocalization.choose(english: "You can both add and change exercises.", norwegian: "Begge kan legge til og endre øvelser."),
-                              icon: "person.2", selected: allowInviteeExercises) {
+                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Build one together", norwegian: "Lag en sammen"),
+                                    subtitle: ATHLTHLocalization.choose(english: "You can both add and change exercises.", norwegian: "Begge kan legge til og endre øvelser."),
+                                    icon: "person.2", selected: allowInviteeExercises) {
                         allowInviteeExercises = true
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
 
         @ViewBuilder
         private var executionCards: some View {
-            ATHLTHPlanSurface {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Gjennomføring").font(.headline)
-                    choiceRow(ATHLTHLocalization.choose(english: "In person", norwegian: "Fysisk sammen"), subtitle: ATHLTHLocalization.choose(english: "You meet at the same place.", norwegian: "Dere møtes på samme sted."),
-                              icon: "person.2.fill", selected: physicalMeetup) {
+            ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "How you train", norwegian: "Gjennomføring")) {
+                HStack(spacing: 8) {
+                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "In person", norwegian: "Fysisk sammen"),
+                                    subtitle: ATHLTHLocalization.choose(english: "You meet at the same place.", norwegian: "Dere møtes på samme sted."),
+                                    icon: "person.2.fill", selected: physicalMeetup) {
                         physicalMeetup = true
                     }
-                    choiceRow(ATHLTHLocalization.choose(english: "Separately", norwegian: "Hver for dere"), subtitle: ATHLTHLocalization.choose(english: "Same workout, different places.", norwegian: "Samme økt, hvert deres sted."),
-                              icon: "network", selected: !physicalMeetup) {
+                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Separately", norwegian: "Hver for dere"),
+                                    subtitle: ATHLTHLocalization.choose(english: "Same workout, different places.", norwegian: "Samme økt, hvert deres sted."),
+                                    icon: "network", selected: !physicalMeetup) {
                         physicalMeetup = false
                     }
-                    Divider().padding(.vertical, 2)
-                    Text("Treningsmiljø")
-                        .font(.subheadline.weight(.semibold))
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(spacing: 8) { environmentChoices }
-                    } else {
-                        HStack(spacing: 8) { environmentChoices }
-                    }
-                    if physicalMeetup {
-                        Divider()
-                        HStack(alignment: .center, spacing: 8) {
-                            Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Spacer(minLength: 4)
-                            if meetingPoint != nil {
-                                Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
-                                    meetingPoint = nil
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                .frame(minHeight: 44)
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("athlth-direct-remove-training-place")
-                            }
-                        }
-                        Button(action: onChooseMeetingPoint) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "mappin.and.ellipse")
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
-                                        english: "Address, gym, sports venue or hotel",
-                                        norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
-                                    ))
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    if let meetingPoint, meetingPoint.address != meetingPoint.name {
-                                        Text(meetingPoint.address)
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    }
-                                }
-                                Spacer(minLength: 4)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("athlth-direct-training-place")
-                        if meetingPoint != nil {
-                            TextField("Oppmøtebeskrivelse (valgfritt)", text: meetingInstructions, axis: .vertical)
-                                .font(.subheadline)
-                                .lineLimit(1...3)
-                                .padding(10)
-                                .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
-                                            in: RoundedRectangle(cornerRadius: 12))
-                        }
-                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Text(ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(.top, 2)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: 8) { environmentChoices }
+                } else {
+                    HStack(spacing: 8) { environmentChoices }
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if physicalMeetup {
+                    Divider()
+                    meetingPlaceRows
                 }
             }
-            HStack(spacing: 6) {
-                Label("Påminn meg", systemImage: "bell")
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            HStack(spacing: 10) {
+                Image(systemName: "bell")
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+                Text(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer()
-                Picker("Påminn meg", selection: $reminderMinutesBefore) {
-                    Text("Av").tag(0)
-                    Text("15 min før").tag(15)
-                    Text("30 min før").tag(30)
-                    Text("1 time før").tag(60)
-                    Text("2 timer før").tag(120)
+                Picker(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"), selection: $reminderMinutesBefore) {
+                    Text(ATHLTHLocalization.choose(english: "Off", norwegian: "Av")).tag(0)
+                    Text(ATHLTHLocalization.choose(english: "15 min before", norwegian: "15 min før")).tag(15)
+                    Text(ATHLTHLocalization.choose(english: "30 min before", norwegian: "30 min før")).tag(30)
+                    Text(ATHLTHLocalization.choose(english: "1 hour before", norwegian: "1 time før")).tag(60)
+                    Text(ATHLTHLocalization.choose(english: "2 hours before", norwegian: "2 timer før")).tag(120)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .font(.caption)
-                .frame(minHeight: 44)
+                .tint(ATHLTHPlanDesign.accentInk)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 56)
+            .background(ATHLTHPlanDesign.surface,
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: .black.opacity(0.07), radius: 16, y: 8)
+        }
+
+        @ViewBuilder
+        private var meetingPlaceRows: some View {
+            HStack(alignment: .center, spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer(minLength: 4)
+                if meetingPoint != nil {
+                    Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
+                        meetingPoint = nil
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minHeight: 44)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-direct-remove-training-place")
+                }
+            }
+            Button(action: onChooseMeetingPoint) {
+                HStack(spacing: 10) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
+                            english: "Address, gym, sports venue or hotel",
+                            norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        if let meetingPoint, meetingPoint.address != meetingPoint.name {
+                            Text(meetingPoint.address)
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-direct-training-place")
+            if meetingPoint != nil {
+                TextField("Oppmøtebeskrivelse (valgfritt)", text: meetingInstructions, axis: .vertical)
+                    .font(.subheadline)
+                    .lineLimit(1...3)
+                    .padding(10)
+                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
+                                in: RoundedRectangle(cornerRadius: 12))
+            }
         }
 
         private var wideSetup: some View {
@@ -5356,69 +5348,9 @@ struct SessionEditorView: View {
             }
         }
 
-        private func choiceRow(_ title: String, subtitle: String, icon: String,
-                               selected: Bool, action: @escaping () -> Void) -> some View {
-            Button(action: action) {
-                HStack(spacing: 11) {
-                    Image(systemName: icon)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 34)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk)
-                        .accessibilityHidden(true)
-                }
-                .padding(10)
-                .frame(minHeight: 54)
-                .background(selected ? ATHLTHPlanDesign.selectedSurface : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 13))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(ATHLTHPlanDesign.accent.opacity(selected ? 0.55 : 0.16), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? [.isSelected] : [])
-        }
-
         private func environmentTile(_ title: String, icon: String,
                                      selected: Bool, action: @escaping () -> Void) -> some View {
-            Button(action: action) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon).accessibilityHidden(true)
-                    Text(title).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .accessibilityHidden(true)
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(selected ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.secondaryInk)
-                .padding(10)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(selected ? ATHLTHPlanDesign.selectedSurface : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(ATHLTHPlanDesign.accent.opacity(selected ? 0.55 : 0.16), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? [.isSelected] : [])
+            ATHLTHSetupTile(title: title, icon: icon, selected: selected, action: action)
         }
 
         private var directTrainTogetherContinueButton: some View {
@@ -5426,11 +5358,16 @@ struct SessionEditorView: View {
                 guard scheduledTime > Date() else { return }
                 onContinue()
             } label: {
-                Label("Velg øktinnhold", systemImage: "arrow.right")
+                Label(ATHLTHLocalization.choose(english: "Choose the workout", norwegian: "Velg øktinnhold"), systemImage: "arrow.right")
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHSetupStyle.midnightFill,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .opacity(scheduledTime > Date() ? 1 : 0.45)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 4)
             .disabled(scheduledTime <= Date())
         }
     }
@@ -6694,55 +6631,40 @@ struct SessionEditorView: View {
     /// Exactly the same surface, heading and recipient-row component as
     /// Challenge creation when launched directly from a friend's profile.
     private var lockedTrainingPartnerCard: some View {
-        ATHLTHPlanSurface {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 9) {
-                    Capsule()
-                        .fill(ATHLTHPlanDesign.accent)
-                        .frame(width: 3, height: 20)
-                    Image(systemName: "person.2.fill")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(ATHLTHPlanDesign.accent)
-                    Text(ATHLTHLocalization.choose(
-                        english: "Participants", norwegian: "Deltakere"
-                    ))
-                    .font(.system(size: 23, weight: .regular, design: .serif))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Spacer(minLength: 0)
-                }
+        ATHLTHSetupSection(title: ATHLTHLocalization.choose(
+            english: "Participants", norwegian: "Deltakere"
+        )) {
+            ATHLTHMeParticipantRow()
 
-                ATHLTHMeParticipantRow()
+            ATHLTHDirectParticipantRow(
+                recipient: social.trainingPartners.first {
+                    $0.userID == selectedPartnerID
+                },
+                fallbackTitle: ATHLTHLocalization.choose(
+                    english: "Selected training partner",
+                    norwegian: "Valgt treningspartner"
+                ),
+                subtitle: ATHLTHLocalization.choose(
+                    english: "Direct training invitation · one recipient",
+                    norwegian: "Direkte treningsinvitasjon · én mottaker"
+                ),
+                onChange: partnerCanChange
+                    ? { withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine.toggle() } } : nil
+            )
 
-                ATHLTHDirectParticipantRow(
-                    recipient: social.trainingPartners.first {
-                        $0.userID == selectedPartnerID
-                    },
-                    fallbackTitle: ATHLTHLocalization.choose(
-                        english: "Selected training partner",
-                        norwegian: "Valgt treningspartner"
-                    ),
-                    subtitle: ATHLTHLocalization.choose(
-                        english: "Direct training invitation · one recipient",
-                        norwegian: "Direkte treningsinvitasjon · én mottaker"
-                    ),
-                    onChange: partnerCanChange
-                        ? { withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine.toggle() } } : nil
-                )
-
-                if showsPartnerLine && partnerCanChange {
-                    ATHLTHCompetitionFriendPicker(
-                        friends: social.trainingPartners,
-                        recentRivals: [],
-                        chosenIDs: selectedPartnerID.map { [$0] } ?? [],
-                        single: true,
-                        limit: 1,
-                        emptyText: ATHLTHLocalization.choose(
-                            english: "Only people who follow you back can be invited to a workout.",
-                            norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
-                    ) { friend in
-                        selectedPartnerID = friend.userID
-                        withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine = false }
-                    }
+            if showsPartnerLine && partnerCanChange {
+                ATHLTHCompetitionFriendPicker(
+                    friends: social.trainingPartners,
+                    recentRivals: [],
+                    chosenIDs: selectedPartnerID.map { [$0] } ?? [],
+                    single: true,
+                    limit: 1,
+                    emptyText: ATHLTHLocalization.choose(
+                        english: "Only people who follow you back can be invited to a workout.",
+                        norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
+                ) { friend in
+                    selectedPartnerID = friend.userID
+                    withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine = false }
                 }
             }
         }

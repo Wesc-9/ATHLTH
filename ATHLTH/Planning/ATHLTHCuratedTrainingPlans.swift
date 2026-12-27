@@ -234,7 +234,7 @@ enum ATHLTHCuratedTrainingPlans {
                  tags: ["trail", "hills", "terrain", "terreng", "bakker"]),
 
             plan(21, "hyrox-first-event",
-                 "HYROX-Style · First Event", "HYROX-inspirert · første konkurranse",
+                 "Hybrid Race · First Event", "Hybridløp · første konkurranse",
                  "Four weekly sessions mixing aerobic work, strength and station technique.",
                  "Fire økter med utholdenhet, styrke og teknikk på konkurransestasjoner.",
                  category: "hybrid", goal: "Build hybrid race readiness",
@@ -244,7 +244,7 @@ enum ATHLTHCuratedTrainingPlans {
                  tags: ["hyrox", "hybrid", "stations", "competition"]),
 
             plan(22, "hyrox-competitive-build",
-                 "HYROX-Style · Performance", "HYROX-inspirert · prestasjon",
+                 "Hybrid Race · Performance", "Hybridløp · prestasjon",
                  "Twelve weeks combining intervals, station endurance and strength for experienced athletes.",
                  "Tolv uker med intervaller, stasjonsarbeid og styrke for erfarne utøvere.",
                  category: "competition", goal: "Develop hybrid race performance",

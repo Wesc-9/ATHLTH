@@ -15571,12 +15571,12 @@
         }
       }
     },
-    "Prepare for a race, HYROX, ride or custom event.": {
+    "Prepare for a race, hybrid event, ride or custom event.": {
       "localizations": {
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Forbered deg til løp, HYROX, sykkelritt eller et egendefinert arrangement."
+            "value": "Forbered deg til løp, hybridløp, sykkelritt eller et egendefinert arrangement."
           }
         }
       }

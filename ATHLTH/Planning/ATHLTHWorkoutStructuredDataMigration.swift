@@ -9,7 +9,8 @@ enum ATHLTHWorkoutStructuredDataMigration {
         var block = source
         if block.sourceLoadAlternativesKilograms == nil,
            let loadNote = block.loadNote,
-           loadNote == "6 kg / 4 kg as specified by the HYROX PFT" {
+           ["6 kg / 4 kg as specified by the HYROX PFT", // saved before the rename
+            "6 kg / 4 kg as specified for the hybrid fitness test"].contains(loadNote) {
             // Two race specifications, not a personal target weight.
             block.sourceLoadAlternativesKilograms = [6, 4]
         }
