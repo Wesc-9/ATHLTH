@@ -2087,6 +2087,9 @@ struct ATHLTHTournamentCreator: View {
                     return reorderMeasure(source, before: item.id)
                 }
             }
+            if competitionSettings.race.routeID != nil {
+                sharedRouteCard
+            }
             if let time = competitionTotalTime {
                 HStack(spacing: 10) {
                     Image(systemName: "clock")
@@ -2516,6 +2519,39 @@ struct ATHLTHTournamentCreator: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    /// The shared route is not a scored exercise, but it has to be visible
+    /// among the choices so it can be checked, changed and removed.
+    private var sharedRouteCard: some View {
+        HStack(spacing: 10) {
+            ATHLTHWorkoutMovementArtwork(entry: nil,
+                symbol: "point.topleft.down.curvedto.point.bottomright.up", size: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(competitionSettings.race.routeName)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(ATHLTHLocalization.choose(english: "Shared running route · gives no points", norwegian: "Felles løperute · gir ikke poeng"))
+                    .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                Button(ATHLTHLocalization.choose(english: "Change route", norwegian: "Bytt rute"), systemImage: "arrow.left.arrow.right") {
+                    addingRouteMeasure = false
+                    showingDuelRoute = true
+                }
+                Button(ATHLTHLocalization.choose(english: "Remove route", norwegian: "Fjern rute"), systemImage: "minus.circle", role: .destructive) {
+                    competitionSettings.race.routeID = nil
+                    competitionSettings.race.routeName = ""
+                }
+            } label: {
+                Image(systemName: "ellipsis").foregroundStyle(ATHLTHArenaV3Style.gold)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Route options", norwegian: "Valg for ruten"))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .athlthWorkoutMovementSurface()
     }
 
     private func sharedRunningRouteMenu(canAddExercise: Bool) -> some View {
