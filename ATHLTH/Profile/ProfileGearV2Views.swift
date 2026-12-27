@@ -174,7 +174,7 @@ enum ProfileGearShoeColor: CaseIterable {
 
     private var components: (Double, Double, Double) {
         switch self {
-        case .black: return (0.19, 0.20, 0.22)
+        case .black: return (0.23, 0.24, 0.26)
         case .white: return (0.97, 0.975, 0.985)
         case .gray: return (0.60, 0.62, 0.65)
         case .silver: return (0.81, 0.83, 0.86)
@@ -195,34 +195,22 @@ enum ProfileGearShoeColor: CaseIterable {
         }
     }
 
-    var upper: Color {
+    var tint: Color {
         Color(red: components.0, green: components.1, blue: components.2)
-    }
-
-    /// Dark laces on light shoes, white on the rest.
-    var laces: Color {
-        let (red, green, blue) = components
-        return 0.299 * red + 0.587 * green + 0.114 * blue > 0.7
-            ? Color(red: 0.16, green: 0.20, blue: 0.29)
-            : Color(red: 0.93, green: 0.95, blue: 0.97)
     }
 }
 
-/// The running shoe: sole and details stay as drawn, while the upper and the
-/// laces follow the shoe's colour.
+/// The running shoe in one colour: a shaded grey drawing tinted with the
+/// shoe's colour, and a few highlights on top.
 struct ProfileGearShoeArtwork: View {
-    static let layerNames = [
-        "GearShoeSole", "GearShoeUpper", "GearShoeDetail", "GearShoeLaces"
-    ]
+    static let layerNames = ["GearShoeBody", "GearShoeShine"]
 
     let color: ProfileGearShoeColor
 
     var body: some View {
         ZStack {
-            layer(Self.layerNames[0])
-            layer(Self.layerNames[1]).colorMultiply(color.upper)
-            layer(Self.layerNames[2])
-            layer(Self.layerNames[3]).colorMultiply(color.laces)
+            layer(Self.layerNames[0]).colorMultiply(color.tint)
+            layer(Self.layerNames[1])
         }
     }
 
