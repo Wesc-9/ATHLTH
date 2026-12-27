@@ -2736,7 +2736,6 @@ struct ProfileGearEditorView: View {
     }
 
     @ViewBuilder
-    @ViewBuilder
     private var preview: some View {
         if let imageData,
            let image = UIImage(data: imageData) {
