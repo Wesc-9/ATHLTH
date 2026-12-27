@@ -31,7 +31,7 @@ struct ATHLTHSharePayload: Identifiable {
     }
 
     static func profile(owner: UUID, name: String, link: ATHLTHProfileLink) -> Self {
-        .init(owner: owner, title: ATHLTHLocalization.choose(english: "Scan to open the profile", norwegian: "Skann for å åpne profilen"),
+        .init(owner: owner, title: "@ ATHLTH training app",
               value: name, icon: "person.crop.circle", kindLabel: ATHLTHLocalization.choose(english: "Profile", norwegian: "Profil"),
               trophy: nil, link: link.url, text: "ATHLTH · " + name + "\n" + link.url.absoluteString)
     }
@@ -206,10 +206,10 @@ private struct ATHLTHShareArtwork: View {
             Text(payload.value).font(.system(size: 34, weight: .semibold)).tracking(-0.6)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: 308)
-            Text(payload.title).font(.system(size: 16, weight: .medium)).opacity(0.8)
+            Text(payload.title).font(.system(size: 12, weight: .medium)).tracking(1.2).opacity(0.72)
                 .lineLimit(1).minimumScaleFactor(0.65)
                 .frame(maxWidth: 308)
-                .padding(.top, 5)
+                .padding(.top, 8)
         }
     }
 }
@@ -382,37 +382,38 @@ struct ATHLTHShareView: View {
     }
 
     private var optionsCard: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 14) {
             friendStrip
             if !payload.friendsOnly {
                 separator
-                ATHLTHShareBackgroundTiles(options: [.transparent, .photo, .midnight, .ivory], selection: background,
-                    photo: photo?.preview, photoLoading: photoLoading, onChoose: choose)
-                    .padding(.vertical, 4)
+                backgroundChoices
                 separator
-                ATHLTHShareInkButtons(ink: $ink, background: background)
+                ATHLTHShareInkButtons(ink: $ink, background: background, onDark: true)
             }
         }
-        .padding(14)
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8).allowsHitTesting(false)
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.22), ATHLTHShareStyle.midnight],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
         }
     }
 
     /// Friends first: it is the only place where the content can be opened.
     private var friendStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Send to a friend", "Send til en venn"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tr("Send to a friend", "Send til en venn").uppercased())
+                .font(.caption2.weight(.semibold))
+                .tracking(1.8)
+                .foregroundStyle(ATHLTHShareStyle.ivory.opacity(0.55))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(friends.prefix(12)) { person in
                         Button { friend = .init(person: person) } label: {
                             friendLabel(person.resolvedName.split(separator: " ").first.map(String.init) ?? person.resolvedName) {
                                 SocialAvatar(profile: person, size: 46)
+                                    .overlay { Circle().strokeBorder(ATHLTHShareStyle.champagne, lineWidth: 1) }
                             }
                         }
                         .buttonStyle(.plain)
@@ -421,10 +422,11 @@ struct ATHLTHShareView: View {
                     Button { friend = .init(person: nil) } label: {
                         friendLabel(friends.isEmpty ? tr("Choose", "Velg") : tr("Search", "Søk")) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(ATHLTHShareStyle.champagne)
                                 .frame(width: 46, height: 46)
-                                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                                .background(Color.white.opacity(0.06), in: Circle())
+                                .overlay { Circle().strokeBorder(ATHLTHShareStyle.champagne.opacity(0.6), lineWidth: 1) }
                         }
                     }
                     .buttonStyle(.plain)
@@ -440,7 +442,7 @@ struct ATHLTHShareView: View {
             picture()
             Text(name)
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .foregroundStyle(ATHLTHShareStyle.ivory.opacity(0.85))
                 .lineLimit(1)
                 .frame(width: 56)
         }
@@ -448,7 +450,99 @@ struct ATHLTHShareView: View {
     }
 
     private var separator: some View {
-        Rectangle().fill(ATHLTHPlanDesign.outline.opacity(0.7)).frame(height: 0.7)
+        Rectangle().fill(Color.white.opacity(0.09)).frame(height: 0.7)
+    }
+
+    /// Each choice is a small copy of the finished share.
+    private var backgroundChoices: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ForEach([ATHLTHWorkoutShareBackground.transparent, .photo, .midnight, .ivory]) { option in
+                backgroundChoice(option)
+            }
+        }
+    }
+
+    private func backgroundChoice(_ option: ATHLTHWorkoutShareBackground) -> some View {
+        let active = background == option
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let name: String
+        switch option {
+        case .transparent: name = tr("Clear", "Klar")
+        case .photo: name = tr("Photo", "Bilde")
+        default: name = option.title
+        }
+        return Button { choose(option) } label: {
+            VStack(spacing: 8) {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 112)
+                    .overlay { miniature(option) }
+                    .clipShape(shape)
+                    .overlay {
+                        shape.strokeBorder(active ? ATHLTHShareStyle.champagne : Color.white.opacity(0.12),
+                                           lineWidth: active ? 1.8 : 0.8)
+                    }
+                    .shadow(color: .black.opacity(active ? 0.45 : 0), radius: 8, y: 6)
+                    .offset(y: active ? -3 : 0)
+                Text(name.uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1)
+                    .foregroundStyle(active ? ATHLTHShareStyle.champagne : ATHLTHShareStyle.ivory.opacity(0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(option == .photo && photoLoading)
+        .animation(.easeOut(duration: 0.18), value: active)
+        .accessibilityLabel(option.title)
+        .accessibilityAddTraits(active ? [.isSelected] : [])
+        .accessibilityIdentifier("athlth-share-background-" + option.rawValue)
+    }
+
+    @ViewBuilder private func miniature(_ option: ATHLTHWorkoutShareBackground) -> some View {
+        if option == .photo && (photo == nil || photoLoading) {
+            ZStack {
+                Color.white.opacity(0.05)
+                if photoLoading {
+                    ProgressView().tint(ATHLTHShareStyle.champagne)
+                } else {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.system(size: 21, weight: .light))
+                        .foregroundStyle(ATHLTHShareStyle.champagne)
+                }
+            }
+        } else {
+            let other: ATHLTHWorkoutShareInk = ink == .light ? .midnight : .light
+            let shown = ink.isReadable(on: option) ? ink : other
+            GeometryReader { geometry in
+                let factor = max(0.01, geometry.size.width / 360)
+                let height = geometry.size.height / factor
+                ATHLTHShareArtwork(payload: payload, ink: shown, background: option, photo: photo?.preview,
+                                   height: height, code: code)
+                    .environment(\.dynamicTypeSize, .large)
+                    .scaleEffect(factor)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+            .background {
+                if option == .transparent {
+                    ATHLTHWorkoutSharePreviewMat(lightInk: shown == .light, side: 7).equatable()
+                }
+            }
+            .overlay {
+                // Tapping the chosen photo picks another one.
+                if option == .photo && background == .photo {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(.black.opacity(0.45), in: Circle())
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private func choose(_ option: ATHLTHWorkoutShareBackground) {

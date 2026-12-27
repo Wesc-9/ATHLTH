@@ -50,24 +50,22 @@ struct ATHLTHSharePhoto: Sendable {
     }
 }
 
+/// Two round samples of the text colour, with a ring around the chosen one.
 struct ATHLTHShareInkButtons: View {
     @Binding var ink: ATHLTHWorkoutShareInk
     let background: ATHLTHWorkoutShareBackground
+    var onDark = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 14) {
             Text(ATHLTHLocalization.choose(english: "Text color", norwegian: "Skriftfarge").uppercased())
                 .font(.caption2.weight(.semibold))
-                .tracking(1.6)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .tracking(1.8)
+                .foregroundStyle(onDark ? ATHLTHShareStyle.ivory.opacity(0.55) : ATHLTHPlanDesign.secondaryInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                ForEach(ATHLTHWorkoutShareInk.allCases) { button($0) }
-            }
-            .padding(3)
-            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.7), in: Capsule())
+            ForEach(ATHLTHWorkoutShareInk.allCases) { button($0) }
         }
     }
 
@@ -75,26 +73,24 @@ struct ATHLTHShareInkButtons: View {
         let available = option.isReadable(on: background)
         let active = ink == option
         return Button { ink = option } label: {
-            HStack(spacing: 7) {
-                Circle().fill(option.color)
-                    .overlay { Circle().strokeBorder(ATHLTHShareStyle.champagne, lineWidth: 1) }
-                    .frame(width: 14, height: 14)
-                Text(option.title)
-                    .font(.footnote.weight(active ? .semibold : .medium))
-                    .foregroundStyle(active ? ATHLTHShareStyle.ivory : ATHLTHPlanDesign.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 34)
-            .background(active ? ATHLTHShareStyle.midnight : Color.clear, in: Capsule())
-            .frame(minHeight: 40)
-            .contentShape(Capsule())
+            Text("Aa")
+                .font(.system(size: 16, weight: .semibold, design: .serif))
+                .foregroundStyle(option == .light ? ATHLTHWorkoutShareInk.midnight.color : .white)
+                .frame(width: 36, height: 36)
+                .background(option.color, in: Circle())
+                .overlay {
+                    Circle().strokeBorder(onDark ? Color.white.opacity(0.18) : Color.black.opacity(0.14), lineWidth: 0.8)
+                }
+                .padding(4)
+                .overlay { Circle().strokeBorder(active ? ATHLTHShareStyle.champagne : .clear, lineWidth: 1.5) }
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(!available)
-        .opacity(available ? 1 : 0.35)
+        .opacity(available ? 1 : 0.3)
+        .accessibilityLabel(option.title)
         .accessibilityAddTraits(active ? [.isSelected] : [])
+        .accessibilityIdentifier("athlth-share-ink-" + option.rawValue)
     }
 }
 
