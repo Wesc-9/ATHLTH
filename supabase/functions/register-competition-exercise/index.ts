@@ -6,6 +6,10 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 // canonical name from an authoritative source, never from client input.
 // Native manifest generated from ExerciseLibraryStore.nativeSeeds.
 const native: Record<string,string> = {
+  "stair-running": "Stair Running",
+  "stair-walking": "Stair Walking",
+  "hill-running": "Uphill Running",
+  "hill-walking": "Uphill Walking",
   "pogo-jumps": "Pogo Jumps",
   "drop-jump": "Drop Jump",
   "standing-broad-jump": "Standing Broad Jump",
