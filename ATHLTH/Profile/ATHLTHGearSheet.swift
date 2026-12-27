@@ -130,7 +130,9 @@ struct ATHLTHGearSheet: View {
 
     private func thumb(_ item: ProfileGearItem) -> some View {
         let details = gear.details(for: item)
-        return ProfileGearThumb(item: item, brand: details?.brand, model: details?.model)
+        return ProfileGearThumb(
+            item: item, brand: details?.brand, model: details?.model,
+            color: details?.colorName)
     }
 
     private var actions: some View {

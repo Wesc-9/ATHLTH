@@ -1565,7 +1565,8 @@ struct ProfileGearManagerView: View {
             ProfileGearThumb(
                 item: item,
                 brand: details?.brand,
-                model: details?.model
+                model: details?.model,
+                color: details?.colorName
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -1668,6 +1669,7 @@ struct ProfileGearThumb: View {
     let item: ProfileGearItem
     var brand: String? = nil
     var model: String? = nil
+    var color: String? = nil
 
     var body: some View {
         ZStack {
@@ -1713,6 +1715,7 @@ struct ProfileGearThumb: View {
             category: item.category,
             brand: brand ?? "",
             model: model ?? item.name,
+            color: color ?? "",
             size: 45
         )
     }
@@ -2507,7 +2510,8 @@ struct ProfileGearEditorView: View {
         HStack(spacing: 7) {
             if let model, !value.isEmpty {
                 ProfileGearCatalogThumbnail(
-                    category: category, brand: detailDraft.brand, model: model, size: 27)
+                    category: category, brand: detailDraft.brand, model: model,
+                    color: detailDraft.colorName, size: 27)
             }
             Text(value.isEmpty ? tr("Choose", "Velg") : value)
                 .lineLimit(2)
@@ -2766,6 +2770,7 @@ struct ProfileGearEditorView: View {
             category: category,
             brand: detailDraft.brand,
             model: detailDraft.model.isEmpty ? name : detailDraft.model,
+            color: detailDraft.colorName,
             symbolSize: 54
         )
         .frame(width: 164, height: 164)

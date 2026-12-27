@@ -45,10 +45,22 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         XCTAssertEqual(kind("Apple Watch Ultra 4"), .ruggedWatch)
     }
 
+    func testTheDrawnShoeFollowsTheChosenColor() {
+        XCTAssertEqual(ProfileGearShoeColor.resolve("Red"), .red)
+        XCTAssertEqual(ProfileGearShoeColor.resolve("Mørkeblå"), .navy)
+        XCTAssertEqual(ProfileGearShoeColor.resolve("lyseblå"), .blue)
+        XCTAssertEqual(ProfileGearShoeColor.resolve("Gull"), .gold)
+        XCTAssertEqual(ProfileGearShoeColor.resolve("Black/White"), .black)
+        XCTAssertEqual(ProfileGearShoeColor.resolve("svart med rødt"), .black)
+        XCTAssertEqual(ProfileGearShoeColor.resolve(""), .navy)
+        XCTAssertEqual(ProfileGearShoeColor.resolve("Volt"), .navy)
+    }
+
     func testEveryDrawingIsInTheApp() {
         for kind in ProfileGearCatalogVisualKind.allCases {
-            guard let name = kind.imageName else { continue }
-            XCTAssertNotNil(UIImage(named: name, in: Bundle(for: ProfileGearStore.self), with: nil), name)
+            for name in kind.imageNames {
+                XCTAssertNotNil(UIImage(named: name, in: Bundle(for: ProfileGearStore.self), with: nil), name)
+            }
         }
     }
 

@@ -98,10 +98,19 @@ enum ProfileGearCatalogVisualKind: CaseIterable {
         }
     }
 
-    /// Nil when there is no drawing and a symbol is shown instead.
+    /// The pictures needed for this kind.
+    var imageNames: [String] {
+        switch self {
+        case .runningShoe: return ProfileGearShoeArtwork.layerNames
+        default: return imageName.map { [$0] } ?? []
+        }
+    }
+
+    /// The single drawing. Nil for shoes, which are drawn in layers, and for
+    /// kinds that only have a symbol.
     var imageName: String? {
         switch self {
-        case .runningShoe: return "GearShoe"
+        case .runningShoe: return nil
         case .watch: return "GearWatchSquare"
         case .ruggedWatch: return "GearWatchRugged"
         case .roundWatch: return "GearWatchRound"
@@ -114,15 +123,131 @@ enum ProfileGearCatalogVisualKind: CaseIterable {
     }
 }
 
+/// The colours of a drawn shoe, read from the chosen or typed colour name.
+enum ProfileGearShoeColor: CaseIterable {
+    case black, white, gray, silver, midnight, starlight, blue, navy
+    case red, green, pink, purple, beige, brown, gold, orange, yellow, clear
+
+    private var names: [String] {
+        switch self {
+        case .black: return ["black", "svart", "sort"]
+        case .white: return ["white", "hvit"]
+        case .gray: return ["gray", "grey", "grå"]
+        case .silver: return ["silver", "sølv"]
+        case .midnight: return ["midnight", "midnatt"]
+        case .starlight: return ["starlight", "stjerneskinn"]
+        case .blue: return ["blue", "blå"]
+        case .navy: return ["navy", "mørkeblå"]
+        case .red: return ["red", "rød"]
+        case .green: return ["green", "grønn"]
+        case .pink: return ["pink", "rosa"]
+        case .purple: return ["purple", "lilla"]
+        case .beige: return ["beige"]
+        case .brown: return ["brown", "brun"]
+        case .gold: return ["gold", "gull"]
+        case .orange: return ["orange", "oransje"]
+        case .yellow: return ["yellow", "gul"]
+        case .clear: return ["transparent", "gjennomsiktig"]
+        }
+    }
+
+    /// The first colour mentioned wins, so "Black/White" is a black shoe.
+    /// Navy, the drawing's own colour, stands in for an unknown name.
+    static func resolve(_ value: String) -> Self {
+        let words = value.lowercased().split { !$0.isLetter }
+        for word in words {
+            var best: (color: Self, start: Int, length: Int)?
+            for color in allCases {
+                for name in color.names {
+                    guard let range = word.range(of: name) else { continue }
+                    let start = word.distance(from: word.startIndex, to: range.lowerBound)
+                    if best == nil || start < best!.start ||
+                        (start == best!.start && name.count > best!.length) {
+                        best = (color, start, name.count)
+                    }
+                }
+            }
+            if let best { return best.color }
+        }
+        return .navy
+    }
+
+    private var components: (Double, Double, Double) {
+        switch self {
+        case .black: return (0.19, 0.20, 0.22)
+        case .white: return (0.97, 0.975, 0.985)
+        case .gray: return (0.60, 0.62, 0.65)
+        case .silver: return (0.81, 0.83, 0.86)
+        case .midnight: return (0.16, 0.20, 0.29)
+        case .starlight: return (0.95, 0.91, 0.84)
+        case .blue: return (0.20, 0.47, 0.86)
+        case .navy: return (0.25, 0.34, 0.53)
+        case .red: return (0.84, 0.18, 0.19)
+        case .green: return (0.20, 0.57, 0.38)
+        case .pink: return (0.96, 0.52, 0.68)
+        case .purple: return (0.52, 0.37, 0.76)
+        case .beige: return (0.85, 0.76, 0.62)
+        case .brown: return (0.52, 0.36, 0.25)
+        case .gold: return (0.85, 0.70, 0.40)
+        case .orange: return (0.97, 0.49, 0.16)
+        case .yellow: return (0.98, 0.83, 0.22)
+        case .clear: return (0.86, 0.89, 0.92)
+        }
+    }
+
+    var upper: Color {
+        Color(red: components.0, green: components.1, blue: components.2)
+    }
+
+    /// Dark laces on light shoes, white on the rest.
+    var laces: Color {
+        let (red, green, blue) = components
+        return 0.299 * red + 0.587 * green + 0.114 * blue > 0.7
+            ? Color(red: 0.16, green: 0.20, blue: 0.29)
+            : Color(red: 0.93, green: 0.95, blue: 0.97)
+    }
+}
+
+/// The running shoe: sole and details stay as drawn, while the upper and the
+/// laces follow the shoe's colour.
+struct ProfileGearShoeArtwork: View {
+    static let layerNames = [
+        "GearShoeSole", "GearShoeUpper", "GearShoeDetail", "GearShoeLaces"
+    ]
+
+    let color: ProfileGearShoeColor
+
+    var body: some View {
+        ZStack {
+            layer(Self.layerNames[0])
+            layer(Self.layerNames[1]).colorMultiply(color.upper)
+            layer(Self.layerNames[2])
+            layer(Self.layerNames[3]).colorMultiply(color.laces)
+        }
+    }
+
+    private func layer(_ name: String) -> some View {
+        Image(name)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+    }
+}
+
 /// The drawing for a product, or the category symbol when there is none.
 struct ProfileGearArtwork: View {
     let category: ProfileGearCategory
     var brand: String = ""
     var model: String = ""
+    /// Only the shoe drawing changes with the colour.
+    var color: String = ""
     var symbolSize: CGFloat = 18
 
     var body: some View {
-        if let imageName = ProfileGearCatalogVisualKind.resolve(
+        if category == .shoes {
+            ProfileGearShoeArtwork(color: .resolve(color))
+                .accessibilityHidden(true)
+        } else if let imageName = ProfileGearCatalogVisualKind.resolve(
             category: category, brand: brand, model: model
         ).imageName {
             Image(imageName)
@@ -140,6 +265,7 @@ struct ProfileGearCatalogThumbnail: View {
     let category: ProfileGearCategory
     let brand: String
     let model: String
+    var color: String = ""
     var size: CGFloat = 36
 
     var body: some View {
@@ -147,6 +273,7 @@ struct ProfileGearCatalogThumbnail: View {
             category: category,
             brand: brand,
             model: model,
+            color: color,
             symbolSize: size * 0.45
         )
         .padding(size * 0.06)
@@ -181,6 +308,7 @@ struct ProfileGearProductMark: View {
     let item: ProfileGearItem
     var brand: String? = nil
     var model: String? = nil
+    var color: String? = nil
     var size: CGFloat = 24
 
     var body: some View {
@@ -188,6 +316,7 @@ struct ProfileGearProductMark: View {
             category: item.category,
             brand: brand ?? "",
             model: model ?? item.name,
+            color: color ?? "",
             symbolSize: size
         )
         .frame(width: size * 2, height: size * 2)
@@ -374,6 +503,7 @@ struct ProfileGearCategoryIcon: View {
 /// The product picture, or its category symbol when there is none.
 struct ProfileGearThumbnail: View {
     let item: ProfileGearItem
+    var color: String? = nil
 
     var body: some View {
         ZStack {
@@ -395,7 +525,7 @@ struct ProfileGearThumbnail: View {
     }
 
     private var drawing: some View {
-        ProfileGearArtwork(category: item.category, model: item.name)
+        ProfileGearArtwork(category: item.category, model: item.name, color: color ?? "")
             .padding(1)
     }
 }
@@ -403,10 +533,11 @@ struct ProfileGearThumbnail: View {
 /// The gear tile on the profile.
 struct ProfileGearTile: View {
     let item: ProfileGearItem
+    var color: String? = nil
 
     var body: some View {
         HStack(spacing: 5) {
-            ProfileGearThumbnail(item: item)
+            ProfileGearThumbnail(item: item, color: color)
                 .frame(width: 34, height: 36)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -546,7 +677,7 @@ struct WorkoutGearSelectionCard: View {
     @ViewBuilder
     private func slotLabel(_ slot: ATHLTHWorkoutGearSlot) -> some View {
         if let item = slot.chosen.first {
-            ProfileGearTile(item: item)
+            ProfileGearTile(item: item, color: gear.details(for: item)?.colorName)
                 .contentShape(Rectangle())
         } else {
             ATHLTHGearEmptyTile(category: slot.category)
@@ -661,6 +792,7 @@ struct ProfileGearDetailView: View {
                                     item: currentItem,
                                     brand: detail?.brand,
                                     model: detail?.model,
+                                    color: detail?.colorName,
                                     size: 36
                                 )
                             }
@@ -670,6 +802,7 @@ struct ProfileGearDetailView: View {
                             item: currentItem,
                             brand: detail?.brand,
                             model: detail?.model,
+                            color: detail?.colorName,
                             size: 36
                         )
                     }

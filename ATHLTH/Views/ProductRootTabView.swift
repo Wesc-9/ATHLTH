@@ -9051,7 +9051,7 @@ private struct ATHLTHProfileContentView: View, Equatable {
                         featuredGear
                     ) { item in
                         Button { openedGear = item.category } label: {
-                            ProfileGearTile(item: item)
+                            ProfileGearTile(item: item, color: gear.details(for: item)?.colorName)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
