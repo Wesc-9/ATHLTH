@@ -1952,6 +1952,51 @@ private struct CommunityGroupInviteParams: Encodable {
     }
 }
 
+/// A pending request for a member to take over a Club.
+struct CommunityClubOwnerOffer: Decodable, Hashable, Sendable {
+    let groupID: UUID
+    let fromUser: UUID
+    let toUser: UUID
+    let expiresAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case groupID = "group_id"
+        case fromUser = "from_user"
+        case toUser = "to_user"
+        case expiresAt = "expires_at"
+    }
+}
+
+private struct CommunityClubOwnerOfferParams: Encodable {
+    let groupID: UUID
+    let newOwner: UUID
+    let stay: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case groupID = "p_group_id"
+        case newOwner = "p_new_owner"
+        case stay = "p_stay"
+    }
+}
+
+private struct CommunityClubOwnerAnswerParams: Encodable {
+    let groupID: UUID
+    let accept: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case groupID = "p_group_id"
+        case accept = "p_accept"
+    }
+}
+
+private struct CommunityClubOwnerCancelParams: Encodable {
+    let groupID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case groupID = "p_group_id"
+    }
+}
+
 private struct CommunityGroupInviteResponseParams: Encodable {
     let groupID: UUID
     let accept: Bool
@@ -2022,6 +2067,7 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var ownJoinRequests: [CommunityGroupJoinRequestRecord] = []
     @Published private(set) var ownInvites: [CommunityGroupInviteRecord] = []
     @Published private(set) var notificationPreferencesByGroup: [UUID: CommunityGroupNotificationPreferenceRecord] = [:]
+    @Published private(set) var ownerOffersByGroup: [UUID: CommunityClubOwnerOffer] = [:]
     @Published private(set) var eventRSVPsByGroup: [UUID: [CommunityGroupEventRSVPRecord]] = [:]
     @Published private(set) var leaderboardByGroup: [UUID: [CommunityGroupEngagementLeaderboardEntry]] = [:]
     private var leaderboardOwners: [UUID: UUID] = [:]
@@ -2657,6 +2703,7 @@ final class CommunityGroupStore: ObservableObject {
             ownJoinRequests = []
             ownInvites = []
             notificationPreferencesByGroup = [:]
+            ownerOffersByGroup = [:]
             announcementReactionsByGroup = [:]
             leaderboardByGroup = [:]
             leaderboardOwners = [:]
@@ -4577,10 +4624,64 @@ final class CommunityGroupStore: ObservableObject {
         _ = await requestJoin(group)
     }
 
-    func leave(_ group: CommunityGroupRecord) async {
+    /// Quiet on failure: a Club page must not raise an alert over this lookup.
+    func loadOwnerOffer(_ groupID: UUID) async {
+        guard let account = currentUserID else { return }
+        let rows: [CommunityClubOwnerOffer]? = try? await client
+            .from("community_group_owner_offers").select()
+            .eq("group_id", value: groupID)
+            .execute().value
+        guard let rows, !Task.isCancelled, currentUserID == account else { return }
+        ownerOffersByGroup[groupID] = rows.first { $0.expiresAt > Date() }
+    }
+
+    func offerOwnership(_ groupID: UUID, to newOwner: UUID, stay: Bool) async -> Bool {
+        do {
+            try await client.rpc("athlth_offer_club_ownership",
+                params: CommunityClubOwnerOfferParams(groupID: groupID, newOwner: newOwner, stay: stay))
+                .execute()
+            await loadOwnerOffer(groupID)
+            return true
+        } catch {
+            reportError(error)
+            return false
+        }
+    }
+
+    func answerOwnershipOffer(_ groupID: UUID, accept: Bool) async -> Bool {
+        do {
+            try await client.rpc("athlth_answer_club_ownership",
+                params: CommunityClubOwnerAnswerParams(groupID: groupID, accept: accept))
+                .execute()
+            ownerOffersByGroup[groupID] = nil
+            await refresh(force: true)
+            await loadHubClubMembers(groupID)
+            return true
+        } catch {
+            reportError(error)
+            await loadOwnerOffer(groupID)
+            return false
+        }
+    }
+
+    func cancelOwnershipOffer(_ groupID: UUID) async -> Bool {
+        do {
+            try await client.rpc("athlth_cancel_club_ownership",
+                params: CommunityClubOwnerCancelParams(groupID: groupID))
+                .execute()
+            ownerOffersByGroup[groupID] = nil
+            return true
+        } catch {
+            reportError(error)
+            return false
+        }
+    }
+
+    @discardableResult
+    func leave(_ group: CommunityGroupRecord) async -> Bool {
         guard let userID = currentUserID,
               !isOwner(of: group)
-        else { return }
+        else { return false }
 
         do {
             try await client
@@ -4604,8 +4705,10 @@ final class CommunityGroupStore: ObservableObject {
             eventRSVPsByGroup[group.id] = nil
             notificationPreferencesByGroup[group.id] = nil
             await ATHLTHClubReminders.cancel(owner: userID, group: group.id)
+            return true
         } catch {
             reportError(error)
+            return false
         }
     }
 
@@ -5405,6 +5508,7 @@ struct CommunityGroupDetailView: View {
     @State private var showingCreateEvent = false
     @State private var showingCreateChallenge = false
     @State private var showingCreateCompetition = false
+    @State private var clubExit: ATHLTHClubExit.Request?
     @State private var showingCreateWeeklyChallenge = false
     @State private var dismissedEmptyWeeklyChallenge = false
     @State private var showingGroupSettings = false
@@ -5526,6 +5630,8 @@ struct CommunityGroupDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .tint(clubForest)
+        .athlthClubExitSheet($clubExit)
+        .athlthClosesWhenClubExits(group.id)
         .sheet(isPresented: $showingCreateEvent, onDismiss: { calendarEventStart = nil }) {
             CommunityGroupEventCreateView(
                 group: currentGroup, initialStart: calendarEventStart
@@ -5819,7 +5925,7 @@ struct CommunityGroupDetailView: View {
                 clubInformationRow("calendar", title: ATHLTHLocalization.choose(english: "Founded", norwegian: "Stiftet"),
                     value: currentGroup.createdAt.formatted(date: .long, time: .omitted))
                 Divider()
-                clubInformationRow("person.crop.circle", title: ATHLTHLocalization.choose(english: "Founder", norwegian: "Stifter"), value: founderName)
+                clubInformationRow("person.crop.circle", title: ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier"), value: founderName)
                 Divider()
                 clubInformationRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"), value: members.count.formatted())
                 if !currentGroup.locationName.isEmpty {
@@ -6099,6 +6205,17 @@ struct CommunityGroupDetailView: View {
                             }
                             Button(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"),
                                    systemImage: "bell") { showingNotificationSettings = true }
+                            Divider()
+                            Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
+                                   systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                                clubExit = .init(club: currentGroup, mode: .leave)
+                            }
+                            if groups.isOwner(of: currentGroup) {
+                                Button(ATHLTHLocalization.choose(english: "Delete club", norwegian: "Slett klubben"),
+                                       systemImage: "trash", role: .destructive) {
+                                    clubExit = .init(club: currentGroup, mode: .delete)
+                                }
+                            }
                         } label: { headerCircleButton(icon: "ellipsis") }
                         .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
                     }
@@ -6253,6 +6370,7 @@ struct CommunityGroupDetailView: View {
 
     private var overview: some View {
         LazyVStack(alignment: .leading, spacing: 16) {
+            ATHLTHClubOwnershipCard(club: currentGroup)
             if nextGroupEvent != nil || referenceSecondaryChallenge != nil {
                 referenceComingUpSection
             }
@@ -6322,6 +6440,7 @@ struct CommunityGroupDetailView: View {
                 clubLeaderboardCard
             }
         }
+        .task(id: group.id) { await groups.loadOwnerOffer(group.id) }
     }
 
     @ViewBuilder
@@ -10264,8 +10383,7 @@ struct CommunityGroupSettingsView: View {
     @State private var selectedFeaturedChallengeID: UUID?
     @State private var selectedThemeKey: String
     @State private var saving = false
-    @State private var deleting = false
-    @State private var showingDeleteConfirmation = false
+    @State private var clubExit: ATHLTHClubExit.Request?
 
     init(group: CommunityGroupRecord) {
         self.group = group
@@ -10639,63 +10757,9 @@ struct CommunityGroupSettingsView: View {
             } message: {
                 Text(saveError ?? "")
             }
-            .confirmationDialog(
-                ATHLTHLocalization.format(
-                    english:
-                        "Delete %@?",
-                    norwegian:
-                        "Slette %@?",
-                    currentGroup.name
-                ),
-                isPresented:
-                    $showingDeleteConfirmation,
-                titleVisibility:
-                    .visible
-            ) {
-                Button(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Delete Club",
-                        norwegian:
-                            "Slett klubben"
-                    ),
-                    role: .destructive
-                ) {
-                    Task {
-                        deleting = true
-                        let deleted =
-                            await groups
-                                .deleteGroup(
-                                    currentGroup
-                                )
-                        deleting = false
-
-                        if deleted {
-                            dismiss()
-                        }
-                    }
-                }
-
-                Button(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Cancel",
-                        norwegian:
-                            "Avbryt"
-                    ),
-                    role: .cancel
-                ) {}
-            } message: {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "This cannot be undone. All Club content will be permanently removed.",
-                        norwegian:
-                            "Dette kan ikke angres. Alt innhold i klubben blir slettet permanent."
-                    )
-                )
-            }
+            .athlthClubExitSheet($clubExit)
         }
+        .athlthClosesWhenClubExits(group.id)
     }
 
     private var canSave: Bool {
@@ -10703,8 +10767,7 @@ struct CommunityGroupSettingsView: View {
             in:
                 .whitespacesAndNewlines
         ).count >= 2 &&
-        !saving &&
-        !deleting
+        !saving
     }
 
     private var compactMediaCard:
@@ -11675,8 +11738,7 @@ struct CommunityGroupSettingsView: View {
         Button(
             role: .destructive
         ) {
-            showingDeleteConfirmation =
-                true
+            clubExit = .init(club: currentGroup, mode: .delete)
         } label: {
             HStack(spacing: 10) {
                 Image(
@@ -11716,7 +11778,7 @@ struct CommunityGroupSettingsView: View {
         }
         .buttonStyle(.plain)
         .disabled(
-            saving || deleting
+            saving
         )
     }
 
@@ -12384,7 +12446,7 @@ struct CommunityGroupMembersView: View {
 
     @State private var showingInvite = false
     @State private var showingNotificationOptions = false
-    @State private var showingLeaveConfirmation = false
+    @State private var clubExit: ATHLTHClubExit.Request?
     @State private var memberPendingRemoval: UUID?
 
     private var sortedMembers:
@@ -12448,9 +12510,9 @@ struct CommunityGroupMembersView: View {
                     )
                 }
 
-                if !groups.isOwner(of: currentGroup) {
+                if groups.isMember(of: currentGroup) || groups.isOwner(of: currentGroup) {
                     Button(role: .destructive) {
-                        showingLeaveConfirmation = true
+                        clubExit = .init(club: currentGroup, mode: .leave)
                     } label: {
                         Label(
                             ATHLTHLocalization.choose(
@@ -12502,23 +12564,8 @@ struct CommunityGroupMembersView: View {
                 group: currentGroup
             )
         }
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: "Leave this Club?",
-                norwegian: "Forlate klubben?"
-            ),
-            isPresented: $showingLeaveConfirmation
-        ) {
-            Button(
-                ATHLTHLocalization.choose(
-                    english: "Leave Club",
-                    norwegian: "Forlat klubben"
-                ),
-                role: .destructive
-            ) {
-                Task { await groups.leave(currentGroup) }
-            }
-        }
+        .athlthClubExitSheet($clubExit)
+        .athlthClosesWhenClubExits(group.id, enabled: !embedded)
         .confirmationDialog(
             ATHLTHLocalization.choose(
                 english: "Remove this person from the Club?",

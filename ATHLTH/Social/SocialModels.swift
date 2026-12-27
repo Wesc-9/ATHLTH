@@ -670,6 +670,14 @@ struct SocialInboxEvent: Identifiable, Codable, Hashable {
         case "mention":
             return "Du ble nevnt"
 
+        case "group_update" where entityType == "community_group_ownership":
+            switch title {
+            case "Club ownership offer": return "Tilbud om å bli klubbeier"
+            case "Club ownership accepted": return "Eierskapet er godtatt"
+            case "Club ownership declined": return "Eierskapet ble avslått"
+            default: return title
+            }
+
         case "group_update":
             let suffix = " update"
             if title.hasSuffix(suffix) {
@@ -891,6 +899,13 @@ struct SocialInboxEvent: Identifiable, Codable, Hashable {
                     of: " mentioned you in ",
                     with: " nevnte deg i "
                 )
+
+        case "group_update" where entityType == "community_group_ownership":
+            return message
+                .replacingOccurrences(of: ": open the Club to accept or decline.",
+                                      with: ": åpne klubben for å godta eller avslå.")
+                .replacingOccurrences(of: ": you are still the owner.", with: ": du er fortsatt eier.")
+                .replacingOccurrences(of: " has a new owner.", with: " har fått ny eier.")
 
         case "group_message",
              "group_update":

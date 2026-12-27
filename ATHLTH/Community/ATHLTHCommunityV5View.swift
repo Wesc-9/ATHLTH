@@ -1430,7 +1430,7 @@ struct ATHLTHClubsHubView: View {
     @State private var notice: String?
     @State private var searchLoading = false
     @State private var searchExpanded = false
-    @State private var leavingClub: CommunityGroupRecord?
+    @State private var clubExit: ATHLTHClubExit.Request?
     @State private var notificationClub: CommunityGroupRecord?
     @State private var settingsClub: CommunityGroupRecord?
     @State private var membersClub: CommunityGroupRecord?
@@ -1669,17 +1669,7 @@ struct ATHLTHClubsHubView: View {
         .navigationDestination(item: $eventsClub) { club in
             CommunityGroupDetailView(group: club, initialTab: .events)
         }
-        .confirmationDialog(tr("Leave club?", "Forlate klubben?"), isPresented: Binding(
-            get: { leavingClub != nil }, set: { if !$0 { leavingClub = nil } }
-        ), titleVisibility: .visible) {
-            if let club = leavingClub {
-                Button(tr("Leave club", "Forlat klubb"), role: .destructive) {
-                    leavingClub = nil
-                    Task { await groups.leave(club) }
-                }
-            }
-            Button(tr("Cancel", "Avbryt"), role: .cancel) { leavingClub = nil }
-        }
+        .athlthClubExitSheet($clubExit)
         .sheet(isPresented: $showingAdministration) {
             NavigationStack {
                 administrationPage
@@ -1728,7 +1718,7 @@ struct ATHLTHClubsHubView: View {
         }
         .onChange(of: session.profile.userID) { _, _ in
             query = ""; place = ""; interest = .all; discovery = false; searchExpanded = false
-            leavingClub = nil; notificationClub = nil; settingsClub = nil; membersClub = nil; captainClub = nil; matchClub = nil; eventsClub = nil
+            clubExit = nil; notificationClub = nil; settingsClub = nil; membersClub = nil; captainClub = nil; matchClub = nil; eventsClub = nil
             pinnedClubID = nil; preferredInterest = .all
             distances = [:]; locationNotice = nil; adminRequests = []
             busyGroup = nil; requestError = nil; loadingRequests = false
@@ -2147,9 +2137,12 @@ struct ATHLTHClubsHubView: View {
             Button(tr("Members", "Medlemmer"), systemImage: "person.2") { membersClub = club }
             Button(tr("Coaches", "Trenere"), systemImage: "shield") { captainClub = club }
             Button(tr("Notifications", "Varslinger"), systemImage: "bell") { notificationClub = club }
-            if club.creatorID != session.profile.userID {
-                Button(role: .destructive) { leavingClub = club } label: {
-                    Label(tr("Leave club", "Forlat klubb"), systemImage: "rectangle.portrait.and.arrow.right")
+            Button(role: .destructive) { clubExit = .init(club: club, mode: .leave) } label: {
+                Label(tr("Leave club", "Forlat klubben"), systemImage: "rectangle.portrait.and.arrow.right")
+            }
+            if club.creatorID == session.profile.userID {
+                Button(role: .destructive) { clubExit = .init(club: club, mode: .delete) } label: {
+                    Label(tr("Delete club", "Slett klubben"), systemImage: "trash")
                 }
             }
         } label: {
