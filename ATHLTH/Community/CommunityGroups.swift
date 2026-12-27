@@ -129,7 +129,7 @@ enum CommunityImageCropTarget:
         case .clubImage:
             return ATHLTHLocalization.choose(
                 english: "Adjust Club image",
-                norwegian: "Juster Club-bilde"
+                norwegian: "Juster klubbilde"
             )
         case .wideCover:
             return ATHLTHLocalization.choose(
@@ -5951,17 +5951,15 @@ struct CommunityGroupDetailView: View {
             if groups.pendingInvite(
                 for: currentGroup.id
             ) != nil {
-                Text("You have a group invitation")
+                Text(ATHLTHLocalization.choose(english: "You have a club invitation", norwegian: "Du er invitert til klubben"))
                     .font(.headline)
-                Text(
-                    "Accept the invitation to unlock chat, events and challenges."
-                )
+                Text(ATHLTHLocalization.choose(english: "Accept the invitation to unlock chat, events and challenges.", norwegian: "Godta invitasjonen for å få tilgang til chat, arrangementer og utfordringer."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 3)
 
                 HStack(spacing: 10) {
-                    Button("Decline") {
+                    Button(ATHLTHLocalization.choose(english: "Decline", norwegian: "Avslå")) {
                         Task {
                             _ = await groups.respondToInvite(
                                 groupID: currentGroup.id,
@@ -5972,7 +5970,7 @@ struct CommunityGroupDetailView: View {
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity)
 
-                    Button("Join Group") {
+                    Button(ATHLTHLocalization.choose(english: "Join club", norwegian: "Bli med i klubben")) {
                         Task {
                             _ = await groups.respondToInvite(
                                 groupID: currentGroup.id,
@@ -5989,27 +5987,23 @@ struct CommunityGroupDetailView: View {
                 for: currentGroup.id
             ) != nil {
                 Label(
-                    "Membership request pending",
+                    ATHLTHLocalization.choose(english: "Membership request pending", norwegian: "Forespørselen venter på svar"),
                     systemImage: "clock.fill"
                 )
                 .font(.headline)
 
-                Text(
-                    "An Owner or Admin can approve your request."
-                )
+                Text(ATHLTHLocalization.choose(english: "An Owner or Admin can approve your request.", norwegian: "En eier eller admin kan godkjenne forespørselen."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 4)
             } else if currentGroup.joinMode == "invite_only" {
                 Label(
-                    "Invitation required",
+                    ATHLTHLocalization.choose(english: "Invitation required", norwegian: "Krever invitasjon"),
                     systemImage: "envelope.badge"
                 )
                 .font(.headline)
 
-                Text(
-                    "This group only accepts members who have been invited by an Owner or Admin."
-                )
+                Text(ATHLTHLocalization.choose(english: "This club only accepts members who have been invited by an Owner or Admin.", norwegian: "Klubben tar bare imot medlemmer som er invitert av en eier eller admin."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 4)
@@ -6065,6 +6059,10 @@ struct CommunityGroupDetailView: View {
             }
 
             ATHLTHClubHeroShade()
+            LinearGradient(colors: [.clear, .clear, clubForest.opacity(0.62)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             VStack {
                 HStack(spacing: 10) {
@@ -6259,6 +6257,7 @@ struct CommunityGroupDetailView: View {
                 referenceComingUpSection
             }
             clubPlanningRow
+            clubMembersStrip
 
             if let challenge = featuredClubChallenge {
                 referenceClubChallengeCard(challenge)
@@ -6322,6 +6321,52 @@ struct CommunityGroupDetailView: View {
             if !groups.leaderboard(in: group.id).isEmpty {
                 clubLeaderboardCard
             }
+        }
+    }
+
+    @ViewBuilder
+    private var clubMembersStrip: some View {
+        let members = groups.members(in: group.id)
+        if !members.isEmpty {
+            let profiles = members.compactMap { groups.profileCard(for: $0.userID) }
+            HStack(spacing: 12) {
+                NavigationLink {
+                    CommunityGroupMembersView(group: currentGroup)
+                } label: {
+                    HStack(spacing: 12) {
+                        HStack(spacing: -10) {
+                            ForEach(Array(profiles.prefix(5)), id: \.userID) { profile in
+                                CommunityGroupProfileAvatar(profile: profile, size: 34)
+                                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"))
+                                .font(.system(.headline, design: .serif))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(memberCountText)
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if groups.canManage(currentGroup) {
+                    Button { showingHubInvite = true } label: {
+                        Label(ATHLTHLocalization.choose(english: "Invite", norwegian: "Inviter"), systemImage: "person.badge.plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 13)
+                            .frame(minHeight: 36)
+                            .background(clubForest, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(14)
+            .athlthPlanCard()
         }
     }
 
@@ -6395,11 +6440,6 @@ struct CommunityGroupDetailView: View {
                         subtitle: ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
                 }.buttonStyle(.plain)
                 Divider()
-                Button { selectTab(.events) } label: {
-                    clubResourceRow("calendar", title: ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet"),
-                        subtitle: ATHLTHLocalization.choose(english: "Calendar, events and challenges", norwegian: "Kalender, arrangementer og utfordringer"))
-                }.buttonStyle(.plain)
-                Divider()
                 NavigationLink {
                     ScrollView {
                         clubMatches
@@ -6414,10 +6454,6 @@ struct CommunityGroupDetailView: View {
                 } label: {
                     clubResourceRow("shield.lefthalf.filled", title: ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"),
                         subtitle: ATHLTHLocalization.choose(english: "Fixtures, tournaments and statistics", norwegian: "Oppgjør, turneringer og statistikk"))
-                }.buttonStyle(.plain)
-                Divider()
-                NavigationLink { CommunityGroupMembersView(group: currentGroup) } label: {
-                    clubResourceRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"), subtitle: nil)
                 }.buttonStyle(.plain)
                 Divider()
                 NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
@@ -6456,18 +6492,20 @@ struct CommunityGroupDetailView: View {
             .font(.subheadline)
             .padding(12)
             .background(clubMint, in: RoundedRectangle(cornerRadius: 14))
-            Button { postReferenceClubUpdate() } label: {
-                Group {
-                    if postingUpdate { ProgressView().tint(.white) }
-                    else { Image(systemName: "arrow.up").font(.headline) }
-                }
-                .foregroundStyle(.white)
-                .frame(width: 46, height: 46)
-                .background(clubForest, in: Circle())
-            }.buttonStyle(.plain)
-            .disabled(updateDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      updateDraft.count > 1200 || postingUpdate)
-            .accessibilityLabel(ATHLTHLocalization.choose(english: "Publish post", norwegian: "Publiser innlegg"))
+            if postingUpdate || !updateDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button { postReferenceClubUpdate() } label: {
+                    Group {
+                        if postingUpdate { ProgressView().tint(.white) }
+                        else { Image(systemName: "arrow.up").font(.headline) }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 46, height: 46)
+                    .background(clubForest, in: Circle())
+                }.buttonStyle(.plain)
+                .disabled(updateDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          updateDraft.count > 1200 || postingUpdate)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Publish post", norwegian: "Publiser innlegg"))
+            }
         }.padding(12).athlthPlanCard()
     }
 
@@ -6507,248 +6545,48 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var referenceEmptyChallengeCard:
-        some View {
-        let canCreate =
-            groups.canPublishUpdates(
-                currentGroup
-            )
-
-        return Button {
-            if canCreate {
-                showingCreateWeeklyChallenge = true
-            }
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    clubEmerald
-                                        .opacity(0.92),
-                                    clubLeaf.opacity(0.88)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-
-                    Image(
-                        systemName:
-                            "trophy.fill"
-                    )
-                    .font(
-                        .system(
-                            size: 25,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(.white)
-                }
-                .frame(width: 58, height: 58)
-                .shadow(
-                    color:
-                        clubEmerald
-                            .opacity(0.20),
-                    radius: 10,
-                    y: 4
-                )
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 5
-                ) {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "WEEKLY CHALLENGE",
-                            norwegian:
-                                "WEEKLY CHALLENGE"
-                        )
-                    )
-                    .font(
-                        .system(
-                            size: 10,
-                            weight: .bold
-                        )
-                    ).minimumScaleFactor(0.8)
-                    .tracking(0.8)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-
-                    Text(
-                        canCreate
-                            ? ATHLTHLocalization
-                                .choose(
-                                    english:
-                                        "No weekly challenge selected",
-                                    norwegian:
-                                        "Ingen ukesutfordring valgt"
-                                )
-                            : ATHLTHLocalization
-                                .choose(
-                                    english:
-                                        "No active Club challenge",
-                                    norwegian:
-                                        "Ingen aktiv Club challenge"
-                                )
-                    )
-                    .font(
-                        .headline.weight(
-                            .bold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                    .lineLimit(2)
-
-                    Text(
-                        canCreate
-                            ? ATHLTHLocalization
-                                .choose(
-                                    english:
-                                        "Set a shared weekly goal such as workouts, distance or active minutes. Admins choose what is featured.",
-                                    norwegian:
-                                        "Sett et felles ukesmål for økter, distanse eller minutter. Admin velger hva som fremheves."
-                                )
-                            : ATHLTHLocalization
-                                .choose(
-                                    english:
-                                        "When an Admin chooses the next challenge, it will appear here.",
-                                    norwegian:
-                                        "Når en Admin velger neste challenge, vises den her."
-                                )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                    .lineLimit(3)
-
-                    HStack(spacing: 5) {
-                        Text(
-                            canCreate
-                                ? ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "Create weekly challenge",
-                                        norwegian:
-                                            "Opprett ukesutfordring"
-                                    )
-                                : ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "See challenges",
-                                        norwegian:
-                                            "Se challenges"
-                                    )
-                        )
-
-                        Image(
-                            systemName:
-                                "arrow.right"
-                        )
+    // Only shown to people who can publish, so it is one quiet action row.
+    private var referenceEmptyChallengeCard: some View {
+        HStack(spacing: 4) {
+            Button { showingCreateWeeklyChallenge = true } label: {
+                HStack(spacing: 13) {
+                    Image(systemName: "trophy.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(currentGroup.clubTheme.gradient, in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"))
+                            .font(.system(.headline, design: .serif))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(ATHLTHLocalization.choose(english: "Set a shared goal for the week", norwegian: "Sett et felles mål for uken"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
-                    .font(
-                        .caption.weight(
-                            .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
+                    Spacer(minLength: 4)
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(clubForest)
                 }
-
-                Spacer(minLength: 4)
-
-                Image(
-                    systemName:
-                        "chevron.right"
-                )
-                .font(.caption.bold())
-                .foregroundStyle(
-                    clubForest
-                        .opacity(0.65)
-                )
+                .contentShape(Rectangle())
             }
-            .padding(16)
-            .frame(
-                maxWidth: .infinity,
-                minHeight: 138,
-                alignment: .leading
-            )
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color.white
-                            .opacity(0.96),
-                        clubMint
-                            .opacity(0.72),
-                        ATHLTHTheme
-                            .card
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 21,
-                        style: .continuous
-                    )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: 21,
-                    style: .continuous
-                )
-                .stroke(
-                    clubEmerald
-                        .opacity(0.18),
-                    lineWidth: 0.8
-                )
-            }
-            .shadow(
-                color:
-                    clubForest
-                        .opacity(0.06),
-                radius: 12,
-                y: 5
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(!canCreate)
-        .overlay(alignment: .topTrailing) {
-            // Only owners/admins can dismiss the empty placeholder.
-            // Dismissing never deletes or changes Club challenges.
+            .buttonStyle(.plain)
             if groups.canManage(currentGroup) {
-                Button {
-                    dismissedEmptyWeeklyChallenge = true
-                } label: {
+                // Hides the placeholder only; no challenge is changed.
+                Button { dismissedEmptyWeeklyChallenge = true } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(clubForest.opacity(0.78))
-                        .frame(width: 38, height: 38)
-                        .background(
-                            Color.white.opacity(0.90),
-                            in: Circle()
-                        )
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(width: 36, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(
-                    ATHLTHLocalization.choose(
-                        english: "Hide empty weekly challenge card",
-                        norwegian: "Skjul tomt kort for ukens challenge"
-                    )
-                )
-                .padding(8)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Hide empty weekly challenge card", norwegian: "Skjul tomt kort for ukens utfordring"))
             }
         }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 12)
+        .athlthPlanCard()
     }
 
     private func referenceClubChallengeCard(
@@ -7090,7 +6928,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "No upcoming events or challenges yet.",
                             norwegian:
-                                "Ingen kommende events eller challenges ennå."
+                                "Ingen kommende arrangementer eller utfordringer ennå."
                         )
                     )
                     .font(.caption)
@@ -7434,7 +7272,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "No Club posts yet.",
                             norwegian:
-                                "Ingen Club-innlegg ennå."
+                                "Ingen klubbinnlegg ennå."
                         )
                     )
                     .font(.caption)
@@ -7631,7 +7469,7 @@ struct CommunityGroupDetailView: View {
                                     english:
                                         "Club member",
                                     norwegian:
-                                        "Club-medlem"
+                                        "Klubbmedlem"
                                 )
                         )
                         .font(
@@ -8158,7 +7996,7 @@ struct CommunityGroupDetailView: View {
                                 english:
                                     "Club member",
                                 norwegian:
-                                    "Club-medlem"
+                                    "Klubbmedlem"
                             )
                     )
                     .font(
@@ -8483,7 +8321,7 @@ struct CommunityGroupDetailView: View {
                     english:
                         "Scoring: workouts, events and challenges +5. Chat and likes +1, capped at 5 per day each.",
                     norwegian:
-                        "Poeng: økter, events og challenges +5. Chat og likes +1, maks 5 per dag hver."
+                        "Poeng: økter, arrangementer og utfordringer +5. Chat og likes +1, maks 5 per dag hver."
                 )
             )
             .font(.caption2)
@@ -8793,7 +8631,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "Message Club",
                             norwegian:
-                                "Melding til Club"
+                                "Melding til klubben"
                         ),
                     text: $messageDraft,
                     axis: .vertical
@@ -9411,7 +9249,7 @@ struct CommunityGroupDetailView: View {
                                 english:
                                     "Club Challenges",
                                 norwegian:
-                                    "Club Challenges"
+                                    "Klubbutfordringer"
                             )
                         )
                         .font(
@@ -9427,14 +9265,14 @@ struct CommunityGroupDetailView: View {
                                         english:
                                             "Run one now or schedule several challenges ahead.",
                                         norwegian:
-                                            "Kjør én nå eller planlegg flere challenges fremover."
+                                            "Kjør én nå eller planlegg flere utfordringer fremover."
                                     )
                                 : ATHLTHLocalization
                                     .choose(
                                         english:
                                             "See active and planned challenges for the Club.",
                                         norwegian:
-                                            "Se aktive og planlagte challenges for Club-en."
+                                            "Se aktive og planlagte utfordringer for klubben."
                                     )
                         )
                         .font(.caption)
@@ -9486,7 +9324,7 @@ struct CommunityGroupDetailView: View {
                                 english:
                                     "Plan a Club challenge",
                                 norwegian:
-                                    "Planlegg Club challenge"
+                                    "Planlegg klubbutfordring"
                             )
                         )
                     }
@@ -9546,7 +9384,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "No Club challenges yet",
                             norwegian:
-                                "Ingen Club challenges ennå"
+                                "Ingen klubbutfordringer ennå"
                         ),
                         systemImage:
                             "calendar.badge.plus",
@@ -9561,14 +9399,14 @@ struct CommunityGroupDetailView: View {
                                             english:
                                                 "Create one now or schedule a future challenge from a Club template.",
                                             norwegian:
-                                                "Opprett en nå eller planlegg en fremtidig challenge fra en Club-mal."
+                                                "Opprett en nå eller planlegg en fremtidig challenge fra en klubbmal."
                                         )
                                     : ATHLTHLocalization
                                         .choose(
                                             english:
                                                 "No challenges have been scheduled yet.",
                                             norwegian:
-                                                "Ingen challenges er planlagt ennå."
+                                                "Ingen utfordringer er planlagt ennå."
                                         )
                             )
                     )
@@ -9588,7 +9426,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "Challenges currently counting workouts.",
                             norwegian:
-                                "Challenges som teller økter akkurat nå."
+                                "Utfordringer som teller økter akkurat nå."
                         ),
                     icon: "bolt.fill",
                     challenges:
@@ -9609,7 +9447,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "Upcoming challenges in the Club schedule.",
                             norwegian:
-                                "Kommende challenges i Club-planen."
+                                "Kommende utfordringer i klubbplanen."
                         ),
                     icon:
                         "calendar.badge.clock",
@@ -9631,7 +9469,7 @@ struct CommunityGroupDetailView: View {
                             english:
                                 "Recently completed or cancelled challenges.",
                             norwegian:
-                                "Nylig fullførte eller avlyste challenges."
+                                "Nylig fullførte eller avlyste utfordringer."
                         ),
                     icon:
                         "clock.arrow.circlepath",
@@ -10645,7 +10483,7 @@ struct CommunityGroupSettingsView: View {
                                     english:
                                         "ATHLTH could not prepare that Club image. Try another photo.",
                                     norwegian:
-                                        "ATHLTH klarte ikke å klargjøre Club-bildet. Prøv et annet bilde."
+                                        "ATHLTH klarte ikke å klargjøre klubbildet. Prøv et annet bilde."
                                 )
                             selectedPhoto = nil
                             return
@@ -10670,7 +10508,7 @@ struct CommunityGroupSettingsView: View {
                                     english:
                                         "ATHLTH could not prepare that Club image. Try another photo.",
                                     norwegian:
-                                        "ATHLTH klarte ikke å klargjøre Club-bildet. Prøv et annet bilde."
+                                        "ATHLTH klarte ikke å klargjøre klubbildet. Prøv et annet bilde."
                                 )
                             selectedPhoto = nil
                             return
@@ -10781,7 +10619,7 @@ struct CommunityGroupSettingsView: View {
                     english:
                         "Could not save Club image",
                     norwegian:
-                        "Kunne ikke lagre Club-bildet"
+                        "Kunne ikke lagre klubbildet"
                 ),
                 isPresented: Binding(
                     get: {
@@ -10819,7 +10657,7 @@ struct CommunityGroupSettingsView: View {
                         english:
                             "Delete Club",
                         norwegian:
-                            "Slett Club"
+                            "Slett klubben"
                     ),
                     role: .destructive
                 ) {
@@ -10853,7 +10691,7 @@ struct CommunityGroupSettingsView: View {
                         english:
                             "This cannot be undone. All Club content will be permanently removed.",
                         norwegian:
-                            "Dette kan ikke angres. Alt innhold i Club-en blir slettet permanent."
+                            "Dette kan ikke angres. Alt innhold i klubben blir slettet permanent."
                     )
                 )
             }
@@ -10880,7 +10718,7 @@ struct CommunityGroupSettingsView: View {
                     english:
                         "Club identity",
                     norwegian:
-                        "Club-identitet"
+                        "Klubbidentitet"
                 ),
                 systemImage:
                     "photo.on.rectangle.angled"
@@ -11143,7 +10981,7 @@ struct CommunityGroupSettingsView: View {
                     english:
                         "Club colors",
                     norwegian:
-                        "Club-farger"
+                        "Klubbfarger"
                 ),
                 systemImage:
                     "paintpalette.fill"
@@ -11154,7 +10992,7 @@ struct CommunityGroupSettingsView: View {
                     english:
                         "Choose the color identity used across the Club.",
                     norwegian:
-                        "Velg fargeprofilen som brukes gjennom hele Club-en."
+                        "Velg fargeprofilen som brukes i hele klubben."
                 )
             )
             .font(.caption)
@@ -11299,7 +11137,7 @@ struct CommunityGroupSettingsView: View {
                         english:
                             "Club details",
                         norwegian:
-                            "Club-detaljer"
+                            "Klubbdetaljer"
                     ),
                     systemImage:
                         "pencil.line"
@@ -11385,7 +11223,7 @@ struct CommunityGroupSettingsView: View {
                         english:
                             "Change Club image",
                         norwegian:
-                            "Endre Club-bilde"
+                            "Endre klubbilde"
                     )
                 )
             }
@@ -11461,7 +11299,7 @@ struct CommunityGroupSettingsView: View {
                         english:
                             "Describe your Club",
                         norwegian:
-                            "Beskriv Club-en"
+                            "Beskriv klubben"
                     ),
                     text: $summary,
                     axis: .vertical
@@ -11517,7 +11355,7 @@ struct CommunityGroupSettingsView: View {
                     english:
                         "Club setup",
                     norwegian:
-                        "Club-oppsett"
+                        "Klubboppsett"
                 ),
                 systemImage:
                     "slider.horizontal.3"
@@ -11782,7 +11620,7 @@ struct CommunityGroupSettingsView: View {
                             english:
                                 "Events and challenges",
                             norwegian:
-                                "Events og challenges"
+                                "Events og utfordringer"
                         )
                     )
                     .font(.caption)
@@ -11851,7 +11689,7 @@ struct CommunityGroupSettingsView: View {
                         english:
                             "Delete Club",
                         norwegian:
-                            "Slett Club"
+                            "Slett klubben"
                     )
                 )
                 .font(
@@ -12076,7 +11914,7 @@ struct CommunityGroupSettingsView: View {
                     english:
                         "ATHLTH could not save the Club changes.",
                     norwegian:
-                        "ATHLTH klarte ikke å lagre Club-endringene."
+                        "ATHLTH klarte ikke å lagre klubbendringene."
                 )
         }
     }
@@ -15334,7 +15172,7 @@ private struct CommunityGroupChallengeTemplate:
             case .consistency:
                 return ATHLTHLocalization.choose(
                     english: "Club consistency",
-                    norwegian: "Club-konsistens"
+                    norwegian: "Klubbkonsistens"
                 )
             }
         }
@@ -15465,7 +15303,7 @@ private struct CommunityGroupChallengeTemplatePicker:
                             Text(
                                 ATHLTHLocalization.choose(
                                     english: "Built for Clubs",
-                                    norwegian: "Laget for Club"
+                                    norwegian: "Laget for klubben"
                                 )
                             )
                             .font(.title2.weight(.bold))
@@ -15475,7 +15313,7 @@ private struct CommunityGroupChallengeTemplatePicker:
                                     english:
                                         "These are Club-only templates focused on participation, leaderboards and shared momentum — separate from ATHLTH's general challenges.",
                                     norwegian:
-                                        "Dette er egne Club-maler for deltakelse, topplister og felles momentum – adskilt fra de generelle ATHLTH-challengene."
+                                        "Dette er egne klubbmaler for deltakelse, topplister og felles momentum – adskilt fra de generelle ATHLTH-challengene."
                                 )
                             )
                             .font(.subheadline)
@@ -15648,7 +15486,7 @@ private struct CommunityGroupChallengeTemplatePicker:
                     english:
                         "Club Challenge Templates",
                     norwegian:
-                        "Club-maler"
+                        "klubbmaler"
                 )
             )
             .navigationBarTitleDisplayMode(.inline)
@@ -15803,7 +15641,7 @@ struct CommunityGroupChallengeCreateView: View {
                                                 english:
                                                     "Choose a Club template",
                                                 norwegian:
-                                                    "Velg en Club-mal"
+                                                    "Velg en klubbmal"
                                             )
                                     )
                                     .font(
@@ -15819,7 +15657,7 @@ struct CommunityGroupChallengeCreateView: View {
                                             english:
                                                 "20 ready-made Club challenges",
                                             norwegian:
-                                                "20 ferdige Club-challenges"
+                                                "20 ferdige Club-utfordringer"
                                         )
                                     )
                                     .font(.caption)
@@ -15844,7 +15682,7 @@ struct CommunityGroupChallengeCreateView: View {
                                 english:
                                     "Club templates are separate from ATHLTH's general challenges. Selecting one fills in activity, scoring, target, duration and artwork — and everything stays editable.",
                                 norwegian:
-                                    "Club-malene er adskilt fra de generelle ATHLTH-challengene. En mal fyller inn aktivitet, poengberegning, mål, varighet og bilde – og alt kan fortsatt redigeres."
+                                    "klubbmalene er adskilt fra de generelle ATHLTH-challengene. En mal fyller inn aktivitet, poengberegning, mål, varighet og bilde – og alt kan fortsatt redigeres."
                             )
                         )
                         .font(.caption)
@@ -15855,7 +15693,7 @@ struct CommunityGroupChallengeCreateView: View {
                                 english:
                                     "Start from Club template",
                                 norwegian:
-                                    "Start fra Club-mal"
+                                    "Start fra klubbmal"
                             )
                         )
                     }
@@ -15912,7 +15750,7 @@ struct CommunityGroupChallengeCreateView: View {
                         Label(
                             ATHLTHLocalization.choose(
                                 english: "Simple Club-wide goals: total workouts, distance or training minutes. Route challenges are created with New challenge.",
-                                norwegian: "Enkle mål for hele klubben: antall økter, distanse eller treningsminutter. Ruteutfordringer opprettes via Ny challenge."
+                                norwegian: "Enkle mål for hele klubben: antall økter, distanse eller treningsminutter. Ruteutfordringer opprettes via Ny utfordring."
                             ),
                             systemImage: "trophy.fill"
                         )
@@ -16173,7 +16011,7 @@ struct CommunityGroupChallengeCreateView: View {
                             english:
                                 "You can create several future challenges. They stay under Planned until their start time and then become active automatically.",
                             norwegian:
-                                "Du kan opprette flere challenges fremover. De ligger under Planlagte frem til starttidspunktet og blir aktive automatisk."
+                                "Du kan opprette flere utfordringer fremover. De ligger under Planlagte frem til starttidspunktet og blir aktive automatisk."
                         )
                     )
                     .font(.caption)
@@ -16222,11 +16060,11 @@ struct CommunityGroupChallengeCreateView: View {
                 isWeeklyChallenge
                     ? ATHLTHLocalization.choose(
                         english: "Weekly Club challenge",
-                        norwegian: "Ukens challenge"
+                        norwegian: "Ukens utfordring"
                     )
                     : ATHLTHLocalization.choose(
                         english: "New Club challenge",
-                        norwegian: "Ny challenge"
+                        norwegian: "Ny utfordring"
                     )
             )
             .navigationBarTitleDisplayMode(.inline)
