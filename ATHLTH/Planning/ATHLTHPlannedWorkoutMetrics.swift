@@ -516,8 +516,13 @@ enum ATHLTHPlannedWorkoutMetrics {
     /// Zero is the default treadmill setting, not useful overview metadata.
     /// Keep actual nonzero targets in the summary; never infer route gradients.
     static func overviewInclineRange(for blocks: [WorkoutTemplateBlock]) -> ClosedRange<Double>? {
-        guard let range = treadmillInclineRange(for: blocks), range.upperBound > 0 else { return nil }
-        return range
+        // Uphill exercises count as much as the treadmill's incline.
+        let slopes = blocks.filter { $0.kind == .run }.compactMap { block in
+            block.treadmillInclinePercent ??
+                (ATHLTHRunningLibraryExerciseAdapter.isHill(block) ? block.targetGradientPercent : nil)
+        }.filter { $0.isFinite && $0 >= 0 }
+        guard let minimum = slopes.min(), let maximum = slopes.max(), maximum > 0 else { return nil }
+        return minimum...maximum
     }
 
     static func treadmillInclineRange(

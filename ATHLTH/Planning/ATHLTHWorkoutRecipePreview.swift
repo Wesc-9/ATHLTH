@@ -362,9 +362,9 @@ enum ATHLTHSimpleWorkoutOutline {
         // so the treadmill incline has to be added here.
         func inclineText(for block: WorkoutTemplateBlock) -> String {
             guard block.kind == .run, block.durationSeconds != nil,
-                  let incline = block.treadmillInclinePercent,
-                  incline.isFinite, (0...20).contains(incline),
-                  incline > 0 || ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) else { return "" }
+                  let incline = block.treadmillInclinePercent ?? block.targetGradientPercent,
+                  incline.isFinite, (-30...30).contains(incline),
+                  incline != 0 || ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) else { return "" }
             return " · " + incline.formatted(.number.precision(.fractionLength(0...1))) +
                 ATHLTHLocalization.choose(english: " % incline", norwegian: " % stigning")
         }

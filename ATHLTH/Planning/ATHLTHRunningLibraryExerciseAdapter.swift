@@ -54,6 +54,17 @@ enum ATHLTHRunningLibraryExerciseAdapter {
         if ["treadmill-running", "treadmill-run", "athlth-native-treadmill-running", "treadmill-walking", "athlth-native-treadmill-walking"].contains(block.exerciseSlug ?? "") { return false }
         return isInclineTreadmill(title: block.title, slug: block.exerciseSlug)
     }
+    static let hillRunningSlug = "athlth-native-hill-running"
+    static let hillWalkingSlug = "athlth-native-hill-walking"
+    /// Outdoor uphill cardio with a chosen gradient. Never a treadmill.
+    static func isHill(_ block: WorkoutTemplateBlock) -> Bool {
+        [hillRunningSlug, hillWalkingSlug].contains(block.exerciseSlug ?? "")
+    }
+    static func hillTitle(walking: Bool) -> String {
+        walking ? ATHLTHLocalization.choose(english: "Uphill Walking", norwegian: "Gå i bakke")
+            : ATHLTHLocalization.choose(english: "Uphill Running", norwegian: "Løping i bakke")
+    }
+
     static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
         ["løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "treadmill running",
          "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"]
@@ -95,6 +106,22 @@ enum ATHLTHRunningLibraryExerciseAdapter {
             return updated
         }
         guard source.kind == .exercise, source.groupID == nil else { return source }
+        if isHill(source) {
+            var block = source
+            let walking = source.exerciseSlug == hillWalkingSlug
+            block.kind = .run
+            block.cardioActivity = walking ? .walking : .running
+            block.title = hillTitle(walking: walking)
+            block.isIndoor = false
+            block.treadmillInclinePercent = nil
+            block.targetGradientPercent = source.targetGradientPercent ?? 5
+            block.setCount = nil
+            block.restBetweenSetsSeconds = nil
+            block.repetitions = nil
+            block.targetWeightKilograms = nil
+            block.loadNote = nil
+            return block
+        }
         let normalized = source.title.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         let walkingTreadmill = isWalkingTreadmill(source.title, slug: source.exerciseSlug)

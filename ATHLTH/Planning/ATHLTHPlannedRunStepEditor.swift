@@ -10,6 +10,7 @@ enum ATHLTHWorkoutRunEnvironmentSync {
         guard block.kind == .run else { return block }
         if block.routeID != nil { return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block) }
         if ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) { return ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block) }
+        if ATHLTHRunningLibraryExerciseAdapter.isHill(block) { return ATHLTHPlannedRunStepEditor.applyingIndoor(false, to: block) }
         var updated = block
         updated.isIndoor = environment != .outdoor
         updated.treadmillInclinePercent = environment == .treadmill
@@ -95,7 +96,9 @@ struct ATHLTHPlannedRunStepEditor: View {
             updated.durationSeconds = nil
             return updated
         }
-        let indoor = indoor || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)
+        // Uphill exercises stay outdoors, whatever the rest of the workout does.
+        let indoor = (indoor || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)) &&
+            !ATHLTHRunningLibraryExerciseAdapter.isHill(block)
         updated.isIndoor = indoor
         if indoor {
             updated.routeID = nil
@@ -113,7 +116,7 @@ struct ATHLTHPlannedRunStepEditor: View {
     }
 
     @ViewBuilder private var environmentMenu: some View {
-        if isRouteStep || (environmentLocked && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)) {
+        if isRouteStep || ATHLTHRunningLibraryExerciseAdapter.isHill(block) || (environmentLocked && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block)) {
             Label(tr("Outdoor", "Ute"), systemImage: "tree")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
@@ -431,6 +434,15 @@ struct ATHLTHPlannedCardioTargetEditor: View {
                 ), in: 0.5...20, step: 0.5) {
                     LabeledContent(tr("Incline", "Stigning"),
                         value: (block.treadmillInclinePercent ?? 0.5).formatted(.number.precision(.fractionLength(1))) + " %")
+                }
+            }
+            if ATHLTHRunningLibraryExerciseAdapter.isHill(block) {
+                Stepper(value: Binding(
+                    get: { block.targetGradientPercent ?? 5 },
+                    set: { block.targetGradientPercent = min(max($0, 1), 30) }
+                ), in: 1...30, step: 1) {
+                    LabeledContent(tr("Incline", "Stigning"),
+                        value: (block.targetGradientPercent ?? 5).formatted(.number.precision(.fractionLength(0...1))) + " %")
                 }
             }
         }

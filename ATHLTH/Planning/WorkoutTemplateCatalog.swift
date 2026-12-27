@@ -634,7 +634,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
             parts.append("\(Int(targetVMAPercent.rounded())) % VMA")
         }
         if let targetGradientPercent, targetGradientPercent.isFinite {
-            parts.append(String(format: "%.1f %% outdoor gradient", targetGradientPercent))
+            parts.append(String(format: ATHLTHLocalization.choose(english: "%.1f %% incline", norwegian: "%.1f %% stigning"), targetGradientPercent))
         }
         if let targetIntensityType, !targetIntensityType.isEmpty {
             parts.append(targetIntensityType)
@@ -14132,9 +14132,9 @@ private struct ATHLTHStudioQuickStepSheet: View {
         NavigationStack {
             Form {
                 if draft.kind == .run || draft.kind == .exercise {
-                    if draft.routeID != nil || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(draft) {
+                    if draft.routeID != nil || ATHLTHRunningLibraryExerciseAdapter.isTreadmill(draft) || ATHLTHRunningLibraryExerciseAdapter.isHill(draft) {
                         LabeledContent(ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"),
-                            value: draft.routeID != nil ? ATHLTHLocalization.choose(english: "Outdoor", norwegian: "Ute") :
+                            value: draft.routeID != nil || ATHLTHRunningLibraryExerciseAdapter.isHill(draft) ? ATHLTHLocalization.choose(english: "Outdoor", norwegian: "Ute") :
                                 ATHLTHLocalization.choose(english: "Indoor", norwegian: "Inne"))
                     } else {
                         Picker(ATHLTHLocalization.choose(english: "Setting", norwegian: "Miljø"), selection: Binding(
@@ -14167,6 +14167,11 @@ private struct ATHLTHStudioQuickStepSheet: View {
                     if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(draft) {
                         Stepper(value: Binding(get: { draft.treadmillInclinePercent ?? 0 }, set: { draft.treadmillInclinePercent = $0; draft.isIndoor = true }), in: 0...20, step: 0.5) {
                             Text(ATHLTHLocalization.choose(english: "Incline: ", norwegian: "Stigning: ") + (draft.treadmillInclinePercent ?? 0).formatted(.number.precision(.fractionLength(0...1))) + " %")
+                        }
+                    }
+                    if ATHLTHRunningLibraryExerciseAdapter.isHill(draft) {
+                        Stepper(value: Binding(get: { draft.targetGradientPercent ?? 5 }, set: { draft.targetGradientPercent = $0 }), in: 1...30, step: 1) {
+                            Text(ATHLTHLocalization.choose(english: "Incline: ", norwegian: "Stigning: ") + (draft.targetGradientPercent ?? 5).formatted(.number.precision(.fractionLength(0...1))) + " %")
                         }
                     }
                     if draft.targetPaceMaxSecondsPerKilometer == nil {

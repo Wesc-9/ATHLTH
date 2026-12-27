@@ -104,7 +104,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     }
 
     private var inclineSummary: String? {
-        guard let incline = block.treadmillInclinePercent,
+        guard let incline = block.treadmillInclinePercent ??
+                (ATHLTHRunningLibraryExerciseAdapter.isHill(block) ? block.targetGradientPercent : nil),
               incline.isFinite, incline >= 0 else { return nil }
         return incline.formatted(
             .number.precision(.fractionLength(0...1)).locale(locale)

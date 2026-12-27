@@ -21,6 +21,27 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testUphillExerciseStaysOutdoorsWithItsChosenGradient() {
+        var source = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Uphill Running",
+            exerciseSlug: "athlth-native-hill-running", distanceMeters: nil,
+            repetitions: 10, durationSeconds: nil, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        source.setCount = 3
+
+        var block = ATHLTHRunningLibraryExerciseAdapter.adapt(source)
+        XCTAssertEqual(block.kind, .run)
+        XCTAssertEqual(block.cardioActivity, .running)
+        XCTAssertEqual(block.isIndoor, false)
+        XCTAssertEqual(block.targetGradientPercent, 5)
+        XCTAssertNil(block.treadmillInclinePercent)
+
+        block.targetGradientPercent = 8
+        block = ATHLTHPlannedRunStepEditor.applyingIndoor(true, to: block)
+        XCTAssertEqual(block.isIndoor, false)
+        XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.overviewInclineRange(for: [block]), 8...8)
+    }
+
     func testTimedTreadmillStepShowsItsInclineInTheSubtitle() {
         var block = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Treadmill",
             exerciseSlug: "athlth-native-incline-treadmill-running", distanceMeters: nil,
