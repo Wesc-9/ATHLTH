@@ -189,6 +189,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     private var stepSymbol: String {
         if isActivePause { return "figure.walk" }
         if isPause { return "pause.fill" }
+        // A saved route reads as a map, whichever way it is covered.
+        if block.routeID != nil { return "map" }
         if block.kind == .run && block.treadmillInclinePercent != nil {
             return "figure.run.treadmill"
         }

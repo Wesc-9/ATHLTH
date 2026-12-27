@@ -1159,6 +1159,21 @@ struct RouteLibraryListView: View {
         )
     }
 
+    /// A connection that iOS has let go stale fails the first request with
+    /// "network connection lost". Reading the catalogue is safe to repeat.
+    private func routeCatalogPage(
+        _ params: RouteCatalogSearchParameters
+    ) async throws -> [RouteLibraryEntry] {
+        do {
+            return try await SupabaseEnvironment.client
+                .rpc("search_athlth_route_library", params: params).execute().value
+        } catch let error as URLError where error.code == .networkConnectionLost || error.code == .timedOut {
+            try await Task.sleep(for: .seconds(1))
+            return try await SupabaseEnvironment.client
+                .rpc("search_athlth_route_library", params: params).execute().value
+        }
+    }
+
     @MainActor
     private func loadCatalog(reset: Bool = true) async {
         guard !Task.isCancelled, selectedCollection == .athlth else { return }
@@ -1207,8 +1222,7 @@ struct RouteLibraryListView: View {
             )
             // ATHLTH catalogue only: indexed trails, no user-created
             // community routes. No polylines or elevation arrays are returned.
-            let page: [RouteLibraryEntry] = try await SupabaseEnvironment.client
-                .rpc("search_athlth_route_library", params: params).execute().value
+            let page = try await routeCatalogPage(params)
             try Task.checkCancellation()
             guard catalogRequestID == requestID, key == catalogKey,
                   selectedCollection == .athlth else { return }
