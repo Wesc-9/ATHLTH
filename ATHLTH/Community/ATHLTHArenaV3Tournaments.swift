@@ -1960,6 +1960,12 @@ struct ATHLTHTournamentCreator: View {
                             Label(details.resultDescription, systemImage: "checkmark.seal")
                                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
                         }
+                        if let load = libraryLoadDescription(id) {
+                            Text(load).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        }
+                        if let estimate = libraryTimeEstimate(id) {
+                            exerciseTimeLabel(estimate)
+                        }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     Menu {
                         if exerciseDetails[id]?.canCustomizeMeasure == true {
@@ -2023,7 +2029,7 @@ struct ATHLTHTournamentCreator: View {
                             .frame(width: 28, height: 44)
                             .contentShape(Rectangle()).draggable(item.id.uuidString)
                             .accessibilityLabel("Dra for å flytte øvelsen")
-                        ATHLTHWorkoutMovementArtwork(entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
+                        ATHLTHWorkoutMovementArtwork(entry: measureArtworkEntry(item),
                             symbol: item.activity.symbol, size: 48)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(measureDisplayName(item))
@@ -2044,6 +2050,7 @@ struct ATHLTHTournamentCreator: View {
                             }.buttonStyle(.plain)
                             Text(reviewMeasureDetails(item, includesWeight: false))
                                 .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            exerciseTimeLabel(ATHLTHCompetitionTimeEstimate.value(for: item))
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Menu {
                             Button("Endre resultatmål", systemImage: "slider.horizontal.3") {
@@ -2080,9 +2087,23 @@ struct ATHLTHTournamentCreator: View {
                     return reorderMeasure(source, before: item.id)
                 }
             }
-            if let time = knownCompetitionTime {
-                Label(time, systemImage: "clock").font(.caption)
-                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            if let time = competitionTotalTime {
+                HStack(spacing: 10) {
+                    Image(systemName: "clock")
+                        .font(.title3)
+                        .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ATHLTHLocalization.choose(english: "Total time", norwegian: "Total tid"))
+                            .font(.subheadline.weight(.semibold))
+                        Text(ATHLTHLocalization.choose(english: "Per participant, without warm-up", norwegian: "Per deltaker, uten oppvarming"))
+                            .font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Text(time).font(.headline).monospacedDigit()
+                }
+                .padding(14)
+                .athlthWorkoutMovementSurface()
+                .accessibilityElement(children: .combine)
             }
             if editExpected == editSnapshot && (editUndo != nil || editRedo != nil) {
                 HStack {
@@ -2259,19 +2280,56 @@ struct ATHLTHTournamentCreator: View {
         showTimedStrength = false
     }
 
-    private var knownCompetitionTime: String? {
-        let selected = competitionSettings.selectedExerciseIDs ?? []
-        let known = selected.compactMap { id -> Int? in
-            guard let details = exerciseDetails[id], details.metric == "duration",
-                  let value = details.targetValue, value.isFinite, (1...86_400).contains(value) else { return nil }
-            return Int(value.rounded(.up))
+    /// Running and walking measures have no library exercise of their own,
+    /// so they borrow the picture of the matching one.
+    private func measureArtworkEntry(_ item: ATHLTHCompetitionMeasureDraft) -> ExerciseLibraryEntry? {
+        if let id = item.libraryID { return exerciseLibrary.entry(withID: id) }
+        guard item.activity == .running || item.activity == .walking else { return nil }
+        return (item.cardioChoice ?? .ordinary).libraryEntry(walking: item.activity == .walking,
+                                                             entries: exerciseLibrary.selectableExercises)
+    }
+
+    /// Strength exercises scored on repetitions or hold time let each
+    /// participant choose the weight, which the others need to know.
+    private func libraryLoadDescription(_ id: UUID) -> String? {
+        guard let detail = exerciseDetails[id], detail.canCustomizeMeasure,
+              exerciseActivities[id] == .strength,
+              detail.metric == "repetitions" || detail.metric == "time" else { return nil }
+        return ATHLTHCompetitionLoadMode.individual.title
+    }
+
+    private func libraryTimeEstimate(_ id: UUID) -> ATHLTHCompetitionTimeEstimate.Value? {
+        guard let detail = exerciseDetails[id] else { return nil }
+        return ATHLTHCompetitionTimeEstimate.value(metric: detail.metric, targetValue: detail.targetValue,
+                                                   walking: exerciseActivities[id] == .walking)
+    }
+
+    private func exerciseTimeLabel(_ estimate: ATHLTHCompetitionTimeEstimate.Value) -> some View {
+        let text = estimate.exact ? "\(estimate.minutes) min"
+            : ATHLTHLocalization.choose(english: "Approx. ", norwegian: "Ca. ") + "\(estimate.minutes) min"
+        return Label(text, systemImage: "clock")
+            .font(.caption)
+            .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Estimated time ", norwegian: "Estimert tid ") + text)
+    }
+
+    private var competitionTotalTime: String? {
+        let library = (competitionSettings.selectedExerciseIDs ?? []).compactMap { libraryTimeEstimate($0) }
+        let measures = plannedMeasures.map { ATHLTHCompetitionTimeEstimate.value(for: $0) }
+        let values = library + measures
+        guard !values.isEmpty else { return nil }
+        let total = ATHLTHCompetitionTimeEstimate.Value(
+            seconds: values.reduce(0) { $0 + $1.seconds },
+            exact: values.allSatisfy(\.exact))
+        let prefix: String
+        if values.count < totalExerciseCount {
+            prefix = ATHLTHLocalization.choose(english: "At least ", norwegian: "Minst ")
+        } else if total.exact {
+            prefix = ""
+        } else {
+            prefix = ATHLTHLocalization.choose(english: "Approx. ", norwegian: "Ca. ")
         }
-        let custom = plannedMeasures.compactMap(\.knownAttemptSeconds)
-        let total = (known + custom).reduce(0, +)
-        guard total > 0 else { return nil }
-        let partial = known.count + custom.count < totalExerciseCount
-        let minutes = Int(ceil(Double(total) / 60))
-        return (partial ? ATHLTHLocalization.choose(english: "At least ", norwegian: "Minst ") : ATHLTHLocalization.choose(english: "Approx. ", norwegian: "Ca. ")) + String(minutes) + ATHLTHLocalization.choose(english: " min · one attempt", norwegian: " min · ett forsøk")
+        return prefix + "\(total.minutes) min"
     }
 
     private var competitionLibraryActivities: Set<ATHLTHTournamentActivity> {
@@ -3093,7 +3151,7 @@ struct ATHLTHTournamentCreator: View {
         reviewCard(ATHLTHLocalization.choose(english: "Competition exercises", norwegian: "Konkurranseøvelser"), symbol: "list.bullet.rectangle") {
             reviewRow(ATHLTHLocalization.choose(english: "Disciplines", norwegian: "Grener"), ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title).joined(separator: " · "))
             reviewRow(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser"), exerciseMode == .open ? ATHLTHLocalization.choose(english: "Open list", norwegian: "Åpen liste") : "\(resolvedExerciseCount)")
-            if let time = knownCompetitionTime { reviewRow(ATHLTHLocalization.choose(english: "Time estimate", norwegian: "Tidsestimat"), time) }
+            if let time = competitionTotalTime { reviewRow(ATHLTHLocalization.choose(english: "Time estimate", norwegian: "Tidsestimat"), time) }
             if let warmup = competitionSettings.warmupPlan {
                 reviewRow(ATHLTHLocalization.choose(english: "Warm-up", norwegian: "Oppvarming"), warmup.title + " · " +
                     (competitionSettings.warmupScope == .personal ? ATHLTHLocalization.choose(english: "Only me", norwegian: "Bare meg") : ATHLTHLocalization.choose(english: "Shared", norwegian: "Felles")) + ATHLTHLocalization.choose(english: " · 0 points", norwegian: " · 0 poeng"))
@@ -3117,11 +3175,12 @@ struct ATHLTHTournamentCreator: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 5) {
                     ATHLTHWorkoutMovementHeader(title: measureDisplayName(item), detail: item.measure.title,
-                        entry: item.libraryID.flatMap { exerciseLibrary.entry(withID: $0) },
+                        entry: measureArtworkEntry(item),
                         symbol: item.activity.symbol)
                     Text(reviewMeasureDetails(item))
                         .font(.caption)
                         .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    exerciseTimeLabel(ATHLTHCompetitionTimeEstimate.value(for: item))
                     if let id = item.libraryID {
                         reviewRow(ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"), competitionSettings.effectiveEnvironment(activity: item.activity, exerciseID: id).title)
                     }
@@ -3146,6 +3205,12 @@ struct ATHLTHTournamentCreator: View {
                         detail: exerciseDetails[id]?.resultDescription ?? "",
                         entry: exerciseLibrary.entry(withID: id),
                         symbol: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
+                    if let load = libraryLoadDescription(id) {
+                        Text(load).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    }
+                    if let estimate = libraryTimeEstimate(id) {
+                        exerciseTimeLabel(estimate)
+                    }
                     if let goal = competitionSettings.race.goal(for: id), competitionSettings.race.effectiveScoringMode.needsGoal {
                         reviewRow(ATHLTHLocalization.choose(english: "Target", norwegian: "Mål"), goal.formatted())
                     }
@@ -3167,7 +3232,11 @@ struct ATHLTHTournamentCreator: View {
             details.append(incline.formatted() + ATHLTHLocalization.choose(english: "% incline", norwegian: " % stigning"))
         }
         if item.measure.needsDistance { details.append("\(item.distanceMeters) m") }
-        if item.measure.needsDuration { details.append(ATHLTHLocalization.choose(english: "\(item.durationSeconds) sec", norwegian: "\(item.durationSeconds) sek")) }
+        if item.measure.needsDuration {
+            details.append(item.durationSeconds >= 60 && item.durationSeconds % 60 == 0
+                ? "\(item.durationSeconds / 60) min"
+                : ATHLTHLocalization.choose(english: "\(item.durationSeconds) sec", norwegian: "\(item.durationSeconds) sek"))
+        }
         if item.measure.needsPace {
             let seconds = item.paceSecondsPerKM % 60
             details.append("\(item.paceSecondsPerKM / 60):\(seconds < 10 ? "0" : "")\(seconds) min/km")
