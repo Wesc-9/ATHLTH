@@ -530,8 +530,10 @@ struct ATHLTHArenaV3HomeView: View {
         }.count
     }
 
-    private var visibleChallenges: [ATHLTHChallenge] {
-        switch selectedFilter {
+    private var visibleChallenges: [ATHLTHChallenge] { userChallenges(selectedFilter) }
+
+    private func userChallenges(_ filter: ATHLTHArenaV3Filter) -> [ATHLTHChallenge] {
+        switch filter {
         case .active:
             return challengesForUser.filter {
                 $0.status != .completed && $0.status != .cancelled &&
@@ -544,7 +546,7 @@ struct ATHLTHArenaV3HomeView: View {
                 !receivedChallenges.contains { $0.id == sent.id }
             }
         case .finished:
-            return challengesForUser.filter { $0.status == .completed || $0.status == .cancelled }
+            return challengesForUser.filter { $0.status == .completed }
         }
     }
 
@@ -554,15 +556,19 @@ struct ATHLTHArenaV3HomeView: View {
             switch selectedFilter {
             case .active: return item.status != "completed" && item.status != "cancelled"
             case .invitations: return false
-            case .finished: return item.status == "completed" || item.status == "cancelled"
+            case .finished: return item.status == "completed"
             }
         }
     }
 
     private var visibleOfficialTournaments: [ATHLTHTournamentRemote] {
+        userTournaments(selectedFilter).filter { selectedFilter != .finished || $0.status == "completed" }
+    }
+
+    private func userTournaments(_ filter: ATHLTHArenaV3Filter) -> [ATHLTHTournamentRemote] {
         officialTournaments.filter { item in
             guard session.signedIn, loadedID == session.profile.userID else { return false }
-            return selectedFilter.includes(
+            return filter.includes(
                 status: item.status,
                 isMember: myTournamentIDs.contains(item.id),
                 isInvited: pendingTournamentIDs.contains(item.id),
@@ -578,43 +584,30 @@ struct ATHLTHArenaV3HomeView: View {
                 header
                 createEntry
                 competitionsList
-                NavigationLink {
-                    AnyView(ATHLTHTournamentPublicDirectoryView())
-                } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: "trophy")
-                            .foregroundStyle(ATHLTHArenaV3Style.gold)
-                        VStack(alignment: .leading,spacing: 4) {
-                            Text("Utforsk offentlige turneringer")
-                                .font(.system(.headline, design: .serif))
-                            Text("Tabeller, cuptrær og godkjente resultater")
-                                .font(.caption)
+                if selectedFilter == .active {
+                    NavigationLink {
+                        AnyView(ATHLTHTournamentPublicDirectoryView())
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: "trophy")
+                                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                            VStack(alignment: .leading,spacing: 4) {
+                                Text("Utforsk offentlige turneringer")
+                                    .font(.system(.headline, design: .serif))
+                                Text("Tabeller, cuptrær og godkjente resultater")
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
                                 .foregroundStyle(ATHLTHArenaV3Style.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                        .foregroundStyle(ATHLTHArenaV3Style.ink)
+                        .padding(16)
+                        .background(ATHLTHArenaV3Style.panel())
                     }
-                    .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    .padding(16)
-                    .background(ATHLTHArenaV3Style.panel())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                NavigationLink {
-                    AnyView(GhostFriendRaceHubView())
-                } label: {
-                    HStack {
-                        Image(systemName: "bolt")
-                        Text("Live Ghost")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ATHLTHArenaV3Style.ink)
-                    .padding(16)
-                    .background(ATHLTHArenaV3Style.panel())
-                }
-                .buttonStyle(.plain)
                 if loadError != nil || tournamentError != nil || outgoingError {
                     Button {
                         Task { await reload() }
@@ -665,9 +658,13 @@ struct ATHLTHArenaV3HomeView: View {
         }
     }
 
-    private var allCompetitionCount: Int {
-        remoteSeries.count + myTournamentIDs.union(pendingTournamentIDs).count +
-            challengesForUser.count + tournaments.count + legacyDrafts.count
+    private var shownCompetitionCount: Int {
+        if selectedFilter == .finished {
+            return visibleOfficialTournaments.count + visibleChallenges.count + visibleSeries.count
+        }
+        let official = Set(userTournaments(.active).map(\.id)).union(userTournaments(.invitations).map(\.id))
+        let duels = Set(userChallenges(.active).map(\.id)).union(userChallenges(.invitations).map(\.id))
+        return official.count + duels.count + visibleSeries.count + tournaments.count + legacyDrafts.count
     }
 
     private var competitionsList: some View {
@@ -677,7 +674,7 @@ struct ATHLTHArenaV3HomeView: View {
                     .font(.system(size: 25, weight: .semibold, design: .serif))
                     .foregroundStyle(ATHLTHArenaV3Style.ink)
                 Spacer()
-                Text("\(allCompetitionCount)")
+                Text("\(shownCompetitionCount)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
                     .monospacedDigit()
@@ -686,61 +683,14 @@ struct ATHLTHArenaV3HomeView: View {
             }
             filterBar
 
-            if visibleChallenges.isEmpty && visibleSeries.isEmpty &&
-               visibleOfficialTournaments.isEmpty &&
-               (selectedFilter != .active ||
-                (tournaments.isEmpty && legacyDrafts.isEmpty)) {
+            if shownCompetitionCount == 0 {
                 emptyContent
             }
-            if selectedFilter == .invitations {
-                invitationRows
+            if selectedFilter == .finished {
+                finishedRows
             } else {
-            ForEach(visibleOfficialTournaments.sorted {
-                $0.createdAt > $1.createdAt
-            }) { tournament in
-                NavigationLink {
-                    AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament))
-                } label: {
-                    competitionRow(
-                        title: tournament.title,
-                        caption: tournament.displayFormatTitle +
-                            (tournament.clubID == nil ? "" : ATHLTHLocalization.choose(english: " · Club", norwegian: " · Klubb")),
-                        status: pendingTournamentIDs.contains(tournament.id)
-                            ? ATHLTHLocalization.choose(english: "Reply to invitation", norwegian: "Svar på invitasjon") :
-                            tournament.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") :
-                            tournament.status == "cancelled" ? ATHLTHLocalization.choose(english: "Called off", norwegian: "Avlyst") :
-                            tournament.status == "inviting" ? ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert") : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
-                        symbol: tournament.displayFormatSymbol
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-            ForEach(visibleChallenges) { challenge in
-                NavigationLink {
-                    AnyView(ChallengeDetailView(challengeID: challenge.id))
-                } label: {
-                    competitionRow(
-                        title: challenge.title,
-                        caption: ATHLTHLocalization.choose(english: "Duel · \(challenge.sport.title)", norwegian: "Duell · \(challenge.sport.title)"),
-                        status: challenge.status == .completed ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordring"),
-                        symbol: "flag.checkered"
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-            ForEach(visibleSeries) { item in
-                NavigationLink {
-                    AnyView(ATHLTHArenaOnlineDetailView(series: item))
-                } label: {
-                    competitionRow(
-                        title: item.title,
-                        caption: item.clubID == nil ? ATHLTHLocalization.choose(english: "Arena series", norwegian: "Arena-serie") : ATHLTHLocalization.choose(english: "Club competition", norwegian: "Klubbkonkurranse"),
-                        status: item.status == "completed" ? ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført") : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
-                        symbol: "person.3.sequence"
-                    )
-                }
-                .buttonStyle(.plain)
-            }
+                invitationRows
+                activeRows
             }
             if selectedFilter == .active {
                 if !legacyDrafts.isEmpty || !tournaments.isEmpty {
@@ -796,15 +746,144 @@ struct ATHLTHArenaV3HomeView: View {
         }
     }
 
+    private var invitationIDs: Set<UUID> {
+        Set(userTournaments(.invitations).map(\.id))
+            .union(receivedChallenges.map(\.id)).union(sentChallenges.map(\.id))
+    }
+
+    @ViewBuilder
+    private var activeRows: some View {
+        let listed = invitationIDs
+        let running = visibleOfficialTournaments.filter { !listed.contains($0.id) }
+        let duels = visibleChallenges.filter { !listed.contains($0.id) }
+        if !listed.isEmpty && (!running.isEmpty || !duels.isEmpty || !visibleSeries.isEmpty) {
+            invitationHeading(ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
+                              count: running.count + duels.count + visibleSeries.count)
+        }
+        ForEach(running.sorted { $0.createdAt > $1.createdAt }) { tournament in
+            NavigationLink {
+                AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament))
+            } label: {
+                competitionRow(
+                    title: tournament.title,
+                    caption: tournament.displayFormatTitle +
+                        (tournament.clubID == nil ? "" : ATHLTHLocalization.choose(english: " · Club", norwegian: " · Klubb")),
+                    status: tournament.status == "inviting"
+                        ? ATHLTHLocalization.choose(english: "Invited", norwegian: "Invitert")
+                        : ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
+                    symbol: tournament.displayFormatSymbol
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        ForEach(duels) { challenge in
+            NavigationLink {
+                AnyView(ChallengeDetailView(challengeID: challenge.id))
+            } label: {
+                competitionRow(
+                    title: challenge.title,
+                    caption: ATHLTHLocalization.choose(english: "Duel · \(challenge.sport.title)", norwegian: "Duell · \(challenge.sport.title)"),
+                    status: ATHLTHLocalization.choose(english: "Challenge", norwegian: "Utfordring"),
+                    symbol: "flag.checkered"
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        ForEach(visibleSeries) { item in
+            NavigationLink {
+                AnyView(ATHLTHArenaOnlineDetailView(series: item))
+            } label: {
+                competitionRow(
+                    title: item.title,
+                    caption: item.clubID == nil ? ATHLTHLocalization.choose(english: "Arena series", norwegian: "Arena-serie") : ATHLTHLocalization.choose(english: "Club competition", norwegian: "Klubbkonkurranse"),
+                    status: ATHLTHLocalization.choose(english: "In progress", norwegian: "Pågår"),
+                    symbol: "person.3.sequence"
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    private var finishedRows: some View {
+        ForEach(visibleOfficialTournaments.sorted { $0.createdAt > $1.createdAt }) { tournament in
+            NavigationLink {
+                AnyView(ATHLTHTournamentLiveDetailView(tournament: tournament))
+            } label: {
+                finishedCard(title: tournament.title, detail: tournament.displayFormatTitle,
+                             date: tournament.createdAt)
+            }
+            .buttonStyle(.plain)
+        }
+        ForEach(visibleChallenges) { challenge in
+            NavigationLink {
+                AnyView(ChallengeDetailView(challengeID: challenge.id))
+            } label: {
+                finishedCard(title: challenge.title,
+                             detail: ATHLTHLocalization.choose(english: "Duel · ", norwegian: "Duell · ") + challenge.sport.title,
+                             date: challenge.createdAt)
+            }
+            .buttonStyle(.plain)
+        }
+        ForEach(visibleSeries) { item in
+            NavigationLink {
+                AnyView(ATHLTHArenaOnlineDetailView(series: item))
+            } label: {
+                finishedCard(title: item.title,
+                             detail: item.clubID == nil ? ATHLTHLocalization.choose(english: "Arena series", norwegian: "Arena-serie") : ATHLTHLocalization.choose(english: "Club competition", norwegian: "Klubbkonkurranse"),
+                             date: item.completedAt)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func finishedCard(title: String, detail: String, date: Date?) -> some View {
+        HStack(spacing: 15) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(LinearGradient(colors: [ATHLTHTheme.onDarkAccent, ATHLTHTheme.planGoldInk],
+                                                startPoint: .top, endPoint: .bottom))
+                .frame(width: 52, height: 52)
+                .background(LinearGradient(colors: [ATHLTHTheme.accentDeep, ATHLTHTheme.primaryAction],
+                                           startPoint: .bottomLeading, endPoint: .topTrailing), in: Circle())
+                .overlay(Circle().strokeBorder(ATHLTHTheme.planGoldInk.opacity(0.7), lineWidth: 1))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.system(.headline, design: .serif))
+                    .foregroundStyle(ATHLTHArenaV3Style.ink)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                Text([detail, date?.formatted(date: .abbreviated, time: .omitted)]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHArenaV3Style.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHArenaV3Style.panel())
+        .overlay(alignment: .leading) {
+            Capsule().fill(ATHLTHTheme.planGoldInk)
+                .frame(width: 2.5, height: 34)
+                .accessibilityHidden(true)
+        }
+    }
+
     private var filterBar: some View {
         HStack(spacing: 3) {
-            ForEach(ATHLTHArenaV3Filter.allCases) { filter in
+            ForEach([ATHLTHArenaV3Filter.active, .finished]) { filter in
                 Button {
                     selectedFilter = filter
                 } label: {
                     HStack(spacing: 4) {
-                        Text(filter.title).font(.subheadline.weight(selectedFilter == filter ? .semibold : .regular))
-                        if filter == .invitations && replyCount > 0 {
+                        Text(filter == .active ? ATHLTHLocalization.choose(english: "Active", norwegian: "Aktive") : filter.title).font(.subheadline.weight(selectedFilter == filter ? .semibold : .regular))
+                        if filter == .active && replyCount > 0 {
                             Text(replyCount.formatted())
                                 .font(.caption2.weight(.bold)).monospacedDigit()
                                 .foregroundStyle(.white)
@@ -832,8 +911,9 @@ struct ATHLTHArenaV3HomeView: View {
     }
 
     private var invitationRows: some View {
-        let incoming = visibleOfficialTournaments.filter { pendingTournamentIDs.contains($0.id) }
-        let outgoing = visibleOfficialTournaments.filter { !pendingTournamentIDs.contains($0.id) }
+        let invited = userTournaments(.invitations)
+        let incoming = invited.filter { pendingTournamentIDs.contains($0.id) }
+        let outgoing = invited.filter { !pendingTournamentIDs.contains($0.id) }
         return VStack(alignment: .leading, spacing: 11) {
             if !incoming.isEmpty || !receivedChallenges.isEmpty {
                 invitationHeading(ATHLTHLocalization.choose(english: "Received", norwegian: "Mottatt"), count: incoming.count + receivedChallenges.count)
