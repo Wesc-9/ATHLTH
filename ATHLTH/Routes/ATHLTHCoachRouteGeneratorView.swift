@@ -1635,7 +1635,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 ? (selected.sourceTrail?.name ?? tr("ATHLTH Coach route", "Coach-rute")) +
                     " · " + ATHLTHMetricText.kilometers(selected.distanceMeters / 1000)
                 : routeTitle,
-            visibility: .privateOnly,
+            visibility: .publicProfile,
             coordinates: selected.coordinates.enumerated().map {
                 RouteCoordinate(
                     latitude: $0.element.latitude,

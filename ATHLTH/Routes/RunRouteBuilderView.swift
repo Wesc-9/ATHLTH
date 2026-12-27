@@ -1,6 +1,12 @@
 @preconcurrency import MapKit
 import SwiftUI
 
+private struct RunRouteNearbyLine: Identifiable {
+    let id: UUID
+    let coordinates: [CLLocationCoordinate2D]
+    let kind: ATHLTHExploreRouteMapPolicy.BrowseKind
+}
+
 struct RunRouteBuilderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.athlthStudioFullscreenEditing) private var studioFullscreenEditing
@@ -48,10 +54,13 @@ struct RunRouteBuilderView: View {
     @State private var alternatives: [RunRouteAlternative] = []
     @State private var selectedAlternativeID: UUID?
     @State private var mapPosition: MapCameraPosition = .automatic
+    @State private var mapLayer: ExploreMapLayer = .standard
+    @EnvironmentObject private var publicTrailDiscovery: PublicTrailDiscoveryStore
+    @State private var nearbyRegion: MKCoordinateRegion?
     @State private var lastCalculatedSignature = ""
 
     @State private var title = ""
-    @State private var visibility: ProfileVisibility = .privateOnly
+    @State private var visibility: ProfileVisibility = .publicProfile
     @State private var hideSharedStartNearHome = false
     @State private var hideSharedEndNearHome = false
     @State private var draftSurfaces: [String: Int] = [:]
@@ -162,6 +171,15 @@ struct RunRouteBuilderView: View {
             }
             .padding()
             .padding(.bottom, 10)
+        }
+        .task { mapLayer = ExploreMapLayer.savedInExplore(userID: session.profile.userID) }
+        .task(id: "\(nearbyRegion?.center.latitude ?? 0),\(nearbyRegion?.center.longitude ?? 0)") {
+            // Wait until the map has settled before loading what is nearby.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, let region = nearbyRegion else { return }
+            async let routes: Void = routeDiscovery.refreshVisibleRegion(region)
+            async let trails: Void = publicTrailDiscovery.refresh(in: region, force: false)
+            _ = await (routes, trails)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // Keep the inset height stable during every route recalculation.
@@ -677,10 +695,21 @@ struct RunRouteBuilderView: View {
 
             MapReader { proxy in
                 Map(position: $mapPosition) {
+                    ForEach(nearbyLines) { line in
+                        MapPolyline(coordinates: line.coordinates)
+                            .stroke(line.kind.browseColor, style: StrokeStyle(
+                                lineWidth: line.kind.browseLineWidth, lineCap: .round, lineJoin: .round))
+                    }
                     if let route = selectedAlternative,
                        route.coordinates.count >= 2 {
                         MapPolyline(coordinates: route.coordinates)
-                            .stroke(ATHLTHTheme.vitality, lineWidth: 5)
+                            .stroke(Color.white.opacity(0.96), style: StrokeStyle(
+                                lineWidth: 10, lineCap: .round, lineJoin: .round))
+                            .mapOverlayLevel(level: .aboveLabels)
+                        MapPolyline(coordinates: route.coordinates)
+                            .stroke(ATHLTHTheme.accent, style: StrokeStyle(
+                                lineWidth: 6.4, lineCap: .round, lineJoin: .round))
+                            .mapOverlayLevel(level: .aboveLabels)
                     }
                     if let startItem {
                         Annotation("Start", coordinate: startItem.placemark.coordinate) {
@@ -713,13 +742,15 @@ struct RunRouteBuilderView: View {
                         }
                     }
                 }
-                .mapStyle(.standard(elevation: .realistic))
+                .mapStyle(mapLayer.style)
                 .mapControls {
                     MapCompass()
                     MapScaleView()
                 }
                 .onMapCameraChange(frequency: .onEnd) { context in
                     searchMapCenter = context.region.center
+                    // Nearby routes are only readable when zoomed in.
+                    nearbyRegion = context.region.span.latitudeDelta < 0.25 ? context.region : nil
                 }
                 .onTapGesture { point in
                     guard let coordinate = proxy.convert(point, from: .local),
@@ -778,6 +809,25 @@ struct RunRouteBuilderView: View {
                 }
             }
 
+            HStack(spacing: 12) {
+                nearbyLegend(.publicTrail, ATHLTHLocalization.choose(english: "Public trail", norwegian: "Offentlig tursti"))
+                nearbyLegend(.community, ATHLTHLocalization.choose(english: "Others", norwegian: "Andres ruter"))
+                nearbyLegend(.owned, ATHLTHLocalization.choose(english: "Yours", norwegian: "Dine ruter"))
+                Spacer(minLength: 0)
+                Menu {
+                    Picker(ATHLTHLocalization.choose(english: "Map layer", norwegian: "Kartlag"), selection: $mapLayer) {
+                        ForEach(ExploreMapLayer.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: "square.3.layers.3d")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 40, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Map layers", norwegian: "Kartlag"))
+            }
+
             HStack(spacing: 8) {
                 Button {
                     undoMapEdit()
@@ -799,11 +849,13 @@ struct RunRouteBuilderView: View {
                    CLLocationCoordinate2DIsValid(coordinate) {
                     Button {
                         rememberMapState()
-                        startItem = mapItem(coordinate, name: ATHLTHLocalization.choose(
-                            english: "My position", norwegian: "Min posisjon"))
+                        startItem = mapItem(coordinate, name: coordinateName(coordinate))
                         startSearch.clear()
                         invalidateCalculatedRoute()
                         Task { await calculateRoutesIfReady(force: true) }
+                        if let item = startItem {
+                            Task { await nameCurrentPosition(coordinate, role: .start, expectedItem: item) }
+                        }
                     } label: {
                         Label(ATHLTHLocalization.choose(
                             english: "My location", norwegian: "Min posisjon"),
@@ -922,8 +974,7 @@ struct RunRouteBuilderView: View {
         }
 
         rememberMapState()
-        let item = mapItem(coordinate, name: ATHLTHLocalization.choose(
-            english: "My position", norwegian: "Min posisjon"))
+        let item = mapItem(coordinate, name: coordinateName(coordinate))
         if endpoint == .start {
             startItem = item
             startSearch.clear()
@@ -932,7 +983,55 @@ struct RunRouteBuilderView: View {
             endSearch.clear()
         }
         invalidateCalculatedRoute()
+        Task { await nameCurrentPosition(coordinate, role: endpoint, expectedItem: item) }
         await calculateRoutesIfReady(force: true)
+    }
+
+    /// "My position" is saved as the place it was, never as wherever the
+    /// athlete is later. Only the street is named, and the exact coordinate
+    /// is kept.
+    @MainActor
+    private func nameCurrentPosition(_ coordinate: CLLocationCoordinate2D, role: RunRouteMapPointMode,
+                                     expectedItem: MKMapItem) async {
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        guard let placemark = try? await CLGeocoder().reverseGeocodeLocation(
+            location, preferredLocale: Locale(identifier: "nb_NO")).first,
+              let label = [placemark.thoroughfare, placemark.locality]
+                .compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines) })
+                .first(where: { !$0.isEmpty }) else { return }
+        if role == .start, startItem === expectedItem {
+            startItem = mapItem(coordinate, name: label)
+        } else if role == .finish, endItem === expectedItem {
+            endItem = mapItem(coordinate, name: label)
+        }
+    }
+
+    private var nearbyLines: [RunRouteNearbyLine] {
+        let saved = session.savedRoutes.prefix(40).map {
+            RunRouteNearbyLine(id: $0.id, coordinates: $0.coordinates.map(\.coordinate),
+                               kind: $0.sharedSourceRouteID == nil ? .owned : .saved)
+        }
+        guard let region = nearbyRegion else { return [] }
+        let others = routeDiscovery.localRoutes.filter { $0.ownerID != session.profile.userID }.prefix(40).map {
+            RunRouteNearbyLine(id: $0.id, coordinates: $0.coordinates.map(\.coordinate), kind: .community)
+        }
+        let trails = publicTrailDiscovery.trails.prefix(60).map {
+            RunRouteNearbyLine(id: $0.id, coordinates: $0.coordinates.map(\.coordinate), kind: .publicTrail)
+        }
+        // Trails first, so the athlete's own routes are drawn on top.
+        return (Array(trails) + Array(others) + Array(saved)).filter { line in
+            line.coordinates.contains {
+                abs($0.latitude - region.center.latitude) <= region.span.latitudeDelta / 2 &&
+                    abs($0.longitude - region.center.longitude) <= region.span.longitudeDelta / 2
+            }
+        }
+    }
+
+    private func nearbyLegend(_ kind: ATHLTHExploreRouteMapPolicy.BrowseKind, _ title: String) -> some View {
+        HStack(spacing: 5) {
+            Capsule().fill(kind.browseColor).frame(width: 14, height: 4)
+            Text(title).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+        }
     }
 
     /// A coordinate-only pin is still valid without network/geocoding access.

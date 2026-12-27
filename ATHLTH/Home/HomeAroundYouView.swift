@@ -428,7 +428,7 @@ private enum ExploreRouteSort:
     var id: String { rawValue }
 }
 
-private enum ExploreMapLayer: String, CaseIterable, Identifiable, Codable {
+enum ExploreMapLayer: String, CaseIterable, Identifiable, Codable {
     case standard, terrain, satellite
     var id: String { rawValue }
     var title: String {
@@ -444,6 +444,14 @@ private enum ExploreMapLayer: String, CaseIterable, Identifiable, Codable {
         case .terrain: return .standard(elevation: .realistic, pointsOfInterest: .excludingAll)
         case .satellite: return .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
         }
+    }
+}
+
+extension ExploreMapLayer {
+    /// The layer the athlete chose in Explore, so other route maps look the same.
+    static func savedInExplore(userID: UUID) -> ExploreMapLayer {
+        AccountLocalStorage.read(ExploreAccountCache.self, name: "explorePreferences.v1", userID: userID)?
+            .preferences.mapLayer ?? .standard
     }
 }
 
@@ -4829,7 +4837,7 @@ private struct ExploreRoutePreviewSizeControl: View {
     }
 }
 
-private extension ATHLTHExploreRouteMapPolicy.BrowseKind {
+extension ATHLTHExploreRouteMapPolicy.BrowseKind {
     var browseColor: Color {
         switch self {
         case .owned: Color(red: 0.60, green: 0.39, blue: 0.13)
