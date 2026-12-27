@@ -3266,48 +3266,128 @@ private struct SessionTrainingPartnerSelectionSheet: View {
 
     @Binding var selectedPartnerID: UUID?
     var allowsSolo = true
+    @State private var searchText = ""
+
+    private var filteredPartners: [SocialProfileCard] {
+        let query = searchText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !query.isEmpty else { return social.trainingPartners }
+        return social.trainingPartners.filter {
+            $0.resolvedName.localizedStandardContains(query) ||
+            ($0.username ?? "").localizedStandardContains(query)
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ATHLTHMeParticipantRow()
-                    ATHLTHCompetitionFriendPicker(
-                        friends: social.trainingPartners,
-                        recentRivals: [],
-                        chosenIDs: selectedPartnerID.map { [$0] } ?? [],
-                        single: true,
-                        limit: 1,
-                        emptyText: ATHLTHLocalization.choose(
-                            english: "Only people who follow you back can be invited to a workout.",
-                            norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
-                    ) { friend in
-                        selectedPartnerID = friend.userID
+            List {
+                if allowsSolo {
+                Section {
+                    Button {
+                        selectedPartnerID = nil
                         dismiss()
-                    }
-                    if allowsSolo {
-                        Button(ATHLTHLocalization.choose(english: "Just me", norwegian: "Bare meg")) {
-                            selectedPartnerID = nil
-                            dismiss()
+                    } label: {
+                        HStack(spacing: 13) {
+                            Image(systemName: "person.fill")
+                                .font(.title3)
+                                .foregroundStyle(ATHLTHPlanDesign.accent)
+                                .frame(width: 46, height: 46)
+                                .background(
+                                    ATHLTHPlanDesign.selectedSurface,
+                                    in: Circle()
+                                )
+                            Text(ATHLTHLocalization.choose(
+                                english: "Just me",
+                                norwegian: "Bare meg"
+                            ))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Spacer(minLength: 0)
+                            if selectedPartnerID == nil {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(ATHLTHPlanDesign.accent)
+                            }
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(16)
-                .frame(maxWidth: 700)
-                .frame(maxWidth: .infinity)
+                }
+
+                Section {
+                    if filteredPartners.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(ATHLTHLocalization.choose(
+                                english: "No matching friends",
+                                norwegian: "Ingen venner funnet"
+                            ))
+                            .font(.headline)
+                            Text(ATHLTHLocalization.choose(
+                                english: "Only people who follow you back can be invited to a workout.",
+                                norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt."
+                            ))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 12)
+                    } else {
+                        ForEach(filteredPartners) { friend in
+                            Button {
+                                selectedPartnerID = friend.userID
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 13) {
+                                    ATHLTHSocialStatusAvatar(
+                                        profile: friend,
+                                        size: 46
+                                    )
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(friend.resolvedName)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                                        if !friend.usernameLabel.isEmpty {
+                                            Text(friend.usernameLabel)
+                                                .font(.caption)
+                                                .foregroundStyle(ATHLTHTheme.mutedText)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    if selectedPartnerID == friend.userID {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(ATHLTHPlanDesign.accent)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } header: {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Friends",
+                        norwegian: "Venner"
+                    ))
+                }
             }
-            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .listStyle(.insetGrouped)
             .navigationTitle(ATHLTHLocalization.choose(
                 english: "Choose a training partner",
                 norwegian: "Velg treningspartner"
             ))
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $searchText,
+                prompt: ATHLTHLocalization.choose(
+                    english: "Name or @username",
+                    norwegian: "Navn eller @brukernavn"
+                )
+            )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                    Button(ATHLTHLocalization.choose(
+                        english: "Close",
+                        norwegian: "Lukk"
+                    )) {
                         dismiss()
                     }
                 }
@@ -3461,6 +3541,7 @@ struct SessionEditorView: View {
     @State private var selectedPartnerID: UUID?
     @State private var partnerPlanningExpanded = false
     @State private var showingAllTrainingPartners = false
+    @State private var showsPartnerLine = false
     @State private var allowInviteeExercises = false
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
@@ -6606,6 +6687,10 @@ struct SessionEditorView: View {
         }
     }
 
+    private var partnerCanChange: Bool {
+        !(collaborationInvitationSent || isSaving || pendingInvitationWorkout != nil)
+    }
+
     /// Exactly the same surface, heading and recipient-row component as
     /// Challenge creation when launched directly from a friend's profile.
     private var lockedTrainingPartnerCard: some View {
@@ -6640,9 +6725,25 @@ struct SessionEditorView: View {
                         english: "Direct training invitation · one recipient",
                         norwegian: "Direkte treningsinvitasjon · én mottaker"
                     ),
-                    onChange: collaborationInvitationSent || isSaving || pendingInvitationWorkout != nil
-                        ? nil : { showingAllTrainingPartners = true }
+                    onChange: partnerCanChange
+                        ? { withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine.toggle() } } : nil
                 )
+
+                if showsPartnerLine && partnerCanChange {
+                    ATHLTHCompetitionFriendPicker(
+                        friends: social.trainingPartners,
+                        recentRivals: [],
+                        chosenIDs: selectedPartnerID.map { [$0] } ?? [],
+                        single: true,
+                        limit: 1,
+                        emptyText: ATHLTHLocalization.choose(
+                            english: "Only people who follow you back can be invited to a workout.",
+                            norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
+                    ) { friend in
+                        selectedPartnerID = friend.userID
+                        withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine = false }
+                    }
+                }
             }
         }
     }

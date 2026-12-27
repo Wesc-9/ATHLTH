@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Friends shown directly on the competition form. Tapping a row selects the
-/// friend, tapping again removes them.
+/// The friend line used wherever participants are chosen. Tapping a friend
+/// selects them, tapping again removes them; "Others" opens the full list.
 struct ATHLTHCompetitionFriendPicker: View {
     let friends: [SocialProfileCard]
     let recentRivals: [UUID]
@@ -10,11 +10,15 @@ struct ATHLTHCompetitionFriendPicker: View {
     let single: Bool
     let limit: Int
     var emptyText: String? = nil
+    /// Shows a "None" choice first, for a workout that may be done alone.
+    var onNone: (() -> Void)? = nil
+    /// Replaces the built-in list behind "Others".
+    var onOthers: (() -> Void)? = nil
     let onToggle: (SocialProfileCard) -> Void
 
     @State private var search = ""
-    @State private var showsAll = false
-    private static let collapsedCount = 5
+    @State private var showingAll = false
+    private static let lineCount = 8
 
     private var ordered: [SocialProfileCard] {
         Self.ordered(friends, recentRivals: recentRivals)
@@ -47,47 +51,129 @@ struct ATHLTHCompetitionFriendPicker: View {
 
     var body: some View {
         let all = ordered
-        let shown = Self.visible(all, chosen: chosenIDs, query: search, showsAll: showsAll, collapsedCount: Self.collapsedCount)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 9) {
+                        if let onNone {
+                            Button(action: onNone) {
+                                symbolTile(ATHLTHLocalization.choose(english: "None", norwegian: "Ingen"),
+                                           symbol: "person.fill", selected: chosenIDs.isEmpty)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(chosenIDs.isEmpty ? [.isSelected] : [])
+                        }
+                        ForEach(Self.visible(all, chosen: chosenIDs, query: "", showsAll: false,
+                                             collapsedCount: Self.lineCount), id: \.userID) { friend in
+                            friendTile(friend)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                }
+                Button {
+                    if let onOthers { onOthers() } else { showingAll = true }
+                } label: {
+                    symbolTile(ATHLTHLocalization.choose(english: "Others", norwegian: "Andre"),
+                               symbol: "person.2.fill", selected: false)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "View and search all friends",
+                                                              norwegian: "Vis og søk blant alle venner"))
+            }
             if all.isEmpty {
                 Text(emptyText ?? ATHLTHLocalization.choose(
                     english: "No friends to choose yet. You must follow each other to compete.",
                     norwegian: "Ingen venner å velge ennå. Dere må følge hverandre for å konkurrere."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHTrainDesign.secondary)
-            } else {
-                if all.count > Self.collapsedCount + 1 { searchField }
-                VStack(spacing: 0) {
-                    ForEach(shown, id: \.userID) { friend in
-                        if friend.userID != shown.first?.userID {
-                            Rectangle().fill(ATHLTHPlanDesign.outline.opacity(0.7))
-                                .frame(height: 0.7).padding(.leading, 62)
+            }
+        }
+        .sheet(isPresented: $showingAll) { allFriends }
+    }
+
+    private func isBlocked(_ friend: SocialProfileCard) -> Bool {
+        !chosenIDs.contains(friend.userID) && !single && chosenIDs.count >= limit
+    }
+
+    private func friendTile(_ friend: SocialProfileCard) -> some View {
+        let chosen = chosenIDs.contains(friend.userID)
+        let blocked = isBlocked(friend)
+        return Button { onToggle(friend) } label: {
+            tile(friend.resolvedName.split(separator: " ").first.map(String.init) ?? friend.resolvedName,
+                 selected: chosen) {
+                SocialAvatar(profile: friend, size: 46)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(blocked)
+        .opacity(blocked ? 0.45 : 1)
+        .accessibilityLabel(friend.resolvedName)
+        .accessibilityAddTraits(chosen ? [.isSelected] : [])
+    }
+
+    private func symbolTile(_ title: String, symbol: String, selected: Bool) -> some View {
+        tile(title, selected: selected) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(ATHLTHPlanDesign.accent)
+                .frame(width: 46, height: 46)
+                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+        }
+    }
+
+    private func tile<Picture: View>(_ title: String, selected: Bool,
+                                     @ViewBuilder picture: () -> Picture) -> some View {
+        VStack(spacing: 6) {
+            picture()
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(width: 72)
+        .padding(.vertical, 7)
+        .background(selected ? ATHLTHPlanDesign.selectedSurface : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .stroke(selected ? ATHLTHPlanDesign.accent : Color.clear, lineWidth: 1.5)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var allFriends: some View {
+        let shown = Self.visible(ordered, chosen: chosenIDs, query: search, showsAll: true,
+                                 collapsedCount: Self.lineCount)
+        return NavigationStack {
+            ScrollView {
+                VStack(spacing: 10) {
+                    searchField
+                    VStack(spacing: 0) {
+                        ForEach(shown, id: \.userID) { friend in
+                            if friend.userID != shown.first?.userID {
+                                Rectangle().fill(ATHLTHPlanDesign.outline.opacity(0.7))
+                                    .frame(height: 0.7).padding(.leading, 62)
+                            }
+                            row(friend)
                         }
-                        row(friend)
+                        if shown.isEmpty {
+                            Text(ATHLTHLocalization.choose(english: "No friends match the search.", norwegian: "Ingen venner passer til søket."))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHTrainDesign.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 56)
+                        }
                     }
-                    if shown.isEmpty {
-                        Text(ATHLTHLocalization.choose(english: "No friends match the search.", norwegian: "Ingen venner passer til søket."))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTrainDesign.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                    }
+                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8).allowsHitTesting(false)
-                }
-                if search.isEmpty && all.count > Self.collapsedCount {
-                    Button { showsAll.toggle() } label: {
-                        Text(showsAll
-                             ? ATHLTHLocalization.choose(english: "Show fewer", norwegian: "Vis færre")
-                             : ATHLTHLocalization.choose(english: "Show all \(all.count) friends", norwegian: "Vis alle \(all.count) venner"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHTrainDesign.bronze)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                .padding(16)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { showingAll = false }
                 }
             }
         }
@@ -116,8 +202,11 @@ struct ATHLTHCompetitionFriendPicker: View {
 
     private func row(_ friend: SocialProfileCard) -> some View {
         let chosen = chosenIDs.contains(friend.userID)
-        let blocked = !chosen && !single && chosenIDs.count >= limit
-        return Button { onToggle(friend) } label: {
+        let blocked = isBlocked(friend)
+        return Button {
+            onToggle(friend)
+            if single { showingAll = false }
+        } label: {
             HStack(spacing: 12) {
                 SocialAvatar(profile: friend, size: 38)
                 VStack(alignment: .leading, spacing: 1) {

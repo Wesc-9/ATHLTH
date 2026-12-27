@@ -4171,228 +4171,32 @@ struct ChallengeCreationView: View {
                     )
                 )
             } else {
-            Button {
-                showingInvitePicker =
-                    true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(
-                        systemName:
-                            "person.badge.plus"
-                    )
-                    .font(
-                        .system(
-                            size: 17,
-                            weight: .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
-                    .frame(
-                        width: 38,
-                        height: 38
-                    )
-                    .background(
-                        clubMint,
-                        in: RoundedRectangle(
-                            cornerRadius: 12,
-                            style:
-                                .continuous
-                        )
-                    )
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 2
-                    ) {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Invite friends",
-                                norwegian:
-                                    "Inviter venner"
-                            )
-                        )
-                        .font(
-                            .subheadline
-                                .weight(.semibold)
-                        )
-                        .foregroundStyle(
-                            .primary
-                        )
-
-                        Text(
-                            invitees.isEmpty
-                                ? (
-                                    visibility == .publicProfile
-                                        ? ATHLTHLocalization.choose(
-                                            english:
-                                                "Optional · public users can join",
-                                            norwegian:
-                                                "Valgfritt · offentlige brukere kan bli med"
-                                        )
-                                        : ATHLTHLocalization.choose(
-                                            english:
-                                                "Choose at least one participant",
-                                            norwegian:
-                                                "Velg minst én deltaker"
-                                        )
-                                )
-                                : (
-                                    invitees.count == 1
-                                        ? ATHLTHLocalization.choose(
-                                            english: "1 invited",
-                                            norwegian: "1 invitert"
-                                        )
-                                        : ATHLTHLocalization.format(
-                                            english: "%d invited",
-                                            norwegian: "%d invitert",
-                                            invitees.count
-                                        )
-                                )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            .secondary
-                        )
-                    }
-
-                    Spacer()
-
-                    creationInviteeAvatars
-
-                    Image(
-                        systemName:
-                            "chevron.right"
-                    )
-                    .font(.caption.bold())
-                    .foregroundStyle(
-                        .secondary
-                    )
+                ATHLTHCompetitionFriendPicker(
+                    friends: social.mutualFollows,
+                    recentRivals: [],
+                    chosenIDs: Set(invitees.map(\.userID)),
+                    single: false,
+                    limit: .max,
+                    onOthers: { showingInvitePicker = true }
+                ) { friend in
+                    toggleFriend(friend)
                 }
-            }
-            .buttonStyle(.plain)
 
+                Text(invitees.isEmpty
+                     ? (visibility == .publicProfile
+                        ? ATHLTHLocalization.choose(english: "Optional · public users can join",
+                                                    norwegian: "Valgfritt · offentlige brukere kan bli med")
+                        : ATHLTHLocalization.choose(english: "Choose at least one participant",
+                                                    norwegian: "Velg minst én deltaker"))
+                     : (invitees.count == 1
+                        ? ATHLTHLocalization.choose(english: "1 invited", norwegian: "1 invitert")
+                        : ATHLTHLocalization.format(english: "%d invited", norwegian: "%d invitert",
+                                                    invitees.count)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
-
-    @ViewBuilder
-    private var creationInviteeAvatars:
-        some View {
-        if invitees.isEmpty {
-            Circle()
-                .fill(
-                    clubMint
-                )
-                .frame(
-                    width: 34,
-                    height: 34
-                )
-                .overlay {
-                    Image(
-                        systemName: "plus"
-                    )
-                    .font(.caption.bold())
-                    .foregroundStyle(
-                        clubForest
-                    )
-                }
-        } else {
-            HStack(spacing: -9) {
-                ForEach(
-                    Array(
-                        invitees.prefix(3)
-                    )
-                ) { participant in
-                    if let profile =
-                        social.mutualFollows
-                            .first(
-                                where: {
-                                    $0.userID ==
-                                        participant
-                                            .userID
-                                }
-                            ) {
-                        SocialAvatar(
-                            profile: profile,
-                            size: 34
-                        )
-                        .overlay {
-                            Circle()
-                                .stroke(
-                                    Color.white,
-                                    lineWidth: 2
-                                )
-                        }
-                    } else {
-                        Circle()
-                            .fill(
-                                clubMint
-                            )
-                            .frame(
-                                width: 34,
-                                height: 34
-                            )
-                            .overlay {
-                                Text(
-                                    participant
-                                        .displayName
-                                        .prefix(1)
-                                        .uppercased()
-                                )
-                                .font(
-                                    .caption
-                                        .bold()
-                                )
-                                .foregroundStyle(
-                                    clubForest
-                                )
-                            }
-                            .overlay {
-                                Circle()
-                                    .stroke(
-                                        Color.white,
-                                        lineWidth: 2
-                                    )
-                            }
-                    }
-                }
-
-                if invitees.count > 3 {
-                    Circle()
-                        .fill(
-                            clubForest
-                        )
-                        .frame(
-                            width: 34,
-                            height: 34
-                        )
-                        .overlay {
-                            Text(
-                                "+\(invitees.count - 3)"
-                            )
-                            .font(
-                                .caption2
-                                    .bold()
-                            )
-                            .foregroundStyle(
-                                .white
-                            )
-                        }
-                        .overlay {
-                            Circle()
-                                .stroke(
-                                    Color.white,
-                                    lineWidth: 2
-                                )
-                        }
-                }
-            }
-        }
-    }
-
 
     private var creationIsValid: Bool {
         guard !creatingChallenge else {
