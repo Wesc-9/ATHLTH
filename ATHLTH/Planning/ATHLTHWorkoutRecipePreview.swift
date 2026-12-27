@@ -347,6 +347,16 @@ enum ATHLTHSimpleWorkoutOutline {
             if let zone { return " · " + zone + (pulse ?? "") }
             return pulse.map { " · " + ATHLTHLocalization.choose(english: "Estimated HR", norwegian: "Estimert puls") + $0 } ?? ""
         }
+        // A timed step shows its duration instead of the full target line,
+        // so the treadmill incline has to be added here.
+        func inclineText(for block: WorkoutTemplateBlock) -> String {
+            guard block.kind == .run, block.durationSeconds != nil,
+                  let incline = block.treadmillInclinePercent,
+                  incline.isFinite, (0...20).contains(incline),
+                  incline > 0 || ATHLTHRunningLibraryExerciseAdapter.supportsIncline(block) else { return "" }
+            return " · " + incline.formatted(.number.precision(.fractionLength(0...1))) +
+                ATHLTHLocalization.choose(english: " % incline", norwegian: " % stigning")
+        }
         var result: [Item] = []
         var cursor = 0
         while cursor < steps.count {
@@ -411,8 +421,8 @@ enum ATHLTHSimpleWorkoutOutline {
             // Compact previews must show executable targets, not only the
             // prose title. Zoned's 1-minute efforts therefore read as
             // "1 min · Z5 arbeid · 1 min · Z1 pause".
-            let workZone = paceText(for: work.block) + zoneText(for: work.block)
-            let recoveryZone = recovery.map { paceText(for: $0.block) + zoneText(for: $0.block) } ?? ""
+            let workZone = inclineText(for: work.block) + paceText(for: work.block) + zoneText(for: work.block)
+            let recoveryZone = recovery.map { inclineText(for: $0.block) + paceText(for: $0.block) + zoneText(for: $0.block) } ?? ""
             let compactWorkText = includePace && count > 1 ? "\(count) × \(workText)" : workText
             let detail: String
             if let recoveryText {

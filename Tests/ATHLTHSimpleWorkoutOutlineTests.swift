@@ -21,6 +21,19 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         )
     }
 
+    func testTimedTreadmillStepShowsItsInclineInTheSubtitle() {
+        var block = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Treadmill",
+            exerciseSlug: "athlth-native-incline-treadmill-running", distanceMeters: nil,
+            repetitions: nil, durationSeconds: 600, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+        block.isIndoor = true
+        block.treadmillInclinePercent = 3
+
+        let detail = ATHLTHBasicFormatProjection.items(for: [block]).first?.detail ?? ""
+
+        XCTAssertTrue(detail.contains("3 % "), detail)
+    }
+
     func testCoachPreparationOnlyFoldsContiguousExactLibraryMatches() {
         let id = UUID()
         var warmup = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Press",
