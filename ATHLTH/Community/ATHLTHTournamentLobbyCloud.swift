@@ -12,7 +12,7 @@ enum ATHLTHCompetitionExerciseRegistrationError: LocalizedError {
         case let .rejected(status, code):
             switch status {
             case 401, 403: return ATHLTHLocalization.choose(english: "Your session has expired or you do not have access. Sign in again.", norwegian: "Økten din er utløpt eller du mangler tilgang. Logg inn på nytt.")
-            case 409: return ATHLTHLocalization.choose(english: "The exercise is not available for this result measurement.", norwegian: "Øvelsen er ikke tilgjengelig for denne resultatmålingen.")
+            case 409: return ATHLTHLocalization.choose(english: "This exercise is not open for competitions yet. Choose another one.", norwegian: "Denne øvelsen er ikke åpnet for konkurranser ennå. Velg en annen.")
             case 422:
                 if code == "measurement_type" {
                     return ATHLTHLocalization.choose(english: "The exercise requires a different result measurement. Choose another exercise or a supported target.", norwegian: "Øvelsen krever en annen resultatmåling. Velg en annen øvelse eller et støttet mål.")

@@ -43,19 +43,39 @@ enum ATHLTHCompetitionFormat: String, CaseIterable, Identifiable {
 /// Pure entry policy. A tournament or duel cannot be published with
 /// nonexistent rivals, duplicated participants or invalid measures.
 enum ATHLTHCompetitionCreationPolicy {
+    /// Short and neutral for both sides: what is contested, then who.
     static func duelName(owner: String, opponent: String?, branches: [String],
+                         exercises: [String] = [],
                          norwegian: Bool = ATHLTHLocalization.isNorwegian) -> String {
         let opponentName = opponent?.trimmingCharacters(in: .whitespacesAndNewlines)
         let rival = opponentName.flatMap { $0.isEmpty ? nil : $0 } ?? (norwegian ? "motstander" : "opponent")
-        let prefix = norwegian ? "Duell " : "Duel "
-        let suffix = branches.isEmpty
-            ? (norwegian ? " i valgt gren" : " in the chosen discipline")
-            : (norwegian ? " i " : " in ") + branches.joined(separator: norwegian ? " og " : " and ")
-        let namesBudget = max(2, 80 - prefix.count - suffix.count - 4)
+        let subject = contestLabel(branches: branches, exercises: exercises, norwegian: norwegian)
+        let prefix = subject.map { String($0.prefix(36)) + " · " } ?? ""
+        let namesBudget = max(2, 80 - prefix.count - 4)
         let firstBudget = min(owner.count, namesBudget / 2)
         let secondBudget = max(1, namesBudget - firstBudget)
         return String((prefix + String(owner.prefix(firstBudget)) + " vs " +
-            String(rival.prefix(secondBudget)) + suffix).prefix(80))
+            String(rival.prefix(secondBudget))).prefix(80))
+    }
+
+    /// Leagues, cups and shared competitions: the exercises set them apart,
+    /// and the date does until any are chosen.
+    static func groupName(format: String, branches: [String], exercises: [String],
+                          date: Date = Date(),
+                          norwegian: Bool = ATHLTHLocalization.isNorwegian) -> String {
+        let locale = Locale(identifier: norwegian ? "nb_NO" : "en_GB")
+        let subject = contestLabel(branches: branches, exercises: exercises, norwegian: norwegian)
+            ?? date.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+        return String((format + " · " + subject).prefix(80))
+    }
+
+    /// The first exercise and how many more, otherwise the disciplines.
+    private static func contestLabel(branches: [String], exercises: [String],
+                                     norwegian: Bool) -> String? {
+        if let first = exercises.first {
+            return exercises.count == 1 ? first : "\(first) +\(exercises.count - 1)"
+        }
+        return branches.isEmpty ? nil : branches.joined(separator: norwegian ? " og " : " and ")
     }
 
     /// The canonical activity grid never hides unsupported categories.

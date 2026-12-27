@@ -509,18 +509,35 @@ struct ATHLTHTournamentCreator: View {
         }
         if automaticDuelName && isDuel {
             let roster = athletes
-            return ATHLTHCompetitionCreationPolicy.duelName(owner: roster.first?.username ?? ATHLTHLocalization.choose(english: "You", norwegian: "Du"), opponent: roster.dropFirst().first?.username, branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
+            return ATHLTHCompetitionCreationPolicy.duelName(owner: roster.first?.username ?? ATHLTHLocalization.choose(english: "You", norwegian: "Du"), opponent: roster.dropFirst().first?.username, branches: titleBranches, exercises: titleExercises)
         }
         return String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
     }
 
+    private var titleBranches: [String] {
+        ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title)
+    }
+
+    /// Names of the chosen exercises, in the language the app shows them in.
+    private var titleExercises: [String] {
+        let library = (competitionSettings.selectedExerciseIDs ?? []).compactMap { id -> String? in
+            exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
+                ?? exerciseDetails[id]?.name
+        }
+        return library + plannedMeasures.compactMap(\.libraryName)
+    }
+
     private var entrySuggestedTitle: String {
-        guard isDuel else { return entryFormat?.title ?? "" }
+        guard isDuel else {
+            guard let entryFormat else { return "" }
+            return ATHLTHCompetitionCreationPolicy.groupName(
+                format: entryFormat.title, branches: titleBranches, exercises: titleExercises)
+        }
         let roster = athletes
         return ATHLTHCompetitionCreationPolicy.duelName(
             owner: roster.first?.username ?? ATHLTHLocalization.choose(english: "You", norwegian: "Du"),
             opponent: roster.dropFirst().first?.username,
-            branches: ATHLTHTournamentActivity.allCases.filter { allowedActivities.contains($0) }.map(\.title))
+            branches: titleBranches, exercises: titleExercises)
     }
 
     private var entrySelectedPeople: [SocialProfileCard] {

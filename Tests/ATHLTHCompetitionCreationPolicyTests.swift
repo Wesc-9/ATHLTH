@@ -306,10 +306,17 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
     func testAutomaticDuelTitleIncludesBothUsersAndChosenBranches() {
         XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
             opponent: "bruker2", branches: ["Løping", "Styrke"], norwegian: true),
-            "Duell bruker1 vs bruker2 i Løping og Styrke")
+            "Løping og Styrke · bruker1 vs bruker2")
+        XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
+            opponent: "bruker2", branches: ["Styrke"], exercises: ["Benkpress", "Knebøy"],
+            norwegian: true), "Benkpress +1 · bruker1 vs bruker2")
+        XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
+            opponent: "bruker2", branches: [], norwegian: true), "bruker1 vs bruker2")
+        XCTAssertEqual(ATHLTHCompetitionCreationPolicy.groupName(format: "Liga",
+            branches: [], exercises: ["Benkpress"], norwegian: true), "Liga · Benkpress")
         XCTAssertEqual(ATHLTHCompetitionCreationPolicy.duelName(owner: "bruker1",
             opponent: "bruker2", branches: ["Running", "Strength"], norwegian: false),
-            "Duel bruker1 vs bruker2 in Running and Strength")
+            "Running and Strength · bruker1 vs bruker2")
         XCTAssertLessThanOrEqual(ATHLTHCompetitionCreationPolicy.duelName(
             owner: String(repeating: "a", count: 100),
             opponent: String(repeating: "b", count: 100), branches: ["Løping", "Styrke"]).count, 80)
