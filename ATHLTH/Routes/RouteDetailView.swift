@@ -1325,6 +1325,10 @@ struct RouteDetailView: View {
                 .foregroundStyle(.secondary)
             }
 
+            if let gain = RouteCardPresentation.climb(resolvedElevationGain) {
+                metric(title: tr("Climb", "Stigning"), value: gain, icon: "arrow.up.right")
+            }
+
             if resolvedTerrainSummary != nil {
                 Text(ATHLTHLocalization.choose(
                     english: "Estimated terrain heights · Kartverket",
@@ -1605,9 +1609,6 @@ struct RouteDetailView: View {
                     estimatedRun: resolvedRunEstimate.map(compactDuration) ?? "–"
                 )
                 HStack(spacing: 12) {
-                    if let gain = RouteCardPresentation.climb(resolvedElevationGain) {
-                        Label(gain, systemImage: "mountain.2")
-                    }
                     if let distance = distanceToStartKilometers {
                         Button(action: openDirectionsToStart) {
                             HStack(spacing: 4) {
