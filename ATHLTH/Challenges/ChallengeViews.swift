@@ -4174,7 +4174,7 @@ struct ChallengeCreationView: View {
                 ATHLTHCompetitionFriendPicker(
                     friends: social.mutualFollows,
                     recentRivals: [],
-                    chosenIDs: Set(invitees.map(\.userID)),
+                    chosenIDs: Set(invitees.compactMap(\.userID)),
                     single: false,
                     limit: .max,
                     onOthers: { showingInvitePicker = true }
