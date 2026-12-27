@@ -53,53 +53,85 @@ extension View {
     }
 }
 
-/// A tiny, offline product illustration for every catalog choice. These
-/// silhouettes suggest the equipment type; they are not manufacturer photos.
-/// They add no downloads, image caches or database columns.
-enum ProfileGearCatalogVisualKind: Equatable {
-    case runningShoe, watch, inEar, openEar, overEar, other
+/// A small drawing of each kind of equipment, bundled with the app. They are
+/// ATHLTH's own unbranded illustrations, not manufacturer photos: every
+/// generation of a product that looks much the same shares one picture.
+enum ProfileGearCatalogVisualKind: CaseIterable {
+    case runningShoe, watch, ruggedWatch, roundWatch
+    case inEar, stemmedInEar, openEar, overEar, other
 
     static func resolve(
         category: ProfileGearCategory,
         brand: String,
         model: String
     ) -> Self {
+        let text = (brand + " " + model).lowercased()
+        func mentions(_ words: [String]) -> Bool {
+            words.contains { text.contains($0) }
+        }
+
         switch category {
         case .shoes:
             return .runningShoe
         case .watch:
-            return .watch
+            if !text.contains("venu sq") && mentions([
+                "garmin", "coros", "polar", "suunto", "forerunner",
+                "fenix", "fēnix", "galaxy watch"
+            ]) {
+                return .roundWatch
+            }
+            return text.contains("ultra") ? .ruggedWatch : .watch
         case .headphones:
-            let text = (brand + " " + model).lowercased()
-            if text.contains("openrun") || text.contains("openswim") ||
-               text.contains("openfit") || text.contains("aerofit") ||
-               text.contains("freeclip") || text.contains("linkbuds open") {
+            if mentions(["openrun", "openswim", "openfit", "aerofit",
+                         "freeclip", "linkbuds open"]) {
                 return .openEar
             }
             if text.contains("max") && text.contains("airpods") ||
-                text.contains("headphone") || text.contains("headphones") ||
-                text.contains("wh-") || text.contains("h100") ||
-                text.contains("px8") || text.contains("px7") ||
-                text.contains("monitor") || text.contains("studio pro") ||
-                text.contains("solo 4") || text.contains("ace") ||
-                text.contains("space one") || text.contains("ult wear") ||
-                text.contains("momentum 4") || text.contains("tune 770") {
+                mentions(["headphone", "wh-", "h100", "px8", "px7",
+                          "monitor", "studio pro", "solo 4", "ace",
+                          "space one", "ult wear", "momentum 4", "tune 770"]) {
                 return .overEar
             }
-            return .inEar
+            return mentions(["airpods", "nothing ear"]) ? .stemmedInEar : .inEar
         case .other:
             return .other
         }
     }
 
-    var symbolName: String {
+    /// Nil when there is no drawing and a symbol is shown instead.
+    var imageName: String? {
         switch self {
-        case .runningShoe: return "shoeprints.fill"
-        case .watch: return "applewatch"
-        case .inEar: return "earbuds"
-        case .openEar: return "earpods"
-        case .overEar: return "headphones"
-        case .other: return "square.grid.2x2.fill"
+        case .runningShoe: return "GearShoe"
+        case .watch: return "GearWatchSquare"
+        case .ruggedWatch: return "GearWatchRugged"
+        case .roundWatch: return "GearWatchRound"
+        case .inEar: return "GearEarbuds"
+        case .stemmedInEar: return "GearEarbudsStem"
+        case .openEar: return "GearOpenEar"
+        case .overEar: return "GearHeadphones"
+        case .other: return nil
+        }
+    }
+}
+
+/// The drawing for a product, or the category symbol when there is none.
+struct ProfileGearArtwork: View {
+    let category: ProfileGearCategory
+    var brand: String = ""
+    var model: String = ""
+    var symbolSize: CGFloat = 18
+
+    var body: some View {
+        if let imageName = ProfileGearCatalogVisualKind.resolve(
+            category: category, brand: brand, model: model
+        ).imageName {
+            Image(imageName)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .accessibilityHidden(true)
+        } else {
+            ProfileGearCategoryIcon(category: category, size: symbolSize)
         }
     }
 }
@@ -110,90 +142,55 @@ struct ProfileGearCatalogThumbnail: View {
     let model: String
     var size: CGFloat = 36
 
-    private var kind: ProfileGearCatalogVisualKind {
-        .resolve(category: category, brand: brand, model: model)
-    }
-
     var body: some View {
-        let tint = ATHLTHGearGhostStyle.tint(for: category)
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white, tint.opacity(0.14)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .strokeBorder(tint.opacity(0.13), lineWidth: 0.6)
-
-            if kind == .runningShoe {
-                RunningShoeIcon(color: tint)
-                    .frame(width: size * 0.76, height: size * 0.51)
-            } else {
-                Image(systemName: kind.symbolName)
-                    .font(.system(size: size * 0.49, weight: .medium))
-                    .foregroundStyle(tint)
-                    .symbolRenderingMode(.hierarchical)
-            }
-        }
+        ProfileGearArtwork(
+            category: category,
+            brand: brand,
+            model: model,
+            symbolSize: size * 0.45
+        )
+        .padding(size * 0.06)
         .frame(width: size, height: size)
+        .background(
+            LinearGradient(
+                colors: [Color.white, ATHLTHGearStage.pearl],
+                startPoint: .top,
+                endPoint: .bottom
+            ),
+            in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.05), lineWidth: 0.6)
+        }
         .accessibilityHidden(true)
     }
 }
 
-/// Icon-only familiar product silhouettes. No image downloads or new binary
-/// assets: a real uploaded photo still takes precedence in the management UI.
+/// The colours behind the gear drawings.
+enum ATHLTHGearStage {
+    static let pearl = Color(red: 0.925, green: 0.937, blue: 0.957)
+    static let spotlight = Color(red: 0.36, green: 0.43, blue: 0.56)
+    static let midnight = Color(red: 0.055, green: 0.082, blue: 0.140)
+    static let gold = Color(red: 0.847, green: 0.722, blue: 0.467)
+}
+
+/// The drawing for a saved item. A real uploaded photo still takes precedence
+/// wherever this is used.
 struct ProfileGearProductMark: View {
     let item: ProfileGearItem
+    var brand: String? = nil
+    var model: String? = nil
     var size: CGFloat = 24
 
-    private var symbol: String {
-        switch item.category {
-        case .watch:
-            return "applewatch"
-        case .headphones:
-            let name = item.name.lowercased()
-            if name.contains("airpods") {
-                return "airpodspro"
-            }
-            if name.contains("buds") || name.contains("openfit") {
-                return "earbuds"
-            }
-            return "headphones"
-        case .shoes:
-            return "shoeprints.fill"
-        case .other:
-            return "square.grid.2x2.fill"
-        }
-    }
-
     var body: some View {
-        Group {
-            if item.category == .shoes {
-                RunningShoeIcon(
-                    color: ATHLTHGearGhostStyle.tint(for: .shoes)
-                )
-                .frame(
-                    width: size * 1.30,
-                    height: size * 0.85
-                )
-            } else {
-                Image(systemName: symbol)
-                    .font(
-                        .system(
-                            size: size,
-                            weight: .medium
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHGearGhostStyle.tint(
-                            for: item.category
-                        )
-                    )
-            }
-        }
+        ProfileGearArtwork(
+            category: item.category,
+            brand: brand ?? "",
+            model: model ?? item.name,
+            symbolSize: size
+        )
+        .frame(width: size * 2, height: size * 2)
         .accessibilityHidden(true)
     }
 }
@@ -381,20 +378,25 @@ struct ProfileGearThumbnail: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.black.opacity(0.025))
+                .fill(ATHLTHGearStage.pearl.opacity(0.7))
             if let imageURL = item.imageURL, let url = URL(string: imageURL) {
                 ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable().scaledToFit().padding(5)
+                        image.resizable().scaledToFit().padding(3)
                     default:
-                        ProfileGearCategoryIcon(category: item.category, size: 18)
+                        drawing
                     }
                 }
             } else {
-                ProfileGearCategoryIcon(category: item.category, size: 18)
+                drawing
             }
         }
+    }
+
+    private var drawing: some View {
+        ProfileGearArtwork(category: item.category, model: item.name)
+            .padding(1)
     }
 }
 
@@ -405,7 +407,7 @@ struct ProfileGearTile: View {
     var body: some View {
         HStack(spacing: 5) {
             ProfileGearThumbnail(item: item)
-                .frame(width: 30, height: 32)
+                .frame(width: 34, height: 36)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name)
@@ -657,6 +659,8 @@ struct ProfileGearDetailView: View {
                             default:
                                 ProfileGearProductMark(
                                     item: currentItem,
+                                    brand: detail?.brand,
+                                    model: detail?.model,
                                     size: 36
                                 )
                             }
@@ -664,6 +668,8 @@ struct ProfileGearDetailView: View {
                     } else {
                         ProfileGearProductMark(
                             item: currentItem,
+                            brand: detail?.brand,
+                            model: detail?.model,
                             size: 36
                         )
                     }

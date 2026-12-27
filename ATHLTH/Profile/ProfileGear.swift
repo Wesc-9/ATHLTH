@@ -2050,35 +2050,71 @@ struct ProfileGearEditorView: View {
             .joined(separator: " · ")
     }
 
+    /// The product on a dark stage, with its name below.
     private func heroCard(photoButtonTitle: String) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             preview
+                .frame(height: 168)
             TextField(
-                category == .shoes
+                "",
+                text: $name,
+                prompt: Text(category == .shoes
                     ? tr("Name, e.g. Pegasus 42", "Navn, for eksempel Pegasus 42")
-                    : tr("Name", "Navn"),
-                text: $name
+                    : tr("Name", "Navn"))
+                    .foregroundColor(.white.opacity(0.45))
             )
             .font(.athlthProfileCardTitle)
-            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .foregroundStyle(.white)
+            .tint(ATHLTHGearStage.gold)
             .multilineTextAlignment(.center)
+            .accessibilityLabel(tr("Name", "Navn"))
+            Capsule()
+                .fill(ATHLTHGearStage.gold)
+                .frame(width: 28, height: 2)
             if !productLine.isEmpty {
-                Text(productLine)
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Text(productLine.uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.4)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.62))
             }
             PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Label(photoButtonTitle, systemImage: "photo")
+                Label(photoButtonTitle, systemImage: "camera")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 34)
+                    .background(.white.opacity(0.10), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.7) }
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 36)
-            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+            .buttonStyle(.plain)
+            .padding(.top, 4)
         }
-        .padding(18)
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+        .padding(.bottom, 18)
         .frame(maxWidth: .infinity)
-        .athlthTrainPaper()
+        .background(
+            RadialGradient(
+                colors: [ATHLTHGearStage.spotlight, ATHLTHGearStage.midnight],
+                center: UnitPoint(x: 0.5, y: 0.26),
+                startRadius: 4,
+                endRadius: 250
+            ),
+            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [ATHLTHGearStage.gold.opacity(0.55), .white.opacity(0.06)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        }
+        .shadow(color: ATHLTHGearStage.midnight.opacity(0.22), radius: 18, y: 10)
     }
 
     private var choicesCard: some View {
@@ -2696,78 +2732,44 @@ struct ProfileGearEditorView: View {
     }
 
     @ViewBuilder
+    @ViewBuilder
     private var preview: some View {
         if let imageData,
            let image = UIImage(data: imageData) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 82, height: 82)
-                .padding(6)
-                .background(
-                    Color.primary.opacity(0.04),
-                    in: RoundedRectangle(
-                        cornerRadius: 16
-                    )
-                )
+            ownPhoto(Image(uiImage: image))
         } else if let existing,
                   let value = existing.imageURL,
                   let url = URL(string: value) {
             ATHLTHStorageImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .padding(6)
+                    ownPhoto(image)
                 default:
                     defaultPreview
                 }
             }
-            .frame(width: 82, height: 82)
-            .background(
-                Color.primary.opacity(0.04),
-                in: RoundedRectangle(
-                    cornerRadius: 16
-                )
-            )
         } else {
             defaultPreview
         }
     }
 
+    private func ownPhoto(_ image: Image) -> some View {
+        image
+            .resizable()
+            .scaledToFit()
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .frame(height: 150)
+    }
+
     private var defaultPreview: some View {
-        Group {
-            if !detailDraft.brand.isEmpty || !detailDraft.model.isEmpty {
-                ProfileGearCatalogThumbnail(
-                    category: category,
-                    brand: detailDraft.brand,
-                    model: detailDraft.model,
-                    size: 78
-                )
-            } else if let existing {
-                ProfileGearProductMark(item: existing, size: 34)
-            } else {
-                ProfileGearCategoryIcon(category: category, size: 34)
-            }
-        }
-        .frame(width: 82, height: 82)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(0.93),
-                    ATHLTHGearGhostStyle.tint(
-                        for: category
-                    ).opacity(0.13)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(
-                cornerRadius: 16,
-                style: .continuous
-            )
+        ProfileGearArtwork(
+            category: category,
+            brand: detailDraft.brand,
+            model: detailDraft.model.isEmpty ? name : detailDraft.model,
+            symbolSize: 54
         )
+        .frame(width: 164, height: 164)
+        .shadow(color: .black.opacity(0.45), radius: 16, y: 12)
     }
 
     private func save() async {

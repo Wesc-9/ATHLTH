@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 @testable import ATHLTH
 
@@ -25,13 +26,30 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         XCTAssertEqual(
             ProfileGearCatalogVisualKind.resolve(
                 category: .watch, brand: "Garmin", model: "Forerunner"
-            ), .watch
+            ), .roundWatch
         )
         XCTAssertEqual(
             ProfileGearCatalogVisualKind.resolve(
                 category: .shoes, brand: "Nike", model: "Pegasus"
             ), .runningShoe
         )
+    }
+
+    func testEveryGenerationOfAWatchSharesOneDrawing() {
+        func kind(_ model: String) -> ProfileGearCatalogVisualKind {
+            .resolve(category: .watch, brand: "Apple", model: model)
+        }
+        XCTAssertEqual(kind("Apple Watch Series 1"), .watch)
+        XCTAssertEqual(kind("Apple Watch Series 12"), .watch)
+        XCTAssertEqual(kind("Apple Watch SE 3"), .watch)
+        XCTAssertEqual(kind("Apple Watch Ultra 4"), .ruggedWatch)
+    }
+
+    func testEveryDrawingIsInTheApp() {
+        for kind in ProfileGearCatalogVisualKind.allCases {
+            guard let name = kind.imageName else { continue }
+            XCTAssertNotNil(UIImage(named: name, in: Bundle(for: ProfileGearStore.self), with: nil), name)
+        }
     }
 
     func testWorkoutGearHasOneSlotPerCategoryInAFixedOrder() {
