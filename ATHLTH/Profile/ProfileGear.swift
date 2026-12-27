@@ -57,6 +57,15 @@ enum ATHLTHWorkoutGearSelectionPolicy {
         return result
     }
 
+    /// What a new workout starts with: only what the athlete has made their
+    /// standard. The standard shoe belongs to running alone.
+    static func standard(items: [ProfileGearItem], activity: WorkoutActivity,
+                         runningShoeID: UUID?, isActive: (ProfileGearItem) -> Bool) -> Set<UUID> {
+        var result = Set(items.filter { $0.category != .shoes && $0.isStandard == true && isActive($0) }.map(\.id))
+        if activity == .running, let runningShoeID { result.insert(runningShoeID) }
+        return result
+    }
+
     /// Deterministic repair for older drafts with multiple items in one slot.
     /// Prefer the featured selection, then the newest item, then stable ID.
     /// Unknown IDs remain untouched until the user's gear has loaded.
@@ -114,6 +123,9 @@ struct ProfileGearItem: Codable, Identifiable, Hashable {
     var isFeatured: Bool
     let createdAt: Date?
     var updatedAt: Date?
+    /// Chosen by the athlete as what new workouts start with. Missing in
+    /// copies saved by earlier versions.
+    var isStandard: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -122,6 +134,7 @@ struct ProfileGearItem: Codable, Identifiable, Hashable {
         case name
         case imageURL = "image_url"
         case isFeatured = "is_featured"
+        case isStandard = "is_standard"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -718,13 +731,48 @@ final class ProfileGearStore: ObservableObject {
     func initialGearSelection(
         for activity: WorkoutActivity
     ) -> Set<UUID> {
-        guard activity == .running,
-              let defaultRunningShoe
-        else {
-            return []
-        }
+        ATHLTHWorkoutGearSelectionPolicy.standard(
+            items: items, activity: activity,
+            runningShoeID: defaultRunningShoe?.id, isActive: isActive)
+    }
 
-        return [defaultRunningShoe.id]
+    func isStandard(_ item: ProfileGearItem) -> Bool {
+        guard isActive(item) else { return false }
+        return item.category == .shoes
+            ? detailRecords[item.id]?.isDefaultForRunning == true
+            : item.isStandard == true
+    }
+
+    /// One standard per category. Turning it off leaves the category empty
+    /// in new workouts.
+    func setStandard(_ item: ProfileGearItem, _ standard: Bool) async {
+        guard let userID = currentUserID, userID == item.userID, isActive(item) else { return }
+        errorMessage = nil
+        if item.category == .shoes && standard {
+            await setDefaultRunningShoe(item)
+            return
+        }
+        do {
+            if item.category == .shoes {
+                try await client.from("profile_gear_details")
+                    .update(["is_default_for_running": false])
+                    .eq("gear_id", value: item.id).eq("user_id", value: userID).execute()
+            } else {
+                try await client.from("profile_gear")
+                    .update(["is_standard": false])
+                    .eq("user_id", value: userID).eq("category", value: item.category.rawValue).execute()
+                if standard {
+                    guard currentUserID == userID, !Task.isCancelled else { return }
+                    try await client.from("profile_gear")
+                        .update(["is_standard": true])
+                        .eq("id", value: item.id).eq("user_id", value: userID).execute()
+                }
+            }
+            guard currentUserID == userID, !Task.isCancelled else { return }
+            await refresh()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func prepareNextWorkoutGear(_ gearIDs: Set<UUID>) {
@@ -767,7 +815,7 @@ final class ProfileGearStore: ObservableObject {
         let preparedIsCurrent = hasPreparedWorkoutGearSelection &&
             preparedWorkoutGearAt.map { abs(Date().timeIntervalSince($0)) <= Self.preparedGearMaxAge } == true
         let selected = preparedIsCurrent ? preparedWorkoutGearIDs :
-            (workout.activity == .running ? defaultRunningShoe.map { Set([$0.id]) } ?? [] : [])
+            initialGearSelection(for: workout.activity)
         if stageGearUsage(for: workout, gearIDs: selected, checkpoint: true) {
             clearPreparedWorkoutGear()
             Task { [weak self] in
@@ -966,6 +1014,8 @@ final class ProfileGearStore: ObservableObject {
 
         errorMessage = nil
 
+        let wasStandardShoe = item.category == .shoes && defaultRunningShoe?.id == item.id
+
         do {
             let uploaded = try await uploadImageIfNeeded(
                 jpegData,
@@ -1011,7 +1061,7 @@ final class ProfileGearStore: ObservableObject {
             await refresh()
             guard currentUserID == userID, !Task.isCancelled else { return false }
 
-            if item.category == .shoes,
+            if wasStandardShoe,
                defaultRunningShoe == nil,
                let replacement =
                     items(in: .shoes).first(
@@ -1143,6 +1193,8 @@ final class ProfileGearStore: ObservableObject {
 
         errorMessage = nil
 
+        let wasStandardShoe = item.category == .shoes && defaultRunningShoe?.id == item.id
+
         do {
             try await client
                 .from("profile_gear")
@@ -1169,7 +1221,7 @@ final class ProfileGearStore: ObservableObject {
                 await setFeatured(replacement)
             }
 
-            if item.category == .shoes,
+            if wasStandardShoe,
                defaultRunningShoe == nil,
                let replacement =
                     items(in: .shoes).first(
@@ -1237,6 +1289,7 @@ final class ProfileGearStore: ObservableObject {
 
         if category == .shoes,
            isActiveStatus,
+           detailRecords[gearID] == nil,
            defaultRunningShoe == nil {
             shouldDefault = true
         }
@@ -1584,8 +1637,8 @@ struct ProfileGearManagerView: View {
                         Text(ATHLTHLocalization.choose(english: "RETIRED", norwegian: "UTGÅTT"))
                             .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .foregroundStyle(.secondary)
-                    } else if details?.isDefaultForRunning == true {
-                        Text("DEFAULT")
+                    } else if gear.isStandard(item) {
+                        Text("STANDARD")
                             .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
                             .foregroundStyle(
                                 ATHLTHTheme.accentDeep
@@ -2727,7 +2780,7 @@ struct ProfileGearEditorView: View {
             .keyboardType(.decimalPad)
 
             Toggle(
-                "Default running shoe",
+                ATHLTHLocalization.choose(english: "Standard running shoe", norwegian: "Standard løpesko"),
                 isOn: $detailDraft.isDefaultForRunning
             )
             .disabled(detailDraft.status == .retired)

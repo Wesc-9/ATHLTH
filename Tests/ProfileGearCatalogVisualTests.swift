@@ -59,6 +59,23 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         XCTAssertEqual(earlier[0].chosen, [retired])
     }
 
+    func testNewWorkoutsStartWithStandardGearOnly() {
+        func item(_ category: ProfileGearCategory, standard: Bool? = nil) -> ProfileGearItem {
+            var value = ProfileGearItem(id: UUID(), userID: UUID(), category: category, name: "Gear",
+                imageURL: nil, isFeatured: true, createdAt: nil, updatedAt: nil)
+            value.isStandard = standard
+            return value
+        }
+        let airpods = item(.headphones, standard: true), watch = item(.watch), shoe = item(.shoes)
+        let items = [airpods, watch, shoe]
+        func standard(_ activity: WorkoutActivity) -> Set<UUID> {
+            ATHLTHWorkoutGearSelectionPolicy.standard(
+                items: items, activity: activity, runningShoeID: shoe.id, isActive: { _ in true })
+        }
+        XCTAssertEqual(standard(.running), [airpods.id, shoe.id])
+        XCTAssertEqual(standard(.strength), [airpods.id], "Shown on profile is not a standard")
+    }
+
     func testExclusiveGearReplacesOnlyItsOwnCategory() {
         let owner = UUID()
         func item(_ name: String, _ category: ProfileGearCategory, featured: Bool = false) -> ProfileGearItem {

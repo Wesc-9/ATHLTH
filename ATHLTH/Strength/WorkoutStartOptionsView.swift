@@ -69,6 +69,9 @@ struct WorkoutStartOptionsView: View {
     @State private var customStrength = false
     @State private var strengthDraftID = UUID()
     @State private var selectedGearIDs: Set<UUID> = []
+    @EnvironmentObject private var gear: ProfileGearStore
+    /// A session without its own gear choice starts with the standard gear.
+    private let fillsInStandardGear: Bool
     @State private var showOnIPad = false
     @StateObject private var registeredIPad = ATHLTHRegisteredIPadAvailability()
 
@@ -115,6 +118,7 @@ struct WorkoutStartOptionsView: View {
             )
         )
         _selectedGearIDs = State(initialValue: Set(session.gearIDs ?? []))
+        fillsInStandardGear = session.gearIDs == nil
         _targetHeartRateZone = State(
             initialValue: session.targetAlertConfiguration?.heartRateZone
         )
@@ -976,6 +980,10 @@ struct WorkoutStartOptionsView: View {
                 selectedGearIDs: $selectedGearIDs,
                 activity: .strength
             )
+            .onChange(of: gear.items, initial: true) { _, _ in
+                guard fillsInStandardGear, selectedGearIDs.isEmpty else { return }
+                selectedGearIDs = gear.initialGearSelection(for: .strength)
+            }
             advancedOptionButton(
                 title: ATHLTHLocalization.choose(
                     english: "Training location",

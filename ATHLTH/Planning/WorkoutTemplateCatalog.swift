@@ -6312,7 +6312,7 @@ struct WorkoutTemplateBuilderView: View {
         return AnyView(
             ATHLTHOverviewGearCard(
                 selectedGearIDs: $selectedWorkoutGearIDs,
-                activity: initialActivity == .walking ? .walking : .running,
+                activity: initialActivity == .walking ? .walking : initialActivity == .strength ? .strength : .running,
                 fillsInDefault: quickStartFooter != nil && !gearSelectionTouched
             )
             .accessibilityIdentifier("athlth-basic-workout-gear")

@@ -579,6 +579,7 @@ struct ProfileGearDetailView: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 hero
+                ATHLTHGearStandardToggle(item: currentItem)
                 usageCard
 
                 if currentItem.category == .shoes,
