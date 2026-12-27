@@ -1557,8 +1557,7 @@ struct ATHLTHTournamentCreator: View {
                     ATHLTHLocalization.choose(english: "\(chosenIDs.count + 1) participants", norwegian: "\(chosenIDs.count + 1) deltakere"))
                     .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainDesign.bronze)
             }
-            Label("Du (arrangør)", systemImage: "person.crop.circle.fill")
-                .font(.subheadline)
+            ATHLTHMeParticipantRow()
             if !entryUnavailableIDs.isEmpty {
                 Text(ATHLTHLocalization.choose(english: "\(entryUnavailableIDs.count) of the selected people could not be found in your friends list. Wait for an update or remove them from the draft.", norwegian: "Finner ikke \(entryUnavailableIDs.count) av de valgte i vennelisten. Vent på oppdatering eller fjern dem fra utkastet."))
                     .font(.caption).foregroundStyle(ATHLTHTrainDesign.secondary)

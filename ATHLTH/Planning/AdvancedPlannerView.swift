@@ -3266,128 +3266,48 @@ private struct SessionTrainingPartnerSelectionSheet: View {
 
     @Binding var selectedPartnerID: UUID?
     var allowsSolo = true
-    @State private var searchText = ""
-
-    private var filteredPartners: [SocialProfileCard] {
-        let query = searchText
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
-        guard !query.isEmpty else { return social.trainingPartners }
-        return social.trainingPartners.filter {
-            $0.resolvedName.localizedStandardContains(query) ||
-            ($0.username ?? "").localizedStandardContains(query)
-        }
-    }
 
     var body: some View {
         NavigationStack {
-            List {
-                if allowsSolo {
-                Section {
-                    Button {
-                        selectedPartnerID = nil
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ATHLTHMeParticipantRow()
+                    ATHLTHCompetitionFriendPicker(
+                        friends: social.trainingPartners,
+                        recentRivals: [],
+                        chosenIDs: selectedPartnerID.map { [$0] } ?? [],
+                        single: true,
+                        limit: 1,
+                        emptyText: ATHLTHLocalization.choose(
+                            english: "Only people who follow you back can be invited to a workout.",
+                            norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
+                    ) { friend in
+                        selectedPartnerID = friend.userID
                         dismiss()
-                    } label: {
-                        HStack(spacing: 13) {
-                            Image(systemName: "person.fill")
-                                .font(.title3)
-                                .foregroundStyle(ATHLTHPlanDesign.accent)
-                                .frame(width: 46, height: 46)
-                                .background(
-                                    ATHLTHPlanDesign.selectedSurface,
-                                    in: Circle()
-                                )
-                            Text(ATHLTHLocalization.choose(
-                                english: "Just me",
-                                norwegian: "Bare meg"
-                            ))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Spacer(minLength: 0)
-                            if selectedPartnerID == nil {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(ATHLTHPlanDesign.accent)
-                            }
-                        }
                     }
-                    .buttonStyle(.plain)
-                }
-                }
-
-                Section {
-                    if filteredPartners.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(ATHLTHLocalization.choose(
-                                english: "No matching friends",
-                                norwegian: "Ingen venner funnet"
-                            ))
-                            .font(.headline)
-                            Text(ATHLTHLocalization.choose(
-                                english: "Only people who follow you back can be invited to a workout.",
-                                norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt."
-                            ))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    if allowsSolo {
+                        Button(ATHLTHLocalization.choose(english: "Just me", norwegian: "Bare meg")) {
+                            selectedPartnerID = nil
+                            dismiss()
                         }
-                        .padding(.vertical, 12)
-                    } else {
-                        ForEach(filteredPartners) { friend in
-                            Button {
-                                selectedPartnerID = friend.userID
-                                dismiss()
-                            } label: {
-                                HStack(spacing: 13) {
-                                    ATHLTHSocialStatusAvatar(
-                                        profile: friend,
-                                        size: 46
-                                    )
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(friend.resolvedName)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                                        if !friend.usernameLabel.isEmpty {
-                                            Text(friend.usernameLabel)
-                                                .font(.caption)
-                                                .foregroundStyle(ATHLTHTheme.mutedText)
-                                        }
-                                    }
-                                    Spacer(minLength: 0)
-                                    if selectedPartnerID == friend.userID {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(ATHLTHPlanDesign.accent)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                } header: {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Friends",
-                        norwegian: "Venner"
-                    ))
                 }
+                .padding(16)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
             }
-            .listStyle(.insetGrouped)
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .navigationTitle(ATHLTHLocalization.choose(
                 english: "Choose a training partner",
                 norwegian: "Velg treningspartner"
             ))
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $searchText,
-                prompt: ATHLTHLocalization.choose(
-                    english: "Name or @username",
-                    norwegian: "Navn eller @brukernavn"
-                )
-            )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Close",
-                        norwegian: "Lukk"
-                    )) {
+                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
                         dismiss()
                     }
                 }
@@ -6705,6 +6625,8 @@ struct SessionEditorView: View {
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     Spacer(minLength: 0)
                 }
+
+                ATHLTHMeParticipantRow()
 
                 ATHLTHDirectParticipantRow(
                     recipient: social.trainingPartners.first {

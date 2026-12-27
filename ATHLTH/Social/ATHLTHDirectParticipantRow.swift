@@ -58,3 +58,47 @@ struct ATHLTHDirectParticipantRow: View {
         .accessibilityElement(children: onChange == nil ? .combine : .contain)
     }
 }
+
+/// The athlete's own place among the participants: a very small row above the others.
+struct ATHLTHMeParticipantRow: View {
+    var organizer = true
+    @EnvironmentObject private var session: AppSessionStore
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        HStack(spacing: 8) {
+            picture
+                .frame(width: 22, height: 22)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+            Text(organizer
+                 ? ATHLTHLocalization.choose(english: "You (organiser)", norwegian: "Du (arrangør)")
+                 : ATHLTHLocalization.choose(english: "You", norwegian: "Du"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("athlth-participant-me")
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let url = session.profile.avatarURL {
+            ATHLTHStorageImage(url: url,
+                maxPixelSize: ATHLTHAvatarPixelPolicy.pixels(points: 22, scale: displayScale)) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: placeholder
+                }
+            }
+        } else {
+            placeholder
+        }
+    }
+
+    private var placeholder: some View {
+        Image(systemName: "person.crop.circle.fill")
+            .resizable()
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+    }
+}

@@ -4158,6 +4158,8 @@ struct ChallengeCreationView: View {
                 ),
             icon: "person.2.fill"
         ) {
+            ATHLTHMeParticipantRow()
+
             if preselectedFriends.count == 1,
                let recipient = preselectedFriends.first {
                 ATHLTHDirectParticipantRow(

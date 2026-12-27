@@ -9,6 +9,7 @@ struct ATHLTHCompetitionFriendPicker: View {
     /// One opponent in a duel: choosing another friend replaces the first.
     let single: Bool
     let limit: Int
+    var emptyText: String? = nil
     let onToggle: (SocialProfileCard) -> Void
 
     @State private var search = ""
@@ -49,7 +50,7 @@ struct ATHLTHCompetitionFriendPicker: View {
         let shown = Self.visible(all, chosen: chosenIDs, query: search, showsAll: showsAll, collapsedCount: Self.collapsedCount)
         VStack(alignment: .leading, spacing: 10) {
             if all.isEmpty {
-                Text(ATHLTHLocalization.choose(
+                Text(emptyText ?? ATHLTHLocalization.choose(
                     english: "No friends to choose yet. You must follow each other to compete.",
                     norwegian: "Ingen venner å velge ennå. Dere må følge hverandre for å konkurrere."))
                     .font(.caption)
