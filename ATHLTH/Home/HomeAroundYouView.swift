@@ -2880,10 +2880,10 @@ struct AroundYouExploreView: View {
         if isPublicTrailRoute(route) {
             if route.routeSource ==
                 "kartverket_turrutebasen" {
-                return "Public Trail · Kartverket"
+                return ATHLTHLocalization.choose(english: "Public Trail · Kartverket", norwegian: "Offentlig tursti · Kartverket")
             }
 
-            return "Public Trail · OpenStreetMap"
+            return ATHLTHLocalization.choose(english: "Public Trail · OpenStreetMap", norwegian: "Offentlig tursti · OpenStreetMap")
         }
 
         if route.ownerID == session.profile.userID {
