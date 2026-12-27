@@ -27,8 +27,10 @@ struct ATHLTHClubHeroShade: View {
 }
 
 struct ATHLTHClubHeroFallback: View {
+    var colors = [ATHLTHTheme.primaryAction, ATHLTHPlanDesign.accentInk]
+
     var body: some View {
-        LinearGradient(colors: [ATHLTHTheme.primaryAction, ATHLTHPlanDesign.accentInk],
+        LinearGradient(colors: colors,
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }

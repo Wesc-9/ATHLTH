@@ -5404,6 +5404,7 @@ struct CommunityGroupDetailView: View {
     @State private var chatImageError: String?
     @State private var showingCreateEvent = false
     @State private var showingCreateChallenge = false
+    @State private var showingCreateCompetition = false
     @State private var showingCreateWeeklyChallenge = false
     @State private var dismissedEmptyWeeklyChallenge = false
     @State private var showingGroupSettings = false
@@ -5417,25 +5418,12 @@ struct CommunityGroupDetailView: View {
     @State private var postingAnnouncementCommentID: UUID?
     @FocusState private var updateComposerFocused: Bool
 
-    private var clubForest: Color {
-        ATHLTHTheme.primaryAction
-    }
-
-    private var clubEmerald: Color {
-        ATHLTHPlanDesign.accentInk
-    }
-
-    private var clubLeaf: Color {
-        ATHLTHPlanDesign.accent
-    }
-
-    private var clubMint: Color {
-        ATHLTHPlanDesign.selectedSurface
-    }
-
-    private var clubSage: Color {
-        ATHLTHPlanDesign.outline
-    }
+    // The Club's own colour, chosen in Club settings, replaces the app accent.
+    private var clubForest: Color { currentGroup.clubTheme.forest }
+    private var clubEmerald: Color { currentGroup.clubTheme.emerald }
+    private var clubLeaf: Color { currentGroup.clubTheme.leaf }
+    private var clubMint: Color { currentGroup.clubTheme.emerald.opacity(0.12) }
+    private var clubSage: Color { currentGroup.clubTheme.sage }
 
     private var currentGroup: CommunityGroupRecord {
         groups.groups.first {
@@ -5537,6 +5525,7 @@ struct CommunityGroupDetailView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .tint(clubForest)
         .sheet(isPresented: $showingCreateEvent, onDismiss: { calendarEventStart = nil }) {
             CommunityGroupEventCreateView(
                 group: currentGroup, initialStart: calendarEventStart
@@ -5733,7 +5722,7 @@ struct CommunityGroupDetailView: View {
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 44)
                                 .foregroundStyle(activitySection == section ? Color.white : ATHLTHPlanDesign.ink)
-                                .background(activitySection == section ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface, in: Capsule())
+                                .background(activitySection == section ? clubForest : clubMint, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(activitySection == section ? .isSelected : [])
@@ -5776,7 +5765,7 @@ struct CommunityGroupDetailView: View {
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }.buttonStyle(.plain)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .foregroundStyle(clubForest)
                         .padding(8).athlthPlanCard()
                 }
                 challenges
@@ -5862,7 +5851,7 @@ struct CommunityGroupDetailView: View {
                     } label: {
                         ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .foregroundStyle(clubForest)
                             .frame(minHeight: 44)
                     }.buttonStyle(.plain)
                 }
@@ -5915,7 +5904,7 @@ struct CommunityGroupDetailView: View {
     private func clubInformationRow(_ symbol: String, title: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .foregroundStyle(clubForest)
                 .frame(width: 22)
                 .accessibilityHidden(true)
             Text(title).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -5935,7 +5924,7 @@ struct CommunityGroupDetailView: View {
                             Text(tab.displayTitle)
                             if tab == .chat && groups.unreadClubGroupIDs.contains(group.id) {
                                 Circle()
-                                    .fill(tabIndicator == tab ? Color.white : ATHLTHTheme.premiumGold)
+                                    .fill(tabIndicator == tab ? Color.white : clubEmerald)
                                     .frame(width: 6, height: 6)
                                     .accessibilityHidden(true)
                             }
@@ -5945,7 +5934,7 @@ struct CommunityGroupDetailView: View {
                             .padding(.horizontal, 14)
                             .frame(minHeight: 44)
                             .foregroundStyle(tabIndicator == tab ? Color.white : ATHLTHPlanDesign.ink)
-                            .background(tabIndicator == tab ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.surface,
+                            .background(tabIndicator == tab ? clubForest : ATHLTHPlanDesign.surface,
                                         in: Capsule())
                     }.buttonStyle(.plain)
                     .accessibilityAddTraits(tabIndicator == tab ? .isSelected : [])
@@ -6229,7 +6218,7 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var groupHeroFallback: some View { ATHLTHClubHeroFallback() }
+    private var groupHeroFallback: some View { ATHLTHClubHeroFallback(colors: [clubForest, clubEmerald]) }
 
     private var detailGroupImage: some View {
         ATHLTHClubHeroAvatar {
@@ -6268,15 +6257,8 @@ struct CommunityGroupDetailView: View {
         LazyVStack(alignment: .leading, spacing: 16) {
             if nextGroupEvent != nil || referenceSecondaryChallenge != nil {
                 referenceComingUpSection
-            } else if groups.canCreateGroupContent(currentGroup) {
-                Button { showingCreateEvent = true } label: {
-                    Label(ATHLTHLocalization.choose(english: "Plan a club session", norwegian: "Planlegg fellesøkt"),
-                          systemImage: "calendar.badge.plus")
-                        .font(.headline).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 15))
-                }.buttonStyle(.plain)
             }
+            clubPlanningRow
 
             if let challenge = featuredClubChallenge {
                 referenceClubChallengeCard(challenge)
@@ -6343,6 +6325,65 @@ struct CommunityGroupDetailView: View {
         }
     }
 
+    @ViewBuilder
+    private var clubPlanningRow: some View {
+        let canPlanSession = groups.canCreateGroupContent(currentGroup)
+        let canPlanCompetition = groups.canManage(currentGroup)
+        if canPlanSession || canPlanCompetition {
+            HStack(spacing: 10) {
+                if canPlanSession {
+                    clubPlanningButton(
+                        ATHLTHLocalization.choose(english: "Plan group session", norwegian: "Planlegg fellesøkt"),
+                        symbol: "calendar.badge.plus"
+                    ) { showingCreateEvent = true }
+                }
+                if canPlanCompetition {
+                    clubPlanningButton(
+                        ATHLTHLocalization.choose(english: "Plan club competition", norwegian: "Planlegg felleskonkurranse"),
+                        symbol: "trophy"
+                    ) { showingCreateCompetition = true }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .fullScreenCover(isPresented: $showingCreateCompetition) {
+                ATHLTHTournamentCreator(
+                    preset: .league, fixedClubID: currentGroup.id,
+                    singleEventMode: true,
+                    onPublished: { _ in }
+                ) { draft in
+                    var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
+                    all.removeAll { $0.id == draft.id }
+                    all.insert(draft, at: 0)
+                    ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
+                }
+            }
+        }
+    }
+
+    private func clubPlanningButton(_ title: String, symbol: String,
+                                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(clubForest)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(clubMint, in: RoundedRectangle(cornerRadius: 15))
+            .overlay(RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(clubEmerald.opacity(0.28), lineWidth: 0.8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private var clubResources: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(ATHLTHLocalization.choose(english: "Your club", norwegian: "Din klubb"))
@@ -6390,9 +6431,9 @@ struct CommunityGroupDetailView: View {
     private func clubResourceRow(_ symbol: String, title: String, subtitle: String?) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.title3).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .font(.title3).foregroundStyle(clubForest)
                 .frame(width: 38, height: 38)
-                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                .background(clubMint, in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
                 if let subtitle {
@@ -6414,7 +6455,7 @@ struct CommunityGroupDetailView: View {
             .lineLimit(1...4)
             .font(.subheadline)
             .padding(12)
-            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+            .background(clubMint, in: RoundedRectangle(cornerRadius: 14))
             Button { postReferenceClubUpdate() } label: {
                 Group {
                     if postingUpdate { ProgressView().tint(.white) }
@@ -6422,7 +6463,7 @@ struct CommunityGroupDetailView: View {
                 }
                 .foregroundStyle(.white)
                 .frame(width: 46, height: 46)
-                .background(ATHLTHTheme.primaryAction, in: Circle())
+                .background(clubForest, in: Circle())
             }.buttonStyle(.plain)
             .disabled(updateDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                       updateDraft.count > 1200 || postingUpdate)
@@ -7324,7 +7365,7 @@ struct CommunityGroupDetailView: View {
                 HStack {
                     Label(ATHLTHLocalization.choose(english: "Pinned post", norwegian: "Festet innlegg"), systemImage: "pin.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .foregroundStyle(clubForest)
                     Spacer()
                 }
                 referenceGroupPostCard(pinned, isPinned: true)
