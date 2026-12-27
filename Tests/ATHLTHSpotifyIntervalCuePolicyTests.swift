@@ -119,6 +119,20 @@ final class ATHLTHSpotifyIntervalCuePolicyTests: XCTestCase {
         XCTAssertNil(single[1].spotifyTrack?.startsCategory)
     }
 
+    func testSharedMusicReturnsOnlyAfterAStepsOwnSong() {
+        let playlist = SpotifyPlaylistReference(id: exampleID, name: "Run", uri: "spotify:playlist:\(exampleID)")
+        XCTAssertNil(ATHLTHSpotifyResumePolicy.fallback(ownSongPlaying: false, section: nil, playlist: playlist, automaticEffortMusic: false))
+        XCTAssertNil(ATHLTHSpotifyResumePolicy.fallback(ownSongPlaying: true, section: nil, playlist: playlist, automaticEffortMusic: true))
+        XCTAssertNil(ATHLTHSpotifyResumePolicy.fallback(ownSongPlaying: true, section: nil, playlist: nil, automaticEffortMusic: false))
+
+        let back = ATHLTHSpotifyResumePolicy.fallback(ownSongPlaying: true, section: nil, playlist: playlist, automaticEffortMusic: false)
+        XCTAssertEqual(back?.stepPlaylist, playlist)
+        XCTAssertEqual(back?.playlistStart, .random)
+
+        let section = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Section", artist: "", durationMilliseconds: 0)
+        XCTAssertEqual(ATHLTHSpotifyResumePolicy.fallback(ownSongPlaying: true, section: section, playlist: playlist, automaticEffortMusic: false), section)
+    }
+
     func testRecentSongsKeepNewestFirstWithoutDuplicates() {
         var list: [ATHLTHSpotifyIntervalTrack] = []
         for index in 0..<15 {

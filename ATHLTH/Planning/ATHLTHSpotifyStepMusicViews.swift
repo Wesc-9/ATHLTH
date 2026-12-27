@@ -9,7 +9,8 @@ extension ATHLTHSpotifyStepSongAssignment {
     /// The section a step is listed under. A pause without its own section
     /// stays with the main set it interrupts.
     static func section(of block: WorkoutTemplateBlock) -> WorkoutPhaseKind {
-        block.phase ?? .main
+        guard let phase = block.phase, phase != .recovery else { return .main }
+        return phase
     }
 
     static func effortIDs(in blocks: [WorkoutTemplateBlock]) -> Set<UUID> {
@@ -254,6 +255,24 @@ struct ATHLTHSpotifyStepMusicList: View {
             let kind = song.startsCategory == true ? tr("Starts the section", "Starter kategorien")
                 : song.isStepPlaylist ? tr("Own playlist", "Egen spilleliste") : tr("Own song", "Egen sang")
             return "\(kind) · \(song.playbackModeTitle)"
+        }
+        // Follow the steps before this one the way playback will.
+        var ownSong = false
+        var shared: ATHLTHSpotifyIntervalTrack?
+        for earlier in blocks.prefix(index) {
+            if let song = earlier.spotifyTrack {
+                if song.startsCategory == true { shared = song }
+                ownSong = song.startsCategory != true
+            } else if shared != nil || playlistStarts {
+                ownSong = false
+            }
+        }
+        if ownSong, let shared {
+            return shared.isStepPlaylist ? tr("Back to the section playlist", "Tilbake til kategoriens spilleliste")
+                : tr("Back to the section song", "Tilbake til kategoriens sang")
+        }
+        if ownSong && playlistStarts {
+            return tr("Back to the workout playlist", "Tilbake til spillelisten")
         }
         if blocks.prefix(index).contains(where: { $0.spotifyTrack != nil }) {
             return tr("Keeps playing", "Spiller videre")
@@ -713,6 +732,35 @@ struct ATHLTHSpotifyMusicChooser: View {
         } catch {
             message = tr("Could not read this Spotify track. Check your Spotify connection.",
                          "Kunne ikke hente sangen. Kontroller Spotify-tilkoblingen.")
+        }
+    }
+}
+
+/// The same music screen for a saved run before it starts, where step choices
+/// are kept by position in the athlete's own options.
+struct ATHLTHRunningSpotifyOptionsSheet: View {
+    @Binding var options: ATHLTHWorkoutPersonalOptions
+    // Preview steps get new identities every time they are built, so one
+    // snapshot is kept while the sheet is open.
+    @State private var blocks: [WorkoutTemplateBlock]
+
+    init(options: Binding<ATHLTHWorkoutPersonalOptions>, steps: [WorkoutTemplateBlock]) {
+        _options = options
+        _blocks = State(initialValue: options.wrappedValue.applyingStepSongs(to: steps))
+    }
+
+    var body: some View {
+        ATHLTHWorkoutSpotifyOptionsSheet(
+            playlist: $options.spotifyPlaylist,
+            autoplay: $options.spotifyAutoplayOnStart,
+            intervalTrack: $options.spotifyIntervalTrack,
+            supportsIntervals: true,
+            workoutSteps: $blocks
+        )
+        .onChange(of: blocks) { _, updated in
+            options.stepSongs = Dictionary(uniqueKeysWithValues: updated.enumerated().compactMap { index, block in
+                block.spotifyTrack.map { (index, $0) }
+            })
         }
     }
 }

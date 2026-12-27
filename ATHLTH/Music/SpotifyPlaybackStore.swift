@@ -212,6 +212,10 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
     private var stepSongGeneration = UUID()
     private var latestStepSongIndex = -1
     private var workoutRepeatStep: Int?
+    // What a step without its own music returns to.
+    private var sectionStepSong: ATHLTHSpotifyIntervalTrack?
+    private var workoutBasePlaylist: SpotifyPlaylistReference?
+    private var ownStepSongPlaying = false
     private var intervalCueObserver: NSObjectProtocol?
     private var pkceSession: SpotifyPKCESession?
     private var webAuthenticationSession: ASWebAuthenticationSession?
@@ -668,6 +672,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         stepSongGeneration = UUID()
         latestStepSongIndex = -1
         workoutRepeatStep = nil
+        sectionStepSong = nil
+        ownStepSongPlaying = false
     }
 
     /// Only map when the saved recipe and running engine have the same
@@ -703,7 +709,13 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             workoutRepeatStep = nil
             appRemote?.playerAPI?.setRepeatMode(.off, callback: nil)
         }
-        guard let track,
+        let chosen = track
+        guard let track = chosen ?? ATHLTHSpotifyResumePolicy.fallback(
+                ownSongPlaying: ownStepSongPlaying,
+                section: sectionStepSong,
+                playlist: workoutBasePlaylist,
+                automaticEffortMusic: intervalTrackWorkoutID == workoutID && intervalTrack != nil
+              ),
               track.hasValidStepSource,
               stepIndex >= 0,
               !playedStepSongs.contains(stepIndex),
@@ -749,6 +761,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
                             self.watchTrackTitle = track.title
                             self.watchArtistName = track.artist
                             self.lastStartedAt = Date()
+                            if chosen?.startsCategory == true { self.sectionStepSong = chosen }
+                            self.ownStepSongPlaying = chosen != nil && chosen?.startsCategory != true
                             player.setShuffle(mode == .shuffle, callback: nil)
                             if mode == .repeatSong {
                                 player.setRepeatMode(track.isStepPlaylist ? .context : .track, callback: nil)
@@ -842,6 +856,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
             return
         }
 
+        workoutBasePlaylist = playlist
+        ownStepSongPlaying = false
         let requestID = workoutAutoplayGate.begin()
         activePlaylist = nil
         lastStartedAt = nil
@@ -929,6 +945,9 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
     func endLinkedWorkoutPlaybackSession() {
         if workoutRepeatStep != nil { appRemote?.playerAPI?.setRepeatMode(.off, callback: nil) }
         workoutRepeatStep = nil
+        sectionStepSong = nil
+        workoutBasePlaylist = nil
+        ownStepSongPlaying = false
         stepSongWorkoutID = nil
         stepSongGeneration = UUID()
         latestStepSongIndex = -1

@@ -390,7 +390,6 @@ struct RunningWorkoutDetailView: View {
     @State private var oneTimeWorkout: RunningWorkoutTemplate?
     @State private var oneTimeOptions = ATHLTHWorkoutPersonalOptions()
     @State private var oneTimeCoachDraft = AudioCoachDraft()
-    @State private var oneTimeSongStep: PrivateSongStep?
     @State private var editingPrivatePreset = false
     @State private var showingPrivateStartChoices = false
     @State private var showingPrivateCoach = false
@@ -399,11 +398,6 @@ struct RunningWorkoutDetailView: View {
     @State private var privateSavedWorkout: RunningWorkoutTemplate?
     @State private var privateOptions = ATHLTHWorkoutPersonalOptions()
     @State private var privateCoachDraft = AudioCoachDraft()
-    @State private var selectedPrivateSongStep: PrivateSongStep?
-    private struct PrivateSongStep: Identifiable {
-        let index: Int
-        var id: Int { index }
-    }
     @State private var lastHistory: ATHLTHLibraryWorkoutHistory.Summary?
     @State private var importEnvironment: RunEnvironment = .outdoor
     @State private var didResolveImportEnvironment = false
@@ -709,40 +703,9 @@ struct RunningWorkoutDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             Button { showingPrivateSpotify = true } label: {
-                Label("Spotify", systemImage: "music.note")
+                Label("Spotify og sang per drag", systemImage: "music.note")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-
-            DisclosureGroup("Sang per drag eller pause") {
-                let steps = previewWorkout.recipePreviewBlocks
-                LazyVStack(alignment: .leading, spacing: 5) {
-                    ForEach(steps.indices, id: \.self) { index in
-                        Button {
-                            selectedPrivateSongStep = PrivateSongStep(
-                                index: index
-                            )
-                        } label: {
-                            HStack {
-                                Text(steps[index].title)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text(privateOptions.stepSongs[index]?.title ??
-                                     ATHLTHLocalization.choose(english: "Choose song", norwegian: "Velg sang"))
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
-                            }
-                            .frame(minHeight: 40)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(ATHLTHPlanDesign.ink)
 
             if hasSavedPrivateSettings {
                 Button(role: .destructive) {
@@ -807,32 +770,9 @@ struct RunningWorkoutDetailView: View {
                                            alignment: .leading)
                             }
                             Button { showingOneTimeSpotify = true } label: {
-                                Label("Spotify", systemImage: "music.note")
+                                Label("Spotify og sang per drag", systemImage: "music.note")
                                     .frame(maxWidth: .infinity, minHeight: 44,
                                            alignment: .leading)
-                            }
-                            DisclosureGroup("Sang per drag og pause") {
-                                let steps = selected.recipePreviewBlocks
-                                LazyVStack(alignment: .leading, spacing: 5) {
-                                    ForEach(steps.indices, id: \.self) { index in
-                                        Button {
-                                            oneTimeSongStep = PrivateSongStep(index: index)
-                                        } label: {
-                                            HStack {
-                                                Text(steps[index].title)
-                                                    .lineLimit(1)
-                                                Spacer(minLength: 8)
-                                                Text(oneTimeOptions.stepSongs[index]?.title ??
-                                                     ATHLTHLocalization.choose(english: "Choose song", norwegian: "Velg sang"))
-                                                    .font(.caption)
-                                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                                    .lineLimit(1)
-                                                Image(systemName: "chevron.right")
-                                            }
-                                            .frame(minHeight: 40)
-                                        }
-                                    }
-                                }
                             }
                         }
                         .buttonStyle(.plain)
@@ -900,24 +840,10 @@ struct RunningWorkoutDetailView: View {
             }
         }
         .sheet(isPresented: $showingOneTimeSpotify) {
-            ATHLTHWorkoutSpotifyOptionsSheet(
-                playlist: $oneTimeOptions.spotifyPlaylist,
-                autoplay: $oneTimeOptions.spotifyAutoplayOnStart,
-                intervalTrack: $oneTimeOptions.spotifyIntervalTrack,
-                supportsIntervals: true
+            ATHLTHRunningSpotifyOptionsSheet(
+                options: $oneTimeOptions,
+                steps: oneTimeWorkout?.recipePreviewBlocks ?? []
             )
-        }
-        .sheet(item: $oneTimeSongStep) { selection in
-            ATHLTHSpotifyIntervalTrackPicker(selection: Binding(
-                get: { oneTimeOptions.stepSongs[selection.index] },
-                set: { track in
-                    if let track {
-                        oneTimeOptions.stepSongs[selection.index] = track
-                    } else {
-                        oneTimeOptions.stepSongs.removeValue(forKey: selection.index)
-                    }
-                }
-            ))
         }
     }
 
@@ -1181,24 +1107,10 @@ struct RunningWorkoutDetailView: View {
             }
         }
         .sheet(isPresented: $showingPrivateSpotify) {
-            ATHLTHWorkoutSpotifyOptionsSheet(
-                playlist: $privateOptions.spotifyPlaylist,
-                autoplay: $privateOptions.spotifyAutoplayOnStart,
-                intervalTrack: $privateOptions.spotifyIntervalTrack,
-                supportsIntervals: true
+            ATHLTHRunningSpotifyOptionsSheet(
+                options: $privateOptions,
+                steps: previewWorkout.recipePreviewBlocks
             )
-        }
-        .sheet(item: $selectedPrivateSongStep) { chosen in
-            ATHLTHSpotifyIntervalTrackPicker(selection: Binding(
-                get: { privateOptions.stepSongs[chosen.index] },
-                set: { song in
-                    if let song {
-                        privateOptions.stepSongs[chosen.index] = song
-                    } else {
-                        privateOptions.stepSongs.removeValue(forKey: chosen.index)
-                    }
-                }
-            ))
         }
         .confirmationDialog(
             "Nullstille mine innstillinger?",

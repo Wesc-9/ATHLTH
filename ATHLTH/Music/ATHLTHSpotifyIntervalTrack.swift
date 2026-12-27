@@ -107,3 +107,21 @@ enum ATHLTHSpotifyIntervalCuePolicy {
             && !previouslyPlayed.contains(stepIndex)
     }
 }
+
+/// What returns after one step's own music, at the next step without any.
+enum ATHLTHSpotifyResumePolicy {
+    static func fallback(
+        ownSongPlaying: Bool,
+        section: ATHLTHSpotifyIntervalTrack?,
+        playlist: SpotifyPlaylistReference?,
+        automaticEffortMusic: Bool
+    ) -> ATHLTHSpotifyIntervalTrack? {
+        guard ownSongPlaying, !automaticEffortMusic else { return nil }
+        guard var back = section else {
+            return playlist.map { .playlist($0, start: .random) }
+        }
+        // A random start avoids hearing the same opening song after every step.
+        if back.isStepPlaylist { back.playlistStart = .random }
+        return back
+    }
+}
