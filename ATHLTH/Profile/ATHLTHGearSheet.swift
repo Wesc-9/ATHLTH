@@ -30,10 +30,7 @@ struct ATHLTHGearSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if let shown {
-                        current(shown)
-                        ATHLTHGearStandardToggle(item: shown)
-                    }
+                    if let shown { current(shown) }
 
                     if !others.isEmpty {
                         Text(shown == nil ? tr("Choose for your profile", "Velg til profilen") : tr("Swap for another", "Bytt mot en annen"))
@@ -178,50 +175,6 @@ struct ATHLTHGearSheet: View {
             await gear.hideFromProfile(category)
             removing = false
             if shown == nil { dismiss() }
-        }
-    }
-}
-
-/// Makes one item what new workouts start with in its category.
-struct ATHLTHGearStandardToggle: View {
-    let item: ProfileGearItem
-
-    @EnvironmentObject private var gear: ProfileGearStore
-    @State private var saving = false
-
-    private var current: ProfileGearItem {
-        gear.items.first { $0.id == item.id } ?? item
-    }
-
-    var body: some View {
-        if gear.isActive(current) {
-            Toggle(isOn: Binding(
-                get: { gear.isStandard(current) },
-                set: { value in
-                    saving = true
-                    Task { @MainActor in
-                        await gear.setStandard(current, value)
-                        saving = false
-                    }
-                }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(current.category == .shoes
-                        ? ATHLTHLocalization.choose(english: "Standard running shoe", norwegian: "Standard løpesko")
-                        : ATHLTHLocalization.choose(english: "Use as standard", norwegian: "Bruk som standard"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Text(current.category == .shoes
-                        ? ATHLTHLocalization.choose(english: "Chosen in new runs", norwegian: "Velges i nye løpeøkter")
-                        : ATHLTHLocalization.choose(english: "Chosen in new workouts", norwegian: "Velges i nye økter"))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-            }
-            .disabled(saving)
-            .padding(14)
-            .athlthTrainPaper()
-            .accessibilityIdentifier("athlth-gear-standard")
         }
     }
 }

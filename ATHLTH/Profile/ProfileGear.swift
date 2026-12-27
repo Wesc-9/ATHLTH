@@ -459,6 +459,7 @@ private struct ProfileGearInsert: Encodable {
     let name: String
     let imageURL: String?
     let isFeatured: Bool
+    let isStandard: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -467,6 +468,7 @@ private struct ProfileGearInsert: Encodable {
         case name
         case imageURL = "image_url"
         case isFeatured = "is_featured"
+        case isStandard = "is_standard"
     }
 }
 
@@ -474,11 +476,13 @@ private struct ProfileGearUpdate: Encodable {
     let name: String
     let imageURL: String?
     let isFeatured: Bool
+    let isStandard: Bool
 
     enum CodingKeys: String, CodingKey {
         case name
         case imageURL = "image_url"
         case isFeatured = "is_featured"
+        case isStandard = "is_standard"
     }
 }
 
@@ -743,38 +747,6 @@ final class ProfileGearStore: ObservableObject {
             : item.isStandard == true
     }
 
-    /// One standard per category. Turning it off leaves the category empty
-    /// in new workouts.
-    func setStandard(_ item: ProfileGearItem, _ standard: Bool) async {
-        guard let userID = currentUserID, userID == item.userID, isActive(item) else { return }
-        errorMessage = nil
-        if item.category == .shoes && standard {
-            await setDefaultRunningShoe(item)
-            return
-        }
-        do {
-            if item.category == .shoes {
-                try await client.from("profile_gear_details")
-                    .update(["is_default_for_running": false])
-                    .eq("gear_id", value: item.id).eq("user_id", value: userID).execute()
-            } else {
-                try await client.from("profile_gear")
-                    .update(["is_standard": false])
-                    .eq("user_id", value: userID).eq("category", value: item.category.rawValue).execute()
-                if standard {
-                    guard currentUserID == userID, !Task.isCancelled else { return }
-                    try await client.from("profile_gear")
-                        .update(["is_standard": true])
-                        .eq("id", value: item.id).eq("user_id", value: userID).execute()
-                }
-            }
-            guard currentUserID == userID, !Task.isCancelled else { return }
-            await refresh()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     func prepareNextWorkoutGear(_ gearIDs: Set<UUID>) {
         guard activeOfflineOwner != nil else { return }
         let normalized = ATHLTHWorkoutGearSelectionPolicy.normalized(gearIDs, items: items)
@@ -917,6 +889,7 @@ final class ProfileGearStore: ObservableObject {
         category: ProfileGearCategory,
         jpegData: Data?,
         showOnProfile: Bool,
+        useAsStandard: Bool = false,
         detailDraft: ProfileGearDetailDraft = .init(
             category: .other
         )
@@ -950,6 +923,11 @@ final class ProfileGearStore: ObservableObject {
                 try await clearFeatured(category)
             }
 
+            let standard = category != .shoes && useAsStandard && detailDraft.status == .active
+            if standard {
+                try await clearStandard(category)
+            }
+
             guard currentUserID == userID, !Task.isCancelled else { return false }
             let payload = ProfileGearInsert(
                 id: itemID,
@@ -957,7 +935,8 @@ final class ProfileGearStore: ObservableObject {
                 category: category,
                 name: cleanName,
                 imageURL: imageURL?.absoluteString,
-                isFeatured: shouldFeature
+                isFeatured: shouldFeature,
+                isStandard: standard
             )
 
             try await client
@@ -997,6 +976,7 @@ final class ProfileGearStore: ObservableObject {
         name: String,
         jpegData: Data?,
         showOnProfile: Bool,
+        useAsStandard: Bool? = nil,
         detailDraft: ProfileGearDetailDraft? = nil
     ) async -> Bool {
         guard let userID = currentUserID,
@@ -1013,8 +993,6 @@ final class ProfileGearStore: ObservableObject {
         }
 
         errorMessage = nil
-
-        let wasStandardShoe = item.category == .shoes && defaultRunningShoe?.id == item.id
 
         do {
             let uploaded = try await uploadImageIfNeeded(
@@ -1034,11 +1012,18 @@ final class ProfileGearStore: ObservableObject {
                 try await clearFeatured(item.category)
             }
 
+            let standard = item.category != .shoes && status == .active &&
+                (useAsStandard ?? (item.isStandard == true))
+            if standard {
+                try await clearStandard(item.category)
+            }
+
             guard currentUserID == userID, !Task.isCancelled else { return false }
             let payload = ProfileGearUpdate(
                 name: cleanName,
                 imageURL: resolvedImage,
-                isFeatured: shouldFeature
+                isFeatured: shouldFeature,
+                isStandard: standard
             )
 
             try await client
@@ -1060,17 +1045,6 @@ final class ProfileGearStore: ObservableObject {
             guard currentUserID == userID, !Task.isCancelled else { return false }
             await refresh()
             guard currentUserID == userID, !Task.isCancelled else { return false }
-
-            if wasStandardShoe,
-               defaultRunningShoe == nil,
-               let replacement =
-                    items(in: .shoes).first(
-                        where: isActive
-                    ) {
-                await setDefaultRunningShoe(
-                    replacement
-                )
-            }
 
             return true
         } catch {
@@ -1115,33 +1089,6 @@ final class ProfileGearStore: ObservableObject {
             await refresh()
         } catch {
             guard currentUserID == userID else { return }
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func setDefaultRunningShoe(
-        _ item: ProfileGearItem
-    ) async {
-        guard item.category == .shoes,
-              isActive(item)
-        else {
-            return
-        }
-
-        var draft = ProfileGearDetailDraft(
-            record: detailRecords[item.id],
-            category: .shoes
-        )
-        draft.isDefaultForRunning = true
-
-        do {
-            try await saveDetails(
-                gearID: item.id,
-                category: .shoes,
-                draft: draft
-            )
-            await refresh()
-        } catch {
             errorMessage = error.localizedDescription
         }
     }
@@ -1193,8 +1140,6 @@ final class ProfileGearStore: ObservableObject {
 
         errorMessage = nil
 
-        let wasStandardShoe = item.category == .shoes && defaultRunningShoe?.id == item.id
-
         do {
             try await client
                 .from("profile_gear")
@@ -1219,17 +1164,6 @@ final class ProfileGearStore: ObservableObject {
                 where: isActive
             ) {
                 await setFeatured(replacement)
-            }
-
-            if wasStandardShoe,
-               defaultRunningShoe == nil,
-               let replacement =
-                    items(in: .shoes).first(
-                        where: isActive
-                    ) {
-                await setDefaultRunningShoe(
-                    replacement
-                )
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -1282,17 +1216,10 @@ final class ProfileGearStore: ObservableObject {
         }
 
         let isActiveStatus = draft.status == .active
-        var shouldDefault =
+        let shouldDefault =
             category == .shoes &&
             isActiveStatus &&
             draft.isDefaultForRunning
-
-        if category == .shoes,
-           isActiveStatus,
-           detailRecords[gearID] == nil,
-           defaultRunningShoe == nil {
-            shouldDefault = true
-        }
 
         if shouldDefault {
             try await client
@@ -1352,6 +1279,19 @@ final class ProfileGearStore: ObservableObject {
         try await client
             .from("profile_gear")
             .update(["is_featured": false])
+            .eq("user_id", value: userID)
+            .eq("category", value: category.rawValue)
+            .execute()
+    }
+
+    private func clearStandard(
+        _ category: ProfileGearCategory
+    ) async throws {
+        guard let userID = currentUserID else { return }
+
+        try await client
+            .from("profile_gear")
+            .update(["is_standard": false])
             .eq("user_id", value: userID)
             .eq("category", value: category.rawValue)
             .execute()
@@ -1785,20 +1725,6 @@ private enum ProfileGearCatalogPicker: String, Identifiable {
     var id: String { rawValue }
 }
 
-private enum ProfileGearEditorMode: String, CaseIterable, Identifiable {
-    case basic
-    case advanced
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .basic: return ATHLTHLocalization.string( "Basic")
-        case .advanced: return ATHLTHLocalization.string( "Advanced")
-        }
-    }
-}
-
 private struct ProfileGearColorChoice: Identifiable {
     let english: String
     let norwegian: String
@@ -1846,7 +1772,7 @@ struct ProfileGearEditorView: View {
     @State private var saving = false
     @State private var localError: String?
     @State private var didLoadDetails = false
-    @State private var editorMode: ProfileGearEditorMode
+    @State private var useAsStandard: Bool
     @State private var manualBrand = false
     @State private var manualModel = false
     @State private var manualColor = false
@@ -1902,11 +1828,7 @@ struct ProfileGearEditorView: View {
                 category: category
             )
         )
-        _editorMode = State(
-            initialValue: existing == nil
-                ? .basic
-                : .advanced
-        )
+        _useAsStandard = State(initialValue: existing?.isStandard == true)
     }
 
     var body: some View {
@@ -1915,117 +1837,22 @@ struct ProfileGearEditorView: View {
                 ? ATHLTHLocalization.choose(english: "Choose photo", norwegian: "Velg bilde")
                 : ATHLTHLocalization.choose(english: "Change photo", norwegian: "Bytt bilde")
 
-        return Form {
-            Section {
-                Picker("Setup", selection: $editorMode) {
-                    ForEach(ProfileGearEditorMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(4)
-                .background(
-                    ATHLTHGearGhostStyle.tint(
-                        for: category
-                    ).opacity(0.09),
-                    in: Capsule()
-                )
-
-                Text(
-                    editorMode == .basic
-                        ? ATHLTHLocalization.choose(english: "Choose the product quickly. ATHLTH fills what it can from the Gear Catalog.", norwegian: "Velg produktet raskt. ATHLTH fyller ut det den kan fra utstyrskatalogen.")
-                        : ATHLTHLocalization.choose(english: "Add lifecycle, usage and profile details in addition to the catalog selection.", norwegian: "Legg til detaljer om bruk, levetid og profil i tillegg til produktet.")
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            .listRowBackground(Color.white.opacity(0.82))
-
-            catalogSelectionSection
-
-            Section("Item") {
-                TextField(
-                    category == .shoes
-                        ? ATHLTHLocalization.choose(english: "Display name, e.g. Pegasus 42", norwegian: "Visningsnavn, for eksempel Pegasus 42")
-                        : ATHLTHLocalization.choose(english: "Name", norwegian: "Navn"),
-                    text: $name
-                )
-
-                Toggle(
-                    "Show on profile",
-                    isOn: $showOnProfile
-                )
-                .disabled(detailDraft.status == .retired)
-
-                if editorMode == .advanced {
-                    Picker(
-                        "Status",
-                        selection: $detailDraft.status
-                    ) {
-                        ForEach(ProfileGearStatus.allCases) { status in
-                            Text(status.title).tag(status)
-                        }
-                    }
-
-                    Text(
-                        ATHLTHLocalization.choose(english: "Only one \(category.shortTitle.lowercased()) is featured on your profile. Retired gear stays in history but is removed from new workout choices.", norwegian: "Du kan fremheve ett utstyr av hver type på profilen. Utgått utstyr blir i historikken, men vises ikke i nye økter.")
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .listRowBackground(Color.white.opacity(0.82))
-
-            if editorMode == .advanced {
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                heroCard(photoButtonTitle: photoButtonTitle)
+                productCard
+                choicesCard
                 if category == .shoes {
-                    shoeDetailsSection
-                } else {
-                    generalDetailsSection
+                    shoeCard
                 }
-
+                historyCard
                 if let existing {
-                    usageSection(existing)
+                    usageCard(existing)
                 }
+                notesCard
 
-                Section("Notes") {
-                    TextField(
-                        ATHLTHLocalization.choose(english: "Optional notes", norwegian: "Notater (valgfritt)"),
-                        text: $detailDraft.notes,
-                        axis: .vertical
-                    )
-                    .lineLimit(2...5)
-                }
-                .listRowBackground(Color.white.opacity(0.82))
-            }
-
-            if editorMode == .advanced {
-                Section("Photo") {
-                HStack(spacing: 14) {
-                    preview
-
-                    PhotosPicker(
-                        selection: $selectedPhoto,
-                        matching: .images
-                    ) {
-                        Label(
-                            photoButtonTitle,
-                            systemImage: "photo"
-                        )
-                    }
-                }
-
-                Text(
-                    ATHLTHLocalization.choose(english: "No photo is required. ATHLTH uses the built-in \(category.shortTitle.lowercased()) icon when you do not upload one.", norwegian: "Du trenger ikke bilde. ATHLTH viser et ikon hvis du ikke laster opp et.")
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                }
-                .listRowBackground(Color.white.opacity(0.82))
-            }
-
-            if let displayedError =
-                localError ?? gear.errorMessage {
-                Section {
+                if let displayedError =
+                    localError ?? gear.errorMessage {
                     Label(
                         displayedError,
                         systemImage:
@@ -2035,8 +1862,12 @@ struct ProfileGearEditorView: View {
                     .foregroundStyle(.orange)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: ATHLTHPlanDesign.maxContentWidth)
+            .frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .background(
             ATHLTHPremiumCanvas(
                 accent: ATHLTHGearGhostStyle.tint(
@@ -2047,8 +1878,8 @@ struct ProfileGearEditorView: View {
         .tint(ATHLTHTheme.accentDeep)
         .navigationTitle(
             existing == nil
-                ? ATHLTHLocalization.choose(english: "Add \(category.shortTitle)", norwegian: "Legg til \(category.shortTitle)")
-                : ATHLTHLocalization.choose(english: "Edit \(category.shortTitle)", norwegian: "Rediger \(category.shortTitle)")
+                ? ATHLTHLocalization.choose(english: "Add \(category.shortTitle.lowercased())", norwegian: "Legg til \(category.shortTitle.lowercased())")
+                : ATHLTHLocalization.choose(english: "Edit \(category.shortTitle.lowercased())", norwegian: "Rediger \(category.shortTitle.lowercased())")
         )
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -2078,6 +1909,7 @@ struct ProfileGearEditorView: View {
         .onChange(of: detailDraft.status) { _, status in
             if status == .retired {
                 detailDraft.isDefaultForRunning = false
+                useAsStandard = false
                 showOnProfile = false
             }
         }
@@ -2117,6 +1949,10 @@ struct ProfileGearEditorView: View {
 
             await catalog.refresh(category: category)
 
+            if let existing, let current = gear.items.first(where: { $0.id == existing.id }) {
+                useAsStandard = current.isStandard == true
+            }
+
             if let existing,
                let record = gear.details(for: existing) {
                 detailDraft = ProfileGearDetailDraft(
@@ -2139,11 +1975,253 @@ struct ProfileGearEditorView: View {
                     !Self.colorChoices.contains {
                         $0.matches(detailDraft.colorName)
                     }
-            } else if category == .shoes,
-                      gear.defaultRunningShoe == nil {
-                detailDraft.isDefaultForRunning = true
             }
         }
+    }
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private func editorCard<Content: View>(
+        _ title: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                Text(title)
+                    .font(.athlthProfileCardTitle)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            content()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainPaper()
+    }
+
+    private func fieldRow<Content: View>(
+        _ label: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Spacer(minLength: 8)
+            content()
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+        }
+        .frame(minHeight: 48)
+    }
+
+    private func textRow(_ label: String, text: Binding<String>, prompt: String? = nil) -> some View {
+        fieldRow(label) {
+            TextField(prompt ?? tr("Optional", "Valgfritt"), text: text)
+                .multilineTextAlignment(.trailing)
+                .accessibilityLabel(label)
+        }
+    }
+
+    private func toggleRow(_ title: String, _ detail: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .frame(minHeight: 56)
+        .disabled(detailDraft.status == .retired)
+    }
+
+    private var productLine: String {
+        [detailDraft.brand, detailDraft.variantLabel,
+         detailDraft.colorName.isEmpty ? "" : selectedColorTitle]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    private func heroCard(photoButtonTitle: String) -> some View {
+        VStack(spacing: 10) {
+            preview
+            TextField(
+                category == .shoes
+                    ? tr("Name, e.g. Pegasus 42", "Navn, for eksempel Pegasus 42")
+                    : tr("Name", "Navn"),
+                text: $name
+            )
+            .font(.athlthProfileCardTitle)
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .multilineTextAlignment(.center)
+            if !productLine.isEmpty {
+                Text(productLine)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Label(photoButtonTitle, systemImage: "photo")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .athlthTrainPaper()
+    }
+
+    private var choicesCard: some View {
+        editorCard(tr("In ATHLTH", "I ATHLTH")) {
+            if category == .shoes {
+                toggleRow(
+                    tr("Standard running shoe", "Standard løpesko"),
+                    tr("Chosen in new runs", "Velges i nye løpeøkter"),
+                    isOn: $detailDraft.isDefaultForRunning)
+                    .accessibilityIdentifier("athlth-gear-standard")
+            } else {
+                toggleRow(
+                    tr("Use as standard", "Bruk som standard"),
+                    tr("Chosen in new workouts", "Velges i nye økter"),
+                    isOn: $useAsStandard)
+                    .accessibilityIdentifier("athlth-gear-standard")
+            }
+            Divider()
+            toggleRow(
+                tr("Show on profile", "Vis på profilen"),
+                tr("One of each kind", "Ett utstyr av hver type"),
+                isOn: $showOnProfile)
+            Divider()
+            fieldRow("Status") {
+                Picker("Status", selection: $detailDraft.status) {
+                    ForEach(ProfileGearStatus.allCases) { status in
+                        Text(status.title).tag(status)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
+            if detailDraft.status == .retired {
+                Text(tr("Stays in your history, but is not offered in new workouts.",
+                        "Blir i historikken, men tilbys ikke i nye økter."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private var shoeCard: some View {
+        editorCard(tr("Shoe", "Sko")) {
+            textRow(tr("Size", "Størrelse"), text: $detailDraft.sizeLabel)
+            Divider()
+            fieldRow(tr("Used for", "Brukes til")) {
+                Picker(tr("Used for", "Brukes til"), selection: $detailDraft.shoeUseType) {
+                    ForEach(ShoeUseType.allCases) { type in
+                        Label(type.title, systemImage: type.icon).tag(type)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
+            Divider()
+            textRow(tr("Replace after (km)", "Bytt etter (km)"), text: $replacementTargetText)
+                .keyboardType(.decimalPad)
+        }
+    }
+
+    private var historyCard: some View {
+        editorCard(tr("Dates", "Datoer")) {
+            dateRow(tr("Purchased", "Kjøpt"), isSet: $hasPurchasedDate, date: $detailDraft.purchasedAt)
+            Divider()
+            dateRow(tr("First used", "Først brukt"), isSet: $hasFirstUsedDate, date: $detailDraft.firstUsedAt)
+        }
+    }
+
+    private func dateRow(_ label: String, isSet: Binding<Bool>, date: Binding<Date?>) -> some View {
+        fieldRow(label) {
+            if isSet.wrappedValue {
+                DatePicker(
+                    label,
+                    selection: Binding(
+                        get: { date.wrappedValue ?? Date() },
+                        set: { date.wrappedValue = $0 }),
+                    in: ...Date(),
+                    displayedComponents: .date
+                )
+                .labelsHidden()
+                Button {
+                    isSet.wrappedValue = false
+                } label: {
+                    Image(systemName: "xmark.circle")
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(minWidth: 32, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Remove date", "Fjern dato") + " " + label)
+            } else {
+                Button(tr("Add", "Legg til")) {
+                    isSet.wrappedValue = true
+                }
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(minHeight: 44)
+                .accessibilityLabel(tr("Add date", "Legg til dato") + " " + label)
+            }
+        }
+    }
+
+    private var notesCard: some View {
+        editorCard(tr("Notes", "Notater")) {
+            TextField(tr("Optional", "Valgfritt"), text: $detailDraft.notes, axis: .vertical)
+                .font(.subheadline)
+                .lineLimit(2...5)
+                .padding(.vertical, 10)
+        }
+    }
+
+    @ViewBuilder
+    private func usageCard(_ item: ProfileGearItem) -> some View {
+        let stats = gear.usageStats(for: item)
+        if stats.workoutCount > 0 {
+            editorCard(tr("Used so far", "Brukt så langt")) {
+                HStack(alignment: .top, spacing: 8) {
+                    usageValue("\(stats.workoutCount)", tr("Workouts", "Økter"))
+                    usageValue(compactDuration(stats.totalDuration), tr("Time", "Tid"))
+                    if category == .shoes {
+                        usageValue(String(format: "%.0f km", stats.totalDistanceMeters / 1_000),
+                                   tr("Distance", "Distanse"))
+                    }
+                    if let lastUsed = stats.lastUsedAt {
+                        usageValue(lastUsed.formatted(.dateTime.day().month(.abbreviated)),
+                                   tr("Last used", "Sist brukt"))
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func usageValue(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private var catalogBrands: [String] {
@@ -2323,325 +2401,225 @@ struct ProfileGearEditorView: View {
         )
     }
 
-    @ViewBuilder
-    private var catalogSelectionSection: some View {
-        Section {
-
+    private var productCard: some View {
+        editorCard(tr("Product", "Produkt")) {
             if category == .watch,
-               watchConnection.paired == true {
+               watchConnection.paired == true,
+               detailDraft.brand != "Apple" {
                 Button {
                     selectCatalogBrand("Apple")
                 } label: {
                     HStack(spacing: 11) {
                         Image(systemName: "applewatch")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(ATHLTHTheme.accent)
-                            .frame(width: 38, height: 38)
-                            .background(
-                                ATHLTHTheme.accentSoft,
-                                in: RoundedRectangle(
-                                    cornerRadius: 11,
-                                    style: .continuous
-                                )
-                            )
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Apple Watch detected")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHTheme.primaryText)
-
-                            Text(
-                                detailDraft.brand == "Apple"
-                                    ? ATHLTHLocalization.choose(english: "Apple is selected. Choose the exact model below.", norwegian: "Apple er valgt. Velg riktig modell under.")
-                                    : ATHLTHLocalization.choose(english: "Use Apple as the brand and choose your model.", norwegian: "Bruk Apple som merke og velg modell.")
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-
-                        if detailDraft.brand == "Apple" {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(ATHLTHTheme.accent)
-                        } else {
-                            Text("Use")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(ATHLTHTheme.accent)
-                        }
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        Text(tr("Your Apple Watch was found", "Apple Watch funnet"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Spacer(minLength: 8)
+                        Text(tr("Use", "Bruk"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     }
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                Divider()
             }
 
             if category == .other {
-                TextField(
-                    ATHLTHLocalization.choose(english: "Type, e.g. chest strap or vest", norwegian: "Type, for eksempel pulsbelte eller vest"),
-                    text: $detailDraft.gearTypeLabel
-                )
-                TextField(ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke"), text: $detailDraft.brand)
-                TextField(ATHLTHLocalization.choose(english: "Model", norwegian: "Modell"), text: $detailDraft.model)
+                textRow(tr("Type", "Type"), text: $detailDraft.gearTypeLabel,
+                        prompt: tr("e.g. chest strap", "f.eks. pulsbelte"))
+                Divider()
+                textRow(tr("Brand", "Merke"), text: $detailDraft.brand)
+                Divider()
+                textRow(tr("Model", "Modell"), text: $detailDraft.model)
+                Divider()
+                textRow(tr("Variant", "Variant"), text: $detailDraft.variantLabel)
+                Divider()
             } else {
-                if manualBrand || catalogBrands.isEmpty {
-                    TextField(
-                        ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke"),
-                        text: $detailDraft.brand
-                    )
-
-                    if !catalogBrands.isEmpty {
-                        Button("Choose from Gear Catalog") {
-                            manualBrand = false
-                            manualModel = false
-                        }
-                        .font(.caption.weight(.semibold))
-                    }
-                } else {
-                    LabeledContent(ATHLTHLocalization.choose(english: "Brand", norwegian: "Merke")) {
-                        Button {
-                            openCatalogPicker(.brand)
-                        } label: {
-                            HStack(spacing: 6) {
-                                if !detailDraft.brand.isEmpty {
-                                    ProfileGearCatalogThumbnail(
-                                        category: category,
-                                        brand: detailDraft.brand,
-                                        model: detailDraft.model,
-                                        size: 27
-                                    )
-                                }
-                                Text(
-                                    detailDraft.brand.isEmpty
-                                        ? ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg")
-                                        : detailDraft.brand
-                                )
-                                .lineLimit(1)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2)
-                            }
-                            .foregroundStyle(ATHLTHTheme.primaryText)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                if !detailDraft.brand
-                    .trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    )
-                    .isEmpty {
-                    if manualModel || catalogModels.isEmpty {
-                        TextField(
-                            ATHLTHLocalization.choose(english: "Model", norwegian: "Modell"),
-                            text: $detailDraft.model
-                        )
-                        .onChange(of: detailDraft.model) { _, _ in
-                            detailDraft.catalogItemID = nil
-                            detailDraft.variantLabel = ""
-                        }
-
-                        if !catalogModels.isEmpty {
-                            Button("Choose a suggested model") {
-                                manualModel = false
-                            }
-                            .font(.caption.weight(.semibold))
-                        }
-                    } else {
-                        LabeledContent(ATHLTHLocalization.choose(english: "Model", norwegian: "Modell")) {
-                            Button {
-                                openCatalogPicker(.model)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    if !detailDraft.model.isEmpty {
-                                        ProfileGearCatalogThumbnail(
-                                            category: category,
-                                            brand: detailDraft.brand,
-                                            model: detailDraft.model,
-                                            size: 27
-                                        )
-                                    }
-                                    Text(
-                                        detailDraft.model.isEmpty
-                                            ? ATHLTHLocalization.choose(english: "Choose", norwegian: "Velg")
-                                            : detailDraft.model
-                                    )
-                                    .lineLimit(1)
-                                    Image(systemName: "chevron.up.chevron.down")
-                                        .font(.caption2)
-                                }
-                                .foregroundStyle(ATHLTHTheme.primaryText)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    if !suggestedModels.isEmpty &&
-                       detailDraft.model.isEmpty &&
-                       !manualModel {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Suggested")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-
-                            ScrollView(
-                                .horizontal,
-                                showsIndicators: false
-                            ) {
-                                HStack(spacing: 8) {
-                                    ForEach(suggestedModels) { item in
-                                        Button {
-                                            selectCatalogEntry(item)
-                                        } label: {
-                                            HStack(spacing: 6) {
-                                                ProfileGearCatalogThumbnail(
-                                                    category: category,
-                                                    brand: item.brand,
-                                                    model: item.model,
-                                                    size: 28
-                                                )
-                                                Text(item.model)
-                                                    .font(.caption.weight(.semibold))
-                                                    .foregroundStyle(ATHLTHTheme.primaryText)
-                                                    .lineLimit(1)
-                                            }
-                                            .padding(.horizontal, 7)
-                                            .frame(height: 40)
-                                            .background(
-                                                ATHLTHTheme.accentSoft,
-                                                in: RoundedRectangle(cornerRadius: 13)
-                                            )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                brandRows
+                modelRows
+                variantRows
             }
 
-            if editorMode == .advanced,
-               category != .other {
-                if let selectedCatalogEntry,
-                   !selectedCatalogEntry.variants.isEmpty {
-                    Picker(
-                        "Variant",
-                        selection: $detailDraft.variantLabel
-                    ) {
-                        Text("Not specified").tag("")
-
-                        ForEach(
-                            selectedCatalogEntry.variants,
-                            id: \.self
-                        ) { variant in
-                            Text(variant).tag(variant)
-                        }
-                    }
-                } else {
-                    TextField(
-                        category == .watch
-                            ? ATHLTHLocalization.choose(english: "Variant / case size", norwegian: "Variant / størrelse")
-                            : ATHLTHLocalization.choose(english: "Variant", norwegian: "Variant"),
-                        text: $detailDraft.variantLabel
-                    )
-                }
-            }
-
-            if manualColor {
-                TextField(
-                    ATHLTHLocalization.choose(
-                        english: "Color",
-                        norwegian: "Farge"
-                    ),
-                    text: $detailDraft.colorName
-                )
-
-                Button(
-                    ATHLTHLocalization.choose(
-                        english: "Choose from colors",
-                        norwegian: "Velg fra farger"
-                    )
-                ) {
-                    manualColor = false
-                }
-                .font(.caption.weight(.semibold))
-            } else {
-                LabeledContent(
-                    ATHLTHLocalization.choose(
-                        english: "Color",
-                        norwegian: "Farge"
-                    )
-                ) {
-                    Menu {
-                        Button(
-                            ATHLTHLocalization.choose(
-                                english: "Not specified",
-                                norwegian: "Ikke angitt"
-                            )
-                        ) {
-                            detailDraft.colorName = ""
-                        }
-
-                        Divider()
-
-                        ForEach(Self.colorChoices) { color in
-                            Button(color.title) {
-                                detailDraft.colorName = color.english
-                            }
-                        }
-
-                        Divider()
-
-                        Button {
-                            manualColor = true
-                        } label: {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Enter manually",
-                                    norwegian: "Legg inn manuelt"
-                                ),
-                                systemImage: "square.and.pencil"
-                            )
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(selectedColorTitle)
-                            Image(
-                                systemName:
-                                    "chevron.up.chevron.down"
-                            )
-                            .font(.caption2)
-                        }
-                    }
-                }
-            }
+            colorRows
 
             if catalog.isLoading {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Loading Gear Catalog…")
+                    Text(tr("Loading products…", "Laster produkter…"))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
+                .padding(.bottom, 8)
             } else if let error = catalog.errorMessage {
                 Label(
-                    "Catalog unavailable. You can still enter gear manually.",
+                    tr("The product list is unavailable. You can still type it in.",
+                       "Produktlisten er ikke tilgjengelig. Du kan skrive inn selv."),
                     systemImage: "wifi.exclamationmark"
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .accessibilityHint(error)
+                .padding(.bottom, 8)
             }
-        } header: {
-            Label(
-                ATHLTHLocalization.choose(
-                    english: "Gear Catalog",
-                    norwegian: "Utstyrskatalog"
-                ),
-                systemImage: "square.grid.2x2"
-            )
-            .foregroundStyle(ATHLTHTheme.accentDeep)
         }
-        .listRowBackground(Color.white.opacity(0.82))
+    }
+
+    private func pickerValue(_ value: String, model: String?) -> some View {
+        HStack(spacing: 7) {
+            if let model, !value.isEmpty {
+                ProfileGearCatalogThumbnail(
+                    category: category, brand: detailDraft.brand, model: model, size: 27)
+            }
+            Text(value.isEmpty ? tr("Choose", "Velg") : value)
+                .lineLimit(2)
+                .multilineTextAlignment(.trailing)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+    }
+
+    private func linkButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .frame(minHeight: 32)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder
+    private var brandRows: some View {
+        if manualBrand || catalogBrands.isEmpty {
+            textRow(tr("Brand", "Merke"), text: $detailDraft.brand)
+            if !catalogBrands.isEmpty {
+                linkButton(tr("Choose from the list", "Velg fra listen")) {
+                    manualBrand = false
+                    manualModel = false
+                }
+            }
+        } else {
+            fieldRow(tr("Brand", "Merke")) {
+                Button {
+                    openCatalogPicker(.brand)
+                } label: {
+                    pickerValue(detailDraft.brand, model: detailDraft.model)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        Divider()
+    }
+
+    @ViewBuilder
+    private var modelRows: some View {
+        if !detailDraft.brand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if manualModel || catalogModels.isEmpty {
+                textRow(tr("Model", "Modell"), text: $detailDraft.model)
+                    .onChange(of: detailDraft.model) { _, _ in
+                        detailDraft.catalogItemID = nil
+                        detailDraft.variantLabel = ""
+                    }
+                if !catalogModels.isEmpty {
+                    linkButton(tr("Choose from the list", "Velg fra listen")) {
+                        manualModel = false
+                    }
+                }
+            } else {
+                fieldRow(tr("Model", "Modell")) {
+                    Button {
+                        openCatalogPicker(.model)
+                    } label: {
+                        pickerValue(detailDraft.model, model: detailDraft.model)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !suggestedModels.isEmpty && detailDraft.model.isEmpty && !manualModel {
+                suggestedRow
+            }
+            Divider()
+        }
+    }
+
+    private var suggestedRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(suggestedModels) { item in
+                    Button {
+                        selectCatalogEntry(item)
+                    } label: {
+                        HStack(spacing: 6) {
+                            ProfileGearCatalogThumbnail(
+                                category: category, brand: item.brand, model: item.model, size: 28)
+                            Text(item.model)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 40)
+                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 13))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var variantRows: some View {
+        if let entry = selectedCatalogEntry, !entry.variants.isEmpty {
+            fieldRow(tr("Variant", "Variant")) {
+                Picker(tr("Variant", "Variant"), selection: $detailDraft.variantLabel) {
+                    Text(tr("Not specified", "Ikke angitt")).tag("")
+                    ForEach(entry.variants, id: \.self) { variant in
+                        Text(variant).tag(variant)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
+        } else {
+            textRow(category == .watch ? tr("Case size", "Størrelse") : tr("Variant", "Variant"),
+                    text: $detailDraft.variantLabel)
+        }
+        Divider()
+    }
+
+    @ViewBuilder
+    private var colorRows: some View {
+        if manualColor {
+            textRow(tr("Color", "Farge"), text: $detailDraft.colorName)
+            linkButton(tr("Choose from colors", "Velg fra farger")) {
+                manualColor = false
+            }
+        } else {
+            fieldRow(tr("Color", "Farge")) {
+                Menu {
+                    Button(tr("Not specified", "Ikke angitt")) {
+                        detailDraft.colorName = ""
+                    }
+                    Divider()
+                    ForEach(Self.colorChoices) { color in
+                        Button(color.title) {
+                            detailDraft.colorName = color.english
+                        }
+                    }
+                    Divider()
+                    Button {
+                        manualColor = true
+                    } label: {
+                        Label(tr("Enter manually", "Legg inn manuelt"), systemImage: "square.and.pencil")
+                    }
+                } label: {
+                    pickerValue(detailDraft.colorName.isEmpty ? "" : selectedColorTitle, model: nil)
+                }
+            }
+        }
     }
 
     private func selectCatalogBrand(
@@ -2715,177 +2693,6 @@ struct ProfileGearEditorView: View {
                 brand: detailDraft.brand,
                 model: detailDraft.model
             ) == nil
-    }
-
-    private var shoeDetailsSection: some View {
-        Section("Shoe Details") {
-            TextField(ATHLTHLocalization.choose(english: "Size", norwegian: "Størrelse"), text: $detailDraft.sizeLabel)
-
-            Picker(
-                "Rotation",
-                selection: $detailDraft.shoeUseType
-            ) {
-                ForEach(ShoeUseType.allCases) { type in
-                    Label(type.title, systemImage: type.icon)
-                        .tag(type)
-                }
-            }
-
-            Toggle(
-                "Purchased date",
-                isOn: $hasPurchasedDate
-            )
-
-            if hasPurchasedDate {
-                DatePicker(
-                    ATHLTHLocalization.choose(english: "Purchased", norwegian: "Kjøpt"),
-                    selection: Binding(
-                        get: {
-                            detailDraft.purchasedAt ?? Date()
-                        },
-                        set: {
-                            detailDraft.purchasedAt = $0
-                        }
-                    ),
-                    in: ...Date(),
-                    displayedComponents: .date
-                )
-            }
-
-            Toggle(
-                "First used date",
-                isOn: $hasFirstUsedDate
-            )
-
-            if hasFirstUsedDate {
-                DatePicker(
-                    ATHLTHLocalization.choose(english: "First used", norwegian: "Først brukt"),
-                    selection: Binding(
-                        get: {
-                            detailDraft.firstUsedAt ?? Date()
-                        },
-                        set: {
-                            detailDraft.firstUsedAt = $0
-                        }
-                    ),
-                    in: ...Date(),
-                    displayedComponents: .date
-                )
-            }
-
-            TextField(
-                ATHLTHLocalization.choose(english: "Replacement target (km)", norwegian: "Bytt etter (km)"),
-                text: $replacementTargetText
-            )
-            .keyboardType(.decimalPad)
-
-            Toggle(
-                ATHLTHLocalization.choose(english: "Standard running shoe", norwegian: "Standard løpesko"),
-                isOn: $detailDraft.isDefaultForRunning
-            )
-            .disabled(detailDraft.status == .retired)
-
-            Text(
-                ATHLTHLocalization.choose(english: "ATHLTH uses the actual completed workout distance. A 10 km planned run that finishes at 8.4 km adds 8.4 km to the selected shoes.", norwegian: "ATHLTH bruker distansen du faktisk løp. En planlagt tur på 10 km som stopper på 8,4 km, legger 8,4 km til skoene.")
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .listRowBackground(Color.white.opacity(0.82))
-    }
-
-    private var generalDetailsSection: some View {
-        Section("Lifecycle") {
-            Toggle(
-                "Purchased date",
-                isOn: $hasPurchasedDate
-            )
-
-            if hasPurchasedDate {
-                DatePicker(
-                    ATHLTHLocalization.choose(english: "Purchased", norwegian: "Kjøpt"),
-                    selection: Binding(
-                        get: {
-                            detailDraft.purchasedAt ?? Date()
-                        },
-                        set: {
-                            detailDraft.purchasedAt = $0
-                        }
-                    ),
-                    in: ...Date(),
-                    displayedComponents: .date
-                )
-            }
-
-            Toggle(
-                "First used date",
-                isOn: $hasFirstUsedDate
-            )
-
-            if hasFirstUsedDate {
-                DatePicker(
-                    ATHLTHLocalization.choose(english: "First used", norwegian: "Først brukt"),
-                    selection: Binding(
-                        get: {
-                            detailDraft.firstUsedAt ?? Date()
-                        },
-                        set: {
-                            detailDraft.firstUsedAt = $0
-                        }
-                    ),
-                    in: ...Date(),
-                    displayedComponents: .date
-                )
-            }
-
-            Text(
-                ATHLTHLocalization.choose(english: "ATHLTH tracks workout count, total time and last use whenever this gear is linked to a workout.", norwegian: "ATHLTH teller økter, total tid og siste bruk når utstyret er knyttet til en økt.")
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .listRowBackground(Color.white.opacity(0.82))
-    }
-
-    private func usageSection(
-        _ item: ProfileGearItem
-    ) -> some View {
-        let stats = gear.usageStats(for: item)
-
-        return Section("Usage") {
-            LabeledContent(
-                ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter"),
-                value: "\(stats.workoutCount)"
-            )
-
-            LabeledContent(
-                "Time",
-                value: compactDuration(
-                    stats.totalDuration
-                )
-            )
-
-            if category == .shoes {
-                LabeledContent(
-                    "Distance",
-                    value: String(
-                        format: "%.0f km",
-                        stats.totalDistanceMeters / 1_000
-                    )
-                )
-            }
-
-            if let lastUsed = stats.lastUsedAt {
-                LabeledContent(
-                    "Last used",
-                    value: lastUsed.formatted(
-                        date: .abbreviated,
-                        time: .omitted
-                    )
-                )
-            }
-        }
-        .listRowBackground(Color.white.opacity(0.82))
     }
 
     @ViewBuilder
@@ -3023,6 +2830,7 @@ struct ProfileGearEditorView: View {
                 name: name,
                 jpegData: imageData,
                 showOnProfile: showOnProfile,
+                useAsStandard: useAsStandard,
                 detailDraft: detailDraft
             )
         } else {
@@ -3031,6 +2839,7 @@ struct ProfileGearEditorView: View {
                 category: category,
                 jpegData: imageData,
                 showOnProfile: showOnProfile,
+                useAsStandard: useAsStandard,
                 detailDraft: detailDraft
             )
         }
