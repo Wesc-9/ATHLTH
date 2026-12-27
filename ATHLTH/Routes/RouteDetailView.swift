@@ -77,6 +77,7 @@ struct RouteDetailView: View {
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var ghostRace: GhostRaceStore
     @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
     @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
     @EnvironmentObject private var publicTrailDiscovery:
         PublicTrailDiscoveryStore
@@ -474,7 +475,6 @@ struct RouteDetailView: View {
                 }
             }
             .padding()
-            .padding(.bottom, 80)
             .frame(maxWidth: studioFullscreenEditing ? .infinity : 760)
             .frame(maxWidth: .infinity)
         }
@@ -495,6 +495,15 @@ struct RouteDetailView: View {
             )
             .ignoresSafeArea()
         )
+        // The start button stays put while the page scrolls under it.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            primaryAction
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .background(.ultraThinMaterial)
+        }
         .navigationTitle(ATHLTHLocalization.choose(
             english: "Route details", norwegian: "Rutedetaljer"
         ))
@@ -573,6 +582,10 @@ struct RouteDetailView: View {
                     }
                 }
             }
+            }
+            // Last, so it sits furthest to the right.
+            if onSelect == nil {
+                ToolbarItem(placement: .topBarTrailing) { favoriteButton }
             }
         }
     }
@@ -1032,9 +1045,12 @@ struct RouteDetailView: View {
               CLLocationCoordinate2DIsValid(start) else { return }
         let destination = MKMapItem(placemark: MKPlacemark(coordinate: start))
         destination.name = routeStartDisplayName
+        let farAway = (distanceToStartKilometers ?? 0) > 3
         _ = destination.openInMaps(
             launchOptions: [
-                MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking
+                MKLaunchOptionsDirectionsModeKey: farAway
+                    ? MKLaunchOptionsDirectionsModeDriving
+                    : MKLaunchOptionsDirectionsModeWalking
             ]
         )
     }
@@ -1593,16 +1609,29 @@ struct RouteDetailView: View {
                         Label(gain, systemImage: "mountain.2")
                     }
                     if let distance = distanceToStartKilometers {
-                        Label(String(format: "%.1f km", distance) + tr(" to start", " til start"),
-                              systemImage: "location")
+                        Button(action: openDirectionsToStart) {
+                            HStack(spacing: 4) {
+                                Label(String(format: "%.1f km", distance) + tr(" to start", " til start"),
+                                      systemImage: "location.fill")
+                                Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                            }
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 34)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(tr("Starts directions to the start in Maps.",
+                                              "Starter veibeskrivelse til start i Kart."))
+                        .accessibilityIdentifier("route-distance-to-start")
                     }
                     Spacer(minLength: 0)
                     if onSelect == nil { directionMenu }
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                primaryAction
-                if onSelect == nil && !isOwner { saveRouteButton }
             }
         }
     }
@@ -2246,43 +2275,50 @@ struct RouteDetailView: View {
               candidate.id == currentRoute.id, savedCopy == nil else { return }
         session.saveSharedRoute(candidate, sourceOwnerID: candidate.ownerID, sourceRouteID: candidate.id)
         onMarketplaceDownload?()
-        watchMessage = tr("Route saved to My Routes.", "Ruten er lagret under Mine ruter.")
     }
 
-    private var saveRouteButton: some View {
+    /// The ids a star for this route can be stored under: the route itself,
+    /// and the original it was copied from.
+    private var favoriteRouteIDs: [UUID] {
+        [currentRoute.id, currentRoute.sharedSourceRouteID].compactMap { $0 }
+    }
+
+    private var isFavoriteRoute: Bool {
+        favoriteRouteIDs.contains { favorites.isFavorite(.route, itemID: $0.uuidString) }
+    }
+
+    private var favoriteButton: some View {
         Button {
-            if let savedCopy {
-                session.deleteSavedRoute(
-                    savedCopy.id
-                )
-                watchMessage = ATHLTHLocalization.choose(
-                    english: "Route removed from My Routes.",
-                    norwegian: "Ruten er fjernet fra Mine ruter."
-                )
-            } else {
+            toggleRouteFavorite()
+        } label: {
+            Image(systemName: isFavoriteRoute ? "star.fill" : "star")
+                .foregroundStyle(isFavoriteRoute ? Color.yellow : ATHLTHTheme.accentDeep)
+        }
+        .disabled(routeWriteBusy)
+        .accessibilityLabel(isFavoriteRoute
+            ? tr("Remove from favourites", "Fjern fra favoritter")
+            : tr("Add to favourites", "Legg til i favoritter"))
+        .accessibilityIdentifier("route-favorite")
+    }
+
+    /// Starring someone else's route also keeps a copy under My Routes, so it
+    /// is there without the original. Removing the star removes that copy,
+    /// unless it was downloaded for use offline.
+    private func toggleRouteFavorite() {
+        if isFavoriteRoute {
+            for id in favoriteRouteIDs where favorites.isFavorite(.route, itemID: id.uuidString) {
+                favorites.toggle(.route, itemID: id.uuidString, title: currentRoute.title, icon: "map")
+            }
+            if !isOwner, let savedCopy, !downloaded.has(currentRoute) {
+                session.deleteSavedRoute(savedCopy.id)
+            }
+        } else {
+            let id = isOwner ? currentRoute.id : (currentRoute.sharedSourceRouteID ?? currentRoute.id)
+            favorites.toggle(.route, itemID: id.uuidString, title: currentRoute.title, icon: "map")
+            if !isOwner && savedCopy == nil {
                 Task { await saveRouteCopy() }
             }
-        } label: {
-            Label(
-                savedCopy == nil
-                    ? ATHLTHLocalization.choose(
-                        english: "Save route", norwegian: "Lagre rute"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Remove from My Routes",
-                        norwegian: "Fjern fra Mine ruter"
-                    ),
-                systemImage:
-                    savedCopy == nil
-                        ? "bookmark"
-                        : "bookmark.fill"
-            )
-            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderless)
-        .disabled(routeWriteBusy)
-        .tint(ATHLTHTheme.accentDeep)
-        .frame(minHeight: 44)
     }
 
     private var similarRoutesButton: some View {
