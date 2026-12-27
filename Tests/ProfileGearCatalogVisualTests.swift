@@ -44,15 +44,18 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         let active = [airpods, sony, shoes]
         let all = active + [retired]
 
-        let slots = ATHLTHWorkoutGearSlot.slots(active: active, all: all, selected: [sony.id])
-        XCTAssertEqual(slots.map(\.category), [.shoes, .headphones])
+        let slots = ATHLTHWorkoutGearSlot.slots(
+            activity: .running, active: active, all: all, selected: [sony.id])
+        XCTAssertEqual(slots.map(\.category), [.shoes, .headphones, .watch])
         XCTAssertEqual(slots[0].items, [shoes])
-        XCTAssertTrue(slots[0].chosen.isEmpty)
+        XCTAssertTrue(slots[0].chosen.isEmpty, "Nothing is shown before it is chosen")
         XCTAssertEqual(slots[1].items, [airpods, sony])
         XCTAssertEqual(slots[1].chosen, [sony])
+        XCTAssertTrue(slots[2].items.isEmpty)
 
         // A retired product is only offered where it is already in use.
-        let earlier = ATHLTHWorkoutGearSlot.slots(active: active, all: all, selected: [retired.id])
+        let earlier = ATHLTHWorkoutGearSlot.slots(
+            activity: .running, active: active, all: all, selected: [retired.id])
         XCTAssertEqual(earlier[0].chosen, [retired])
     }
 

@@ -79,22 +79,27 @@ enum ATHLTHWorkoutGearSelectionPolicy {
 
 /// One gear category in a workout, with the products to choose between.
 struct ATHLTHWorkoutGearSlot: Identifiable, Equatable {
-    static let order: [ProfileGearCategory] = [.shoes, .watch, .headphones, .other]
+    /// The same order as the gear card on the profile.
+    static let order: [ProfileGearCategory] = [.shoes, .headphones, .watch, .other]
 
     let category: ProfileGearCategory
     let items: [ProfileGearItem]
     let chosen: [ProfileGearItem]
     var id: String { category.rawValue }
 
-    /// Categories without products are left out. A retired product stays
-    /// visible while this workout still uses it.
-    static func slots(active: [ProfileGearItem], all: [ProfileGearItem],
+    /// A category with nothing chosen is an empty place, never a suggestion.
+    /// Shoes only belong to running and walking, and "other" only shows when
+    /// there is something to choose. A retired product stays visible while
+    /// this workout still uses it.
+    static func slots(activity: WorkoutActivity, active: [ProfileGearItem], all: [ProfileGearItem],
                       selected: Set<UUID>) -> [ATHLTHWorkoutGearSlot] {
         let activeIDs = Set(active.map(\.id))
         let available = active + all.filter { selected.contains($0.id) && !activeIDs.contains($0.id) }
+        let onFoot = activity == .running || activity == .walking
         return order.compactMap { category in
             let items = available.filter { $0.category == category }
-            return items.isEmpty ? nil : ATHLTHWorkoutGearSlot(
+            if items.isEmpty && (category == .other || (category == .shoes && !onFoot)) { return nil }
+            return ATHLTHWorkoutGearSlot(
                 category: category, items: items, chosen: items.filter { selected.contains($0.id) })
         }
     }

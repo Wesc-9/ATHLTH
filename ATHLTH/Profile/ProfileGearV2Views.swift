@@ -439,8 +439,8 @@ struct ProfileGearTile: View {
     }
 }
 
-/// One slot per gear category, side by side. A slot shows what this workout
-/// uses; a category with several products opens a short menu.
+/// The gear card from the profile, for one workout. Each place shows what
+/// this workout uses and stays empty until something is chosen.
 struct WorkoutGearSelectionCard: View {
     @EnvironmentObject private var gear: ProfileGearStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -451,7 +451,8 @@ struct WorkoutGearSelectionCard: View {
 
     private var gearSlots: [ATHLTHWorkoutGearSlot] {
         ATHLTHWorkoutGearSlot.slots(
-            active: gear.activeItems(for: activity), all: gear.items, selected: selectedGearIDs)
+            activity: activity, active: gear.activeItems(for: activity),
+            all: gear.items, selected: selectedGearIDs)
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -474,42 +475,29 @@ struct WorkoutGearSelectionCard: View {
 
     var body: some View {
         let slots = gearSlots
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(tr("Workout gear", "Utstyr for økten"))
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: 11) {
+            ATHLTHProfileCardHeader(title: tr("Workout gear", "Utstyr for økten"), icon: "shoeprints.fill") {
                 NavigationLink {
                     ProfileGearManagerView()
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(tr("Manage", "Administrer"))
-                        Image(systemName: "chevron.right")
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
+                    ATHLTHProfileCardAction(title: tr("Edit", "Rediger"))
                 }
                 .buttonStyle(.plain)
             }
-            if slots.isEmpty {
-                Text(gear.isLoading ? tr("Loading equipment…", "Laster utstyr…") :
-                    tr("No equipment registered yet.", "Du har ikke registrert utstyr ennå."))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            } else if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 8) { ForEach(slots) { slotControl($0) } }
+            } else if slots.count > 3 {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                    ForEach(slots) { slotControl($0) }
+                }
             } else {
-                HStack(alignment: .top, spacing: 8) { ForEach(slots) { slotControl($0) } }
+                HStack(spacing: 8) { ForEach(slots) { slotControl($0) } }
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(14)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthPlanCard(radius: 20)
+        .athlthTrainPaper()
         .task {
             if gear.items.isEmpty && !gear.isLoading { await gear.refresh() }
             normalizeSelection()
@@ -521,7 +509,9 @@ struct WorkoutGearSelectionCard: View {
     @ViewBuilder
     private func slotControl(_ slot: ATHLTHWorkoutGearSlot) -> some View {
         Group {
-            if slot.items.count == 1, let item = slot.items.first {
+            if slot.items.isEmpty {
+                NavigationLink { ProfileGearManagerView() } label: { slotLabel(slot) }
+            } else if slot.items.count == 1, let item = slot.items.first {
                 Button { toggle(item) } label: { slotLabel(slot) }
             } else {
                 Menu {
@@ -545,62 +535,20 @@ struct WorkoutGearSelectionCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(slot.category.shortTitle)
-        .accessibilityValue(slotValue(slot))
-        .accessibilityAddTraits(slot.chosen.isEmpty ? [] : .isSelected)
+        .accessibilityValue(slot.chosen.isEmpty
+            ? tr("Nothing chosen", "Ikke valgt")
+            : slot.chosen.map(\.name).joined(separator: ", "))
         .accessibilityIdentifier("athlth-gear-slot-" + slot.category.rawValue)
     }
 
-    private func slotValue(_ slot: ATHLTHWorkoutGearSlot) -> String {
-        switch slot.chosen.count {
-        case 0: return tr("Choose", "Velg")
-        case 1: return slot.chosen[0].name
-        default: return tr("\(slot.chosen.count) chosen", "\(slot.chosen.count) valgt")
-        }
-    }
-
+    @ViewBuilder
     private func slotLabel(_ slot: ATHLTHWorkoutGearSlot) -> some View {
-        let used = !slot.chosen.isEmpty
-        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
-        return VStack(spacing: 4) {
-            Group {
-                if let item = slot.chosen.first {
-                    ProfileGearThumbnail(item: item)
-                } else {
-                    ProfileGearCategoryIcon(category: slot.category, size: 20,
-                                            color: ATHLTHPlanDesign.secondaryInk)
-                }
-            }
-            .frame(width: 44, height: 40)
-            HStack(spacing: 3) {
-                Text(slot.category.shortTitle)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if slot.items.count > 1 {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Text(slotValue(slot))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(used ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.accentInk)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
+        if let item = slot.chosen.first {
+            ProfileGearTile(item: item)
+                .contentShape(Rectangle())
+        } else {
+            ATHLTHGearEmptyTile(category: slot.category)
         }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity)
-        .background(used ? ATHLTHPlanDesign.selectedSurface : Color.white.opacity(0.72), in: shape)
-        .overlay {
-            shape.strokeBorder(used ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.warmDivider,
-                               lineWidth: used ? 1.5 : 0.8)
-                .allowsHitTesting(false)
-        }
-        .contentShape(shape)
     }
 }
 
