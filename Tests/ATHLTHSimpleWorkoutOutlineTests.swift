@@ -42,6 +42,25 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         XCTAssertEqual(ATHLTHPlannedWorkoutMetrics.overviewInclineRange(for: [block]), 8...8)
     }
 
+    @MainActor
+    func testStairExerciseStartsOutdoorsAndKeepsItsStepCount() {
+        let source = WorkoutTemplateBlock(sequence: 1, kind: .exercise, title: "Stair Walking",
+            exerciseSlug: "athlth-native-stair-walking", distanceMeters: nil,
+            repetitions: 10, durationSeconds: nil, targetWeightKilograms: nil,
+            loadNote: nil, notes: nil, phase: .main)
+
+        var block = ATHLTHRunningLibraryExerciseAdapter.adapt(source)
+        XCTAssertEqual(block.kind, .run)
+        XCTAssertEqual(block.cardioActivity, .walking)
+        XCTAssertEqual(block.isIndoor, false)
+        XCTAssertNil(block.treadmillInclinePercent)
+        XCTAssertNil(ATHLTHRunningLibraryExerciseAdapter.stairSteps(block))
+
+        ATHLTHRunningLibraryExerciseAdapter.settingStairSteps(210, on: &block)
+        XCTAssertEqual(ATHLTHRunningLibraryExerciseAdapter.stairSteps(block), 210)
+        XCTAssertTrue(block.targetText?.contains("210 ") == true, block.targetText ?? "")
+    }
+
     func testTimedTreadmillStepShowsItsInclineInTheSubtitle() {
         var block = WorkoutTemplateBlock(sequence: 1, kind: .run, title: "Treadmill",
             exerciseSlug: "athlth-native-incline-treadmill-running", distanceMeters: nil,

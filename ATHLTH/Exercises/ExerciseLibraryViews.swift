@@ -342,8 +342,8 @@ enum ATHLTHExerciseBrowseActivity: String, CaseIterable, Identifiable {
         let slug = sourceIdentifier ?? ""
         let categoryKey = (category ?? "").lowercased().replacingOccurrences(of: "_", with: " ")
         let primary = single(name: name, category: category, bodyPart: bodyPart)
-        if slug == ATHLTHRunningLibraryExerciseAdapter.hillRunningSlug { return [.running] }
-        if slug == ATHLTHRunningLibraryExerciseAdapter.hillWalkingSlug { return [.walking] }
+        if [ATHLTHRunningLibraryExerciseAdapter.hillRunningSlug, ATHLTHRunningLibraryExerciseAdapter.stairRunningSlug].contains(slug) { return [.running] }
+        if [ATHLTHRunningLibraryExerciseAdapter.hillWalkingSlug, ATHLTHRunningLibraryExerciseAdapter.stairWalkingSlug].contains(slug) { return [.walking] }
         if ATHLTHRunningLibraryExerciseAdapter.isInclineTreadmill(title: name, slug: sourceIdentifier) {
             return ATHLTHRunningLibraryExerciseAdapter.isWalkingTreadmill(name, slug: sourceIdentifier) ? [.walking] : [.running]
         }

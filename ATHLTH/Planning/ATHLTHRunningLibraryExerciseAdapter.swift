@@ -65,6 +65,29 @@ enum ATHLTHRunningLibraryExerciseAdapter {
             : ATHLTHLocalization.choose(english: "Uphill Running", norwegian: "Løping i bakke")
     }
 
+    static let stairRunningSlug = "athlth-native-stair-running"
+    static let stairWalkingSlug = "athlth-native-stair-walking"
+    /// A typical stair riser, used to estimate height from a step count.
+    static let stairStepHeightMeters = 0.17
+    static func isStairs(_ block: WorkoutTemplateBlock) -> Bool {
+        [stairRunningSlug, stairWalkingSlug].contains(block.exerciseSlug ?? "")
+    }
+    /// Steps are kept as planned height, so no saved format has to change.
+    static func stairSteps(_ block: WorkoutTemplateBlock) -> Int? {
+        guard isStairs(block), let metres = block.targetElevationGainMeters,
+              metres.isFinite, metres > 0, metres <= 2_000 else { return nil }
+        return Int((metres / stairStepHeightMeters).rounded())
+    }
+    static func settingStairSteps(_ steps: Int, on block: inout WorkoutTemplateBlock) {
+        block.targetElevationGainMeters = steps > 0 ? Double(steps) * stairStepHeightMeters : nil
+    }
+    static func stairText(_ block: WorkoutTemplateBlock) -> String? {
+        guard let steps = stairSteps(block), let metres = block.targetElevationGainMeters else { return nil }
+        let height = Int(metres.rounded())
+        return ATHLTHLocalization.choose(english: "\(steps) steps · ≈\(height) m up",
+                                         norwegian: "\(steps) trinn · ≈\(height) hm")
+    }
+
     static func isBasicTreadmillRunTitle(_ title: String) -> Bool {
         ["løping på tredemølle", "løp på tredemølle", "løping på mølle", "løp på mølle", "treadmill running",
          "treadmill run", "running on a treadmill", "running (treadmill)", "tredemølle", "treadmill"]
@@ -106,6 +129,23 @@ enum ATHLTHRunningLibraryExerciseAdapter {
             return updated
         }
         guard source.kind == .exercise, source.groupID == nil else { return source }
+        if isStairs(source) {
+            var block = source
+            let walking = source.exerciseSlug == stairWalkingSlug
+            block.kind = .run
+            block.cardioActivity = walking ? .walking : .running
+            block.title = walking ? ATHLTHLocalization.choose(english: "Stair Walking", norwegian: "Gå i trapp")
+                : ATHLTHLocalization.choose(english: "Stair Running", norwegian: "Løping i trapp")
+            // Outdoors to begin with; a stairwell can still be chosen.
+            block.isIndoor = false
+            block.treadmillInclinePercent = nil
+            block.setCount = nil
+            block.restBetweenSetsSeconds = nil
+            block.repetitions = nil
+            block.targetWeightKilograms = nil
+            block.loadNote = nil
+            return block
+        }
         if isHill(source) {
             var block = source
             let walking = source.exerciseSlug == hillWalkingSlug

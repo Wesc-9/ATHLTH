@@ -642,8 +642,11 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         if let targetTerrainType, !targetTerrainType.isEmpty {
             parts.append(ATHLTHZonedLocalization.text(targetTerrainType))
         }
-        if let targetElevationGainMeters, targetElevationGainMeters.isFinite {
-            parts.append("\(Int(targetElevationGainMeters.rounded())) m elevation")
+        if let stairs = ATHLTHRunningLibraryExerciseAdapter.stairText(self) {
+            parts.append(stairs)
+        } else if let targetElevationGainMeters, targetElevationGainMeters.isFinite {
+            parts.append("\(Int(targetElevationGainMeters.rounded())) " +
+                ATHLTHLocalization.choose(english: "m elevation", norwegian: "hm"))
         }
         if let targetMovementTempo, !targetMovementTempo.isEmpty {
             parts.append("Tempo \(targetMovementTempo)")
@@ -14167,6 +14170,12 @@ private struct ATHLTHStudioQuickStepSheet: View {
                     if ATHLTHRunningLibraryExerciseAdapter.supportsIncline(draft) {
                         Stepper(value: Binding(get: { draft.treadmillInclinePercent ?? 0 }, set: { draft.treadmillInclinePercent = $0; draft.isIndoor = true }), in: 0...20, step: 0.5) {
                             Text(ATHLTHLocalization.choose(english: "Incline: ", norwegian: "Stigning: ") + (draft.treadmillInclinePercent ?? 0).formatted(.number.precision(.fractionLength(0...1))) + " %")
+                        }
+                    }
+                    if ATHLTHRunningLibraryExerciseAdapter.isStairs(draft) {
+                        Stepper(value: Binding(get: { ATHLTHRunningLibraryExerciseAdapter.stairSteps(draft) ?? 0 },
+                                              set: { ATHLTHRunningLibraryExerciseAdapter.settingStairSteps($0, on: &draft) }), in: 0...5_000, step: 10) {
+                            Text(ATHLTHLocalization.choose(english: "Stairs: ", norwegian: "Trapper: ") + (ATHLTHRunningLibraryExerciseAdapter.stairText(draft) ?? ATHLTHLocalization.choose(english: "not set", norwegian: "ikke satt")))
                         }
                     }
                     if ATHLTHRunningLibraryExerciseAdapter.isHill(draft) {

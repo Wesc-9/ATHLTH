@@ -436,6 +436,15 @@ struct ATHLTHPlannedCardioTargetEditor: View {
                         value: (block.treadmillInclinePercent ?? 0.5).formatted(.number.precision(.fractionLength(1))) + " %")
                 }
             }
+            if ATHLTHRunningLibraryExerciseAdapter.isStairs(block) {
+                Stepper(value: Binding(
+                    get: { ATHLTHRunningLibraryExerciseAdapter.stairSteps(block) ?? 0 },
+                    set: { ATHLTHRunningLibraryExerciseAdapter.settingStairSteps($0, on: &block) }
+                ), in: 0...5_000, step: 10) {
+                    LabeledContent(tr("Stair steps", "Trappetrinn"),
+                        value: ATHLTHRunningLibraryExerciseAdapter.stairText(block) ?? tr("Not set", "Ikke satt"))
+                }
+            }
             if ATHLTHRunningLibraryExerciseAdapter.isHill(block) {
                 Stepper(value: Binding(
                     get: { block.targetGradientPercent ?? 5 },

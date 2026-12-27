@@ -1287,6 +1287,8 @@ final class ExerciseLibraryStore: ObservableObject {
         "athlth-native-incline-treadmill-running",
         "athlth-native-hill-running",
         "athlth-native-hill-walking",
+        "athlth-native-stair-running",
+        "athlth-native-stair-walking",
         "athlth-native-v-ups",
         "athlth-native-weighted-v-ups",
         "athlth-native-90-degree-crunch",
@@ -1925,9 +1927,9 @@ final class ExerciseLibraryStore: ObservableObject {
         switch sourceID {
         case "athlth-native-treadmill-walking":
             return originalArtworkPair(for: "incline-treadmill-walk", in: index)
-        case "athlth-native-hill-running":
+        case "athlth-native-hill-running", "athlth-native-stair-running":
             return originalArtworkPair(for: "running", in: index)
-        case "athlth-native-hill-walking":
+        case "athlth-native-hill-walking", "athlth-native-stair-walking":
             return originalArtworkPair(for: "walking", in: index)
         case "athlth-native-v-ups":
             return originalArtworkPair(for: "v-ups", in: index)
@@ -2351,6 +2353,14 @@ final class ExerciseLibraryStore: ObservableObject {
     ]
 
     private static let nativeSeeds: [NativeExerciseSeed] = [
+            .init(slug: "stair-running", name: "Stair Running", norwegianName: "Løping i trapp",
+                  primary: "Full Body", secondary: [], equipment: ["Bodyweight"],
+                  englishInstruction: "Run up the stairs with short, controlled steps and land on a stable foot. Walk down calmly to recover.",
+                  norwegianInstruction: "Løp opp trappen med korte, kontrollerte steg og sett foten stabilt. Gå rolig ned igjen som pause."),
+            .init(slug: "stair-walking", name: "Stair Walking", norwegianName: "Gå i trapp",
+                  primary: "Full Body", secondary: [], equipment: ["Bodyweight"],
+                  englishInstruction: "Walk up the stairs with an upright posture and a steady rhythm. Use the handrail if you need support.",
+                  norwegianInstruction: "Gå opp trappen med oppreist holdning og jevn rytme. Bruk gelenderet om du trenger støtte."),
             .init(slug: "hill-running", name: "Uphill Running", norwegianName: "Løping i bakke",
                   primary: "Full Body", secondary: [], equipment: ["Bodyweight"],
                   englishInstruction: "Run uphill outdoors at a controlled effort with short, quick steps. Choose the incline to match your fitness and workout goal.",
@@ -2856,7 +2866,7 @@ final class ExerciseLibraryStore: ObservableObject {
                 sourceIdentifier: sourceID,
                 summary: seed.englishInstruction,
                 tips: coreCollectionTips[seed.slug].map { [$0.english] } ?? [],
-                category: ["treadmill-walking", "incline-treadmill-running", "hill-running", "hill-walking"].contains(seed.slug) ? "cardio" : expandedExerciseMetadata[seed.slug]?.category ?? ((isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength"),
+                category: ["treadmill-walking", "incline-treadmill-running", "hill-running", "hill-walking", "stair-running", "stair-walking"].contains(seed.slug) ? "cardio" : expandedExerciseMetadata[seed.slug]?.category ?? ((isWeightedPlank || coreCollectionDifficulty[seed.slug] != nil) ? "core" : "strength"),
                 difficulty: expandedExerciseMetadata[seed.slug]?.difficulty ?? coreCollectionDifficulty[seed.slug] ?? (isWeightedPlank ? "Intermediate" : "All levels"),
                 bodyPart: seed.primary,
                 imageStartURL: front,

@@ -361,6 +361,9 @@ enum ATHLTHSimpleWorkoutOutline {
         // A timed step shows its duration instead of the full target line,
         // so the treadmill incline has to be added here.
         func inclineText(for block: WorkoutTemplateBlock) -> String {
+            if block.durationSeconds != nil, let stairs = ATHLTHRunningLibraryExerciseAdapter.stairText(block) {
+                return " · " + stairs
+            }
             guard block.kind == .run, block.durationSeconds != nil,
                   let incline = block.treadmillInclinePercent ?? block.targetGradientPercent,
                   incline.isFinite, (-30...30).contains(incline),

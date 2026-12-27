@@ -104,6 +104,8 @@ struct ATHLTHPlannedWorkoutStepRow: View {
     }
 
     private var inclineSummary: String? {
+        // A distance target's own summary does not hold the stair count.
+        if let stairs = ATHLTHRunningLibraryExerciseAdapter.stairText(block) { return stairs }
         guard let incline = block.treadmillInclinePercent ??
                 (ATHLTHRunningLibraryExerciseAdapter.isHill(block) ? block.targetGradientPercent : nil),
               incline.isFinite, incline >= 0 else { return nil }
