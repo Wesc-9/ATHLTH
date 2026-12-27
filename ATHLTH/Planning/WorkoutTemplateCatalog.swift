@@ -323,6 +323,8 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
     var isIndoor: Bool? = nil
     /// Author-approved metadata can travel with a shared workout/plan.
     var exerciseSnapshot: ExerciseSnapshot? = nil
+    /// Repetitions or seconds are per side. Nil lets the exercise decide.
+    var isUnilateral: Bool? = nil
     /// Exact identifier for personal exercises; never infer two owners'
     /// exercises are equivalent merely from their displayed names.
     var exerciseID: UUID? = nil
@@ -399,6 +401,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         lhs.cardioActivity == rhs.cardioActivity &&
         lhs.isIndoor == rhs.isIndoor &&
         lhs.exerciseSnapshot == rhs.exerciseSnapshot &&
+        lhs.isUnilateral == rhs.isUnilateral &&
         lhs.exerciseID == rhs.exerciseID &&
         lhs.compoundExerciseID == rhs.compoundExerciseID &&
         lhs.compoundExerciseFamilyID == rhs.compoundExerciseFamilyID &&
@@ -464,6 +467,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         hasher.combine(cardioActivity)
         hasher.combine(isIndoor)
         hasher.combine(exerciseSnapshot)
+        hasher.combine(isUnilateral)
         hasher.combine(exerciseID)
         hasher.combine(compoundExerciseID)
         hasher.combine(compoundExerciseFamilyID)
@@ -475,6 +479,15 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
 
     var resolvedPhase: WorkoutPhaseKind {
         phase ?? (kind == .rest ? .recovery : .main)
+    }
+
+    /// Repetitions or seconds are counted for each side.
+    var isPerSide: Bool {
+        kind == .exercise && distanceMeters == nil && ATHLTHOneSidedExercise.resolve(
+            explicit: isUnilateral ?? exerciseSnapshot?.isUnilateral,
+            names: [title, exerciseSlug, exerciseSnapshot?.name],
+            notes: notes
+        )
     }
 
     var id: String {
@@ -537,6 +550,7 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         case cardioActivity = "cardio_activity"
         case isIndoor = "is_indoor"
         case exerciseSnapshot = "exercise_snapshot"
+        case isUnilateral = "is_unilateral"
         case exerciseID = "exercise_id"
         case compoundExerciseID = "compound_exercise_id"
         case compoundExerciseFamilyID = "compound_exercise_family_id"
@@ -544,6 +558,11 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         case wellnessKind = "wellness_kind"
         case wellnessGuideID = "wellness_guide_id"
         case activityTag = "activity_tag"
+    }
+
+    /// Written after repetitions or time, for example "8 reps per side".
+    var perSideSuffix: String {
+        isPerSide ? " " + ATHLTHOneSidedExercise.perSideSuffix : ""
     }
 
     var targetText: String? {
@@ -569,9 +588,9 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
         }
         if let repetitions, repetitions > 0 {
             if let upper = targetRepetitionsMaximum, upper > repetitions {
-                parts.append("\(repetitions)–\(upper) reps")
+                parts.append("\(repetitions)–\(upper) reps" + perSideSuffix)
             } else {
-                parts.append("\(repetitions) reps")
+                parts.append("\(repetitions) reps" + perSideSuffix)
             }
         }
 
@@ -579,13 +598,13 @@ struct WorkoutTemplateBlock: Codable, Hashable, Identifiable {
             let minutes = Int(durationSeconds) / 60
             let seconds = Int(durationSeconds) % 60
             if minutes > 0 && seconds > 0 {
-                parts.append("\(minutes)m \(seconds)s")
+                parts.append("\(minutes)m \(seconds)s" + perSideSuffix)
             } else if minutes > 0 {
-                parts.append("\(minutes) min")
+                parts.append("\(minutes) min" + perSideSuffix)
             } else {
                 parts.append("\(seconds) " + ATHLTHLocalization.choose(
                     english: "sec", norwegian: "sek"
-                ))
+                ) + perSideSuffix)
             }
         }
 

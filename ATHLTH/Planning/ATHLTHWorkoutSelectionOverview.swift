@@ -55,7 +55,7 @@ enum ATHLTHWorkoutSelectionOverview {
                     step.kind == .exercise ? step.repetitions : nil
                 })
                 if repValues.count == 1, let reps = repValues.first {
-                    return first.resolvedPhase.title + " · \(reps) reps"
+                    return first.resolvedPhase.title + " · \(reps) reps" + first.perSideSuffix
                 }
                 return first.resolvedPhase.title + " · " +
                     ATHLTHLocalization.choose(

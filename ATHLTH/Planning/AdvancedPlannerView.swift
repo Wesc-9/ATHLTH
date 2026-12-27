@@ -7518,7 +7518,7 @@ struct SessionEditorView: View {
                     block, in: exerciseLibrary.allExercises
                 )
 
-                let snapshot =
+                var snapshot =
                     resolvedEntry?
                         .exercise
                         .snapshot ??
@@ -7529,6 +7529,8 @@ struct SessionEditorView: View {
                         equipment: [],
                         imageURL: nil
                     )
+                snapshot.isUnilateral =
+                    block.isUnilateral ?? block.exerciseSnapshot?.isUnilateral
 
                 let noteParts =
                     [

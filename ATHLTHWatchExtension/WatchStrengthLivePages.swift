@@ -375,6 +375,9 @@ struct WatchStrengthExerciseQueuePage: View {
                     } else if let seconds = plan.durationSeconds {
                         Text("\(seconds) s")
                     }
+                    if exercise.isUnilateral == true {
+                        Text(ATHLTHOneSidedExercise.perSideSuffix)
+                    }
                     if let weight = plan.weightKilograms {
                         Text(String(format: "· %.1f kg", weight))
                     } else if let level = plan.resistanceLevel {
@@ -534,11 +537,11 @@ struct WatchStrengthReadOnlySetPage: View {
 
                 HStack(spacing: 7) {
                     WatchStrengthReadout(
-                        title: snapshot.targetKindRaw == "time"
+                        title: (snapshot.targetKindRaw == "time"
                             ? ATHLTHLocalization.choose(
                                 english: "TARGET", norwegian: "MÅL"
                               )
-                            : "REPS",
+                            : "REPS") + (snapshot.isUnilateral == true ? "/SIDE" : ""),
                         value: snapshot.targetKindRaw == "time"
                             ? "\(snapshot.draftDurationSeconds ?? 0) s"
                             : "\(snapshot.draftReps)",

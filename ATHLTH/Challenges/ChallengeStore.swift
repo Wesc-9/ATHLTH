@@ -1099,7 +1099,7 @@ final class ChallengeStore: ObservableObject {
                         return partial
                     }
 
-                    return partial + weight * Double(reps)
+                    return partial + weight * Double(reps) * (set.perSide == true ? 2 : 1)
                 }
 
             guard volume > 0 else { return nil }

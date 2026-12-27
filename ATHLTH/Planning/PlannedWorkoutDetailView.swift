@@ -1678,7 +1678,7 @@ struct PlannedWorkoutDetailView: View {
                     ATHLTHLocalization.choose(
                         english: "\(reps) reps",
                         norwegian: "\(reps) reps"
-                    )
+                    ) + (exercise.isPerSide ? " " + ATHLTHOneSidedExercise.perSideSuffix : "")
                 )
             }
         } else if let duration =
@@ -1696,6 +1696,7 @@ struct PlannedWorkoutDetailView: View {
                     )
                     : "\(seconds)s"
             )
+            if exercise.isPerSide { parts.append(ATHLTHOneSidedExercise.perSideSuffix) }
         }
 
         if exercise.resolvedLoadKind ==

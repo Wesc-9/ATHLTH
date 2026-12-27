@@ -39,13 +39,20 @@ struct WatchStrengthTimedSetPage: View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
             if let session = workout.strengthSession {
                 let timer = session.timedSetCountdown
-                let target = timer?.targetSeconds ??
-                    min(max(session.draftDurationSeconds ?? 60, 15), 7_200)
+                let perSide = session.isUnilateral == true
+                let prescribed = min(max(session.draftDurationSeconds ?? 60, 15), 7_200)
+                let target = timer?.targetSeconds ?? (perSide
+                    ? ATHLTHOneSidedExercise.timerSeconds(perSide: prescribed) : prescribed)
                 let freeRun = session.isEmbeddedRunningInterval == true && session.embeddedRunningPhaseKind == "free"
                 let remaining = freeRun ? TimeInterval(workout.hybridFreeRunningElapsedSeconds ?? 0) :
                     (timer?.remaining(at: tick.date) ?? TimeInterval(target))
                 let started = freeRun ? session.setEffortStartedAt != nil : timer != nil
                 let finished = !freeRun && started && remaining <= 0
+                let side = perSide && !freeRun && !finished
+                    ? ATHLTHOneSidedExercise.timerPart(
+                        remaining: remaining,
+                        perSide: ATHLTHOneSidedExercise.perSideSeconds(timerSeconds: target))
+                    : nil
                 let running = freeRun ? started && workout.state == .running :
                     (timer?.isRunning == true && !finished)
                 let editable = session.inputMode != .iPhone &&
@@ -94,7 +101,7 @@ struct WatchStrengthTimedSetPage: View {
                             .minimumScaleFactor(0.75)
 
                         HStack(alignment: .center, spacing: 5) {
-                            Text(clock(remaining))
+                            Text(clock(side?.remaining ?? remaining))
                                 .font(.system(
                                     size: compact ? 38 : 44,
                                     weight: .bold, design: .rounded
@@ -131,14 +138,15 @@ struct WatchStrengthTimedSetPage: View {
                             Text(finished
                                 ? tr("READY TO FINISH", "KLAR FOR AVSLUTNING")
                                 : running
-                                  ? tr("IN PROGRESS", "PÅGÅR")
+                                  ? side.map { ATHLTHOneSidedExercise.timerPartTitle($0.part).uppercased() }
+                                    ?? tr("IN PROGRESS", "PÅGÅR")
                                   : started
                                     ? tr("PAUSED", "PAUSET")
                                     : tr("START WHEN READY", "START NÅR DU ER KLAR"))
                                 .font(.system(size: 8, weight: .semibold))
                                 .foregroundStyle(WatchTheme.textSecondary)
                             Spacer(minLength: 0)
-                            Text(tr("THIS PHASE", "DENNE DELEN"))
+                            Text(perSide ? tr("PER SIDE", "PER SIDE") : tr("THIS PHASE", "DENNE DELEN"))
                                 .font(.system(size: 8, weight: .medium))
                                 .foregroundStyle(WatchTheme.textSecondary)
                         }

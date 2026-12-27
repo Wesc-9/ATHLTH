@@ -304,9 +304,9 @@ struct WatchTrainingAlwaysOnDashboard: View {
                             ))
                             .monospacedDigit()
                             .foregroundStyle(primary)
-                    Text(current.setEffortStartedAt == nil
+                    Text((current.setEffortStartedAt == nil
                         ? ATHLTHLocalization.choose(english: "REP GOAL", norwegian: "REPMÅL")
-                        : "REPS")
+                        : "REPS") + (current.isUnilateral == true ? "/SIDE" : ""))
                             .font(.system(size: compact ? 11 : 12,
                                           weight: .bold))
                             .foregroundStyle(accent)

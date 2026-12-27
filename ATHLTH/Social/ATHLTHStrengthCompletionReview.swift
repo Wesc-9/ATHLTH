@@ -557,7 +557,7 @@ struct ATHLTHStrengthCompletionReview: View {
             if let maxLoad {
                 return String(format: "%.1f kg", maxLoad)
             }
-            let reps = sets.compactMap(\.resolvedCompletedReps).reduce(0, +)
+            let reps = sets.compactMap(\.repetitionsBothSides).reduce(0, +)
             return reps > 0 ? "\(reps) " + tr("reps", "reps") : tr("Recorded", "Registrert")
         }()
 

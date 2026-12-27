@@ -100,7 +100,9 @@ struct PlannedWorkoutWatchBuilder {
                                 .embeddedExercise
                                 .equipment,
                         setPlans:
-                            plans
+                            plans,
+                        isUnilateral:
+                            planned.isPerSide
                     )
                 }
 
@@ -187,7 +189,9 @@ struct PlannedWorkoutWatchBuilder {
             plannedSessionID:
                 workout.id,
             allowsLiveExerciseBuilding:
-                false
+                false,
+            isUnilateral:
+                first.isUnilateral
         )
     }
 

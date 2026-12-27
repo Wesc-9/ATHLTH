@@ -74,6 +74,7 @@ struct ActiveStrengthWorkoutView: View {
     @State private var restCueTask:
         Task<Void, Never>?
     @State private var lastPreRestCountdownSetID: UUID?
+    @State private var lastSideChangeKey: String?
     @State private var lastPreRestCountdownNumber: Int?
     @State private var lastPreRestScopedCountdown: ATHLTHCoachBoundaryCountdownRule?
     @State private var lastStrengthGroupCountdownKey: String?
@@ -739,6 +740,7 @@ struct ActiveStrengthWorkoutView: View {
                     strength.currentExercise?.isEmbeddedRunningInterval == true {
                     strength.advanceEmbeddedIntervalIfNeeded(at: timestamp)
                 }
+                announceSideChangeIfDue(at: timestamp)
                 announceCountdownIntoStrengthRestIfDue(at: timestamp)
                 announceTimedStrengthGroupCountdownIfDue(at: timestamp)
                 if strength.isResting {
@@ -1813,6 +1815,36 @@ struct ActiveStrengthWorkoutView: View {
         )
     }
 
+    /// A timed one-sided set runs side 1, a short change and side 2 on one
+    /// clock. Tap and, with Audio Coach on, say when to change and go again.
+    @MainActor
+    private func announceSideChangeIfDue(at now: Date) {
+        guard let workout = strength.activeWorkout,
+              workout.captureDevice == .iPhone,
+              strength.currentExercise?.isPerSide == true,
+              let countdown = strength.timedSetCountdown,
+              countdown.isRunning, strength.restEndsAt == nil
+        else { return }
+        let part = ATHLTHOneSidedExercise.timerPart(
+            remaining: countdown.remaining(at: now),
+            perSide: ATHLTHOneSidedExercise.perSideSeconds(timerSeconds: countdown.targetSeconds)
+        ).part
+        guard part != .firstSide, countdown.remaining(at: now) > 0 else { return }
+        let key = "\(countdown.setID)-\(part)"
+        guard key != lastSideChangeKey else { return }
+        lastSideChangeKey = key
+        if workout.advancedConfiguration?.restCues.hapticsEnabled ?? true {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        }
+        guard let configuration = workout.advancedConfiguration?.audioCoach,
+              configuration.enabled else { return }
+        strengthCoach.speak(
+            english: part == .switching ? "Switch side." : "Go.",
+            norwegian: part == .switching ? "Bytt side." : "Start.",
+            configuration: configuration, cueKind: .strengthSet
+        )
+    }
+
     /// A timed strength set has a real deadline. Rep-based/open sets have no
     /// predictable finish and must never invent a countdown into rest.
     @MainActor
@@ -2696,7 +2728,7 @@ struct ActiveStrengthWorkoutView: View {
                         let actualSets = stations.flatMap(\.sets).filter(\.isCompleted).count
                         let actualReps = stations.flatMap(\.sets)
                             .filter(\.isCompleted)
-                            .compactMap(\.resolvedCompletedReps).reduce(0, +)
+                            .compactMap(\.repetitionsBothSides).reduce(0, +)
                         let fullRounds = stations.map {
                             $0.sets.filter(\.isCompleted).count
                         }.min() ?? 0
@@ -3603,7 +3635,8 @@ struct ActiveStrengthWorkoutView: View {
             var result: [ATHLTHInProgressWorkoutSummaryView.Row] = []
             if !entry.isRecoveryPhase {
                 var details: [String] = []
-                if let reps = set.resolvedCompletedReps { details.append("\(reps) " + ATHLTHLocalization.choose(english: "reps", norwegian: "reps")) }
+                if let reps = set.resolvedCompletedReps { details.append("\(reps) " + ATHLTHLocalization.choose(english: "reps", norwegian: "reps")
+                    + (set.perSide == true ? " " + ATHLTHOneSidedExercise.perSideSuffix : "")) }
                 if let weight = set.completedWeightKilograms, weight.isFinite, weight > 0 {
                     details.append(String(format: "%.1f kg", weight))
                 }
@@ -4906,6 +4939,14 @@ struct ActiveStrengthWorkoutView: View {
     private func strengthSetResultText(
         _ set: StrengthSetLog
     ) -> String {
+        set.perSide == true
+            ? strengthSetTotalsText(set) + " · " + ATHLTHOneSidedExercise.perSideSuffix
+            : strengthSetTotalsText(set)
+    }
+
+    private func strengthSetTotalsText(
+        _ set: StrengthSetLog
+    ) -> String {
         if let segments =
                 set.effortSegments,
            segments.count > 1 {
@@ -5545,15 +5586,7 @@ struct ActiveStrengthWorkoutView: View {
                             .clockDuration
                             : "\(strength.draftReps)",
                     label:
-                        currentStrengthTargetKind == .time
-                            ? ATHLTHLocalization.choose(
-                                english: "TIME",
-                                norwegian: "TID"
-                            )
-                            : ATHLTHLocalization.choose(
-                                english: "REPS",
-                                norwegian: "REPS"
-                            ),
+                        focusedTargetLabel,
                     icon:
                         currentStrengthTargetKind == .time
                             ? "timer"
@@ -6875,6 +6908,11 @@ struct ActiveStrengthWorkoutView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                     Spacer()
+                    if exercise.isEmbeddedRunningInterval != true &&
+                        strength.currentSet?.hybridPhaseKind == nil &&
+                        strength.currentSet?.hybridTargetDistanceMeters == nil {
+                        perSideChip(exercise.isPerSide)
+                    }
                     if StrengthBarbellExercisePolicy.usesBar(exercise),
                        currentStrengthLoadKind == .weightKilograms {
                         Menu {
@@ -6946,14 +6984,20 @@ struct ActiveStrengthWorkoutView: View {
                         // 15/30/45-second holds and timed strength intervals.
                         // Only the obsolete footer rounded this up to minutes.
                         compactLiveIntegerMetric(
-                            title: ATHLTHLocalization.choose(
-                                english: "Seconds", norwegian: "Sekunder"),
+                            title: exercise.isPerSide
+                                ? ATHLTHLocalization.choose(
+                                    english: "Sec. per side", norwegian: "Sek. per side")
+                                : ATHLTHLocalization.choose(
+                                    english: "Seconds", norwegian: "Sekunder"),
                             value: draftDurationSecondsBinding, step: 15
                         )
                     } else {
                         compactLiveIntegerMetric(
-                            title: ATHLTHLocalization.choose(
-                                english: "Reps", norwegian: "Reps"),
+                            title: exercise.isPerSide
+                                ? ATHLTHLocalization.choose(
+                                    english: "Reps per side", norwegian: "Reps per side")
+                                : ATHLTHLocalization.choose(
+                                    english: "Reps", norwegian: "Reps"),
                             value: draftRepsBinding, step: 1
                         )
                     }
@@ -7350,6 +7394,36 @@ struct ActiveStrengthWorkoutView: View {
 
     /// Plate-only inputs are a presentation detail. The draft remains
     /// TOTAL kilograms for Watch synchronization, history and volume.
+    private var focusedTargetLabel: String {
+        let base = currentStrengthTargetKind == .time
+            ? ATHLTHLocalization.choose(english: "TIME", norwegian: "TID")
+            : "REPS"
+        return strength.currentExercise?.isPerSide == true ? base + "/SIDE" : base
+    }
+
+    private func perSideChip(_ isOn: Bool) -> some View {
+        Button {
+            strength.setCurrentExercisePerSide(!isOn)
+        } label: {
+            Label(
+                ATHLTHLocalization.choose(english: "Per side", norwegian: "Per side"),
+                systemImage: isOn ? "checkmark" : "arrow.left.arrow.right"
+            )
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isOn ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 32)
+            .background(
+                ATHLTHPlanDesign.accent.opacity(isOn ? 0.16 : 0.05),
+                in: Capsule()
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ATHLTHOneSidedExercise.toggleTitle)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+
     private var currentBarWeightKilograms: Double? {
         guard currentStrengthLoadKind == .weightKilograms,
               strength.currentSetRecordsWeight,
@@ -7482,18 +7556,16 @@ struct ActiveStrengthWorkoutView: View {
     private var focusedTimedCountdown: some View {
         if let timer = strength.currentTimedSetCountdown {
             TimelineView(.periodic(from: .now, by: 1)) { tick in
-                let remaining = timer.secondsRemaining(at: tick.date)
                 let finished = timer.isFinished(at: tick.date)
+                let side = countdownSide(timer, at: tick.date)
+                let remaining = side.map { Int($0.remaining.rounded(.up)) }
+                    ?? timer.secondsRemaining(at: tick.date)
                 HStack(spacing: 10) {
-                    Image(systemName: finished ? "checkmark.circle.fill" : "timer")
+                    Image(systemName: finished ? "checkmark.circle.fill"
+                        : side?.part == .switching ? "arrow.left.arrow.right" : "timer")
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Text(finished
-                        ? ATHLTHLocalization.choose(
-                            english: "Time reached · finish when ready",
-                            norwegian: "Tiden er ute · fullfør når du vil")
-                        : ATHLTHLocalization.choose(
-                            english: timer.isRunning ? "Counting down" : "Countdown paused",
-                            norwegian: timer.isRunning ? "Nedtelling pågår" : "Nedtelling pauset"))
+                    Text(countdownStatusText(
+                        finished: finished, isRunning: timer.isRunning, part: side?.part))
                         .font(.caption.weight(.semibold))
                         .lineLimit(2)
                     Spacer(minLength: 6)
@@ -7516,6 +7588,38 @@ struct ActiveStrengthWorkoutView: View {
 
 
 
+
+    private func countdownSide(
+        _ timer: StrengthTimedSetCountdown,
+        at date: Date
+    ) -> (part: ATHLTHOneSidedExercise.TimerPart, remaining: TimeInterval)? {
+        guard strength.currentExercise?.isPerSide == true,
+              !timer.isFinished(at: date) else { return nil }
+        return ATHLTHOneSidedExercise.timerPart(
+            remaining: timer.remaining(at: date),
+            perSide: ATHLTHOneSidedExercise.perSideSeconds(timerSeconds: timer.targetSeconds)
+        )
+    }
+
+    private func countdownStatusText(
+        finished: Bool,
+        isRunning: Bool,
+        part: ATHLTHOneSidedExercise.TimerPart?
+    ) -> String {
+        if finished {
+            return ATHLTHLocalization.choose(
+                english: "Time reached · finish when ready",
+                norwegian: "Tiden er ute · fullfør når du vil")
+        }
+        if let part {
+            let title = ATHLTHOneSidedExercise.timerPartTitle(part)
+            guard !isRunning else { return title }
+            return title + " · " + ATHLTHLocalization.choose(english: "paused", norwegian: "pauset")
+        }
+        return ATHLTHLocalization.choose(
+            english: isRunning ? "Counting down" : "Countdown paused",
+            norwegian: isRunning ? "Nedtelling pågår" : "Nedtelling pauset")
+    }
 
     private func focusedExerciseTransition(
         workout: StrengthWorkoutLog,

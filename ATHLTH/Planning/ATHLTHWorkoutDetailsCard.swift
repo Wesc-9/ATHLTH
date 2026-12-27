@@ -257,7 +257,9 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
             let individual = block.individualSetTargets?.isEmpty == false
             if let reps = block.repetitions, reps > 0, !individual {
                 let value = block.targetRepetitionsMaximum.flatMap { $0 > reps ? "\(reps)–\($0)" : nil } ?? String(reps)
-                add("reps", tr("Repetitions", "Repetisjoner"), value, "repeat")
+                add("reps", block.isPerSide
+                    ? tr("Reps per side", "Reps per side")
+                    : tr("Repetitions", "Repetisjoner"), value, "repeat")
             }
             if let resistance = block.targetResistanceLevel {
                 add("resistance", tr("Resistance", "Motstand"), "\(resistance)/10", "dial.medium")
@@ -307,6 +309,7 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
                   let kg = target.weightKilograms, kg.isFinite, kg > 0 else { return nil }
             total += Double(reps) * kg
         }
+        if block.isPerSide { total *= 2 }
         return total.isFinite && total > 0 ? total : nil
     }
 
@@ -607,7 +610,8 @@ private struct ATHLTHWorkoutIndividualSetSummary: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     Spacer(minLength: 4)
                     if let reps = target.repetitions, reps > 0 {
-                        Text("\(reps) " + ATHLTHLocalization.choose(english: "reps", norwegian: "reps"))
+                        Text("\(reps) " + ATHLTHLocalization.choose(english: "reps", norwegian: "reps")
+                             + block.perSideSuffix)
                     }
                     if let kg = target.weightKilograms, kg.isFinite, kg >= 0 {
                         Text(kg.formatted(.number.precision(.fractionLength(0...2))) + " kg")

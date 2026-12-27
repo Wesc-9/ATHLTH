@@ -1848,7 +1848,7 @@ struct SocialPublishableWorkout: Identifiable, Hashable {
             .filter { $0 > 0 }
             .max()
         let totalReps = workingSets
-            .compactMap(\.resolvedCompletedReps)
+            .compactMap(\.repetitionsBothSides)
             .reduce(0, +)
 
         strengthTotalVolumeKilograms =

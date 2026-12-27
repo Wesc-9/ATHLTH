@@ -168,10 +168,10 @@ enum ATHLTHWorkoutReviewModel {
         }
         if let reps = block.repetitions, reps > 0 {
             let upper = block.targetRepetitionsMaximum ?? reps
-            parts.append(upper > reps ? "\(reps)–\(upper) reps" : "\(reps) reps")
+            parts.append((upper > reps ? "\(reps)–\(upper) reps" : "\(reps) reps") + block.perSideSuffix)
         }
         if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 {
-            parts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
+            parts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds) + block.perSideSuffix)
         }
         if let load = weight(for: [block]) { parts.append(load) }
         if let pace = block.targetPaceSecondsPerKilometer, pace.isFinite, pace > 0, pace < 36_000 {

@@ -942,8 +942,8 @@ struct ATHLTHWorkoutRecipePreview: View {
                                     Text(roundRest ? tr("Rest between rounds", "Pause mellom rundene") : block.title)
                                         .font(.caption.weight(.medium))
                                     Spacer()
-                                    Text(block.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
-                                         block.repetitions.map { "\($0) reps" } ?? "")
+                                    Text(block.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) + block.perSideSuffix } ??
+                                         block.repetitions.map { "\($0) reps" + block.perSideSuffix } ?? "")
                                         .font(.caption.monospacedDigit())
                                     if block.kind == .exercise {
                                         Button { selectedExercise = block } label: {

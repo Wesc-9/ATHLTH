@@ -35,6 +35,8 @@ struct ATHLTHStrengthTargetsEditor: View {
                 )
                 Divider()
             }
+            perSideToggle
+            Divider()
             if !customizesSets {
                 if !isTimed {
                     repetitionsControl
@@ -62,10 +64,30 @@ struct ATHLTHStrengthTargetsEditor: View {
         }
     }
 
+    private var perSideToggle: some View {
+        Toggle(isOn: Binding(get: { block.isPerSide }, set: { block.isUnilateral = $0 })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ATHLTHOneSidedExercise.toggleTitle)
+                if block.isPerSide {
+                    Text(isTimed
+                        ? tr("The time counts for each side.", "Tiden gjelder for hver side.")
+                        : tr("The repetitions count for each side.", "Repetisjonene gjelder for hver side."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+        }
+        .tint(ATHLTHTrainDesign.bronze)
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .frame(minHeight: 52)
+    }
+
     private var repetitionsControl: some View {
         let value = block.repetitions ?? 10
         return ATHLTHTargetControl(
-            title: tr("Repetitions", "Repetisjoner"), value: String(value),
+            title: block.isPerSide
+                ? tr("Reps per side", "Reps per side")
+                : tr("Repetitions", "Repetisjoner"), value: String(value),
             canDecrease: value > 1, canIncrease: value < 300,
             onDecrease: { block.repetitions = max(1, (block.repetitions ?? 10) - 1) },
             onIncrease: { block.repetitions = min(300, (block.repetitions ?? 10) + 1) }

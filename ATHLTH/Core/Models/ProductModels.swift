@@ -332,6 +332,8 @@ struct ExerciseSnapshot: Codable, Hashable {
     var equipment: [String]
     var imageURL: URL?
     var videoURL: URL? = nil
+    /// Explicit choice for one side at a time. Nil lets the name decide.
+    var isUnilateral: Bool? = nil
 
     var displayName: String {
         ATHLTHLocalization.choose(
@@ -927,6 +929,15 @@ struct PlannedExercise: Identifiable, Codable, Hashable {
     var resolvedTargetKind: StrengthExerciseTargetKind {
         targetKind ??
             embeddedExercise.defaultStrengthTargetKind
+    }
+
+    /// Repetitions or seconds are counted for each side.
+    var isPerSide: Bool {
+        ATHLTHOneSidedExercise.resolve(
+            explicit: embeddedExercise.isUnilateral,
+            names: [embeddedExercise.name],
+            notes: notes
+        )
     }
 
     var resolvedTargetDurationSeconds: Int? {

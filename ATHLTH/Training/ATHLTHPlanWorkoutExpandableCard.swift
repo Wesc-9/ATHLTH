@@ -92,7 +92,7 @@ enum ATHLTHPlanWorkoutCardPresentation {
         if let sets = block.setCount, sets > 1, block.kind == .exercise {
             facts.append(ATHLTHLocalization.choose(english: "\(sets) sets", norwegian: "\(sets) sett"))
         }
-        if let reps = block.repetitions, reps > 0 { facts.append("\(reps) reps") }
+        if let reps = block.repetitions, reps > 0 { facts.append("\(reps) reps" + block.perSideSuffix) }
         if let kilograms = block.targetWeightKilograms,
            kilograms.isFinite, kilograms >= 0 {
             facts.append(String(format: "%.1f kg", kilograms))

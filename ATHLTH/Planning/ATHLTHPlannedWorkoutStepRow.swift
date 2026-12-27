@@ -64,7 +64,7 @@ struct ATHLTHPlannedWorkoutStepRow: View {
         if let targetSummaryOverride { return targetSummaryOverride }
         if block.kind == .exercise, (block.durationSeconds ?? 0) <= 0,
            let repetitions = block.repetitions {
-            let repetitionsText = "\(repetitions) reps"
+            let repetitionsText = "\(repetitions) reps" + block.perSideSuffix
             if let weight = block.targetWeightKilograms {
                 return repetitionsText + " · " + weight.formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + " kg"
             }

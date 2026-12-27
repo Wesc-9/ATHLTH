@@ -78,9 +78,9 @@ struct ATHLTHStrengthGroupRow: View {
         let value = target(at: index)
         var parts: [String] = []
         if let seconds = block.durationSeconds, seconds > 0 {
-            parts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
+            parts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds) + block.perSideSuffix)
         } else if let repetitions = value.repetitions ?? block.repetitions {
-            parts.append("\(repetitions) reps")
+            parts.append("\(repetitions) reps" + block.perSideSuffix)
         }
         if let weight = value.weightKilograms ?? block.targetWeightKilograms {
             parts.append(weight.formatted(.number.precision(.fractionLength(0...1))) + " kg")

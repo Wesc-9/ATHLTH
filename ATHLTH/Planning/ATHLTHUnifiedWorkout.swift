@@ -206,6 +206,7 @@ enum ATHLTHUnifiedWorkout {
                 )
                 work.exerciseID = exercise.exerciseID
                 work.exerciseSnapshot = exercise.embeddedExercise
+                work.isUnilateral = exercise.embeddedExercise.isUnilateral
                 if exercise.resolvedLoadKind == .resistanceLevel {
                     work.targetResistanceLevel = target.resistanceLevel ?? exercise.resolvedTargetResistanceLevel
                     work.targetWeightKilograms = nil

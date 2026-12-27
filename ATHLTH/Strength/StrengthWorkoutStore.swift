@@ -158,6 +158,15 @@ final class StrengthWorkoutStore: ObservableObject {
             if !loadingAccount, oldValue?.id != activeWorkout?.id {
                 activeSummaryWorkoutID = nil
             }
+            // Every way of starting, appending or swapping an exercise passes
+            // here, so one-sided sets are marked in this single place.
+            if var workout = activeWorkout {
+                var changed = false
+                for index in workout.exercises.indices {
+                    if workout.exercises[index].resolveSideMode() { changed = true }
+                }
+                if changed { activeWorkout = workout }
+            }
             scheduleCheckpointPersist()
         }
     }
@@ -2567,7 +2576,9 @@ final class StrengthWorkoutStore: ObservableObject {
             countdown.resumedAt = now
             timedSetCountdown = countdown
         } else {
-            let seconds = min(max(draftDurationSeconds, 15), 7_200)
+            let target = min(max(draftDurationSeconds, 15), 7_200)
+            let seconds = exercise.isPerSide
+                ? ATHLTHOneSidedExercise.timerSeconds(perSide: target) : target
             timedSetCountdown = StrengthTimedSetCountdown(
                 workoutID: workout.id,
                 exerciseID: exercise.id,
@@ -2649,6 +2660,43 @@ final class StrengthWorkoutStore: ObservableObject {
     func resetTimedSet() {
         guard currentTimedSetCountdown != nil else { return }
         timedSetCountdown = nil
+        persistCheckpointNow()
+    }
+
+    /// The time to record for a timed set being completed now.
+    private func completedSetSeconds(at date: Date) -> Int {
+        let countsUp = currentSet?.plannedDurationSeconds == nil &&
+            (currentExercise?.exercise.isTimeOnlyBodyweightStrength == true ||
+             currentSet?.hybridTargetDistanceMeters != nil ||
+             currentSet?.hybridPhaseKind == "free")
+        if countsUp {
+            let elapsed = Int((currentSetEffortClock?.elapsedSeconds(at: date) ?? 0).rounded())
+            return currentExercise?.isPerSide == true ? elapsed / 2 : elapsed
+        }
+        return timedSetSecondsHeld(at: date) ?? draftDurationSeconds
+    }
+
+    /// Seconds held according to the countdown, per side when the exercise
+    /// is done one side at a time.
+    private func timedSetSecondsHeld(at date: Date) -> Int? {
+        guard let countdown = currentTimedSetCountdown else { return nil }
+        let elapsed = countdown.elapsedSeconds(at: date)
+        guard currentExercise?.isPerSide == true else { return elapsed }
+        return ATHLTHOneSidedExercise.recordedSecondsPerSide(
+            elapsed: elapsed,
+            perSide: ATHLTHOneSidedExercise.perSideSeconds(timerSeconds: countdown.targetSeconds)
+        )
+    }
+
+    /// The athlete decides whether the current exercise is done one side at
+    /// a time. A started countdown is cleared because its length changes.
+    func setCurrentExercisePerSide(_ perSide: Bool) {
+        guard var workout = activeWorkout,
+              workout.exercises.indices.contains(currentExerciseIndex),
+              workout.exercises[currentExerciseIndex].isPerSide != perSide else { return }
+        workout.exercises[currentExerciseIndex].exercise.isUnilateral = perSide
+        timedSetCountdown = nil
+        activeWorkout = workout
         persistCheckpointNow()
     }
 
@@ -2969,7 +3017,8 @@ final class StrengthWorkoutStore: ObservableObject {
                             strengthGroupID: item.groupID,
                             strengthGroupStyleRaw: item.groupStyle?.rawValue,
                             strengthGroupClockSeconds: item.groupClockSeconds,
-                            strengthGroupStartedAt: item.groupStartedAt
+                            strengthGroupStartedAt: item.groupStartedAt,
+                            isUnilateral: item.isPerSide
                         )
                     },
             startedAt:
@@ -2992,6 +3041,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 (exercise?.exercise.isTimeOnlyBodyweightStrength == true ||
                  set?.hybridTargetDistanceMeters != nil || set?.hybridPhaseKind == "free")
         )
+        snapshot.isUnilateral = exercise?.isPerSide
         if let exercise, let id = exercise.groupID {
             let siblings = workout.exercises.filter { $0.groupID == id }
             snapshot.strengthModeRaw = exercise.groupStyle?.rawValue
@@ -3153,7 +3203,8 @@ final class StrengthWorkoutStore: ObservableObject {
                             equipment:
                                 item.equipment ?? [],
                             imageURL: nil,
-                            videoURL: nil
+                            videoURL: nil,
+                            isUnilateral: item.isUnilateral
                         )
 
                     return StrengthExerciseLog(
@@ -4007,6 +4058,7 @@ final class StrengthWorkoutStore: ObservableObject {
             if snapshot.libraryExerciseID == nil {
                 snapshot.libraryExerciseID = block.exerciseID
             }
+            if let choice = block.isUnilateral { snapshot.isUnilateral = choice }
             // AMRAP has no predetermined number of rounds. Start with
             // one round and extend the queue while its time window is open.
             let setCount = block.groupKind == .amrap ? 1 :
@@ -4233,6 +4285,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 if snapshot.libraryExerciseID == nil {
                     snapshot.libraryExerciseID = block.exerciseID
                 }
+                if let choice = block.isUnilateral { snapshot.isUnilateral = choice }
                 let timed = block.durationSeconds != nil
                 let newSet = StrengthSetLog(
                     id: UUID(),
@@ -4877,11 +4930,7 @@ final class StrengthWorkoutStore: ObservableObject {
                     : nil,
             durationSeconds:
                 targetKind == .time
-                    ? (currentSet?.plannedDurationSeconds == nil &&
-                       (currentExercise?.exercise.isTimeOnlyBodyweightStrength == true ||
-                        currentSet?.hybridTargetDistanceMeters != nil || currentSet?.hybridPhaseKind == "free")
-                        ? Int((currentSetEffortClock?.elapsedSeconds(at: completedAt) ?? 0).rounded())
-                        : (currentTimedSetCountdown?.elapsedSeconds(at: completedAt) ?? draftDurationSeconds))
+                    ? completedSetSeconds(at: completedAt)
                     : nil,
             weightKilograms:
                 loadKind == .weightKilograms && !treadmill && currentSetRecordsWeight

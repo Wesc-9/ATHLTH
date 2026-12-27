@@ -529,7 +529,8 @@ enum StrengthMuscleProfileBuilder {
 
                     return partial +
                         Double(reps) *
-                        weight
+                        weight *
+                        (set.perSide == true ? 2 : 1)
                 }
 
             summaries.append(

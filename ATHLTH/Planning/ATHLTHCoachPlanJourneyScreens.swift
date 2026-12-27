@@ -455,7 +455,7 @@ struct ATHLTHCoachPlanDraftScreen: View {
                     .font(.subheadline.weight(.medium)).foregroundStyle(ink)
                 Text([
                     block.setCount.map { "\($0) " + tr("sets", "sett") },
-                    block.repetitions.map { "\($0) reps" },
+                    block.repetitions.map { "\($0) reps" + block.perSideSuffix },
                     block.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) }
                 ].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(muted)

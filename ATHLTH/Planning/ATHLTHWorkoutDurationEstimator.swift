@@ -179,12 +179,14 @@ enum ATHLTHWorkoutDurationEstimator {
             switch block.kind {
             case .exercise:
                 hasActivity = true
+                // One side at a time means the work is done twice.
+                let sides: Double = block.isPerSide ? 2 : 1
                 if let time = block.durationSeconds, time.isFinite, time > 0 {
-                    seconds += time
+                    seconds += time * sides
                 } else if let reps = block.repetitions,
                           (1...10_000).contains(reps) {
                     // An approximate four seconds per repetition plus setup.
-                    seconds += Double(reps) * 4 + 15
+                    seconds += Double(reps) * 4 * sides + 15
                 } else {
                     if allowPartial && block.durationSeconds == nil && block.repetitions == nil { continue }
                     return nil

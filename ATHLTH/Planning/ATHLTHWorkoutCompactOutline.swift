@@ -659,12 +659,12 @@ struct ATHLTHWorkoutCompactOutlineView: View {
     private func readOnlySetTarget(_ block: WorkoutTemplateBlock) -> String {
         var facts: [String] = []
         if let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 {
-            facts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
+            facts.append(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds) + block.perSideSuffix)
         } else if let reps = block.repetitions, reps > 0 {
             if let upper = block.targetRepetitionsMaximum, upper > reps {
-                facts.append("\(reps)–\(upper) reps")
+                facts.append("\(reps)–\(upper) reps" + block.perSideSuffix)
             } else {
-                facts.append("\(reps) reps")
+                facts.append("\(reps) reps" + block.perSideSuffix)
             }
         }
         if block.kind == .exercise, let weight = block.targetWeightKilograms {

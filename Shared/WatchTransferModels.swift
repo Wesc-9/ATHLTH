@@ -1819,6 +1819,8 @@ struct WatchStrengthExerciseSummary: Codable, Hashable {
     var strengthGroupStyleRaw: String? = nil
     var strengthGroupClockSeconds: TimeInterval? = nil
     var strengthGroupStartedAt: Date? = nil
+    /// Reps and seconds are per side. Nil from older companions.
+    var isUnilateral: Bool? = nil
 }
 
 /// Label for known strength weight semantics on the Watch. Unknown and
@@ -2042,6 +2044,8 @@ struct WatchStrengthSessionSnapshot: Codable, Hashable {
     /// input support. Nil means keep the legacy total-weight input.
     /// Draft/load commands always carry TOTAL kilograms, bar included.
     var barWeightKilograms: Double? = nil
+    /// The current exercise is done one side at a time.
+    var isUnilateral: Bool? = nil
     /// Empty/free sessions carry draft defaults, not an exercise to perform.
     var hasExercisePrescription: Bool { exerciseCount > 0 }
 

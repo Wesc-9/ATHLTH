@@ -329,6 +329,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Independent of Audio Coach: time-goal haptics still work when speech
     /// is disabled. A set identity guarantees at most one alert per target.
     private var strengthTimedGoalHapticTask: Task<Void, Never>?
+    private var strengthSideChangeHapticTask: Task<Void, Never>?
     private var strengthTimedGoalHapticScheduleKey: String?
     private var strengthTimedGoalHapticDeliveredKey: String?
     private var guidancePriorityGate =
@@ -1867,6 +1868,48 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
+    /// A one-sided set counts both sides and the change on one clock.
+    private func strengthTimerSeconds(_ snapshot: WatchStrengthSessionSnapshot) -> Int {
+        let target = min(max(snapshot.draftDurationSeconds ?? 60, 15), 7_200)
+        return snapshot.isUnilateral == true
+            ? ATHLTHOneSidedExercise.timerSeconds(perSide: target) : target
+    }
+
+    private func strengthSecondsHeld(
+        _ timer: WatchTimedStrengthCountdown, perSide: Bool, at date: Date
+    ) -> Int {
+        let held = Int(min(max(timer.elapsed(at: date).rounded(), 0), 14_405))
+        guard perSide else { return min(held, 7_200) }
+        return ATHLTHOneSidedExercise.recordedSecondsPerSide(
+            elapsed: held,
+            perSide: ATHLTHOneSidedExercise.perSideSeconds(timerSeconds: timer.targetSeconds)
+        )
+    }
+
+    private func cancelStrengthSideChangeHaptics() {
+        strengthSideChangeHapticTask?.cancel()
+        strengthSideChangeHapticTask = nil
+    }
+
+    /// Tap when side 1 ends and again when side 2 starts.
+    private func scheduleStrengthSideChangeHaptics(deadline: Date, timerSeconds: Int) {
+        cancelStrengthSideChangeHaptics()
+        let perSide = ATHLTHOneSidedExercise.perSideSeconds(timerSeconds: timerSeconds)
+        let sideTwo = deadline.addingTimeInterval(-TimeInterval(perSide))
+        let change = sideTwo.addingTimeInterval(
+            -TimeInterval(ATHLTHOneSidedExercise.switchSeconds))
+        strengthSideChangeHapticTask = Task { @MainActor in
+            let taps: [(Date, WKHapticType)] = [(change, .notification), (sideTwo, .start)]
+            for (moment, haptic) in taps {
+                let delay = moment.timeIntervalSinceNow
+                guard delay > 0 else { continue }
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                WKInterfaceDevice.current().play(haptic)
+            }
+        }
+    }
+
     /// Schedule one Watch haptic at the *absolute* target deadline, not
     /// from the SwiftUI display refresh. This survives scrolling and does not
     /// require the user to look at the watch face.
@@ -1879,6 +1922,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             strengthTimedGoalHapticTask?.cancel()
             strengthTimedGoalHapticTask = nil
             strengthTimedGoalHapticScheduleKey = nil
+            cancelStrengthSideChangeHaptics()
             // Reset when the active set is cleared or the workout advances.
             strengthTimedGoalHapticDeliveredKey = nil
             return
@@ -1890,6 +1934,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             strengthTimedGoalHapticTask?.cancel()
             strengthTimedGoalHapticTask = nil
             strengthTimedGoalHapticScheduleKey = nil
+            cancelStrengthSideChangeHaptics()
             return
         }
 
@@ -1898,6 +1943,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         guard strengthTimedGoalHapticScheduleKey != scheduleKey else { return }
         strengthTimedGoalHapticTask?.cancel()
         strengthTimedGoalHapticScheduleKey = scheduleKey
+        if snapshot.isUnilateral == true {
+            scheduleStrengthSideChangeHaptics(
+                deadline: deadline, timerSeconds: timer.targetSeconds)
+        } else {
+            cancelStrengthSideChangeHaptics()
+        }
         strengthTimedGoalHapticTask = Task { @MainActor [weak self] in
             let delay = max(deadline.timeIntervalSinceNow, 0)
             if delay > 0 {
@@ -2299,9 +2350,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 duration.norwegian
         } else if snapshot.draftReps > 0 {
             english =
-                "\(snapshot.draftReps) reps"
+                "\(snapshot.draftReps) reps" +
+                (snapshot.isUnilateral == true ? " per side" : "")
             norwegian =
-                "\(snapshot.draftReps) repetisjoner"
+                "\(snapshot.draftReps) repetisjoner" +
+                (snapshot.isUnilateral == true ? " per side" : "")
         }
 
         if snapshot.loadKindRaw ==
@@ -3002,7 +3055,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             timer.resumedAt = now
             snapshot.timedSetCountdown = timer
         } else {
-            let seconds = min(max(snapshot.draftDurationSeconds ?? 60, 15), 7_200)
+            let seconds = strengthTimerSeconds(snapshot)
             snapshot.timedSetCountdown = WatchTimedStrengthCountdown(
                 targetSeconds: seconds,
                 secondsAtPause: TimeInterval(seconds),
@@ -3155,6 +3208,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             freeDuration = duration
             freeDistance = anchor.measuredProgress(totalMeters: distanceMeters).flatMap { $0 > 0 ? $0 : nil }
         }
+        let perSide = snapshot.isUnilateral == true
+        let countedSides = perSide ? 2 : 1
         let actualDuration = freeRun ? freeDuration : snapshot.embeddedRunningTargetDistanceMeters != nil
             ? hybridDistanceAnchor?.activeDurationSeconds(
                 workoutActiveSeconds: elapsedTime
@@ -3162,10 +3217,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             : snapshot.isOpenEndedTimedSet == true
             ? snapshot.setEffortStartedAt.map {
                 Int(min(max(completedAt.timeIntervalSince($0).rounded(), 0), 7_200))
+                    / countedSides
             }
             : snapshot.targetKindRaw == "time"
                 ? snapshot.timedSetCountdown.map {
-                    Int(min(max($0.elapsed(at: completedAt).rounded(), 0), 7_200))
+                    strengthSecondsHeld($0, perSide: perSide, at: completedAt)
                 } ?? snapshot.draftDurationSeconds
                 : snapshot.draftDurationSeconds
         let sent =
@@ -3332,7 +3388,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
 
         let now = Date()
-        let seconds = min(max(snapshot.draftDurationSeconds ?? 60, 15), 7_200)
+        let seconds = strengthTimerSeconds(snapshot)
         let sent = sendStrengthCommand(
             WatchStrengthCommand(
                 id: UUID(),
@@ -3703,6 +3759,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         updated.exerciseName =
             next.name
         updated.isEmbeddedRunningInterval = next.isEmbeddedRunningInterval
+        updated.isUnilateral = next.isUnilateral
         updated.primaryMuscles =
             next.primaryMuscles
         updated.setIndex = next.firstPendingSetIndex ?? 0
@@ -3995,6 +4052,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             snapshot.targetKindRaw = "time"
         }
         snapshot.isEmbeddedRunningInterval = exercise.isEmbeddedRunningInterval
+        snapshot.isUnilateral = exercise.isUnilateral
         snapshot.embeddedRunningPhaseTitle = plan.hybridPhaseTitle
         snapshot.embeddedRunningPhaseKind = plan.hybridPhaseKind
         snapshot.embeddedRunningTargetHeartRateZone = plan.hybridTargetHeartRateZone

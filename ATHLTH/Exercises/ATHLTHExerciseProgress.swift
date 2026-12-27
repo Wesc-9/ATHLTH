@@ -44,7 +44,7 @@ enum ATHLTHExerciseProgress {
             volume = completed.reduce(0) { sum, entry in
                 guard let load = entry.completedWeightKilograms, load.isFinite,
                       load > 0, let reps = entry.resolvedCompletedReps, reps > 0 else { return sum }
-                return sum + load * Double(reps)
+                return sum + load * Double(reps) * (entry.perSide == true ? 2 : 1)
             }
             peakWeight = completed.compactMap(\.completedWeightKilograms)
                 .filter { $0.isFinite && $0 > 0 }.max()
@@ -204,7 +204,7 @@ enum ATHLTHExerciseProgress {
                 guard let weight = set.completedWeightKilograms,
                       let reps = set.resolvedCompletedReps,
                       weight.isFinite, weight > 0, reps > 0 else { return sum }
-                return sum + weight * Double(reps)
+                return sum + weight * Double(reps) * (set.perSide == true ? 2 : 1)
             }
             let peak = sets.compactMap(\.completedWeightKilograms)
                 .filter { $0.isFinite && $0 > 0 }.max()

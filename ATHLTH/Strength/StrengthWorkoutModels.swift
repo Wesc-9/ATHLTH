@@ -532,6 +532,15 @@ struct StrengthSetLog: Identifiable, Codable, Hashable {
     var actualRestAfterSeconds: TimeInterval? = nil
     /// Optional Motion estimates attached only to a confirmed repetition set.
     var motionEvidence: ATHLTHRepMotionEvidence? = nil
+    /// Reps, seconds and weight are for one side. Nil for older history.
+    var perSide: Bool? = nil
+
+    private var sideCount: Double { perSide == true ? 2 : 1 }
+
+    /// Repetitions performed counting both sides, for workout totals.
+    var repetitionsBothSides: Int? {
+        resolvedCompletedReps.map { $0 * (perSide == true ? 2 : 1) }
+    }
 
     var verifiedMotionEvidence: ATHLTHRepMotionEvidence? {
         guard isCompleted, resolvedTargetKind == .reps else { return nil }
@@ -642,7 +651,7 @@ struct StrengthSetLog: Identifiable, Codable, Hashable {
                 }
 
                 return partial +
-                    Double(reps) * weight
+                    Double(reps) * weight * sideCount
             }
         }
 
@@ -653,7 +662,7 @@ struct StrengthSetLog: Identifiable, Codable, Hashable {
             return 0
         }
 
-        return Double(reps) * weight
+        return Double(reps) * weight * sideCount
     }
 
     var isCompleted: Bool {
@@ -736,6 +745,32 @@ struct StrengthExerciseLog: Identifiable, Codable, Hashable {
         !sets.isEmpty && sets.allSatisfy {
             $0.isWarmUp == true || $0.plannedSetType == .warmUp
         }
+    }
+
+    var isPerSide: Bool {
+        sets.contains { $0.perSide == true }
+    }
+
+    /// Keeps the sets in step with the exercise: an explicit choice wins,
+    /// otherwise the name and the prescription notes decide. Returns true
+    /// when something changed.
+    mutating func resolveSideMode() -> Bool {
+        let perSide = isEmbeddedRunningInterval != true && ATHLTHOneSidedExercise.resolve(
+            explicit: exercise.isUnilateral,
+            names: [exercise.name],
+            notes: sets.first?.plannedNote
+        )
+        var changed = false
+        if perSide && exercise.isUnilateral != true {
+            exercise.isUnilateral = true
+            changed = true
+        }
+        let value: Bool? = perSide ? true : nil
+        for index in sets.indices where sets[index].perSide != value {
+            sets[index].perSide = value
+            changed = true
+        }
+        return changed
     }
 }
 

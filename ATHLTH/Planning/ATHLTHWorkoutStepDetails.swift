@@ -456,7 +456,9 @@ struct ATHLTHWorkoutStepDetails: View {
                     let detail = maximum.map {
                         $0 > repetitions ? "\(repetitions)–\($0)" : "\(repetitions)"
                     } ?? "\(repetitions)"
-                    targetTile(tr("Repetitions", "Repetisjoner"), detail,
+                    targetTile(block.isPerSide
+                                   ? tr("Reps per side", "Reps per side")
+                                   : tr("Repetitions", "Repetisjoner"), detail,
                                symbol: "repeat")
                 }
                 if let rest = block.restBetweenSetsSeconds, rest > 0 {
