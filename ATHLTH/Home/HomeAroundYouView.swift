@@ -2524,8 +2524,7 @@ struct AroundYouExploreView: View {
     }
 
     private func routePreviewHeader(_ route: TrainingRoute, creator: SocialProfileCard?) -> some View {
-        let saved = isRouteSaved(route)
-        return VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 0) {
                 Text(route.title)
                     .font(.title3.weight(.semibold))
@@ -2535,7 +2534,9 @@ struct AroundYouExploreView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 9)
                     .padding(.trailing, 6)
-                if session.signedIn { ExploreRouteFavoriteButton(route: route) }
+                if session.signedIn {
+                    ExploreRouteFavoriteButton(route: route) { keepSavedCopy(of: route, favorite: $0) }
+                }
                 ExploreRoutePreviewSizeControl(level: $routePreviewLevel)
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) { selectedRoute = nil }
@@ -2558,18 +2559,6 @@ struct AroundYouExploreView: View {
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                if route.ownerID != session.profile.userID {
-                    Button { toggleSavedRoute(route) } label: {
-                        routeHeaderIcon(saved ? "bookmark.fill" : "bookmark")
-                            .foregroundStyle(saved ? ATHLTHTheme.vitality : ATHLTHTheme.mutedText)
-                    }
-                    .buttonStyle(.plain)
-                    // A full touch area without a taller row.
-                    .padding(.vertical, -11)
-                    .accessibilityLabel(saved
-                        ? ATHLTHLocalization.choose(english: "Remove saved route", norwegian: "Fjern lagret rute")
-                        : ATHLTHLocalization.choose(english: "Save route", norwegian: "Lagre rute"))
-                }
                 ExploreRouteVisibilityBadge(visibility: route.visibility)
             }
             if route.ownerID == session.profile.userID,
@@ -2691,30 +2680,23 @@ struct AroundYouExploreView: View {
         ])
     }
 
-    private func toggleSavedRoute(
-        _ route: TrainingRoute
-    ) {
-        if isRouteSaved(route) {
-            if let savedRoute =
-                savedRouteCopy(
-                    for: route
-                ) {
-                session.deleteSavedRoute(
-                    savedRoute.id
-                )
-                routeActionMessage =
-                    ATHLTHLocalization.choose(english: "Route removed from My Routes.", norwegian: "Ruten er fjernet fra Mine ruter.")
-            }
-        } else {
-            session.saveSharedRoute(
-                route,
-                sourceOwnerID:
-                    route.ownerID,
-                sourceRouteID:
-                    route.id
-            )
+    /// The star is the one way to keep someone else's route: starring it puts a
+    /// copy under My Routes, removing the star takes the copy away again,
+    /// unless it was downloaded for use offline.
+    private func keepSavedCopy(of route: TrainingRoute, favorite: Bool) {
+        guard route.ownerID != session.profile.userID else { return }
+        if favorite {
+            guard !isRouteSaved(route) else { return }
+            session.saveSharedRoute(route, sourceOwnerID: route.ownerID, sourceRouteID: route.id)
             routeActionMessage =
                 ATHLTHLocalization.choose(english: "Route saved to My Routes.", norwegian: "Ruten er lagret i Mine ruter.")
+        } else if let copy = savedRouteCopy(for: route) {
+            let offline = ATHLTHDownloadedRouteStore()
+            offline.load(userID: session.profile.userID)
+            guard !offline.has(route) else { return }
+            session.deleteSavedRoute(copy.id)
+            routeActionMessage =
+                ATHLTHLocalization.choose(english: "Route removed from My Routes.", norwegian: "Ruten er fjernet fra Mine ruter.")
         }
     }
 

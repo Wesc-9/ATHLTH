@@ -556,6 +556,8 @@ struct ExploreRouteActionLabel: View {
 struct ExploreRouteFavoriteButton: View {
     @EnvironmentObject private var favorites: LibraryFavoritesStore
     let route: TrainingRoute
+    /// Called with the new state, so the screen can keep its copy in step.
+    var onToggle: (Bool) -> Void = { _ in }
 
     /// A saved copy may have been marked through the original route.
     private var itemID: String {
@@ -572,6 +574,7 @@ struct ExploreRouteFavoriteButton: View {
             favorites.toggle(
                 .route, itemID: id, title: route.title,
                 subtitle: ATHLTHMetricText.kilometers(route.distanceKilometers), icon: "map.fill")
+            onToggle(!isFavorite)
         } label: {
             Image(systemName: isFavorite ? "star.fill" : "star")
                 .font(.system(size: 12, weight: .semibold))
