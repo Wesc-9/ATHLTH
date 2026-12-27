@@ -6634,37 +6634,39 @@ struct SessionEditorView: View {
         ATHLTHSetupSection(title: ATHLTHLocalization.choose(
             english: "Participants", norwegian: "Deltakere"
         )) {
-            ATHLTHMeParticipantRow()
+            VStack(alignment: .leading, spacing: 14) {
+                ATHLTHMeParticipantRow()
 
-            ATHLTHDirectParticipantRow(
-                recipient: social.trainingPartners.first {
-                    $0.userID == selectedPartnerID
-                },
-                fallbackTitle: ATHLTHLocalization.choose(
-                    english: "Selected training partner",
-                    norwegian: "Valgt treningspartner"
-                ),
-                subtitle: ATHLTHLocalization.choose(
-                    english: "Direct training invitation · one recipient",
-                    norwegian: "Direkte treningsinvitasjon · én mottaker"
-                ),
-                onChange: partnerCanChange
-                    ? { withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine.toggle() } } : nil
-            )
+                ATHLTHDirectParticipantRow(
+                    recipient: social.trainingPartners.first {
+                        $0.userID == selectedPartnerID
+                    },
+                    fallbackTitle: ATHLTHLocalization.choose(
+                        english: "Selected training partner",
+                        norwegian: "Valgt treningspartner"
+                    ),
+                    subtitle: ATHLTHLocalization.choose(
+                        english: "Direct training invitation · one recipient",
+                        norwegian: "Direkte treningsinvitasjon · én mottaker"
+                    ),
+                    onChange: partnerCanChange
+                        ? { withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine.toggle() } } : nil
+                )
 
-            if showsPartnerLine && partnerCanChange {
-                ATHLTHCompetitionFriendPicker(
-                    friends: social.trainingPartners,
-                    recentRivals: [],
-                    chosenIDs: selectedPartnerID.map { [$0] } ?? [],
-                    single: true,
-                    limit: 1,
-                    emptyText: ATHLTHLocalization.choose(
-                        english: "Only people who follow you back can be invited to a workout.",
-                        norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
-                ) { friend in
-                    selectedPartnerID = friend.userID
-                    withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine = false }
+                if showsPartnerLine && partnerCanChange {
+                    ATHLTHCompetitionFriendPicker(
+                        friends: social.trainingPartners,
+                        recentRivals: [],
+                        chosenIDs: selectedPartnerID.map { [$0] } ?? [],
+                        single: true,
+                        limit: 1,
+                        emptyText: ATHLTHLocalization.choose(
+                            english: "Only people who follow you back can be invited to a workout.",
+                            norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
+                    ) { friend in
+                        selectedPartnerID = friend.userID
+                        withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine = false }
+                    }
                 }
             }
         }
