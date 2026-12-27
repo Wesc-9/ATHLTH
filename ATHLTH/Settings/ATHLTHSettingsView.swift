@@ -27,7 +27,7 @@ private enum ATHLTHSettingsCategory: String, CaseIterable, Identifiable {
         case .health: return ATHLTHLocalization.choose(english: "Apple Health, Watch and services", norwegian: "Apple Health, Watch og tjenester")
         case .training: return ATHLTHLocalization.choose(english: "Start, messages, screen and strength", norwegian: "Start, beskjeder, skjerm og styrke")
         case .membership: return ATHLTHLocalization.choose(english: "ATHLTH+, purchases and billing", norwegian: "ATHLTH+, kjøp og betaling")
-        case .developer: return ATHLTHLocalization.choose(english: "Diagnostics, AI status and testing", norwegian: "Diagnostikk, AI-status og testing")
+        case .developer: return ATHLTHLocalization.choose(english: "Diagnostics and testing", norwegian: "Diagnostikk og testing")
         }
     }
 
@@ -1091,47 +1091,105 @@ private struct ATHLTHSettingsDeveloperPage: View {
     }
 
     private var appearanceThemeCard: some View {
-        ATHLTHCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende"))
-                    .font(.headline)
-                Picker(ATHLTHLocalization.choose(english: "Theme", norwegian: "Tema"),
-                       selection: Binding(get: {
-                           let _ = appearanceTheme
-                           return ATHLTHAppearance.current.rawValue
-                       }, set: { value in
-                           guard canManageAppearance, ATHLTHAppearance(rawValue: value) != nil else { return }
-                           appearanceTheme = value
-                       })) {
-                    Text("ATHLTH Original").tag(ATHLTHAppearance.original.rawValue)
-                    Text("ATHLTH Champagne").tag(ATHLTHAppearance.champagne.rawValue)
-                    Text("Midnight Navy").tag(ATHLTHAppearance.midnightNavy.rawValue)
+        let _ = appearanceTheme
+        let selected = ATHLTHAppearance.current
+        return PremiumSettingsCard {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(ATHLTHAppearance.allCases, id: \.self) { theme in
+                        themeTile(theme, selected: theme == selected)
+                    }
                 }
-                .pickerStyle(.menu)
-                Text(ATHLTHLocalization.choose(english: "Experimental theme. Reopen the app to refresh all supported surfaces.", norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle støttede flater."))
+                Text(ATHLTHLocalization.choose(english: "Test theme. Reopen the app to update every screen.",
+                                               norwegian: "Testtema. Åpne appen på nytt for å oppdatere alle skjermer."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .padding(.vertical, 14)
+            .padding(.horizontal, 4)
         }
+    }
+
+    /// A small picture of the theme: its page, its accent and its highlight.
+    private func themeTile(_ theme: ATHLTHAppearance, selected: Bool) -> some View {
+        let name: String
+        let page: UInt32, ink: UInt32, highlight: UInt32
+        switch theme {
+        case .original: (name, page, ink, highlight) = ("Original", 0xF2F3F5, 0x4A576E, 0xC5A05B)
+        case .champagne: (name, page, ink, highlight) = ("Champagne", 0xF7F1E6, 0x292B2D, 0xC3AA7B)
+        case .midnightNavy: (name, page, ink, highlight) = ("Midnight Navy", 0xEEF1F5, 0x171E28, 0x26374A)
+        }
+        func color(_ rgb: UInt32) -> Color {
+            Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255,
+                  blue: Double(rgb & 255) / 255)
+        }
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
+        return Button {
+            guard canManageAppearance else { return }
+            appearanceTheme = theme.rawValue
+        } label: {
+            VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Capsule().fill(color(ink)).frame(width: 34, height: 5)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(.white)
+                        .frame(height: 30)
+                        .overlay(alignment: .leading) {
+                            Circle().fill(color(highlight)).frame(width: 12, height: 12).padding(.leading, 8)
+                        }
+                    Capsule().fill(color(ink)).frame(height: 14)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity)
+                .background(color(page), in: shape)
+                .overlay { shape.strokeBorder(selected ? ATHLTHTheme.accent : ATHLTHTheme.border.opacity(0.7),
+                                              lineWidth: selected ? 2 : 1) }
+
+                Text(name)
+                    .font(.caption.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.body)
+                    .foregroundStyle(selected ? ATHLTHTheme.accent : ATHLTHTheme.mutedText.opacity(0.5))
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
     private var developerSettingsSections: some View {
         // Experimental appearance is an admin tool, not a general setting.
         if canManageAppearance {
-            NavigationLink {
-                ATHLTHMotionTestPanel()
-            } label: {
-                PremiumSettingsRow(icon: "waveform.path", title: "ATHLTH Motion",
-                    subtitle: ATHLTHLocalization.choose(english: "Test panel · reps and interruptions",
-                                                        norwegian: "Testpanel · reps og avbrudd")) {
-                    Image(systemName: "chevron.right")
+            settingsSection(ATHLTHLocalization.choose(english: "Testing", norwegian: "Testing")) {
+                PremiumSettingsCard {
+                    NavigationLink {
+                        ATHLTHMotionTestPanel()
+                    } label: {
+                        PremiumSettingsRow(icon: "waveform.path", title: "ATHLTH Motion",
+                            subtitle: ATHLTHLocalization.choose(english: "Test panel · reps and interruptions",
+                                                                norwegian: "Testpanel · reps og avbrudd")) {
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-motion-test-panel")
                 }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-motion-test-panel")
-            appearanceThemeCard
-                .accessibilityIdentifier("athlth-developer-appearance")
+            settingsSection(ATHLTHLocalization.choose(english: "Appearance", norwegian: "Utseende")) {
+                appearanceThemeCard
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("athlth-developer-appearance")
+            }
         }
         if session.signedIn && session.currentRole == .owner {
             settingsSection("Developer Tools") {
@@ -1178,20 +1236,6 @@ if session.currentRole.canAccessControlCenter {
                     if session.currentRole.canAccessControlCenter {
                         settingsSection("Developer") {
                             PremiumSettingsCard {
-                                NavigationLink {
-                                    AdminAIUsageView()
-                                } label: {
-                                    PremiumSettingsRow(
-                                        icon: "sparkles.rectangle.stack",
-                                        title: ATHLTHLocalization.choose(english: "AI status", norwegian: "AI-status"),
-                                        subtitle: ATHLTHLocalization.choose(english: "Apple AI status and tests", norwegian: "Status og test av Apple AI")
-                                    ) {
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(ATHLTHTheme.mutedText.opacity(0.72))
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                SettingsDivider()
                                 NavigationLink {
                                     ATHLTHAdminUserDirectoryView()
                                 } label: {
