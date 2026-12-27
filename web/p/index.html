@@ -42,8 +42,11 @@ const say = (en, nb) => no ? nb : en;
 const $ = id => document.getElementById(id);
 document.documentElement.lang = no ? "nb" : "en";
 
-function profileID() {
-  const token = location.search.slice(1).split("&")[0];
+const query = location.search.slice(1).split("&")[0];
+const club = query.startsWith("klubb=");
+
+function linkID() {
+  const token = club ? query.slice(6) : query;
   if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
   try {
     const raw = atob(token.replace(/-/g, "+").replace(/_/g, "/") + "==");
@@ -52,12 +55,13 @@ function profileID() {
   } catch { return null; }
 }
 
-const id = profileID();
+const id = linkID();
 const released = /^\d+$/.test(APP_STORE_ID);
 const store = "https://apps.apple.com/app/id" + APP_STORE_ID;
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 
-$("title").textContent = id ? say("See this profile in ATHLTH", "Se profilen i ATHLTH") : "ATHLTH";
+$("title").textContent = !id ? "ATHLTH"
+  : club ? say("See this club in ATHLTH", "Se klubben i ATHLTH") : say("See this profile in ATHLTH", "Se profilen i ATHLTH");
 $("text").textContent = !released
   ? say("ATHLTH is coming soon to the App Store.", "ATHLTH kommer snart i App Store.")
   : apple ? say("Get the app, then scan the code again.", "Hent appen, og skann koden på nytt.")
@@ -69,8 +73,9 @@ if (released) {
   $("store").hidden = false;
 }
 if (id && apple) {
-  $("open").textContent = say("I have ATHLTH: open profile", "Jeg har ATHLTH: åpne profilen");
-  $("open").href = "athlth://profile/" + id;
+  $("open").textContent = club ? say("I have ATHLTH: open club", "Jeg har ATHLTH: åpne klubben")
+    : say("I have ATHLTH: open profile", "Jeg har ATHLTH: åpne profilen");
+  $("open").href = "athlth://" + (club ? "club/" : "profile/") + id;
   $("open").hidden = false;
   if (!released) $("open").className = "main";
 }

@@ -2591,7 +2591,7 @@ struct ATHLTHNotificationCenterView: View {
     }
 }
 
-private struct CommunityGroupNotificationDestination: View {
+struct CommunityGroupNotificationDestination: View {
     @EnvironmentObject private var groups: CommunityGroupStore
 
     let groupID: UUID
@@ -2646,6 +2646,9 @@ private struct CommunityGroupNotificationDestination: View {
                 await groups.refresh(
                     force: true
                 )
+            }
+            if resolvedGroup == nil {
+                await groups.loadLinkedClub(groupID)
             }
 
             if resolvedGroup != nil {

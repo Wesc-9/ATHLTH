@@ -4624,6 +4624,41 @@ final class CommunityGroupStore: ObservableObject {
         _ = await requestJoin(group)
     }
 
+    /// A Club opened from a shared link may not be in the loaded list.
+    func loadLinkedClub(_ groupID: UUID) async {
+        guard let account = currentUserID,
+              !groups.contains(where: { $0.id == groupID }),
+              !searchResults.contains(where: { $0.id == groupID }) else { return }
+        let rows: [CommunityGroupRecord]? = try? await client
+            .from("community_groups").select()
+            .eq("id", value: groupID)
+            .execute().value
+        guard let club = rows?.first, !Task.isCancelled, currentUserID == account,
+              !searchResults.contains(where: { $0.id == groupID }) else { return }
+        searchResults.append(club)
+    }
+
+    /// Members may remove their own chat messages.
+    func deleteOwnMessage(_ message: CommunityGroupMessageRecord) async -> Bool {
+        guard let account = currentUserID, message.senderID == account else { return false }
+        do {
+            try await client.from("community_group_messages").delete()
+                .eq("id", value: message.id)
+                .eq("sender_id", value: account)
+                .execute()
+            guard currentUserID == account else { return true }
+            messagesByGroup[message.groupID]?.removeAll { $0.id == message.id }
+            if recentClubMessagesByGroup[message.groupID]?.id == message.id {
+                recentClubMessagesByGroup[message.groupID] = messagesByGroup[message.groupID]?.last
+            }
+            await refreshMessages(message.groupID)
+            return true
+        } catch {
+            reportError(error)
+            return false
+        }
+    }
+
     /// Quiet on failure: a Club page must not raise an alert over this lookup.
     func loadOwnerOffer(_ groupID: UUID) async {
         guard let account = currentUserID else { return }
@@ -5509,6 +5544,8 @@ struct CommunityGroupDetailView: View {
     @State private var showingCreateChallenge = false
     @State private var showingCreateCompetition = false
     @State private var clubExit: ATHLTHClubExit.Request?
+    @State private var messageToDelete: CommunityGroupMessageRecord?
+    @State private var showingShareClub = false
     @State private var showingCreateWeeklyChallenge = false
     @State private var dismissedEmptyWeeklyChallenge = false
     @State private var showingGroupSettings = false
@@ -5630,6 +5667,17 @@ struct CommunityGroupDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .tint(clubForest)
+        .sheet(isPresented: $showingShareClub) { ATHLTHClubShareSheet(club: currentGroup) }
+        .confirmationDialog(
+            ATHLTHLocalization.choose(english: "Delete this message?", norwegian: "Slette meldingen?"),
+            isPresented: Binding(get: { messageToDelete != nil }, set: { if !$0 { messageToDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: messageToDelete
+        ) { message in
+            Button(ATHLTHLocalization.choose(english: "Delete message", norwegian: "Slett melding"), role: .destructive) {
+                Task { _ = await groups.deleteOwnMessage(message) }
+            }
+        }
         .athlthClubExitSheet($clubExit)
         .athlthClosesWhenClubExits(group.id)
         .sheet(isPresented: $showingCreateEvent, onDismiss: { calendarEventStart = nil }) {
@@ -6191,6 +6239,10 @@ struct CommunityGroupDetailView: View {
 
                     if isMember || groups.canManage(currentGroup) {
                         Menu {
+                            if currentGroup.visibility == "public" {
+                                Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
+                                       systemImage: "qrcode") { showingShareClub = true }
+                            }
                             if groups.canManage(currentGroup) {
                                 Button(ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"),
                                        systemImage: "person.badge.plus") { showingHubInvite = true }
@@ -6218,6 +6270,9 @@ struct CommunityGroupDetailView: View {
                             }
                         } label: { headerCircleButton(icon: "ellipsis") }
                         .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
+                    } else if currentGroup.visibility == "public" {
+                        Button { showingShareClub = true } label: { headerCircleButton(icon: "square.and.arrow.up") }
+                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -10035,6 +10090,20 @@ struct CommunityGroupDetailView: View {
                                 .opacity(0.60),
                         lineWidth: 0.7
                     )
+                }
+                .contextMenu {
+                    if !message.body.isEmpty {
+                        Button(ATHLTHLocalization.choose(english: "Copy", norwegian: "Kopier"),
+                               systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = message.body
+                        }
+                    }
+                    if mine {
+                        Button(ATHLTHLocalization.choose(english: "Delete message", norwegian: "Slett melding"),
+                               systemImage: "trash", role: .destructive) {
+                            messageToDelete = message
+                        }
+                    }
                 }
 
                 Text(
