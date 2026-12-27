@@ -2073,6 +2073,8 @@ struct ATHLTHNotificationCenterView: View {
         switch item.socialEventKind?.lowercased() {
         case "train_together_chat":
             return "bubble.left.and.bubble.right.fill"
+        case "train_together_invite":
+            return "envelope.badge.fill"
         case "train_together_recap":
             return "photo.on.rectangle.angled"
         case "friend_request",

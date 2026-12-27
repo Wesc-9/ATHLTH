@@ -2,1401 +2,6 @@ import CoreLocation
 import MapKit
 import SwiftUI
 
-struct TrainTogetherMarketplaceView:
-    View
-{
-    @Environment(\.scenePhase) private var scenePhase
-    // Allows Community's shared create hub to start the existing workout
-    // planner directly, rather than maintaining a second creation form.
-    let initialCreationMode: SocialWorkoutParticipationMode?
-    let lobbyMode: Bool
-    let onClose: (() -> Void)?
-
-    @State private var openFriendsOnly: Bool
-    @State private var lobbySection: LobbySection = .open
-
-    private enum LobbySection: String, CaseIterable, Identifiable {
-        case open, mine, history
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .open: return ATHLTHLocalization.choose(english: "Open workouts", norwegian: "Åpne økter")
-            case .mine: return ATHLTHLocalization.choose(english: "My workouts", norwegian: "Mine økter")
-            case .history: return ATHLTHLocalization.choose(english: "History", norwegian: "Historikk")
-            }
-        }
-    }
-
-    init(initialCreationMode: SocialWorkoutParticipationMode? = nil, openFriendsOnly: Bool = false,
-         lobbyMode: Bool = false, onClose: (() -> Void)? = nil) {
-        self.initialCreationMode = initialCreationMode
-        self.lobbyMode = lobbyMode
-        self.onClose = onClose
-        _openFriendsOnly = State(initialValue: openFriendsOnly)
-    }
-
-    @EnvironmentObject private var session:
-        AppSessionStore
-    @EnvironmentObject private var social:
-        SocialStore
-
-    @StateObject private var marketplace =
-        TrainTogetherMarketplaceStore()
-
-    @State private var showingCreate =
-        false
-    @State private var didOpenInitialCreation = false
-    @State private var searchText = ""
-    @State private var selectedKind:
-        WorkoutKind?
-    @State private var timeFilter:
-        TrainTogetherTimeFilter = .upcoming
-    @State private var modeFilter:
-        TrainTogetherModeFilter = .all
-    @State private var showingMap = false
-    @State private var joinRequestPost: TrainTogetherPost?
-
-    private var plannedKinds: Set<WorkoutKind> {
-        var planned = session.standalonePlannedSessions
-        if let plan = session.activePlan {
-            planned += plan.weeks.flatMap { $0.days }
-                .flatMap { $0.sessions }
-        }
-        let now = Date()
-        let horizon = now.addingTimeInterval(14 * 86400)
-        return Set(planned.lazy.filter {
-            guard let start = $0.scheduledStart else { return false }
-            return start >= now && start < horizon
-        }.map(\.kind))
-    }
-
-    private func matchScore(_ post: TrainTogetherPost, plannedKinds: Set<WorkoutKind>) -> Int {
-        var score = 0
-        if plannedKinds.contains(postKind(post)) { score += 3 }
-        if social.isFollowing(post.creatorID) { score += 2 }
-        if post.spotsLeft > 0 { score += 1 }
-        return score
-    }
-
-    var body: some View {
-        // Share a single plan snapshot across ranking, map and match badges.
-        let kinds = marketplace.posts.isEmpty ? Set<WorkoutKind>() : plannedKinds
-        let visiblePosts = rankedPosts(plannedKinds: kinds)
-        let ownUpcomingPosts = self.ownUpcomingPosts
-        let pastJoinedPosts = self.pastJoinedPosts
-        ScrollView {
-            LazyVStack(
-                alignment: .leading,
-                spacing: 18
-            ) {
-                if lobbyMode {
-                    lobbyHeader
-                    Picker(ATHLTHLocalization.choose(english: "Workout lobby", norwegian: "Øktlobby"), selection: $lobbySection) {
-                        ForEach(LobbySection.allCases) { section in
-                            Text(section.title).tag(section)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("athlth-train-together-lobby-tabs")
-                } else {
-                    hero
-                }
-
-                // Same accepted/pending session model as Inbox; no new workout.
-                if (lobbyMode ? lobbySection == .mine : !openFriendsOnly) && !social.workoutInvites.isEmpty {
-                    ATHLTHWorkoutInvitationSection(searchText: searchText)
-                }
-
-                if !lobbyMode || lobbySection == .open { filterBar }
-
-                if (lobbyMode ? lobbySection == .mine : !openFriendsOnly) && !ownUpcomingPosts.isEmpty {
-                    sectionHeader(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Your workouts",
-                            norwegian:
-                                "Dine økter"
-                        ),
-                        subtitle:
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Manage requests and open spots.",
-                                norwegian:
-                                    "Administrer forespørsler og ledige plasser."
-                            )
-                    )
-
-                    ForEach(ownUpcomingPosts) { post in
-                        VStack(spacing: 8) {
-                            NavigationLink {
-                                TrainTogetherPostDetailView(postID: post.id)
-                                    .environmentObject(marketplace)
-                            } label: {
-                                postCard(post, plannedKinds: kinds)
-                            }
-                            .buttonStyle(.plain)
-                            if lobbyMode, post.creatorID == session.profile.userID,
-                               let sessionID = post.socialWorkoutSessionID {
-                                NavigationLink {
-                                    TrainTogetherCreatorLobbyView(sessionID: sessionID)
-                                } label: {
-                                    Label(ATHLTHLocalization.choose(english: "Open lobby", norwegian: "Åpne lobby"), systemImage: "person.2")
-                                        .font(.subheadline.weight(.semibold))
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(ATHLTHTrainTogetherDesign.accent)
-                            }
-                        }
-                    }
-                }
-
-                if (lobbyMode ? lobbySection == .history : !openFriendsOnly) && !pastJoinedPosts.isEmpty {
-                    sectionHeader(
-                        ATHLTHLocalization.choose(
-                            english: "Previously planned together",
-                            norwegian: "Tidligere fellesøkter"
-                        ),
-                        subtitle: ATHLTHLocalization.choose(
-                            english: "Open the shared chat and add memories. Only workouts you hosted or joined.",
-                            norwegian: "Åpne felles chat og del minner. Kun økter du arrangerte eller ble med på."
-                        )
-                    )
-
-                    ForEach(lobbyMode ? pastJoinedPosts : Array(pastJoinedPosts.prefix(5))) { post in
-                        NavigationLink {
-                            TrainTogetherPostDetailView(postID: post.id)
-                                .environmentObject(marketplace)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: postKind(post).systemImage)
-                                    .foregroundStyle(ATHLTHTheme.planGoldInk)
-                                    .frame(width: 35, height: 35)
-                                    .background(
-                                        ATHLTHTheme.accentSoft,
-                                        in: RoundedRectangle(cornerRadius: 10)
-                                    )
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(post.title)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(ATHLTHTheme.primaryText)
-                                    Text(
-                                        post.scheduledStart.formatted(
-                                            date: .abbreviated,
-                                            time: .shortened
-                                        )
-                                    )
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(15)
-                            .athlthTrainTogetherCard(radius: 18, subtle: true)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                if lobbyMode && lobbySection != .open {
-                    if marketplace.isLoading && (lobbySection == .mine ? ownUpcomingPosts.isEmpty : pastJoinedPosts.isEmpty) {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
-                    } else if marketplace.refreshErrorMessage != nil {
-                        refreshStatus(isFailure: true)
-                    } else if !marketplace.hasLoaded {
-                        refreshStatus(isFailure: false)
-                    } else if lobbySection == .mine && ownUpcomingPosts.isEmpty && social.workoutInvites.isEmpty {
-                        ContentUnavailableView(
-                            ATHLTHLocalization.choose(english: "No upcoming workouts", norwegian: "Ingen kommende økter"),
-                            systemImage: "person.2",
-                            description: Text(ATHLTHLocalization.choose(english: "Create a workout or join an open one.", norwegian: "Opprett en økt eller bli med på en åpen økt."))
-                        )
-                    } else if lobbySection == .history && pastJoinedPosts.isEmpty {
-                        ContentUnavailableView(
-                            ATHLTHLocalization.choose(english: "No previous workouts", norwegian: "Ingen tidligere fellesøkter"),
-                            systemImage: "clock.arrow.circlepath"
-                        )
-                    }
-                } else {
-                    openWorkoutSection(visiblePosts: visiblePosts, kinds: kinds)
-                }
-            }
-            .padding(16)
-            .padding(.bottom, 34)
-        }
-        .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
-        .navigationTitle(lobbyMode ? "" : ATHLTHLocalization.choose(english: "Train Together", norwegian: "Tren sammen"))
-        .navigationBarTitleDisplayMode(
-            .inline
-        )
-        .toolbar {
-            if let onClose {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"), action: onClose)
-                }
-            }
-            if !lobbyMode {
-            ToolbarItem(
-                placement:
-                    .topBarTrailing
-            ) {
-                Button {
-                    showingCreate = true
-                } label: {
-                    Image(
-                        systemName:
-                            "plus"
-                    )
-                }
-                .accessibilityLabel(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Create workout",
-                        norwegian:
-                            "Opprett økt"
-                    )
-                )
-            }
-            }
-        }
-        .searchable(
-            text: $searchText,
-            prompt:
-                ATHLTHLocalization.choose(
-                    english:
-                        "Area, workout or athlete",
-                    norwegian:
-                        "Område, økt eller utøver"
-                )
-        )
-        .sheet(item: $joinRequestPost.keepingPresentedItemWhenInactive(scenePhase)) { post in
-            TrainTogetherJoinRequestSheet(post: post)
-                .environmentObject(marketplace)
-        }
-        .sheet(
-            isPresented:
-                $showingCreate.keepingPresentedWhenInactive(scenePhase)
-        ) {
-            NavigationStack {
-                TrainTogetherPostCreateView(
-                    initialParticipationMode:
-                        modeFilter == .sameWorkout
-                            ? .remote
-                            : .physical,
-                    onPublished: {
-                        if lobbyMode {
-                            searchText = ""
-                            lobbySection = .mine
-                        }
-                    }
-                )
-                .environmentObject(
-                    marketplace
-                )
-            }
-        }
-        .task(id: session.profile.userID) {
-            if let initialCreationMode,
-               !didOpenInitialCreation {
-                didOpenInitialCreation = true
-                modeFilter = initialCreationMode == .remote
-                    ? .sameWorkout
-                    : .physical
-                showingCreate = true
-            }
-            async let market:
-                Void = marketplace.refresh()
-            async let socialRefresh:
-                Void = social.refresh()
-            _ = await (
-                market,
-                socialRefresh
-            )
-        }
-        .refreshable {
-            await marketplace.refresh()
-            await social.refresh()
-        }
-        .alert(
-            "Train Together",
-            isPresented:
-                Binding(
-                    get: {
-                        marketplace
-                            .errorMessage != nil
-                    },
-                    set: { visible in
-                        if !visible {
-                            marketplace
-                                .errorMessage = nil
-                        }
-                    }
-                )
-        ) {
-            Button(
-                "OK",
-                role: .cancel
-            ) {}
-        } message: {
-            Text(
-                marketplace
-                    .errorMessage ??
-                ""
-            )
-        }
-    }
-
-    @ViewBuilder
-    private func openWorkoutSection(visiblePosts: [TrainTogetherPost], kinds: Set<WorkoutKind>) -> some View {
-        if openFriendsOnly {
-            sectionHeader(
-                ATHLTHLocalization.choose(english: "Open workouts with friends", norwegian: "Åpne venneøkter"),
-                subtitle: ATHLTHLocalization.choose(english: "Upcoming workouts with a free spot and direct sign-up.",
-                                                     norwegian: "Kommende økter med ledig plass og direkte påmelding.")
-            )
-        } else {
-            sectionHeader(
-                ATHLTHLocalization.choose(english: "Find a workout", norwegian: "Finn en økt"),
-                subtitle: ATHLTHLocalization.choose(english: "Ask to join when something fits you.",
-                                                     norwegian: "Spør om å bli med når du finner noe som passer.")
-            )
-        }
-
-        if marketplace.isLoading && visiblePosts.isEmpty {
-            ProgressView(
-                ATHLTHLocalization.choose(
-                    english: "Finding workouts…",
-                    norwegian: "Finner økter…"
-                )
-            )
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 34)
-        } else if marketplace.refreshErrorMessage != nil && visiblePosts.isEmpty {
-            refreshStatus(isFailure: true)
-        } else if !marketplace.hasLoaded && visiblePosts.isEmpty {
-            // A view-scoped task may have been cancelled before
-            // the first successful load. Do not claim there are
-            // no workouts when nothing has been fetched yet.
-            refreshStatus(isFailure: false)
-        } else if visiblePosts.isEmpty {
-            emptyState
-        } else if showingMap && modeFilter != .sameWorkout {
-            TrainTogetherAreaMapView(
-                posts: visiblePosts.filter {
-                    $0.resolvedParticipationMode == .physical
-                }
-            )
-            .environmentObject(marketplace)
-        } else {
-            LazyVStack(spacing: 10) {
-                ForEach(visiblePosts) { post in
-                    VStack(spacing: 6) {
-                        NavigationLink {
-                            TrainTogetherPostDetailView(postID: post.id)
-                                .environmentObject(marketplace)
-                        } label: {
-                            postCard(post, plannedKinds: kinds)
-                        }
-                        .buttonStyle(.plain)
-
-                        if post.spotsLeft > 0 {
-                            quickJoinAction(post)
-                        }
-                    }
-                }
-            }
-        }
-
-    }
-
-    private var lobbyHeader: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(ATHLTHLocalization.choose(english: "Train together", norwegian: "Tren sammen"))
-                        .font(.system(.title, design: .serif).weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                    Text(ATHLTHLocalization.choose(english: "Meet in person or share a workout remotely.", norwegian: "Møt opp fysisk eller tren samme økt på avstand."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "person.2.fill")
-                    .font(.title2)
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                    .padding(13)
-                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 16))
-                    .accessibilityHidden(true)
-            }
-            Button {
-                showingCreate = true
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Create workout", norwegian: "Opprett økt"), systemImage: "plus")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(ATHLTHTrainTogetherDesign.accent)
-            .accessibilityIdentifier("athlth-train-together-create")
-        }
-        .padding(18)
-        .athlthTrainTogetherCard(radius: 24)
-    }
-
-    private var hero: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("TRAIN TOGETHER")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.8)
-                    .foregroundStyle(ATHLTHTheme.planGoldInk)
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "Find people to train with",
-                        norwegian: "Finn noen å trene med"
-                    )
-                )
-                .font(.system(size: 27, weight: .semibold, design: .serif))
-                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "Meet nearby or do the same workout remotely.",
-                        norwegian: "Møt opp fysisk eller tren samme økt på avstand."
-                    )
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(17)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthTrainTogetherCard(radius: 24)
-    }
-
-    /// Refresh problems are not creation/action errors: show an inline
-    /// retry instead of a modal alert that blocks the entire marketplace.
-    private func refreshStatus(isFailure: Bool) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: isFailure ? "wifi.exclamationmark" : "arrow.clockwise")
-                .font(.system(size: 25, weight: .medium))
-                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-
-            Text(
-                isFailure
-                    ? ATHLTHLocalization.choose(
-                        english: "Could not update workouts",
-                        norwegian: "Kunne ikke oppdatere øktene"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "Workouts have not loaded yet",
-                        norwegian: "Øktene er ikke lastet inn ennå"
-                    )
-            )
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-
-            Text(
-                ATHLTHLocalization.choose(
-                    english: "Check your connection and try again.",
-                    norwegian: "Sjekk tilkoblingen og prøv igjen."
-                )
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            Button {
-                Task { await marketplace.refresh() }
-            } label: {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: "Try again",
-                        norwegian: "Prøv igjen"
-                    ),
-                    systemImage: "arrow.clockwise"
-                )
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 20)
-                .frame(height: 42)
-                .background(ATHLTHTrainTogetherDesign.accent,
-                            in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(marketplace.isLoading)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .athlthTrainTogetherCard(radius: 22)
-        .accessibilityElement(children: .contain)
-    }
-
-    private var filterBar: some View {
-        VStack(spacing: 12) {
-            if openFriendsOnly || !social.mutualFollows.isEmpty {
-                Toggle(ATHLTHLocalization.choose(english: "Open workouts with friends", norwegian: "Åpne venneøkter"),
-                       isOn: $openFriendsOnly)
-                    .font(.subheadline.weight(.medium))
-                    .tint(ATHLTHTheme.accentDeep)
-                    .accessibilityIdentifier("athlth-community-open-friends")
-            }
-            // The primary tabs describe HOW people train together.
-            // A short first tab keeps both longer Norwegian labels
-            // readable on narrow iPhones without horizontal scrolling.
-            HStack(spacing: 4) {
-                ForEach(TrainTogetherModeFilter.allCases) { option in
-                    Button {
-                        modeFilter = option
-                    } label: {
-                        Text(option.title)
-                            .font(
-                                .system(
-                                    size: 12,
-                                    weight: modeFilter == option
-                                        ? .semibold
-                                        : .medium
-                                )
-                            )
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
-                            .foregroundStyle(
-                                modeFilter == option
-                                    ? Color.white
-                                    : ATHLTHTheme.primaryText
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(
-                                modeFilter == option
-                                    ? ATHLTHTrainTogetherDesign.accent
-                                    : Color.clear,
-                                in: RoundedRectangle(
-                                    cornerRadius: 15,
-                                    style: .continuous
-                                )
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .frame(
-                        width: option == .all ? 64 : nil
-                    )
-                    .accessibilityAddTraits(
-                        modeFilter == option ? .isSelected : []
-                    )
-                }
-            }
-            .padding(4)
-            .background(
-                ATHLTHTrainTogetherDesign.accentSoft.opacity(0.64),
-                in: RoundedRectangle(cornerRadius: 19, style: .continuous)
-            )
-
-            // Keep sport filters independently usable in all three tabs.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    filterChip(
-                        title: ATHLTHLocalization.choose(
-                            english: "All sports",
-                            norwegian: "Alle aktiviteter"
-                        ),
-                        icon: "sparkles",
-                        selected: selectedKind == nil
-                    ) {
-                        selectedKind = nil
-                    }
-
-                    ForEach(
-                        [
-                            WorkoutKind.running,
-                            .strength,
-                            .walking,
-                            .custom
-                        ]
-                    ) { kind in
-                        filterChip(
-                            title: kind.title,
-                            icon: kind.systemImage,
-                            selected: selectedKind == kind
-                        ) {
-                            selectedKind = kind
-                        }
-                    }
-                }
-            }
-
-            if modeFilter != .sameWorkout {
-                HStack {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english: "View",
-                            norwegian: "Visning"
-                        )
-                    )
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    Picker("", selection: $showingMap) {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "List", norwegian: "Liste"
-                            ),
-                            systemImage: "list.bullet"
-                        ).tag(false)
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Map", norwegian: "Kart"
-                            ),
-                            systemImage: "map"
-                        ).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 150)
-                }
-            }
-
-            // Date filtering is retained as a menu rather than
-            // competing with the new primary participation tabs.
-            HStack {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "When",
-                        norwegian: "Når"
-                    )
-                )
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Menu {
-                    Picker(
-                        ATHLTHLocalization.choose(
-                            english: "When",
-                            norwegian: "Når"
-                        ),
-                        selection: $timeFilter
-                    ) {
-                        ForEach(TrainTogetherTimeFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
-                } label: {
-                    Label(
-                        timeFilter.title,
-                        systemImage: "calendar"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                    .background(
-                        ATHLTHTrainTogetherDesign.surface,
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule().strokeBorder(
-                            ATHLTHTrainTogetherDesign.outline, lineWidth: 0.8
-                        )
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .athlthTrainTogetherCard(radius: 22, subtle: true)
-    }
-
-    private func filterChip(
-        title: String,
-        icon: String,
-        selected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(
-            action: action
-        ) {
-            Label(
-                title,
-                systemImage: icon
-            )
-            .font(
-                .caption
-                    .weight(.semibold)
-            )
-            .foregroundStyle(
-                selected
-                    ? Color.white
-                    : ATHLTHTheme
-                        .primaryText
-            )
-            .padding(
-                .horizontal,
-                12
-            )
-            .frame(height: 36)
-            .background(
-                selected
-                    ? ATHLTHTrainTogetherDesign.accent
-                    : ATHLTHTrainTogetherDesign.surface,
-                in: Capsule()
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func sectionHeader(_ title: String, subtitle: String) -> some View {
-        ATHLTHTrainTogetherSectionTitle(title: title, subtitle: subtitle)
-            .padding(.horizontal, 3)
-    }
-
-    private func postCard(
-        _ post: TrainTogetherPost, plannedKinds: Set<WorkoutKind>
-    ) -> some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(
-                alignment: .leading,
-                spacing: 12
-            ) {
-                HStack(spacing: 12) {
-                    SocialAvatar(
-                        profile:
-                            post.creatorCard,
-                        size: 46
-                    )
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 2
-                    ) {
-                        Text(
-                            post.creatorDisplayName
-                        )
-                        .font(
-                            .subheadline
-                                .weight(.semibold)
-                        )
-
-                        if let username =
-                                post.creatorUsername,
-                           !username.isEmpty {
-                            Text(
-                                "@\(username)"
-                            )
-                            .font(.caption2)
-                            .foregroundStyle(
-                                .secondary
-                            )
-                        }
-                    }
-
-                    Spacer()
-
-                    Text(
-                        post.spotsLeft == 0
-                            ? ATHLTHLocalization.choose(
-                                english: "FULL",
-                                norwegian: "FULL"
-                            )
-                            : ATHLTHLocalization.format(
-                                english:
-                                    "%d open",
-                                norwegian:
-                                    "%d ledig",
-                                post.spotsLeft
-                            )
-                    )
-                    .font(
-                        .caption2
-                            .weight(.bold)
-                    )
-                    .foregroundStyle(
-                        post.spotsLeft >
-                            0
-                            ? ATHLTHTheme
-                                .vitality
-                            : .secondary
-                    )
-                    .padding(
-                        .horizontal,
-                        9
-                    )
-                    .frame(height: 26)
-                    .background(
-                        (
-                            post.spotsLeft >
-                                0
-                                ? ATHLTHTheme
-                                    .vitalitySoft
-                                : Color.primary
-                                    .opacity(
-                                        0.05
-                                    )
-                        ),
-                        in: Capsule()
-                    )
-                }
-
-                HStack(
-                    alignment: .top,
-                    spacing: 11
-                ) {
-                    Image(
-                        systemName:
-                            postKind(post)
-                                .systemImage
-                    )
-                    .font(
-                        .system(
-                            size: 18,
-                            weight:
-                                .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .accentDeep
-                    )
-                    .frame(
-                        width: 40,
-                        height: 40
-                    )
-                    .background(
-                        ATHLTHTheme
-                            .accentSoft,
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 12,
-                                style:
-                                    .continuous
-                            )
-                    )
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 4
-                    ) {
-                        Text(post.title)
-                            .font(
-                                .headline
-                            )
-                            .foregroundStyle(
-                                ATHLTHTheme
-                                    .primaryText
-                            )
-
-                        Text(
-                            post.scheduledStart
-                                .formatted(
-                                    date:
-                                        .abbreviated,
-                                    time:
-                                        .shortened
-                                )
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .mutedText
-                        )
-                    }
-
-                    Spacer()
-
-                    Image(
-                        systemName:
-                            "chevron.right"
-                    )
-                    .font(.caption.bold())
-                    .foregroundStyle(
-                        .tertiary
-                    )
-                }
-
-                if matchScore(post, plannedKinds: plannedKinds) >= 3 {
-                    Label(
-                        plannedKinds.contains(postKind(post))
-                            ? ATHLTHLocalization.choose(
-                                english: "Matches your planned sport",
-                                norwegian: "Passer treningsplanen din"
-                            )
-                            : ATHLTHLocalization.choose(
-                                english: "You follow the organizer",
-                                norwegian: "Du følger arrangøren"
-                            ),
-                        systemImage: "sparkles"
-                    )
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.planGoldInk)
-                }
-
-                HStack(spacing: 8) {
-                    infoPill(
-                        post.broadArea,
-                        icon:
-                            "mappin.and.ellipse"
-                    )
-
-                    infoPill(
-                        levelTitle(
-                            post.level
-                        ),
-                        icon:
-                            "gauge.with.dots.needle.50percent"
-                    )
-
-                    if let duration =
-                            post.durationMinutes {
-                        infoPill(
-                            "\(duration) min",
-                            icon: "clock"
-                        )
-                    }
-                }
-
-                if let km = post.distanceKilometers,
-                   km > 0 {
-                    Label(
-                        String(format: "%.1f km", km),
-                        systemImage: "figure.run"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                HStack(spacing: 8) {
-                    infoPill(
-                        post
-                            .resolvedParticipationMode
-                            .title,
-                        icon:
-                            post
-                                .resolvedParticipationMode
-                                .systemImage
-                    )
-
-                    infoPill(
-                        post
-                            .resolvedJoinPolicy
-                            .title,
-                        icon:
-                            post
-                                .resolvedJoinPolicy ==
-                                .open
-                                ? "door.left.hand.open"
-                                : "hand.raised.fill"
-                    )
-                }
-
-                if let request =
-                        marketplace.request(
-                            for: post.id,
-                            userID:
-                                session
-                                    .profile
-                                    .userID
-                        ),
-                   post.creatorID !=
-                    session.profile.userID {
-                    requestStatusPill(
-                        request.state
-                    )
-                }
-            }
-        }
-    }
-
-    private func infoPill(
-        _ title: String,
-        icon: String
-    ) -> some View {
-        Label(
-            title,
-            systemImage: icon
-        )
-        .font(
-            .system(
-                size: 10,
-                weight: .semibold
-            )
-        )
-        .foregroundStyle(
-            ATHLTHTheme
-                .mutedText
-        )
-        .padding(
-            .horizontal,
-            9
-        )
-        .frame(height: 28)
-        .background(
-            ATHLTHTrainTogetherDesign.accentSoft.opacity(0.50),
-            in: Capsule()
-        )
-        .lineLimit(1)
-    }
-
-    private func requestStatusPill(
-        _ state:
-            TrainTogetherRequestState
-    ) -> some View {
-        Label(
-            requestStateTitle(state),
-            systemImage:
-                requestStateIcon(state)
-        )
-        .font(
-            .caption2
-                .weight(.semibold)
-        )
-        .foregroundStyle(
-            state == .accepted
-                ? ATHLTHTheme
-                    .vitality
-                : ATHLTHTheme
-                    .mutedText
-        )
-    }
-
-    private func quickJoinAction(_ post: TrainTogetherPost) -> some View {
-        let request = marketplace.request(
-            for: post.id,
-            userID: session.profile.userID
-        )
-        return HStack(spacing: 9) {
-            if let request, request.state == .pending || request.state == .accepted {
-                Label(
-                    request.state == .accepted
-                        ? ATHLTHLocalization.choose(
-                            english: "You're joining", norwegian: "Du er med"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "Request sent", norwegian: "Forespørsel sendt"
-                        ),
-                    systemImage: request.state == .accepted
-                        ? "checkmark.circle.fill" : "clock"
-                )
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTheme.planGoldInk)
-            } else {
-                Button {
-                    if post.resolvedJoinPolicy == .open {
-                        Task {
-                            guard await marketplace.joinOpen(postID: post.id) else { return }
-                            if lobbyMode { searchText = ""; lobbySection = .mine }
-                            await social.refresh()
-                        }
-                    } else {
-                        joinRequestPost = post
-                    }
-                } label: {
-                    Label(
-                        post.resolvedJoinPolicy == .open
-                            ? ATHLTHLocalization.choose(
-                                english: "Join workout", norwegian: "Bli med"
-                            )
-                            : ATHLTHLocalization.choose(
-                                english: "Ask to join", norwegian: "Be om å bli med"
-                            ),
-                        systemImage: "person.badge.plus"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(ATHLTHTheme.accentDeep)
-                .controlSize(.regular)
-                .disabled(marketplace.isWorking)
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func rankedPosts(plannedKinds: Set<WorkoutKind>) -> [TrainTogetherPost] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let now = Date()
-        let owner = session.profile.userID
-        let friendIDs: Set<UUID> = openFriendsOnly && session.signedIn && social.currentUserID == owner
-            ? Set(social.mutualFollows.filter { !social.isMuted($0.userID) }.map(\.userID)) : []
-        let joinedIDs = Set(marketplace.requests.filter {
-            $0.requesterID == owner && ($0.state == .accepted || $0.state == .pending)
-        }.map(\.postID))
-        let matching = marketplace.posts
-            .filter { post in
-                guard
-                    post.creatorID !=
-                        owner,
-                    post.status ==
-                        .open ||
-                    post.status ==
-                        .full,
-                    post.scheduledStart >
-                        now
-                else {
-                    return false
-                }
-
-                if lobbyMode {
-                    guard post.status == .open, post.spotsLeft > 0,
-                          !joinedIDs.contains(post.id) else { return false }
-                }
-                if openFriendsOnly {
-                    guard friendIDs.contains(post.creatorID), post.status == .open,
-                          post.spotsLeft > 0, post.resolvedJoinPolicy == .open else { return false }
-                    if let request = marketplace.request(for: post.id, userID: owner),
-                       request.state == .accepted || request.state == .pending { return false }
-                }
-                if !modeFilter.includes(
-                    post.resolvedParticipationMode
-                ) {
-                    return false
-                }
-
-                if let selectedKind,
-                   postKind(post) !=
-                    selectedKind {
-                    return false
-                }
-
-                guard
-                    timeFilter
-                        .includes(
-                            post.scheduledStart
-                        )
-                else {
-                    return false
-                }
-
-                guard !query.isEmpty
-                else {
-                    return true
-                }
-
-                return
-                    post.title
-                        .lowercased()
-                        .contains(query) ||
-                    post.broadArea
-                        .lowercased()
-                        .contains(query) ||
-                    post.creatorDisplayName
-                        .lowercased()
-                        .contains(query)
-            }
-        let ranked = matching.map { post in
-            (post: post, score: matchScore(post, plannedKinds: plannedKinds))
-        }
-        return ranked.sorted { lhs, rhs in
-            lhs.score == rhs.score
-                ? lhs.post.scheduledStart < rhs.post.scheduledStart
-                : lhs.score > rhs.score
-        }.map { $0.post }
-    }
-
-    private var ownUpcomingPosts:
-        [TrainTogetherPost] {
-        let now = Date()
-        let owner = session.profile.userID
-        let joinedIDs = Set(marketplace.requests.filter {
-            $0.requesterID == owner && ($0.state == .accepted || $0.state == .pending)
-        }.map(\.postID))
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return marketplace.posts
-            .filter {
-                ($0.creatorID == owner || (lobbyMode && joinedIDs.contains($0.id))) &&
-                ($0.status == .open || $0.status == .full) &&
-                $0.scheduledStart > now &&
-                (lobbyMode || modeFilter.includes($0.resolvedParticipationMode)) &&
-                (!lobbyMode || query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
-            }
-            .sorted {
-                $0.scheduledStart <
-                    $1.scheduledStart
-            }
-    }
-
-    private var pastJoinedPosts: [TrainTogetherPost] {
-        let now = Date()
-        let owner = session.profile.userID
-        // Preserve request(for:userID:)'s first-match semantics for duplicate responses.
-        var accepted: [UUID: Bool] = [:]
-        for request in marketplace.requests where request.requesterID == owner && accepted[request.postID] == nil {
-            accepted[request.postID] = request.state == .accepted
-        }
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return marketplace.posts.filter { post in
-            post.scheduledStart < now && post.status != .cancelled &&
-                (post.creatorID == owner || accepted[post.id] == true) &&
-                (!lobbyMode || query.isEmpty || post.title.localizedCaseInsensitiveContains(query))
-        }.sorted { $0.scheduledStart > $1.scheduledStart }
-    }
-
-    private var emptyState:
-        some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(spacing: 12) {
-                Image(
-                    systemName:
-                        "person.2.slash"
-                )
-                .font(
-                    .system(
-                        size: 30,
-                        weight: .medium
-                    )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .mutedText
-                )
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Nothing matches yet",
-                        norwegian:
-                            "Ingen økter passer akkurat nå"
-                    )
-                )
-                .font(
-                    .headline
-                )
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Create the first workout, or change the filters.",
-                        norwegian:
-                            "Opprett den første økten, eller endre filtrene."
-                    )
-                )
-                .font(.caption)
-                .foregroundStyle(
-                    .secondary
-                )
-                .multilineTextAlignment(
-                    .center
-                )
-            }
-            .frame(
-                maxWidth: .infinity
-            )
-            .padding(
-                .vertical,
-                18
-            )
-        }
-    }
-}
-
-/// Primary marketplace filter. A remote Train Together session
-/// shares a workout start/progress, not a physical meeting place.
-private enum TrainTogetherModeFilter: String, CaseIterable, Identifiable {
-    case all
-    case physical
-    case sameWorkout
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .all:
-            return ATHLTHLocalization.choose(
-                english: "All",
-                norwegian: "Alle"
-            )
-        case .physical:
-            return ATHLTHLocalization.choose(
-                english: "Train in person",
-                norwegian: "Trene fysisk sammen"
-            )
-        case .sameWorkout:
-            return ATHLTHLocalization.choose(
-                english: "Train in the same workout",
-                norwegian: "Trene i samme økt"
-            )
-        }
-    }
-
-    func includes(_ mode: SocialWorkoutParticipationMode) -> Bool {
-        switch self {
-        case .all:
-            return true
-        case .physical:
-            return mode == .physical
-        case .sameWorkout:
-            return mode == .remote
-        }
-    }
-}
-
-private enum TrainTogetherTimeFilter:
-    String,
-    CaseIterable,
-    Identifiable
-{
-    case upcoming
-    case today
-    case week
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .upcoming:
-            return ATHLTHLocalization.choose(
-                english: "Upcoming",
-                norwegian: "Kommende"
-            )
-        case .today:
-            return ATHLTHLocalization.choose(
-                english: "Today",
-                norwegian: "I dag"
-            )
-        case .week:
-            return ATHLTHLocalization.choose(
-                english: "7 days",
-                norwegian: "7 dager"
-            )
-        }
-    }
-
-    func includes(
-        _ date: Date
-    ) -> Bool {
-        switch self {
-        case .upcoming:
-            return date > Date()
-        case .today:
-            return Calendar.current
-                .isDateInToday(date)
-        case .week:
-            guard let end =
-                    Calendar.current
-                        .date(
-                            byAdding:
-                                .day,
-                            value: 7,
-                            to: Date()
-                        )
-            else {
-                return true
-            }
-            return
-                date > Date() &&
-                date <= end
-        }
-    }
-}
-
 struct TrainTogetherPostDetailView:
     View
 {
@@ -1422,6 +27,7 @@ struct TrainTogetherPostDetailView:
         false
     @State private var confirmingBlock =
         false
+    @State private var stopRepeatingFailed = false
 
     private var post:
         TrainTogetherPost? {
@@ -1471,6 +77,9 @@ struct TrainTogetherPostDetailView:
                             groupName: post.creatorDisplayName
                         )
                         detailHero(post)
+                        TrainTogetherParticipationSection(post: post) {
+                            showingRequest = true
+                        }
                         workoutCard(post)
 
                         if post.creatorID ==
@@ -1618,6 +227,15 @@ struct TrainTogetherPostDetailView:
                 )
             }
         }
+        .alert(
+            ATHLTHLocalization.choose(
+                english: "Couldn't stop the weekly repeat. The workout was not cancelled.",
+                norwegian: "Kunne ikke stoppe gjentakelsen. Økten ble ikke avlyst."
+            ),
+            isPresented: $stopRepeatingFailed
+        ) {
+            Button("OK", role: .cancel) {}
+        }
         .confirmationDialog(
             ATHLTHLocalization.choose(
                 english:
@@ -1630,21 +248,36 @@ struct TrainTogetherPostDetailView:
             titleVisibility:
                 .visible
         ) {
-            Button(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Cancel workout",
-                    norwegian:
-                        "Avlys økt"
-                ),
-                role: .destructive
-            ) {
-                Task {
-                    _ = await marketplace
-                        .cancel(
-                            postID: postID
-                        )
-                    await social.refresh()
+            if post?.repeatWeekly == true {
+                Button(
+                    ATHLTHLocalization.choose(
+                        english: "Cancel only this week",
+                        norwegian: "Avlys bare denne uken"
+                    ),
+                    role: .destructive
+                ) {
+                    cancelPost(stoppingSeries: false)
+                }
+                Button(
+                    ATHLTHLocalization.choose(
+                        english: "Cancel and stop repeating",
+                        norwegian: "Avlys og stopp gjentakelsen"
+                    ),
+                    role: .destructive
+                ) {
+                    cancelPost(stoppingSeries: true)
+                }
+            } else {
+                Button(
+                    ATHLTHLocalization.choose(
+                        english:
+                            "Cancel workout",
+                        norwegian:
+                            "Avlys økt"
+                    ),
+                    role: .destructive
+                ) {
+                    cancelPost(stoppingSeries: false)
                 }
             }
         }
@@ -1689,6 +322,20 @@ struct TrainTogetherPostDetailView:
                         "Åpne Train Together-økter fra brukeren vil ikke lenger vises for deg."
                 )
             )
+        }
+    }
+
+    private func cancelPost(stoppingSeries: Bool) {
+        Task {
+            if stoppingSeries {
+                // Stop first, so a failure never leaves a series nobody can reach.
+                guard await TrainTogetherSocialHubStore().stopRepeating(postID: postID) else {
+                    stopRepeatingFailed = true
+                    return
+                }
+            }
+            _ = await marketplace.cancel(postID: postID)
+            await social.refresh()
         }
     }
 
@@ -2530,7 +1177,7 @@ struct TrainTogetherPostDetailView:
     }
 }
 
-private struct TrainTogetherReportSheet:
+struct TrainTogetherReportSheet:
     View
 {
     @Environment(\.dismiss)
@@ -2675,7 +1322,7 @@ private struct TrainTogetherReportSheet:
     }
 }
 
-private struct TrainTogetherJoinRequestSheet: View {
+struct TrainTogetherJoinRequestSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var marketplace: TrainTogetherMarketplaceStore
 
@@ -2809,6 +1456,12 @@ struct TrainTogetherPostCreateView:
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var messaging: MessagingStore
 
+    @StateObject private var hub = TrainTogetherSocialHubStore()
+    @State private var format: TrainTogetherFormat = .partner
+    @State private var visibility: TrainTogetherVisibility = .friends
+    @State private var audienceGroupID: UUID?
+    @State private var repeatWeekly = false
+    @State private var paceGroups: [TrainTogetherPaceGroup] = []
     @State private var selectedInviteeIDs: Set<UUID> = []
     @State private var startIndependently = false
     @State private var isPublishing = false
@@ -2848,14 +1501,18 @@ struct TrainTogetherPostCreateView:
             .physical
 
     private let onPublished: (() -> Void)?
+    /// Someone picked from the ready list; invited right after publishing.
+    private let invitee: TrainTogetherInvitee?
 
     init(
         initialParticipationMode: SocialWorkoutParticipationMode = .physical,
         repeating post: TrainTogetherPost? = nil,
         initialWorkout: PlannedSession? = nil,
+        invitee: TrainTogetherInvitee? = nil,
         onPublished: (() -> Void)? = nil
     ) {
         self.onPublished = onPublished
+        self.invitee = invitee
         _participationMode = State(
             initialValue: post?.resolvedParticipationMode ??
                 initialParticipationMode
@@ -2875,6 +1532,13 @@ struct TrainTogetherPostCreateView:
             )
             _level = State(initialValue: post.level)
             _maxGuests = State(initialValue: post.maxGuests)
+            // Older workouts had no format; larger ones count as groups.
+            _format = State(initialValue: post.resolvedFormat == .partner && post.maxGuests > 2
+                ? .group : post.resolvedFormat)
+            _visibility = State(initialValue: post.visibility
+                .flatMap(TrainTogetherVisibility.init(rawValue:)) ?? .friends)
+            _audienceGroupID = State(initialValue: post.audienceGroupID)
+            _paceGroups = State(initialValue: post.paceGroupItems)
             if post.resolvedParticipationMode == .physical {
                 _broadArea = State(initialValue: post.broadArea)
             }
@@ -2944,6 +1608,14 @@ struct TrainTogetherPostCreateView:
                         preparedWorkoutSummary(preparedWorkout)
                     }
                     socialWorkoutCard
+                    TrainTogetherAudienceCard(
+                        hub: hub,
+                        format: $format,
+                        visibility: $visibility,
+                        audienceGroupID: $audienceGroupID,
+                        repeatWeekly: $repeatWeekly,
+                        paceGroups: $paceGroups
+                    )
                     participantCard
                     if participationMode == .physical {
                         createSectionHeader(
@@ -3043,6 +1715,8 @@ struct TrainTogetherPostCreateView:
             Text(publishWarning ?? "")
         }
         .onAppear { normalizeGuestCapacity() }
+        .task { await hub.refresh() }
+        .onChange(of: format) { _, value in applyFormat(value) }
         .onChange(of: selectedInviteeIDs) { _, _ in normalizeGuestCapacity() }
         .onChange(of: maxGuests) { _, _ in normalizeGuestCapacity() }
         .fullScreenCover(item: $sharedWorkoutEditor.keepingPresentedItemWhenInactive(scenePhase)) { selection in
@@ -3602,7 +2276,24 @@ struct TrainTogetherPostCreateView:
     // Keep the guest capacity valid when a previous draft or repeated post
     // contains an out-of-range value, or the selected friends change.
     private func normalizeGuestCapacity() {
-        maxGuests = min(15, max(1, max(maxGuests, selectedInviteeIDs.count)))
+        let upper = format == .event ? 199 : 15
+        maxGuests = min(upper, max(1, max(maxGuests, selectedInviteeIDs.count)))
+    }
+
+    private func applyFormat(_ value: TrainTogetherFormat) {
+        switch value {
+        case .partner: maxGuests = max(1, min(2, selectedInviteeIDs.count))
+        case .group: maxGuests = max(5, selectedInviteeIDs.count)
+        case .event:
+            maxGuests = 40
+            joinPolicy = .open
+        }
+        normalizeGuestCapacity()
+    }
+
+    private var capacityRange: ClosedRange<Int> {
+        let lower = max(format.guestRange.lowerBound, selectedInviteeIDs.count)
+        return lower...max(lower, format.guestRange.upperBound)
     }
 
     private var socialWorkoutCard: some View {
@@ -3682,9 +2373,6 @@ struct TrainTogetherPostCreateView:
             ForEach(TrainTogetherJoinPolicy.allCases) { policy in
                 Button {
                     joinPolicy = policy
-                    if policy == .open {
-                        selectedInviteeIDs.removeAll()
-                    }
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: policy == .open ? "person.3.fill" : "person.badge.plus")
@@ -3734,23 +2422,28 @@ struct TrainTogetherPostCreateView:
                 Stepper(
                     ATHLTHLocalization.choose(english: "Available spots", norwegian: "Ledige plasser"),
                     value: $maxGuests,
-                    in: max(1, selectedInviteeIDs.count)...15
+                    in: capacityRange,
+                    step: format == .event ? 5 : 1
                 )
                 .labelsHidden()
                 .fixedSize()
                 .tint(ATHLTHTrainTogetherDesign.accent)
             }
             .frame(minHeight: 44)
-            if joinPolicy != .open {
-                createDivider
-                WorkoutFriendPicker(
-                    selectedFriendIDs: $selectedInviteeIDs,
-                    maximumPartners: maxGuests,
-                    invitationTitle: ATHLTHLocalization.choose(
-                        english: "Invite participants", norwegian: "Inviter deltakere"
-                    )
-                )
+            createDivider
+            if let invitee {
+                Label(ATHLTHLocalization.format(english: "%@ gets an invitation",
+                                                norwegian: "%@ får en invitasjon", invitee.name),
+                      systemImage: "paperplane.fill")
+                    .font(.subheadline.weight(.semibold))
             }
+            WorkoutFriendPicker(
+                selectedFriendIDs: $selectedInviteeIDs,
+                maximumPartners: maxGuests,
+                invitationTitle: ATHLTHLocalization.choose(
+                    english: "Invite participants", norwegian: "Inviter deltakere"
+                )
+            )
         }
         .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
     }
@@ -4085,9 +2778,9 @@ struct TrainTogetherPostCreateView:
 
         return
             preparedWorkout != nil &&
-            (joinPolicy == .open || !selectedInviteeIDs.isEmpty) &&
             selectedInviteeIDs.count <= maxGuests &&
-            maxGuests >= 1 && maxGuests <= 15 &&
+            maxGuests >= 1 && maxGuests <= (format == .event ? 199 : 15) &&
+            (visibility != .club || audienceGroupID != nil) &&
             !cleanTitle.isEmpty &&
             (
                 participationMode ==
@@ -4199,6 +2892,19 @@ struct TrainTogetherPostCreateView:
         meetingLatitude = nil
         meetingLongitude = nil
         broadArea = ""
+    }
+
+    private var publishedPaceGroups: [TrainTogetherPaceGroup]? {
+        guard format == .event, !paceGroups.isEmpty else { return nil }
+        return paceGroups.map { group in
+            let label = group.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pace = group.pace.trimmingCharacters(in: .whitespacesAndNewlines)
+            return TrainTogetherPaceGroup(
+                id: group.id,
+                label: String((label.isEmpty ? group.id : label).prefix(30)),
+                pace: String(pace.prefix(20))
+            )
+        }
     }
 
     private func publish() {
@@ -4341,7 +3047,12 @@ struct TrainTogetherPostCreateView:
                 workoutPayload:
                     payload,
                 sourcePlannedSessionID:
-                    selectedSourceID
+                    selectedSourceID,
+                visibility: visibility.rawValue,
+                audienceGroupID: visibility == .club ? audienceGroupID : nil,
+                format: format.rawValue,
+                paceGroups: publishedPaceGroups,
+                repeatWeekly: repeatWeekly
             )
 
         let cleanMeeting =
@@ -4401,9 +3112,10 @@ struct TrainTogetherPostCreateView:
                 : nil
 
         guard !isPublishing, !publishedSuccessfully else { return }
-        let recipients = joinPolicy == .open
-            ? []
-            : social.resolvedQuickTrainPartners(selectedInviteeIDs)
+        var recipients = social.resolvedQuickTrainPartners(selectedInviteeIDs).map(\.userID)
+        if let invitee, !recipients.contains(invitee.id) {
+            recipients.append(invitee.id)
+        }
         isPublishing = true
         Task { @MainActor in
             let published = await marketplace.publish(post: post, meetup: meetup)
@@ -4415,17 +3127,20 @@ struct TrainTogetherPostCreateView:
             onPublished?()
 
             var failedInvitations = 0
-            for person in recipients {
+            for recipientID in recipients {
+                // An invitation the athlete can accept or decline. Fall back to
+                // a message where the server does not allow one.
+                if await hub.sendInvite(postID: postID, recipientID: recipientID, message: nil) {
+                    continue
+                }
                 do {
-                    let conversationID = try await messaging.openConversation(
-                        with: person.userID
-                    )
+                    let conversationID = try await messaging.openConversation(with: recipientID)
                     let invitation = ATHLTHLocalization.choose(
                         english: "Train Together invitation: \(cleanTitle), \(scheduledStart.formatted(date: .abbreviated, time: .shortened)). Find this session in Community → Train Together and request to join.",
                         norwegian: "Invitasjon til Tren sammen: \(cleanTitle), \(scheduledStart.formatted(date: .abbreviated, time: .shortened)). Finn økten i Fellesskap → Tren sammen og be om å bli med."
                     )
                     if !(await messaging.send(
-                        to: person.userID,
+                        to: recipientID,
                         conversationID: conversationID,
                         body: invitation
                     )) {

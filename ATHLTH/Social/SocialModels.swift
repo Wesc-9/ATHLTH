@@ -638,6 +638,9 @@ struct SocialInboxEvent: Identifiable, Codable, Hashable {
                 ? "Økten starter"
                 : "Treningspartner ble med"
 
+        case "train_together_invite":
+            return "Du er invitert til en økt"
+
         case "train_together_request":
             return "Ny Train Together-forespørsel"
 
@@ -829,6 +832,17 @@ struct SocialInboxEvent: Identifiable, Codable, Hashable {
                 with:
                     " godtok invitasjonen din til "
             )
+
+        case "train_together_invite":
+            return message
+                .replacingOccurrences(
+                    of: " invited you to a workout.",
+                    with: " har invitert deg til en økt."
+                )
+                .replacingOccurrences(
+                    of: " invited you to ",
+                    with: " har invitert deg til "
+                )
 
         case "train_together_request":
             return message

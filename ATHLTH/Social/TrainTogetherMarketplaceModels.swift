@@ -100,6 +100,12 @@ struct TrainTogetherPost:
     var socialWorkoutSessionID: UUID?
     let createdAt: Date
     var updatedAt: Date?
+    var visibility: String? = nil
+    var audienceGroupID: UUID? = nil
+    var format: String? = nil
+    var paceGroups: TrainTogetherPaceGroups? = nil
+    var repeatWeekly: Bool? = nil
+    var seriesID: UUID? = nil
 
     enum CodingKeys:
         String,
@@ -140,6 +146,12 @@ struct TrainTogetherPost:
             "social_workout_session_id"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case visibility
+        case audienceGroupID = "audience_group_id"
+        case format
+        case paceGroups = "pace_groups"
+        case repeatWeekly = "repeat_weekly"
+        case seriesID = "series_id"
     }
 
     var resolvedParticipationMode:
@@ -194,6 +206,7 @@ struct TrainTogetherRequest:
     let createdAt: Date
     var respondedAt: Date?
     var updatedAt: Date?
+    var paceGroup: String? = nil
 
     enum CodingKeys:
         String,
@@ -214,6 +227,7 @@ struct TrainTogetherRequest:
         case respondedAt =
             "responded_at"
         case updatedAt = "updated_at"
+        case paceGroup = "pace_group"
     }
 
     var requesterCard:
@@ -294,6 +308,11 @@ struct TrainTogetherPostWrite:
     let workoutPayload:
         SocialWorkoutInvitePayload?
     let sourcePlannedSessionID: UUID?
+    var visibility: String? = nil
+    var audienceGroupID: UUID? = nil
+    var format: String? = nil
+    var paceGroups: [TrainTogetherPaceGroup]? = nil
+    var repeatWeekly: Bool? = nil
 
     enum CodingKeys:
         String,
@@ -330,6 +349,11 @@ struct TrainTogetherPostWrite:
             "workout_payload"
         case sourcePlannedSessionID =
             "source_planned_session_id"
+        case visibility
+        case audienceGroupID = "audience_group_id"
+        case format
+        case paceGroups = "pace_groups"
+        case repeatWeekly = "repeat_weekly"
     }
 }
 

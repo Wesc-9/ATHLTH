@@ -382,6 +382,13 @@ function localizedAlert(
       }
       break;
 
+    case "train_together_invite":
+      title = "Du er invitert til en økt";
+      body = body
+        .replace(" invited you to a workout.", " har invitert deg til en økt.")
+        .replace(" invited you to ", " har invitert deg til ");
+      break;
+
     case "train_together_recap":
       title = "Felles oppsummering klar";
       body = body

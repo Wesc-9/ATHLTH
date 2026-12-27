@@ -79,8 +79,10 @@ do $$ declare joined boolean := false; begin
 end $$;
 
 -- Group events have no shared lobby ------------------------------------
-do $$ begin
- if public.join_train_together_open('16600000-0000-0000-0000-000000000013') is not null
+do $$ declare v_session uuid; begin
+ -- Call first: a query in the same expression would not see the new count.
+ v_session := public.join_train_together_open('16600000-0000-0000-0000-000000000013');
+ if v_session is not null
     or (select accepted_guests from public.train_together_posts
         where id='16600000-0000-0000-0000-000000000013') <> 1
  then raise exception 'Event join failed'; end if;
