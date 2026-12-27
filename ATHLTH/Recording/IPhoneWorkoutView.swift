@@ -192,6 +192,52 @@ struct IPhoneWorkoutLiveRouteMetrics: Equatable {
     }
 }
 
+/// Measured climb for the current stair or uphill step, next to the estimate.
+private struct IPhoneWorkoutClimbCard: View {
+    let workout: PhoneWorkout
+
+    var body: some View {
+        if let plan = workout.structuredRunningWorkout, let index = workout.structuredStepIndex,
+           plan.steps.indices.contains(index), let climb = plan.steps[index].climb {
+            let tally = workout.climbByStep?[index] ?? ATHLTHClimbTally()
+            VStack(alignment: .leading, spacing: 5) {
+                Label(climb.kind == .stairs
+                        ? ATHLTHLocalization.choose(english: "STAIRS MEASURED", norwegian: "MÅLT I TRAPP")
+                        : ATHLTHLocalization.choose(english: "CLIMB MEASURED", norwegian: "MÅLT I BAKKE"),
+                      systemImage: climb.systemImage)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                if ATHLTHClimbSensor.isAvailable {
+                    Text(ATHLTHClimbMath.measuredText(
+                        kind: climb.kind, ascentMeters: tally.ascentMeters,
+                        uphillMeters: tally.uphillMeters))
+                        .font(.title2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    if let planned = ATHLTHClimbMath.plannedText(climb) {
+                        Text(planned)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    Text(ATHLTHLocalization.choose(
+                        english: "Estimated from the barometer. Carry your iPhone.",
+                        norwegian: "Anslag fra høydemåleren. Ha iPhonen på deg."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                } else {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Climb can't be measured. Allow Motion & Fitness for ATHLTH in Settings.",
+                        norwegian: "Stigningen kan ikke måles. Gi ATHLTH tilgang til Bevegelse og trening i Innstillinger."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(15)
+            .athlthPlanCard(radius: 19)
+        }
+    }
+}
+
 private struct IPhoneWorkoutLiveMetricsPanel: View {
     let workout: PhoneWorkout
     let isMetric: Bool
@@ -1090,6 +1136,10 @@ struct IPhoneWorkoutView: View {
                         .frame(maxWidth: 720)
                         .frame(maxWidth: .infinity)
 
+                        IPhoneWorkoutClimbCard(workout: workout)
+                            .frame(maxWidth: 720)
+                            .frame(maxWidth: .infinity)
+
                         TimelineView(.periodic(from: .now, by: 1)) { tick in
                             liveDurationAdjustment(workout, at: tick.date)
                         }
@@ -1588,6 +1638,13 @@ struct IPhoneWorkoutView: View {
                                     )
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                }
+
+                                ForEach(result.segments.filter { $0.climb != nil }) { segment in
+                                    Label(segment.climbLine,
+                                          systemImage: segment.climb?.systemImage ?? "figure.run")
+                                        .font(.caption)
+                                        .foregroundStyle(ATHLTHPlanDesign.ink)
                                 }
 
                                 if !result.segments.isEmpty {

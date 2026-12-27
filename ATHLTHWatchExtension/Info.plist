@@ -19,7 +19,7 @@
     <key>NSHealthUpdateUsageDescription</key>
     <string>ATHLTH saves workouts and workout routes from Apple Watch to Apple Health.</string>
     <key>NSMotionUsageDescription</key>
-    <string>ATHLTH uses wrist motion only when you choose to estimate repetitions during a strength set.</string>
+    <string>ATHLTH uses wrist motion and height changes to measure stairs and hills, for optional cadence coaching during walking and running, or when you choose to estimate repetitions during a strength set, optionally using connected headphone motion as context.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>ATHLTH uses your location during outdoor workouts to record your route and distance.</string>
     <key>CFBundleURLTypes</key>

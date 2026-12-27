@@ -460,6 +460,10 @@ struct WatchRunWorkoutExperienceView: View {
         let pace = paceMetric
         let distance = (title: ATHLTHLocalization.choose(english: "DISTANCE", norwegian: "DISTANSE"),
                         value: distanceKilometersText, unit: "km")
+        if let step = workoutManager.currentStructuredRunningStep, let climb = step.climb,
+           !workoutManager.awaitingMainStart {
+            return [climbMetric(climb), goalMetric(step)]
+        }
         if let step = workoutManager.currentStructuredRunningStep, step.measure != .open, !workoutManager.awaitingMainStart {
             let readout = ATHLTHRunIntervalReadout.resolve(
                 step: step, elapsedSeconds: workoutManager.currentStructuredStepElapsedTime,
@@ -476,6 +480,48 @@ struct WatchRunWorkoutExperienceView: View {
             }
         }
         return prefersDistanceFirst ? [distance, pace] : [pace, distance]
+    }
+
+    /// Measured steps or height, with the athlete's estimate when one is set.
+    private func climbMetric(_ climb: ATHLTHClimbTarget) -> (title: String, value: String, unit: String) {
+        let tally = workoutManager.climbByStep[workoutManager.structuredStepIndex] ?? ATHLTHClimbTally()
+        let height = Int(tally.ascentMeters.rounded())
+        switch climb.kind {
+        case .stairs:
+            let planned = climb.steps.map { ATHLTHLocalization.choose(english: "of \($0) · ", norwegian: "av \($0) · ") } ?? ""
+            let meters = ATHLTHLocalization.choose(english: "m", norwegian: "hm")
+            return (ATHLTHLocalization.choose(english: "≈ STEPS", norwegian: "≈ TRINN"),
+                    "\(ATHLTHClimbMath.estimatedSteps(ascentMeters: tally.ascentMeters))",
+                    "\(planned)\(height) \(meters)")
+        case .hill:
+            let percent = ATHLTHClimbMath.gradientPercent(
+                ascentMeters: tally.ascentMeters, distanceMeters: tally.uphillMeters)
+            return (ATHLTHLocalization.choose(english: "CLIMB", norwegian: "STIGNING"),
+                    "\(height)",
+                    ATHLTHLocalization.choose(english: "m", norwegian: "hm") +
+                        (percent.map { String(format: " · %.1f %%", $0) } ?? ""))
+        }
+    }
+
+    /// What is left of a climb step, or the workout time when it is open.
+    private func goalMetric(_ step: WatchRunningWorkoutStep) -> (title: String, value: String, unit: String) {
+        if step.measure != .open {
+            let readout = ATHLTHRunIntervalReadout.resolve(
+                step: step, elapsedSeconds: workoutManager.currentStructuredStepElapsedTime,
+                distanceMeters: workoutManager.currentStructuredStepDistanceMeters)
+            if let remaining = readout.remaining {
+                let title = ATHLTHLocalization.choose(english: "LEFT", norwegian: "IGJEN")
+                if readout.unit == .seconds {
+                    let seconds = Int(remaining.rounded(.up))
+                    return (title, String(format: "%d:%02d", seconds / 60, seconds % 60), "min")
+                }
+                let long = remaining >= 1_000
+                return (title, long ? String(format: "%.2f", remaining / 1_000) : "\(Int(remaining.rounded(.up)))",
+                        long ? "km" : "m")
+            }
+        }
+        return (ATHLTHLocalization.choose(english: "WORKOUT TIME", norwegian: "ØKTTID"),
+                liveWorkoutElapsedLabel, "")
     }
 
     /// Stays left of the system clock.
@@ -1655,7 +1701,7 @@ private struct WatchNativeEnduranceAddSheet: View {
                 targetHeartRatePercentMax: step.targetHeartRatePercentMax,
                 coachBrief: step.coachBrief, intervalMotivation: step.intervalMotivation,
                 recoveryStyle: step.recoveryStyle, spokenReport: step.spokenReport,
-                manuallyAdvance: step.manuallyAdvance
+                manuallyAdvance: step.manuallyAdvance, climb: step.climb
             )
         }
         return WatchRunningWorkoutTransfer(title: title ?? workout.title, steps: steps)

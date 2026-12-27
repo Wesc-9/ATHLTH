@@ -125,5 +125,7 @@ struct WatchPersistedWorkoutState: Codable {
     var strengthCommands:
         [WatchStrengthCommand]? = nil
     var hybridDistanceAnchor: ATHLTHHybridWatchDistanceAnchor? = nil
+    /// Measured climb per stage, kept through HealthKit recovery.
+    var climbByStep: [Int: ATHLTHClimbTally]? = nil
 }
 

@@ -1231,6 +1231,8 @@ struct WatchRunningWorkoutStep: Identifiable, Codable, Hashable {
     var isLiveExercisePause: Bool? = nil
     /// Solo Ghost Race only: how the pacer varies around its average pace.
     var ghostPacePlan: ATHLTHGhostPacePlan? = nil
+    /// Stair or uphill step: ask the recorder to measure the climb.
+    var climb: ATHLTHClimbTarget? = nil
 }
 
 enum ATHLTHRunningStepEngine {
@@ -2426,6 +2428,10 @@ struct ATHLTHRecordedRunningStep: Codable, Hashable {
     var targetDurationSeconds: TimeInterval? = nil
     var targetHeartRateZone: Int? = nil
     var targetTreadmillInclinePercent: Double? = nil
+    /// Set for stair and uphill steps; the ascent is measured.
+    var climb: ATHLTHClimbTarget? = nil
+    var ascentMeters: Double? = nil
+    var uphillMeters: Double? = nil
 
     var actualSpeedKilometersPerHour: Double? {
 

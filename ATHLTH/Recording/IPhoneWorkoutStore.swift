@@ -147,6 +147,9 @@ struct PhoneWorkout: Codable, Identifiable {
     var indoorSwitchActiveSeconds: TimeInterval? = nil
     var treadmillInclinePercent: Double? = nil
     var distanceMeters: Double = 0
+    /// Barometer results per structured step index. Only stair and uphill
+    /// steps are measured; nil for every other workout.
+    var climbByStep: [Int: ATHLTHClimbTally]? = nil
     // Optional for compatibility with workouts from earlier builds.
     var treadmillSpeedKilometersPerHour: Double? = nil
     var treadmillDistanceElapsedSeconds: TimeInterval? = nil
@@ -319,6 +322,12 @@ struct PhoneWorkout: Codable, Identifiable {
 // Keep the journal on the original PhoneWorkout. The plan marker and elapsed
 // offsets are already Codable and survive a checkpoint without a new timer.
 extension PhoneWorkout {
+    var isOnClimbStep: Bool {
+        guard let index = structuredStepIndex, let steps = structuredRunningWorkout?.steps,
+              steps.indices.contains(index), structuredWorkoutComplete != true else { return false }
+        return steps[index].climb != nil
+    }
+
     var supportsSharedCardioWaiting: Bool {
         guard end == nil, structuredWorkoutComplete != true, competitionCapture == nil,
               let plan = structuredRunningWorkout, plan.steps.count > 1 else { return false }
@@ -434,7 +443,16 @@ struct ATHLTHPhoneWorkoutResultBreakdown {
         let activeSeconds: TimeInterval
         let distanceMeters: Double
         let isUserReported: Bool
+        let climb: ATHLTHClimbTarget?
+        let ascentMeters: Double?
+        let uphillMeters: Double?
         var id: Int { index }
+        var climbLine: String {
+            guard let climb else { return title }
+            let result = ATHLTHClimbMath.resultText(
+                target: climb, ascentMeters: ascentMeters, uphillMeters: uphillMeters)
+            return "\(title): \(result)"
+        }
     }
 
     let workoutID: UUID
@@ -476,7 +494,10 @@ struct ATHLTHPhoneWorkoutResultBreakdown {
                 activeSeconds: step.activeSeconds,
                 distanceMeters: step.distanceMeters,
                 isUserReported: step.isUserReported ||
-                    workout.runEnvironment == .treadmill
+                    workout.runEnvironment == .treadmill,
+                climb: step.climb,
+                ascentMeters: step.ascentMeters,
+                uphillMeters: step.uphillMeters
             )
         }
     }
@@ -622,7 +643,43 @@ final class IPhoneWorkoutStore:
     CLLocationManagerDelegate,
     AVSpeechSynthesizerDelegate
 {
-    @Published private(set) var active: PhoneWorkout?
+    @Published private(set) var active: PhoneWorkout? {
+        didSet { syncClimbSensor() }
+    }
+    private let climbSensor = ATHLTHClimbSensor()
+    private var climbAccumulator = ATHLTHClimbAccumulator()
+    private var climbWorkoutID: UUID?
+
+    /// The barometer runs only while a workout with a stair or uphill step is
+    /// actually recording, so other runs never ask for motion access.
+    private func syncClimbSensor() {
+        guard let workout = active, workout.resumedAt != nil, workout.end == nil,
+              workout.structuredRunningWorkout?.steps.contains(where: { $0.climb != nil }) == true
+        else {
+            climbSensor.stop()
+            return
+        }
+        guard !climbSensor.isRunning || climbWorkoutID != workout.id else { return }
+        climbSensor.stop()
+        climbWorkoutID = workout.id
+        climbAccumulator.rebase()
+        climbSensor.start { [weak self] altitude in self?.observeClimb(altitude) }
+    }
+
+    private func observeClimb(_ altitude: Double) {
+        guard var workout = active, workout.resumedAt != nil else { return }
+        let gain = climbAccumulator.observe(altitude: altitude,
+                                            distanceMeters: workout.distanceMeters)
+        guard gain.ascentMeters > 0, workout.structuredWorkoutComplete != true,
+              workout.awaitingMainStart != true,
+              let index = workout.structuredStepIndex,
+              let steps = workout.structuredRunningWorkout?.steps,
+              steps.indices.contains(index), steps[index].climb != nil else { return }
+        var tallies = workout.climbByStep ?? [:]
+        tallies[index, default: ATHLTHClimbTally()].add(gain)
+        workout.climbByStep = tallies
+        active = workout
+    }
 
     /// Projection of the existing persisted workout; not a second live store.
     var activeSessionState: ATHLTHWorkoutSessionState? {
@@ -2122,7 +2179,10 @@ final class IPhoneWorkoutStore:
                         targetDurationSeconds: step.durationSeconds,
                         targetHeartRateZone: step.targetHeartRateZone,
                         targetTreadmillInclinePercent:
-                            step.targetTreadmillInclinePercent
+                            step.targetTreadmillInclinePercent,
+                        climb: step.climb,
+                        ascentMeters: workout.climbByStep?[index]?.ascentMeters,
+                        uphillMeters: workout.climbByStep?[index]?.uphillMeters
                     )
                 ]
             }
@@ -5176,7 +5236,10 @@ final class IPhoneWorkoutStore:
                     targetDurationSeconds: step.durationSeconds,
                     targetHeartRateZone: step.targetHeartRateZone,
                     targetTreadmillInclinePercent:
-                        step.targetTreadmillInclinePercent
+                        step.targetTreadmillInclinePercent,
+                    climb: step.climb,
+                    ascentMeters: workout.climbByStep?[finishedIndex]?.ascentMeters,
+                    uphillMeters: workout.climbByStep?[finishedIndex]?.uphillMeters
                 ))
                 workout.recordedRunningSteps = recorded
             }
@@ -7173,7 +7236,9 @@ final class IPhoneWorkoutStore:
             indoorLastReliableFix = location.timestamp
             indoorAcceptedFixCount += 1
 
-            if workout.autoPauseEnabled == true, workout.currentLiveExerciseTransition == nil {
+            // Slow progress up stairs or a slope is not standing still.
+            if workout.autoPauseEnabled == true, workout.currentLiveExerciseTransition == nil,
+               !workout.isOnClimbStep {
                 if let action =
                         autoPauseDetector.evaluate(
                             location,

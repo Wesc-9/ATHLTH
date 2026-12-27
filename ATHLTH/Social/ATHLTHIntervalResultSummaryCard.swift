@@ -555,6 +555,14 @@ struct ATHLTHIntervalResultSummaryCard: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
 
+            if let climb = phase.climb {
+                Label(ATHLTHClimbMath.resultText(
+                    target: climb, ascentMeters: phase.ascentMeters,
+                    uphillMeters: phase.uphillMeters),
+                      systemImage: climb.systemImage)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
             if let plannedIncline = phase.targetTreadmillInclinePercent,
                plannedIncline.isFinite {
                 Text(tr("Planned incline for this phase", "Planlagt stigning i denne fasen") +

@@ -77,7 +77,7 @@ enum ATHLTHQuickRunTimelineAdapter {
             step.targetPaceMinSecondsPerKilometer == nil && step.targetPaceMaxSecondsPerKilometer == nil &&
             step.targetHeartRateZone == nil && step.targetHeartRatePercentMin == nil &&
             step.targetHeartRatePercentMax == nil && step.intensityText == nil &&
-            (step.targetTreadmillInclinePercent ?? 0) == 0
+            (step.targetTreadmillInclinePercent ?? 0) == 0 && step.climb == nil
     }
 
     /// Seed the existing studio with a single course at the athlete's
@@ -304,7 +304,8 @@ enum ATHLTHQuickRunTimelineAdapter {
                 ghostSourceSegmentID: block.ghostSegmentID,
                 coachBrief: coachText.isEmpty ? nil : coachText,
                 recoveryStyle: phase == "recovery" ? (block.kind == .rest ? .passive : .activeJog) : nil,
-                manuallyAdvance: block.manuallyAdvance
+                manuallyAdvance: block.manuallyAdvance,
+                climb: ATHLTHRunningLibraryExerciseAdapter.climbTarget(block)
             )
         }
         var liveSteps = steps

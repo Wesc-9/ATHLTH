@@ -329,7 +329,8 @@ struct PlannedWorkoutWatchBuilder {
                 ghostSourceSegmentID: block.ghostSegmentID,
                 coachBrief: phase == "work" ? block.notes : nil,
                 recoveryStyle: phase == "recovery" ? (block.kind == .rest ? .passive : .activeJog) : nil,
-                manuallyAdvance: block.manuallyAdvance
+                manuallyAdvance: block.manuallyAdvance,
+                climb: ATHLTHRunningLibraryExerciseAdapter.climbTarget(block)
             )
         }
     }

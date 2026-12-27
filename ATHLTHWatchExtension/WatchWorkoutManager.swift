@@ -19,7 +19,13 @@ enum WatchWorkoutState: Equatable {
 final class WatchWorkoutManager: NSObject, ObservableObject {
     @MainActor static let shared = WatchWorkoutManager()
 
-    @Published private(set) var state: WatchWorkoutState = .idle
+    @Published private(set) var state: WatchWorkoutState = .idle {
+        didSet { syncClimbSensor() }
+    }
+    /// Barometer results per structured step index (stair and uphill steps).
+    @Published private(set) var climbByStep: [Int: ATHLTHClimbTally] = [:]
+    private let climbSensor = ATHLTHClimbSensor()
+    private var climbAccumulator = ATHLTHClimbAccumulator()
     @Published private(set) var sharedReactionNotice: WatchSharedReactionNotice?
     @Published private(set) var sharedClockNotice: WatchSharedClockNotice?
     private var lastSharedClockNotice: WatchSharedClockNotice?
@@ -180,7 +186,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @Published private(set) var audioCoachConfiguration:
         WatchAudioCoachConfiguration = .disabled
     @Published private(set) var structuredRunningWorkout:
-        WatchRunningWorkoutTransfer?
+        WatchRunningWorkoutTransfer? {
+        didSet { syncClimbSensor() }
+    }
     @Published private(set) var treadmillInclinePercent:
         Double?
     @Published private(set) var treadmillTargetPaceSecondsPerKilometer:
@@ -998,6 +1006,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredStepStartDistanceMeters = distanceMeters
         structuredWorkoutComplete = false
         recordedStructuredRunSteps = []
+        climbByStep = [:]
         recordedStructuredRunMinutes = []
         soloGhostTrack = []
         lastIntervalProgressCueKey = nil
@@ -4828,7 +4837,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 strengthCommands:
                     strengthCommandJournal,
                 hybridDistanceAnchor:
-                    hybridDistanceAnchor
+                    hybridDistanceAnchor,
+                climbByStep: climbByStep.isEmpty ? nil : climbByStep
             )
 
         guard let data =
@@ -4919,6 +4929,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             snapshot
                 .structuredStepStartDistanceMeters
         awaitingMainStart = snapshot.awaitingMainStart ?? false
+        climbByStep = snapshot.climbByStep ?? [:]
         let restoredPlanSteps = snapshot.structuredRunningWorkout?.steps ?? []
         recordedStructuredRunSteps = []
         for recorded in snapshot.recordedRunningSteps ?? [] {
@@ -5387,6 +5398,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredStepStartDistanceMeters = 0
         structuredWorkoutComplete = false
         recordedStructuredRunSteps = []
+        climbByStep = [:]
         recordedStructuredRunMinutes = []
         soloGhostTrack = []
         plannedRouteLocations = []
@@ -5589,6 +5601,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         structuredStepStartDistanceMeters = 0
         structuredWorkoutComplete = false
         recordedStructuredRunSteps = []
+        climbByStep = [:]
         recordedStructuredRunMinutes = []
         soloGhostTrack = []
         lastLapElapsedTime = 0
@@ -6358,6 +6371,30 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         if locationManager.distanceFilter != filter {
             locationManager.distanceFilter = filter
         }
+    }
+
+    /// The barometer runs only while a workout with a stair or uphill step is
+    /// actually recording, so other runs never ask for motion access.
+    private func syncClimbSensor() {
+        guard state == .running,
+              structuredRunningWorkout?.steps.contains(where: { $0.climb != nil }) == true
+        else {
+            climbSensor.stop()
+            return
+        }
+        guard !climbSensor.isRunning else { return }
+        climbAccumulator.rebase()
+        climbSensor.start { [weak self] altitude in self?.observeClimb(altitude) }
+    }
+
+    private func observeClimb(_ altitude: Double) {
+        guard state == .running else { return }
+        let gain = climbAccumulator.observe(altitude: altitude, distanceMeters: distanceMeters)
+        guard gain.ascentMeters > 0, !structuredWorkoutComplete, !awaitingMainStart,
+              let steps = structuredRunningWorkout?.steps,
+              steps.indices.contains(structuredStepIndex),
+              steps[structuredStepIndex].climb != nil else { return }
+        climbByStep[structuredStepIndex, default: ATHLTHClimbTally()].add(gain)
     }
 
     private func startTimer() {
@@ -7132,7 +7169,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 targetDurationSeconds: finishedStep.durationSeconds,
                 targetHeartRateZone: finishedStep.targetHeartRateZone,
                 targetTreadmillInclinePercent:
-                    finishedStep.targetTreadmillInclinePercent
+                    finishedStep.targetTreadmillInclinePercent,
+                climb: finishedStep.climb,
+                ascentMeters: climbByStep[finishedIndex]?.ascentMeters,
+                uphillMeters: climbByStep[finishedIndex]?.uphillMeters
             ))
         }
 
@@ -10037,7 +10077,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 targetPaceSecondsPerKilometer: step.targetPaceMinSecondsPerKilometer,
                 targetDurationSeconds: step.durationSeconds,
                 targetHeartRateZone: step.targetHeartRateZone,
-                targetTreadmillInclinePercent: step.targetTreadmillInclinePercent
+                targetTreadmillInclinePercent: step.targetTreadmillInclinePercent,
+                climb: step.climb,
+                ascentMeters: climbByStep[structuredStepIndex]?.ascentMeters,
+                uphillMeters: climbByStep[structuredStepIndex]?.uphillMeters
             )
             recordedStructuredRunSteps = ATHLTHWatchFinalRunningEvidence.appendingPartial(
                 partial, to: recordedStructuredRunSteps, expectedCount: plan.steps.count)

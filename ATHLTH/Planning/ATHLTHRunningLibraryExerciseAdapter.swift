@@ -65,10 +65,17 @@ enum ATHLTHRunningLibraryExerciseAdapter {
             : ATHLTHLocalization.choose(english: "Uphill Running", norwegian: "Løping i bakke")
     }
 
+    /// What the recorder should measure during this step, if anything.
+    static func climbTarget(_ block: WorkoutTemplateBlock) -> ATHLTHClimbTarget? {
+        if isStairs(block) { return .init(kind: .stairs, steps: stairSteps(block)) }
+        if isHill(block) { return .init(kind: .hill, gradientPercent: block.targetGradientPercent) }
+        return nil
+    }
+
     static let stairRunningSlug = "athlth-native-stair-running"
     static let stairWalkingSlug = "athlth-native-stair-walking"
     /// A typical stair riser, used to estimate height from a step count.
-    static let stairStepHeightMeters = 0.17
+    static let stairStepHeightMeters = ATHLTHClimbMath.stairStepHeightMeters
     static func isStairs(_ block: WorkoutTemplateBlock) -> Bool {
         [stairRunningSlug, stairWalkingSlug].contains(block.exerciseSlug ?? "")
     }

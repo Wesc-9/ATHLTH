@@ -58,13 +58,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH uses wrist motion for optional cadence coaching during walking and running, or when you choose to estimate repetitions during a strength set, optionally using connected headphone motion as context."
+            "value" : "ATHLTH uses wrist motion and height changes to measure stairs and hills, for optional cadence coaching during walking and running, or when you choose to estimate repetitions during a strength set, optionally using connected headphone motion as context."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH bruker bevegelsen i håndleddet til valgfri veiledning om stegfrekvens når du går og løper, eller når du velger å anslå repetisjoner i et styrkesett. Bevegelse fra tilkoblede hodetelefoner kan også brukes."
+            "value" : "ATHLTH bruker bevegelsen i håndleddet og høydeendring til å måle trapper og bakker, til valgfri veiledning om stegfrekvens når du går og løper, eller når du velger å anslå repetisjoner i et styrkesett. Bevegelse fra tilkoblede hodetelefoner kan også brukes."
           }
         }
       }

@@ -1841,6 +1841,22 @@ struct WatchActiveWorkoutView: View {
                     .font(.system(size: 28, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.textPrimary)
+                ForEach((result.recordedRunningSteps ?? []).filter { $0.climb != nil }, id: \.index) { step in
+                    if let climb = step.climb {
+                        VStack(spacing: 1) {
+                            Text(step.title)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(WatchTheme.planSecondary)
+                            Text(ATHLTHClimbMath.resultText(
+                                target: climb, ascentMeters: step.ascentMeters,
+                                uphillMeters: step.uphillMeters))
+                                .font(.system(size: 13, weight: .semibold))
+                                .monospacedDigit()
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(WatchTheme.textPrimary)
+                        }
+                    }
+                }
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     metric(icon: "heart.fill", value: summary.averagePulseText,
                            label: ATHLTHLocalization.choose(english: "Avg HR", norwegian: "Snittpuls"))

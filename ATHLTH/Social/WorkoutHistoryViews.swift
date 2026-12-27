@@ -1956,6 +1956,13 @@ struct PostWorkoutReviewView: View {
                                 .font(.caption2)
                                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         }
+                        if let climb = step.climb {
+                            Text(ATHLTHClimbMath.resultText(
+                                target: climb, ascentMeters: step.ascentMeters,
+                                uphillMeters: step.uphillMeters))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        }
                     }
                     Spacer()
                     Text(ATHLTHRunStepCountdown.display(step.activeSeconds))

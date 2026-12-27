@@ -160,13 +160,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH reads movement for optional cadence coaching during walking and running, or when you explicitly test headphone sensors. No raw motion samples are saved or uploaded."
+            "value" : "ATHLTH reads movement and height changes to measure stairs and hills, for optional cadence coaching during walking and running, or when you explicitly test headphone sensors. No raw motion samples are saved or uploaded."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ATHLTH leser bevegelse for valgfri veiledning om stegfrekvens når du går og løper, eller når du selv tester sensorene i hodetelefonene. Rådata om bevegelse lagres ikke og lastes ikke opp."
+            "value" : "ATHLTH leser bevegelse og høydeendring for å måle trapper og bakker, for valgfri veiledning om stegfrekvens når du går og løper, eller når du selv tester sensorene i hodetelefonene. Rådata om bevegelse lagres ikke og lastes ikke opp."
           }
         }
       }
