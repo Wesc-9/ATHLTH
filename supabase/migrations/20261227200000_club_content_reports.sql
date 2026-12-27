@@ -152,7 +152,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not private.is_app_admin() then
+  if auth.uid() is null or not private.is_app_admin() then
     raise exception 'Administrator access required' using errcode = '42501';
   end if;
   return query
