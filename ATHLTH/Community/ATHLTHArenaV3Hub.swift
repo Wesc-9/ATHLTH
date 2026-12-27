@@ -689,7 +689,7 @@ struct ATHLTHArenaV3HomeView: View {
             if selectedFilter == .finished {
                 finishedRows
             } else {
-                invitationRows
+                if !invitationIDs.isEmpty { invitationRows }
                 activeRows
             }
             if selectedFilter == .active {
