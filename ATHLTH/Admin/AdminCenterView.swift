@@ -490,6 +490,16 @@ struct AdminCenterView: View {
                                            subtitle: ATHLTHLocalization.choose(english: "Crashes, performance and report status", norwegian: "Krasj, ytelse og rapportstatus"), icon: "ladybug")
                     }
                     .buttonStyle(.plain)
+
+                    Divider()
+
+                    NavigationLink {
+                        ATHLTHAdminContentReportsView()
+                    } label: {
+                        adminNavigationRow(title: ATHLTHLocalization.choose(english: "Reported content", norwegian: "Rapportert innhold"),
+                                           subtitle: ATHLTHLocalization.choose(english: "Posts, messages and Clubs", norwegian: "Innlegg, meldinger og klubber"), icon: "flag")
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 AdminSectionCard(title: "System", icon: "gearshape.2.fill") {

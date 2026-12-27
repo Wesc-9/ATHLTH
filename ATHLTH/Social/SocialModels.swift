@@ -670,6 +670,9 @@ struct SocialInboxEvent: Identifiable, Codable, Hashable {
         case "mention":
             return "Du ble nevnt"
 
+        case "group_update" where entityType == "community_content_report":
+            return "Innhold er rapportert"
+
         case "group_update" where entityType == "community_group_ownership":
             switch title {
             case "Club ownership offer": return "Tilbud om å bli klubbeier"
@@ -899,6 +902,10 @@ struct SocialInboxEvent: Identifiable, Codable, Hashable {
                     of: " mentioned you in ",
                     with: " nevnte deg i "
                 )
+
+        case "group_update" where entityType == "community_content_report":
+            return message.replacingOccurrences(of: ": review it in the admin centre.",
+                                                with: ": se på den i kontrollsenteret.")
 
         case "group_update" where entityType == "community_group_ownership":
             return message

@@ -5545,6 +5545,7 @@ struct CommunityGroupDetailView: View {
     @State private var showingCreateCompetition = false
     @State private var clubExit: ATHLTHClubExit.Request?
     @State private var messageToDelete: CommunityGroupMessageRecord?
+    @State private var reportTarget: ATHLTHContentReportTarget?
     @State private var showingShareClub = false
     @State private var showingCreateWeeklyChallenge = false
     @State private var dismissedEmptyWeeklyChallenge = false
@@ -5667,6 +5668,7 @@ struct CommunityGroupDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .tint(clubForest)
+        .athlthContentReporting($reportTarget)
         .sheet(isPresented: $showingShareClub) { ATHLTHClubShareSheet(club: currentGroup) }
         .confirmationDialog(
             ATHLTHLocalization.choose(english: "Delete this message?", norwegian: "Slette meldingen?"),
@@ -6257,6 +6259,12 @@ struct CommunityGroupDetailView: View {
                             }
                             Button(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"),
                                    systemImage: "bell") { showingNotificationSettings = true }
+                            if !groups.isOwner(of: currentGroup) {
+                                Button(ATHLTHLocalization.choose(english: "Report club", norwegian: "Rapporter klubben"),
+                                       systemImage: "flag") {
+                                    reportTarget = .init(groupID: group.id, kind: .club, contentID: group.id)
+                                }
+                            }
                             Divider()
                             Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
                                    systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
@@ -6271,8 +6279,15 @@ struct CommunityGroupDetailView: View {
                         } label: { headerCircleButton(icon: "ellipsis") }
                         .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
                     } else if currentGroup.visibility == "public" {
-                        Button { showingShareClub = true } label: { headerCircleButton(icon: "square.and.arrow.up") }
-                            .accessibilityLabel(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"))
+                        Menu {
+                            Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
+                                   systemImage: "qrcode") { showingShareClub = true }
+                            Button(ATHLTHLocalization.choose(english: "Report club", norwegian: "Rapporter klubben"),
+                                   systemImage: "flag") {
+                                reportTarget = .init(groupID: group.id, kind: .club, contentID: group.id)
+                            }
+                        } label: { headerCircleButton(icon: "ellipsis") }
+                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -7683,8 +7698,14 @@ struct CommunityGroupDetailView: View {
 
                 if groups.canPublishUpdates(
                     currentGroup
-                ) {
+                ) || update.authorID != session.profile.userID {
                     Menu {
+                        if update.authorID != session.profile.userID {
+                            Button(ATHLTHLocalization.choose(english: "Report", norwegian: "Rapporter"), systemImage: "flag") {
+                                reportTarget = .init(groupID: group.id, kind: .post, contentID: update.id)
+                            }
+                        }
+                        if groups.canPublishUpdates(currentGroup) {
                         Button {
                             Task {
                                 _ =
@@ -7720,6 +7741,8 @@ struct CommunityGroupDetailView: View {
                                         ? "pin.slash"
                                         : "pin"
                             )
+                        }
+
                         }
 
                         if groups.canManage(
@@ -8204,8 +8227,14 @@ struct CommunityGroupDetailView: View {
 
             Spacer(minLength: 4)
 
-            if canDelete {
+            if canDelete || comment.authorID != session.profile.userID {
                 Menu {
+                    if comment.authorID != session.profile.userID {
+                        Button(ATHLTHLocalization.choose(english: "Report", norwegian: "Rapporter"), systemImage: "flag") {
+                            reportTarget = .init(groupID: group.id, kind: .comment, contentID: comment.id)
+                        }
+                    }
+                    if canDelete {
                     Button(
                         ATHLTHLocalization
                             .choose(
@@ -8226,6 +8255,7 @@ struct CommunityGroupDetailView: View {
                                             comment.id
                                     )
                         }
+                    }
                     }
                 } label: {
                     Image(
@@ -10102,6 +10132,10 @@ struct CommunityGroupDetailView: View {
                         Button(ATHLTHLocalization.choose(english: "Delete message", norwegian: "Slett melding"),
                                systemImage: "trash", role: .destructive) {
                             messageToDelete = message
+                        }
+                    } else {
+                        Button(ATHLTHLocalization.choose(english: "Report", norwegian: "Rapporter"), systemImage: "flag") {
+                            reportTarget = .init(groupID: group.id, kind: .message, contentID: message.id)
                         }
                     }
                 }
