@@ -2598,6 +2598,7 @@ struct ExerciseDetailView: View {
     var onClose: (() -> Void)? = nil
     var marketplaceRatingAction: (() -> Void)? = nil
     var marketplaceExtraActions: AnyView? = nil
+    var closesWithCross = false
 
     @State private var showingDelete = false
     @State private var showingEdit = false
@@ -3168,9 +3169,14 @@ struct ExerciseDetailView: View {
             }
             if let onClose {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(ATHLTHLocalization.choose(
-                        english: "Close", norwegian: "Lukk"
-                    ), action: onClose)
+                    Button(action: onClose) {
+                        if closesWithCross {
+                            Image(systemName: "xmark")
+                        } else {
+                            Text(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"))
+                        }
+                    }
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk"))
                     .accessibilityIdentifier("athlth-exercise-detail-close")
                 }
             }

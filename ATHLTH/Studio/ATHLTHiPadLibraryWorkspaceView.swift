@@ -414,17 +414,10 @@ struct ATHLTHiPadLibraryWorkspaceView: View {
                     Divider()
                     NavigationStack {
                         ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil,
-                                           onDeleted: { inspectedExerciseID = nil })
+                                           onDeleted: { inspectedExerciseID = nil },
+                                           onClose: { inspectedExerciseID = nil },
+                                           closesWithCross: true)
                             .id(id)
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button {
-                                        inspectedExerciseID = nil
-                                    } label: {
-                                        Label(ATHLTHLocalization.choose(english: "Close details", norwegian: "Lukk detaljer"), systemImage: "xmark")
-                                    }
-                                }
-                            }
                     }
                     .frame(width: width)
                     .accessibilityIdentifier("athlth-ipad-library-exercise-inspector")
@@ -545,7 +538,7 @@ struct ATHLTHStudioLibraryDetailWorkspace<Content: View>: View {
         NavigationStack {
             detail
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button(action: close) {
                             Image(systemName: "xmark")
                                 .frame(minWidth: 44, minHeight: 44)

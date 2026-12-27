@@ -2152,7 +2152,7 @@ struct WorkoutTemplateLibraryView: View {
                     NavigationStack {
                         inspectorDetail(source)
                             .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
+                                ToolbarItem(placement: .topBarTrailing) {
                                     Button {
                                         inspectedWorkoutSource = nil
                                     } label: {
