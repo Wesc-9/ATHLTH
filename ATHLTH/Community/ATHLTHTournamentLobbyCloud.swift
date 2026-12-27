@@ -68,8 +68,9 @@ struct ATHLTHTournamentActivityTemplateRemote: Decodable, Identifiable {
     let activityType: ATHLTHTournamentActivity
     let metric: String?
     let targetValue: Double?
+    var slug: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id,title,metric
+        case id,title,metric,slug
         case activityType = "activity_type"
         case targetValue = "target_value"
     }
@@ -77,7 +78,7 @@ struct ATHLTHTournamentActivityTemplateRemote: Decodable, Identifiable {
     var competitionSelection: ATHLTHTournamentExerciseSearchResult {
         ATHLTHTournamentExerciseSearchResult(id: id, name: title,
             isActivityTemplate: true, metric: metric ?? "", activity: activityType,
-            targetValue: targetValue)
+            targetValue: targetValue, slug: slug)
     }
 }
 
@@ -88,6 +89,7 @@ struct ATHLTHTournamentExerciseSearchResult: Identifiable {
     var metric: String = "repetitions"
     var activity: ATHLTHTournamentActivity = .strength
     var targetValue: Double? = nil
+    var slug: String? = nil
 
     /// Presets are immutable server-backed entries, not editable measure drafts.
     var canCustomizeMeasure: Bool { !isActivityTemplate && activity == .strength }
@@ -498,6 +500,8 @@ struct ATHLTHTournamentLobbyCloudService {
         let base = client.from("athlth_tournament_activity_templates")
             .select("id,title,activity_type,metric,target_value")
             .eq("is_active", value: true)
+            // Targets that users have chosen are not presets for others.
+            .filter("slug", operator: "not.like", value: "custom-%")
             .in("activity_type", values: operationalActivities.map(\.rawValue))
         let presets: [ATHLTHTournamentActivityTemplateRemote]
         if clean.isEmpty {
@@ -538,12 +542,31 @@ struct ATHLTHTournamentLobbyCloudService {
     func competitionExerciseDetails(ids: [UUID]) async throws -> [ATHLTHTournamentExerciseSearchResult] {
         guard !ids.isEmpty else { return [] }
         let templates: [ATHLTHTournamentActivityTemplateRemote] = try await client
-            .from("athlth_tournament_activity_templates").select("id,title,activity_type,metric,target_value")
+            .from("athlth_tournament_activity_templates").select("id,title,activity_type,metric,target_value,slug")
             .in("id", values: ids).limit(500).execute().value
         let catalog = try await exerciseNames(ids: Set(ids).subtracting(templates.map(\.id)))
         return templates.map(\.competitionSelection) + catalog.map { id, name in
             ATHLTHTournamentExerciseSearchResult(id: id, name: name, isActivityTemplate: false)
         }
+    }
+
+    /// Stores a running or walking target chosen by the user, or returns the
+    /// identical one that already exists.
+    func competitionCardioTarget(_ target: ATHLTHCompetitionCardioTarget) async throws
+      -> ATHLTHTournamentExerciseSearchResult {
+        struct Parameters: Encodable {
+            let p_activity: String
+            let p_treadmill: Bool
+            let p_metric: String
+            let p_target: Int
+        }
+        let id: UUID = try await client.rpc("athlth_competition_cardio_target", params: Parameters(
+            p_activity: target.activity.rawValue, p_treadmill: target.treadmill,
+            p_metric: target.metric.rawValue, p_target: target.value)).execute().value
+        guard let detail = try await competitionExerciseDetails(ids: [id]).first else {
+            throw URLError(.badServerResponse)
+        }
+        return detail
     }
 
     func exerciseActivities(ids: [UUID]) async throws -> [UUID: ATHLTHTournamentActivity] {

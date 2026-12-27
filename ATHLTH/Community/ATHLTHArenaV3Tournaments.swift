@@ -88,6 +88,8 @@ struct ATHLTHTournamentCreator: View {
     }
     @State private var pendingLibraryCardio: CompetitionCardioSelection?
     @State private var showingCardioLibrary = false
+    @State private var editingCardio: ATHLTHCompetitionCardioEdit?
+    @State private var cardioError: String?
     @State private var cardioForInterval = false
     @State private var showingCompetitionFormats = false
     @State private var selectedCompetitionFormat: WorkoutBlockGroupKind?
@@ -763,9 +765,10 @@ struct ATHLTHTournamentCreator: View {
                 activities: [ATHLTHTournamentActivity.running, .walking].filter { competitionLibraryActivities.contains($0) },
                 activityOnly: cardioForInterval,
                 start: cardioStart.map { ($0.activity, $0.choice) },
-                usedIDs: competitionSettings.editorExerciseIDs,
                 exerciseCount: totalExerciseCount,
-                onAdd: { addCardioTarget($0) },
+                onQuickAdd: { activity, choice in
+                    addCardio(.init(activity: activity, treadmill: choice == .treadmill))
+                },
                 onSetUp: { activity, choice in
                     let selection = CompetitionCardioSelection(activity: activity, choice: choice)
                     if cardioForInterval { pendingLibraryCardio = selection } else { pendingCardioSetup = selection }
@@ -1931,11 +1934,10 @@ struct ATHLTHTournamentCreator: View {
                         .frame(width: 28, height: 44)
                         .contentShape(Rectangle()).draggable(id.uuidString)
                         .accessibilityLabel("Dra for å flytte øvelsen")
-                    ATHLTHWorkoutMovementArtwork(entry: exerciseLibrary.entry(withID: id),
+                    ATHLTHWorkoutMovementArtwork(entry: selectedExerciseEntry(id),
                         symbol: exerciseActivities[id]?.symbol ?? "dumbbell", size: 48)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
-                            ?? rematchNames[id] ?? ATHLTHLocalization.choose(english: "Selected exercise", norwegian: "Valgt øvelse"))
+                        Text(selectedExerciseName(id))
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         if let details = exerciseDetails[id], details.canCustomizeMeasure {
@@ -1945,6 +1947,20 @@ struct ATHLTHTournamentCreator: View {
                                     measure: .mostReps, libraryID: id, libraryName: details.name)
                                 value.pointsWeight = competitionSettings.race.weight(for: id)
                                 editingMeasure = value
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "trophy")
+                                    Text(details.resultDescription).multilineTextAlignment(.leading)
+                                    Image(systemName: "chevron.down").font(.caption2)
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                                .frame(minHeight: 28, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        } else if let target = cardioTarget(id), let details = exerciseDetails[id] {
+                            Button {
+                                editingCardio = .init(id: id, target: target)
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "trophy")
@@ -2342,6 +2358,10 @@ struct ATHLTHTournamentCreator: View {
 
     private func applyCardioSelection(_ selection: CompetitionCardioSelection, interval: Bool = false) {
         guard totalExerciseCount < 12, competitionLibraryActivities.contains(selection.activity) else { return }
+        if !interval && selection.choice != .incline {
+            addCardio(.init(activity: selection.activity, treadmill: selection.choice == .treadmill))
+            return
+        }
         if !interval {
             cardioStart = selection
             showingCardioLibrary = true
@@ -2366,6 +2386,58 @@ struct ATHLTHTournamentCreator: View {
         exerciseActivities[item.id] = item.activity
         exerciseMetrics[item.id] = item.metric
         exerciseCount = totalExerciseCount
+    }
+
+    private func addCardio(_ target: ATHLTHCompetitionCardioTarget, replacing oldID: UUID? = nil) {
+        Task {
+            do {
+                let item = try await ATHLTHTournamentLobbyCloudService().competitionCardioTarget(target)
+                guard let oldID else {
+                    addCardioTarget(item)
+                    return
+                }
+                replaceCardioTarget(oldID, with: item)
+            } catch {
+                cardioError = ATHLTHLocalization.choose(english: "Check your connection and try again.", norwegian: "Sjekk nettet og prøv igjen.")
+            }
+        }
+    }
+
+    private func replaceCardioTarget(_ oldID: UUID, with item: ATHLTHTournamentExerciseSearchResult) {
+        guard oldID != item.id, var ids = competitionSettings.selectedExerciseIDs,
+              let index = ids.firstIndex(of: oldID), !ids.contains(item.id) else { return }
+        rememberCompetitionEdit()
+        ids[index] = item.id
+        competitionSettings.selectedExerciseIDs = ids
+        rematchNames[item.id] = item.name
+        exerciseDetails[item.id] = item
+        exerciseActivities[item.id] = item.activity
+        exerciseMetrics[item.id] = item.metric
+        if let environment = competitionSettings.exerciseEnvironments.removeValue(forKey: oldID) {
+            competitionSettings.exerciseEnvironments[item.id] = environment
+        }
+        let oldKey = ATHLTHCompetitionRaceRules.key(oldID)
+        competitionSettings.race.scoringGoals?.removeValue(forKey: oldKey)
+        if let weight = competitionSettings.race.exerciseWeights?.removeValue(forKey: oldKey) {
+            competitionSettings.race.exerciseWeights?[ATHLTHCompetitionRaceRules.key(item.id)] = weight
+        }
+        editExpected = editSnapshot
+    }
+
+    private func cardioTarget(_ id: UUID) -> ATHLTHCompetitionCardioTarget? {
+        exerciseDetails[id].flatMap { ATHLTHCompetitionCardioTarget($0) }
+    }
+
+    private func selectedExerciseEntry(_ id: UUID) -> ExerciseLibraryEntry? {
+        guard let target = cardioTarget(id) else { return exerciseLibrary.entry(withID: id) }
+        return target.choice.libraryEntry(walking: target.activity == .walking,
+                                          entries: exerciseLibrary.selectableExercises)
+    }
+
+    private func selectedExerciseName(_ id: UUID) -> String {
+        if let target = cardioTarget(id) { return target.choice.title(walking: target.activity == .walking) }
+        return exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
+            ?? rematchNames[id] ?? ATHLTHLocalization.choose(english: "Selected exercise", norwegian: "Valgt øvelse")
     }
 
     private var competitionFormatLibrary: some View {
@@ -2430,46 +2502,50 @@ struct ATHLTHTournamentCreator: View {
         let cardio = [ATHLTHTournamentActivity.walking, .running].filter { allowedActivities.contains($0) }
         let hasCardio = competitionLibraryActivities.contains(.walking) || competitionLibraryActivities.contains(.running)
         return VStack(alignment: .leading, spacing: 12) {
-            VStack(spacing: 0) {
-                competitionAddButton(ATHLTHLocalization.choose(english: "Exercise library", norwegian: "Øvelsesbibliotek"), symbol: "books.vertical", detail: ATHLTHLocalization.choose(english: "All exercises, with filters", norwegian: "Alle øvelser, med filtre")) {
-                    openExercisePicker(templates: false)
-                }
-                if hasCardio {
-                    addDivider
-                    competitionAddButton(ATHLTHLocalization.choose(english: "Running and walking", norwegian: "Løping og gange"), symbol: "figure.run", detail: ATHLTHLocalization.choose(english: "Distance, time or treadmill", norwegian: "Distanse, tid eller tredemølle")) {
-                        cardioForInterval = false
-                        cardioStart = nil
-                        showingCardioLibrary = true
+            if totalExerciseCount > 0 {
+                compactAddButtons(hasCardio: hasCardio, cardio: cardio, canAddExercise: enabled)
+            } else {
+                VStack(spacing: 0) {
+                    competitionAddButton(ATHLTHLocalization.choose(english: "Exercise library", norwegian: "Øvelsesbibliotek"), symbol: "books.vertical", detail: ATHLTHLocalization.choose(english: "All exercises, with filters", norwegian: "Alle øvelser, med filtre")) {
+                        openExercisePicker(templates: false)
                     }
-                    .accessibilityIdentifier("athlth-competition-cardio-library")
-                }
-                addDivider
-                competitionAddButton(ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Ferdige øvelser"), symbol: "checkmark.seal", detail: ATHLTHLocalization.choose(english: "Targets that are set up for you", norwegian: "Mål som er satt opp på forhånd")) {
-                    openExercisePicker(templates: true)
-                }
-                addDivider
-                competitionAddButton("Format", symbol: "square.stack.3d.up", detail: ATHLTHLocalization.choose(english: "Intervals or most reps in a set time", norwegian: "Intervaller eller flest repetisjoner på tid")) {
-                    showingCompetitionFormats = true
-                }
-                .accessibilityIdentifier("athlth-competition-format-library")
-                if cardio.contains(.running) && isDuel {
+                    if hasCardio {
+                        addDivider
+                        competitionAddButton(ATHLTHLocalization.choose(english: "Running and walking", norwegian: "Løping og gange"), symbol: "figure.run", detail: ATHLTHLocalization.choose(english: "Distance, time or treadmill", norwegian: "Distanse, tid eller tredemølle")) {
+                            cardioForInterval = false
+                            cardioStart = nil
+                            showingCardioLibrary = true
+                        }
+                        .accessibilityIdentifier("athlth-competition-cardio-library")
+                    }
                     addDivider
-                    sharedRunningRouteMenu(canAddExercise: enabled)
-                } else if let activity = cardio.first ?? [ATHLTHTournamentActivity.running, .walking].first(where: { competitionLibraryActivities.contains($0) }) {
+                    competitionAddButton(ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Ferdige øvelser"), symbol: "checkmark.seal", detail: ATHLTHLocalization.choose(english: "Targets that are set up for you", norwegian: "Mål som er satt opp på forhånd")) {
+                        openExercisePicker(templates: true)
+                    }
                     addDivider
-                    competitionAddButton(activity == .running ? ATHLTHLocalization.choose(english: "Running route", norwegian: "Løperute") : ATHLTHLocalization.choose(english: "Walking route", norwegian: "Gårute"),
-                                         symbol: "point.topleft.down.curvedto.point.bottomright.up",
-                                         detail: ATHLTHLocalization.choose(english: "Fastest time on a saved route", norwegian: "Raskest tid på en lagret rute")) {
-                        routeMeasureActivity = activity
-                        addingRouteMeasure = true
-                        showingDuelRoute = true
+                    competitionAddButton("Format", symbol: "square.stack.3d.up", detail: ATHLTHLocalization.choose(english: "Intervals or most reps in a set time", norwegian: "Intervaller eller flest repetisjoner på tid")) {
+                        showingCompetitionFormats = true
+                    }
+                    .accessibilityIdentifier("athlth-competition-format-library")
+                    if cardio.contains(.running) && isDuel {
+                        addDivider
+                        sharedRunningRouteMenu(canAddExercise: enabled)
+                    } else if let activity = cardio.first ?? [ATHLTHTournamentActivity.running, .walking].first(where: { competitionLibraryActivities.contains($0) }) {
+                        addDivider
+                        competitionAddButton(activity == .running ? ATHLTHLocalization.choose(english: "Running route", norwegian: "Løperute") : ATHLTHLocalization.choose(english: "Walking route", norwegian: "Gårute"),
+                                             symbol: "point.topleft.down.curvedto.point.bottomright.up",
+                                             detail: ATHLTHLocalization.choose(english: "Fastest time on a saved route", norwegian: "Raskest tid på en lagret rute")) {
+                            routeMeasureActivity = activity
+                            addingRouteMeasure = true
+                            showingDuelRoute = true
+                        }
                     }
                 }
-            }
-            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8).allowsHitTesting(false)
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8).allowsHitTesting(false)
+                }
             }
             HStack(spacing: 12) {
                 Spacer(minLength: 4)
@@ -2490,6 +2566,76 @@ struct ATHLTHTournamentCreator: View {
             .foregroundStyle(ATHLTHArenaV3Style.gold)
             .buttonStyle(.plain)
         }
+        .modifier(ATHLTHCompetitionCardioEditing(edit: $editingCardio, error: $cardioError) { id, target in
+            addCardio(target, replacing: id)
+        })
+    }
+
+    private func compactAddButtons(hasCardio: Bool, cardio: [ATHLTHTournamentActivity],
+                                   canAddExercise: Bool) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            compactAddButton(ATHLTHLocalization.choose(english: "Library", norwegian: "Bibliotek"), symbol: "books.vertical") {
+                openExercisePicker(templates: false)
+            }
+            .disabled(!canAddExercise)
+            if hasCardio {
+                compactAddButton(ATHLTHLocalization.choose(english: "Running", norwegian: "Løp og gange"), symbol: "figure.run") {
+                    cardioForInterval = false
+                    cardioStart = nil
+                    showingCardioLibrary = true
+                }
+                .accessibilityIdentifier("athlth-competition-cardio-library")
+                .disabled(!canAddExercise)
+            }
+            compactAddButton(ATHLTHLocalization.choose(english: "Presets", norwegian: "Ferdige"), symbol: "checkmark.seal") {
+                openExercisePicker(templates: true)
+            }
+            .disabled(!canAddExercise)
+            compactAddButton("Format", symbol: "square.stack.3d.up") {
+                showingCompetitionFormats = true
+            }
+            .accessibilityIdentifier("athlth-competition-format-library")
+            .disabled(!canAddExercise)
+            if cardio.contains(.running) && isDuel {
+                sharedRunningRouteMenu(canAddExercise: canAddExercise, compact: true)
+            } else if let activity = cardio.first ?? [ATHLTHTournamentActivity.running, .walking].first(where: { competitionLibraryActivities.contains($0) }) {
+                compactAddButton(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),
+                                 symbol: "point.topleft.down.curvedto.point.bottomright.up") {
+                    routeMeasureActivity = activity
+                    addingRouteMeasure = true
+                    showingDuelRoute = true
+                }
+                .disabled(!canAddExercise)
+            }
+        }
+    }
+
+    private func compactAddButton(_ title: String, symbol: String,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            compactAddLabel(title, symbol: symbol)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private func compactAddLabel(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(ATHLTHArenaV3Style.gold)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHArenaV3Style.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(ATHLTHPlanDesign.surface, in: Capsule())
+        .overlay { Capsule().strokeBorder(ATHLTHArenaV3Style.line, lineWidth: 0.8).allowsHitTesting(false) }
+        .contentShape(Capsule())
     }
 
     private var addDivider: some View {
@@ -2554,7 +2700,7 @@ struct ATHLTHTournamentCreator: View {
         .athlthWorkoutMovementSurface()
     }
 
-    private func sharedRunningRouteMenu(canAddExercise: Bool) -> some View {
+    private func sharedRunningRouteMenu(canAddExercise: Bool, compact: Bool = false) -> some View {
         Menu {
             Button(competitionSettings.race.routeID == nil ? ATHLTHLocalization.choose(english: "Choose shared running route", norwegian: "Velg felles løperute") : ATHLTHLocalization.choose(english: "Change shared running route", norwegian: "Endre felles løperute"), systemImage: "point.topleft.down.curvedto.point.bottomright.up") {
                 addingRouteMeasure = false
@@ -2574,11 +2720,16 @@ struct ATHLTHTournamentCreator: View {
                 }
             }
         } label: {
-            competitionAddLabel(ATHLTHLocalization.choose(english: "Running route", norwegian: "Løperute"),
-                                symbol: "point.topleft.down.curvedto.point.bottomright.up",
-                                detail: competitionSettings.race.routeID != nil && !competitionSettings.race.routeName.isEmpty
-                                    ? competitionSettings.race.routeName
-                                    : ATHLTHLocalization.choose(english: "Run the same saved route", norwegian: "Løp den samme lagrede ruten"))
+            if compact {
+                compactAddLabel(ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),
+                                symbol: "point.topleft.down.curvedto.point.bottomright.up")
+            } else {
+                competitionAddLabel(ATHLTHLocalization.choose(english: "Running route", norwegian: "Løperute"),
+                                    symbol: "point.topleft.down.curvedto.point.bottomright.up",
+                                    detail: competitionSettings.race.routeID != nil && !competitionSettings.race.routeName.isEmpty
+                                        ? competitionSettings.race.routeName
+                                        : ATHLTHLocalization.choose(english: "Run the same saved route", norwegian: "Løp den samme lagrede ruten"))
+            }
         }
         .accessibilityLabel("Løperute")
         .accessibilityHint("Velg felles rute for frivillig Live Ghost-deling, eller legg til en ruteøvelse som utkast.")
@@ -3237,9 +3388,9 @@ struct ATHLTHTournamentCreator: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 5) {
                     ATHLTHWorkoutMovementHeader(
-                        title: exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) } ?? rematchNames[id] ?? ATHLTHLocalization.choose(english: "Selected exercise", norwegian: "Valgt øvelse"),
+                        title: selectedExerciseName(id),
                         detail: exerciseDetails[id]?.resultDescription ?? "",
-                        entry: exerciseLibrary.entry(withID: id),
+                        entry: selectedExerciseEntry(id),
                         symbol: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
                     if let load = libraryLoadDescription(id) {
                         Text(load).font(.caption).foregroundStyle(ATHLTHArenaV3Style.secondary)
