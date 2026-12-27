@@ -25,6 +25,8 @@ private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, Observabl
     func locate() {
         guard !waiting else { return }
         error = nil
+        // An earlier fix must not be delivered again as the answer to this one.
+        coordinate = nil
         waiting = true
         requestedFix = false
         loading = true
@@ -88,6 +90,120 @@ private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, Observabl
     }
 }
 
+/// Training places around one point, twenty at a time. Apple returns a short
+/// list per search, so the radius grows as the athlete keeps scrolling.
+@MainActor
+private final class ATHLTHNearbyPlacesLoader: ObservableObject {
+    static let pageSize = 20
+    @Published private(set) var items: [MKMapItem] = []
+    @Published private(set) var visible = 0
+    @Published private(set) var loading = false
+    @Published private(set) var exhausted = false
+    @Published private(set) var failed = false
+    private var ring = 0
+    private var seen: Set<String> = []
+    private let radii: [CLLocationDistance] = [6_000, 12_000, 25_000, 50_000, 100_000]
+    private let queries = ["treningssenter", "idrettshall", "idrettsbane", "stadion",
+                           "svømmehall", "utendørs trening", "klatresenter", "tennisbane"]
+
+    func showMore(around anchor: CLLocationCoordinate2D) async {
+        guard !loading, !exhausted else { return }
+        loading = true
+        failed = false
+        defer { loading = false }
+        let target = visible + Self.pageSize
+        let origin = CLLocation(latitude: anchor.latitude, longitude: anchor.longitude)
+        func meters(_ item: MKMapItem) -> CLLocationDistance {
+            let point = item.placemark.coordinate
+            return origin.distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude))
+        }
+        while items.count < target && ring < radii.count {
+            let radius = radii[ring]
+            var found: [MKMapItem] = []
+            var answered = false
+            for query in queries {
+                guard !Task.isCancelled else { return }
+                let request = MKLocalSearch.Request()
+                request.naturalLanguageQuery = query
+                request.resultTypes = .pointOfInterest
+                request.region = MKCoordinateRegion(center: anchor,
+                    latitudinalMeters: radius * 2, longitudinalMeters: radius * 2)
+                do {
+                    found += try await MKLocalSearch(request: request).start().mapItems
+                    answered = true
+                } catch let error as MKError where error.code == .placemarkNotFound {
+                    answered = true
+                } catch {}
+            }
+            guard !Task.isCancelled else { return }
+            guard answered else { failed = true; break }
+            let fresh = found.filter { meters($0) <= radius }
+                .sorted { meters($0) < meters($1) }
+                .filter {
+                    seen.insert(($0.name ?? "").lowercased() + "|" + ($0.placemark.title ?? "").lowercased()).inserted
+                }
+            items += fresh
+            ring += 1
+        }
+        visible = min(target, items.count)
+        exhausted = ring >= radii.count && visible >= items.count
+    }
+}
+
+private struct ATHLTHNearbyPlacesSheet<Row: View>: View {
+    let anchor: CLLocationCoordinate2D
+    let row: (MKMapItem) -> Row
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var loader = ATHLTHNearbyPlacesLoader()
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(loader.items.prefix(loader.visible).enumerated()), id: \.offset) { index, item in
+                        row(item)
+                        if index < loader.visible - 1 { Divider() }
+                    }
+                    footer
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
+            .foregroundStyle(ATHLTHArenaV3Style.ink)
+            .tint(ATHLTHArenaV3Style.gold)
+            .navigationTitle(ATHLTHLocalization.choose(english: "Training places nearby", norwegian: "Treningssteder i nærheten"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        Group {
+            if loader.failed {
+                Button(ATHLTHLocalization.choose(english: "Could not load places. Try again", norwegian: "Kunne ikke hente steder. Prøv igjen")) {
+                    Task { await loader.showMore(around: anchor) }
+                }
+            } else if loader.exhausted {
+                Text(loader.items.isEmpty
+                     ? ATHLTHLocalization.choose(english: "No training places found nearby.", norwegian: "Fant ingen treningssteder i nærheten.")
+                     : ATHLTHLocalization.choose(english: "No more places within 100 km.", norwegian: "Ingen flere steder innen 100 km."))
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+            } else {
+                ProgressView()
+                    .task(id: loader.visible) { await loader.showMore(around: anchor) }
+            }
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, minHeight: 60)
+    }
+}
+
 /// Shared map picker. Address and meeting instructions are edited locally
 /// until Done. GPS lap selection uses separate coordinates and cannot replace
 /// a competition meeting point.
@@ -121,6 +237,9 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     @State private var loadingNearby = false
     @State private var searchMessage: String?
     @State private var nearbyMessage: String?
+    @State private var selectsCurrentLocation = false
+    @State private var showingAllPlaces = false
+    @State private var placeFromList: MKMapItem?
 
     private var query: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var combined: String {
@@ -139,6 +258,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         Binding(get: { address }, set: { value in
             address = value
             // A manually changed address must not retain a different old pin.
+            selectsCurrentLocation = false
             pin = nil
             selectedSharedPoint = nil
             reverseLookupID = nil
@@ -207,6 +327,12 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .onReceive(location.$coordinate) { fix in
                 guard let fix else { return }
                 userCoordinate = fix
+                if selectsCurrentLocation {
+                    selectsCurrentLocation = false
+                    initialLocationPending = false
+                    select(fix)
+                    return
+                }
                 let isInitialLocation = initialLocationPending
                 initialLocationPending = false
                 // A late automatic fix must not move the map away from a
@@ -248,8 +374,28 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Tøm adresse")
                 }
+                Button {
+                    addressFocused = false
+                    initialLocationPending = false
+                    selectsCurrentLocation = true
+                    location.locate()
+                } label: {
+                    Group {
+                        if selectsCurrentLocation && location.loading { ProgressView().controlSize(.small) }
+                        else { Image(systemName: "location.fill").font(.system(size: 15, weight: .semibold)) }
+                    }
+                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    .frame(width: 34, height: 34)
+                    .background(ATHLTHArenaV3Style.cream, in: Circle())
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(location.loading)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Use where I am now", norwegian: "Velg stedet jeg er nå"))
             }
-            .padding(12)
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.vertical, 6)
             .background(.white, in: RoundedRectangle(cornerRadius: 13))
             if addressFocused && !suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -287,17 +433,14 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .onTapGesture { point in
                 guard let coordinate = proxy.convert(point, from: .local) else { return }
                 addressFocused = false
-                pin = coordinate
-                selectedSharedPoint = nil
-                address = ATHLTHMapPointPlaceholder.text
-                reverseLookupID = UUID()
-                refreshNearby(around: coordinate)
-                focus(coordinate)
+                selectsCurrentLocation = false
+                select(coordinate)
             }
             .overlay(alignment: .topTrailing) {
                 Button {
                     addressFocused = false
                     initialLocationPending = false
+                    selectsCurrentLocation = false
                     location.locate()
                 } label: {
                     Group {
@@ -321,9 +464,24 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
 
     private var nearbyCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Treningssteder i nærheten", systemImage: "mappin.and.ellipse")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHArenaV3Style.gold)
+            HStack {
+                Label("Treningssteder i nærheten", systemImage: "mappin.and.ellipse")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                Spacer(minLength: 8)
+                if searchAnchor != nil && !loadingNearby {
+                    Button(ATHLTHLocalization.choose(english: "See more", norwegian: "Se mer")) {
+                        addressFocused = false
+                        showingAllPlaces = true
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("athlth-meeting-places-more")
+                }
+            }
             if loadingNearby {
                 ProgressView("Henter steder i nærheten…").font(.caption)
             } else if nearby.isEmpty {
@@ -343,6 +501,21 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ATHLTHArenaV3Style.panel())
+        .sheet(isPresented: $showingAllPlaces, onDismiss: {
+            // Chosen after the list is gone, as choosing may close the picker.
+            guard let item = placeFromList, !savingSharedPoint else { return }
+            placeFromList = nil
+            choose(item, confirm: confirmsNearbySelection && onSaveSharedPoint != nil && !lapPointOnly)
+        }) {
+            if let anchor = searchAnchor {
+                ATHLTHNearbyPlacesSheet(anchor: anchor) { item in
+                    placeRow(item, showDistance: true) {
+                        placeFromList = item
+                        showingAllPlaces = false
+                    }
+                }
+            }
+        }
     }
 
     private var instructionCard: some View {
@@ -474,6 +647,18 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             position = .region(MKCoordinateRegion(center: coordinate,
                 latitudinalMeters: 1_500, longitudinalMeters: 1_500))
         }
+    }
+
+    /// A point on the map or where the athlete stands; the address follows.
+    private func select(_ coordinate: CLLocationCoordinate2D) {
+        pin = coordinate
+        selectedSharedPoint = nil
+        address = ATHLTHMapPointPlaceholder.text
+        suggestions = []
+        searchMessage = nil
+        reverseLookupID = UUID()
+        refreshNearby(around: coordinate)
+        focus(coordinate)
     }
 
     private func choose(_ item: MKMapItem, confirm: Bool = false) {
