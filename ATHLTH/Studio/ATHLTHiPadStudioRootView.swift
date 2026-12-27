@@ -228,7 +228,6 @@ struct ATHLTHiPadStudioRootView: View {
     /// Secondary Studio tools also replace the detail column, not modal sheets.
     @State private var sidebarPage: ATHLTHSideMenuDestination?
     @State private var sidebarSearchQuery = ""
-    @SceneStorage("athlth.studio.libraryExpanded") private var libraryExpanded = false
     // A user-controlled, per-window preference independent of the active page.
     @SceneStorage("athlth.studio.sidebarUserVisible") private var sidebarUserVisible = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
@@ -1305,48 +1304,14 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private var trainingLibraryShortcut: some View {
-        VStack(spacing: 1) {
-            HStack(spacing: 0) {
-                Button {
-                    openLibrary(.overview)
-                } label: {
-                    Label(ATHLTHLocalization.choose(
-                        english: "Library", norwegian: "Bibliotek"
-                    ), systemImage: "books.vertical")
-                        .font(.subheadline)
-                        .foregroundStyle(libraryPage == .overview ? gold : ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("athlth-ipad-training-library-open")
-                .keyboardShortcut("4", modifiers: [.command])
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        libraryExpanded.toggle()
-                    }
-                } label: {
-                    Image(systemName: libraryExpanded ? "chevron.up" : "chevron.down")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(
-                    english: "Show library shortcuts",
-                    norwegian: "Vis snarveier til biblioteket"
-                ))
-                .accessibilityIdentifier("athlth-ipad-library-expand")
-            }
-            if libraryExpanded {
-                libraryLink(.exercises, "Exercises", "Øvelser", symbol: "dumbbell")
-                libraryLink(.routes, "Routes", "Ruter", symbol: "map")
-                libraryLink(.trainingPlans, "Training plans", "Treningsplaner", symbol: "calendar")
-                libraryLink(.workouts, "Workouts", "Treningsøkter", symbol: "bookmark")
-            }
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, 5)
+        // One row: the categories are chosen on the Library overview itself.
+        sidebarAction(
+            ATHLTHLocalization.choose(english: "Library", norwegian: "Bibliotek"),
+            symbol: "books.vertical",
+            selected: libraryPage != nil
+        ) { openLibrary(.overview) }
+        .keyboardShortcut("4", modifiers: [.command])
+        .accessibilityIdentifier("athlth-ipad-training-library-open")
         .contextMenu {
             Button {
                 openStudio(.explore)
@@ -1356,40 +1321,6 @@ struct ATHLTHiPadStudioRootView: View {
                 ), systemImage: "map.fill")
             }
         }
-    }
-
-    private func libraryLink(
-        _ section: ATHLTHPersonalLibrarySection,
-        _ english: String,
-        _ norwegian: String,
-        symbol: String
-    ) -> some View {
-        Button {
-            openPersonalLibrary(section)
-        } label: {
-            Label(ATHLTHLocalization.choose(english: english, norwegian: norwegian),
-                  systemImage: symbol)
-                .font(.subheadline)
-                .foregroundStyle(
-                    libraryPage == section.studioLibraryPage
-                        ? gold : ink.opacity(0.77)
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(minHeight: 44)
-                .background {
-                    if libraryPage == section.studioLibraryPage {
-                        RoundedRectangle(cornerRadius: 11)
-                            .fill(ATHLTHSidebarPalette.selectedSurface)
-                    }
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(
-            libraryPage == section.studioLibraryPage ? .isSelected : []
-        )
-        .accessibilityIdentifier(
-            "athlth-ipad-sidebar-library-\(section.rawValue)"
-        )
     }
 
     private func resetDetailNavigation(force: Bool = false) {
@@ -1408,7 +1339,6 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     private func openLibrary(_ page: ATHLTHStudioLibraryPage) {
-        libraryExpanded = true
         focusedPlanningDate = nil
         resetDetailNavigation(force: true)
         sidebarPage = nil
