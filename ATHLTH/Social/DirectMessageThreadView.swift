@@ -4328,7 +4328,10 @@ private struct MessageBubble: View {
                 // Invitation metadata already lives in the compact card.
                 // Keep the message body for push previews, but never duplicate
                 // a long invitation as a second chat bubble (also for history).
-                if let body = message.body,
+                if let body = message.body, message.attachmentKindRaw == nil, message.deletedAt == nil,
+                   let shared = ATHLTHProfileMessage.decode(body) {
+                    ATHLTHProfileMessageCard(userID: shared.id)
+                } else if let body = message.body,
                    !body.isEmpty && !isPlannedInvitation && !isPlannedInviteResponse && !isStructuredWorkoutStatus {
                     VStack(alignment: .leading, spacing: 8) {
                         if message.replyTargetID != nil {

@@ -56,12 +56,18 @@ struct ATHLTHShareInkButtons: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(ATHLTHLocalization.choose(english: "Text color", norwegian: "Skriftfarge"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
+            Text(ATHLTHLocalization.choose(english: "Text color", norwegian: "Skriftfarge").uppercased())
+                .font(.caption2.weight(.semibold))
+                .tracking(1.6)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
-            ForEach(ATHLTHWorkoutShareInk.allCases) { button($0) }
+            HStack(spacing: 2) {
+                ForEach(ATHLTHWorkoutShareInk.allCases) { button($0) }
+            }
+            .padding(3)
+            .background(ATHLTHPlanDesign.selectedSurface.opacity(0.7), in: Capsule())
         }
     }
 
@@ -69,24 +75,20 @@ struct ATHLTHShareInkButtons: View {
         let available = option.isReadable(on: background)
         let active = ink == option
         return Button { ink = option } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 Circle().fill(option.color)
-                    .overlay { Circle().strokeBorder(ATHLTHPlanDesign.ink.opacity(0.22), lineWidth: 0.8) }
-                    .frame(width: 18, height: 18)
+                    .overlay { Circle().strokeBorder(ATHLTHShareStyle.champagne, lineWidth: 1) }
+                    .frame(width: 14, height: 14)
                 Text(option.title)
                     .font(.footnote.weight(active ? .semibold : .medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .foregroundStyle(active ? ATHLTHShareStyle.ivory : ATHLTHPlanDesign.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 11)
-            .frame(minHeight: 36)
-            .background(active ? ATHLTHPlanDesign.selectedSurface : .clear, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(active ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.outline,
-                                       lineWidth: active ? 1.4 : 0.8)
-            }
-            .frame(minHeight: 44)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .background(active ? ATHLTHShareStyle.midnight : Color.clear, in: Capsule())
+            .frame(minHeight: 40)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -94,6 +96,13 @@ struct ATHLTHShareInkButtons: View {
         .opacity(available ? 1 : 0.35)
         .accessibilityAddTraits(active ? [.isSelected] : [])
     }
+}
+
+/// The midnight and champagne used for chosen things on the share pages.
+enum ATHLTHShareStyle {
+    static let midnight = Color(red: 0.09, green: 0.12, blue: 0.17)
+    static let champagne = Color(red: 0.75, green: 0.65, blue: 0.44)
+    static let ivory = Color(red: 0.96, green: 0.95, blue: 0.92)
 }
 
 /// A small picture of a choice, with a ring around the chosen one.
@@ -105,19 +114,31 @@ struct ATHLTHShareTile<Content: View>: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 content
                     .frame(maxWidth: .infinity)
-                    .frame(height: 62)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(ATHLTHPlanDesign.outline, lineWidth: 0.8)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.8)
                     }
+                    .shadow(color: .black.opacity(active ? 0.22 : 0.08), radius: active ? 7 : 4, y: 3)
                     .padding(3)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 17, style: .continuous)
-                            .strokeBorder(active ? ATHLTHPlanDesign.accentInk : .clear, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 19, style: .continuous)
+                            .strokeBorder(active ? ATHLTHShareStyle.champagne : .clear, lineWidth: 1.5)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if active {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(ATHLTHShareStyle.champagne)
+                                .frame(width: 18, height: 18)
+                                .background(ATHLTHShareStyle.midnight, in: Circle())
+                                .offset(x: 2, y: -2)
+                                .accessibilityHidden(true)
+                        }
                     }
                 Text(title)
                     .font(.caption.weight(active ? .semibold : .medium))
@@ -204,11 +225,12 @@ struct ATHLTHShareDestinationBar: View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(ATHLTHStoryPlatform.allCases, id: \.self) { platform in
                 button(platform.appName, id: platform.rawValue, fill: fill(platform),
-                       mark: Image(mark(platform)), size: platform == .instagram ? 25 : 29,
-                       tint: platform == .snapchat ? .black : .white) { onPlatform(platform) }
+                       mark: Image(mark(platform)), size: platform == .facebook ? 52 : platform == .instagram ? 28 : 31,
+                       tint: platform == .facebook ? Color(red: 0.03, green: 0.40, blue: 1) : .white,
+                       outlined: platform == .snapchat) { onPlatform(platform) }
             }
             button(ATHLTHLocalization.choose(english: "More", norwegian: "Mer"), id: Self.other,
-                   fill: ATHLTHWorkoutShareInk.midnight.color, mark: Image(systemName: "square.and.arrow.up"),
+                   fill: AnyShapeStyle(ATHLTHWorkoutShareInk.midnight.color), mark: Image(systemName: "square.and.arrow.up"),
                    size: 24, tint: .white, action: onMore)
                 .accessibilityHint(ATHLTHLocalization.choose(english: "Save the image, copy it or choose another app",
                     norwegian: "Lagre bildet, kopier det eller velg en annen app"))
@@ -231,24 +253,38 @@ struct ATHLTHShareDestinationBar: View {
         }
     }
 
-    private func fill(_ platform: ATHLTHStoryPlatform) -> Color {
+    private func fill(_ platform: ATHLTHStoryPlatform) -> AnyShapeStyle {
         switch platform {
-        case .instagram: return Color(red: 0.84, green: 0.16, blue: 0.46)
-        case .snapchat: return Color(red: 1, green: 0.99, blue: 0)
-        case .facebook: return Color(red: 0.03, green: 0.40, blue: 1)
+        case .instagram:
+            return AnyShapeStyle(LinearGradient(colors: [
+                Color(red: 0.99, green: 0.78, blue: 0.30), Color(red: 0.96, green: 0.36, blue: 0.20),
+                Color(red: 0.84, green: 0.14, blue: 0.46), Color(red: 0.51, green: 0.18, blue: 0.69),
+                Color(red: 0.31, green: 0.36, blue: 0.84)
+            ], startPoint: .bottomLeading, endPoint: .topTrailing))
+        case .snapchat: return AnyShapeStyle(Color(red: 1, green: 0.99, blue: 0))
+        // The mark is the whole round logo, so it sits on white.
+        case .facebook: return AnyShapeStyle(Color.white)
         }
     }
 
-    private func button(_ title: String, id: String, fill: Color, mark: Image, size: CGFloat, tint: Color,
-                        action: @escaping () -> Void) -> some View {
+    private func button(_ title: String, id: String, fill: AnyShapeStyle, mark: Image, size: CGFloat, tint: Color,
+                        outlined: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
                 ZStack {
                     Circle().fill(fill)
-                    if working == id { ProgressView().tint(tint) }
+                    if working == id { ProgressView().tint(outlined ? .black : tint) }
                     else {
-                        mark.resizable().scaledToFit().frame(width: size, height: size)
-                            .foregroundStyle(tint).accessibilityHidden(true)
+                        ZStack {
+                            if outlined {
+                                // Snapchat's ghost is white with a black edge.
+                                mark.resizable().scaledToFit().frame(width: size + 4, height: size + 4)
+                                    .foregroundStyle(.black)
+                            }
+                            mark.resizable().scaledToFit().frame(width: size, height: size)
+                                .foregroundStyle(tint)
+                        }
+                        .accessibilityHidden(true)
                     }
                 }
                 .frame(width: 52, height: 52)

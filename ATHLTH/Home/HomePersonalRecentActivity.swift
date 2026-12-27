@@ -2086,6 +2086,9 @@ enum ATHLTHSharedActivityReference {
     static func parse(_ body: String) -> UUID? { decode(body)?.id }
 
     static func preview(_ body: String) -> String {
+        if ATHLTHProfileMessage.decode(body) != nil {
+            return ATHLTHLocalization.choose(english: "Profile card", norwegian: "Profilkort")
+        }
         guard let content = decode(body) else { return body }
         let label = ATHLTHLocalization.choose(english: "Shared activity", norwegian: "Delt aktivitet")
         return content.note.map { label + ": " + $0 } ?? label

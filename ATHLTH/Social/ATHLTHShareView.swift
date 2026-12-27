@@ -281,8 +281,8 @@ struct ATHLTHShareView: View {
     init(payload: ATHLTHSharePayload, showsDone: Bool = true) {
         self.payload = payload
         self.showsDone = showsDone
-        // Finished pictures start on Midnight; other results start as a clear layer.
-        _background = State(initialValue: payload.isFinishedPicture ? .midnight : .transparent)
+        // Every share starts as a clear layer with white text.
+        _background = State(initialValue: .transparent)
     }
 
     private struct FriendTarget: Identifiable {
@@ -561,7 +561,12 @@ private struct ATHLTHShareFriendView: View {
         NavigationStack {
             List {
                 Section {
-                    Text(payload.message).font(.headline)
+                    if payload.link != nil {
+                        Label(payload.value + " · " + tr("Profile card", "Profilkort"),
+                              systemImage: "person.crop.rectangle").font(.headline)
+                    } else {
+                        Text(payload.message).font(.headline)
+                    }
                 }
                 if sent {
                     Label(tr("Sent to inbox", "Sendt til innboks"), systemImage: "checkmark.circle.fill")

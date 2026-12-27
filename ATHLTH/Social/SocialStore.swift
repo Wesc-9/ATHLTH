@@ -1206,6 +1206,13 @@ final class SocialStore: ObservableObject {
         return .none
     }
 
+    /// One card for someone who is not already loaded. The server decides
+    /// whether this account may see it.
+    func profileCard(_ userID: UUID) async -> SocialProfileCard? {
+        guard currentUserID != nil, !socialBlockedIDs.contains(userID) else { return nil }
+        return (try? await service.loadProfileCards([userID]))?.first
+    }
+
     /// Unlike the legacy detail API, the compact preview must distinguish
     /// a failed fetch from a successful empty activity history.
     func loadVisibleActivitiesForMatchup(_ userID: UUID, ownerID: UUID) async -> [SocialActivityRecord]? {

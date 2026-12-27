@@ -209,6 +209,82 @@ struct ATHLTHProfileLink: Identifiable, Equatable {
     }
 }
 
+/// A message that is nothing but a shared profile. The text stays readable for
+/// older versions; newer ones draw a card from the identifier, never from the
+/// name in the text.
+enum ATHLTHProfileMessage {
+    static func decode(_ body: String) -> ATHLTHProfileLink? {
+        var found: ATHLTHProfileLink?
+        for line in body.split(whereSeparator: \.isNewline) {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty || text.hasPrefix("ATHLTH · ") { continue }
+            guard found == nil, let url = URL(string: text), let link = ATHLTHProfileLink.parse(url) else { return nil }
+            found = link
+        }
+        return found
+    }
+}
+
+struct ATHLTHProfileMessageCard: View {
+    let userID: UUID
+    @EnvironmentObject private var social: SocialStore
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var loaded: SocialProfileCard?
+
+    private var profile: SocialProfileCard? { social.profile(for: userID) ?? loaded }
+
+    var body: some View {
+        NavigationLink {
+            if userID == session.profile.userID { ATHLTHProfileView() }
+            else { FriendProfileView(userID: userID) }
+        } label: {
+            VStack(spacing: 12) {
+                Group {
+                    if let profile {
+                        SocialAvatar(profile: profile, size: 62)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.title2)
+                            .foregroundStyle(ATHLTHShareStyle.champagne)
+                            .frame(width: 62, height: 62)
+                    }
+                }
+                .padding(3)
+                .overlay { Circle().strokeBorder(ATHLTHShareStyle.champagne, lineWidth: 1) }
+                VStack(spacing: 3) {
+                    Text(profile?.resolvedName ?? ATHLTHLocalization.choose(english: "ATHLTH profile", norwegian: "ATHLTH-profil"))
+                        .font(.system(.title3, design: .serif))
+                        .foregroundStyle(ATHLTHShareStyle.ivory)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    if let username = profile?.usernameLabel, !username.isEmpty {
+                        Text(username).font(.caption).foregroundStyle(ATHLTHShareStyle.ivory.opacity(0.55))
+                    }
+                }
+                Text(ATHLTHLocalization.choose(english: "View profile", norwegian: "Se profil").uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(ATHLTHShareStyle.champagne)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
+                    .overlay { Capsule().stroke(ATHLTHShareStyle.champagne.opacity(0.4), lineWidth: 0.8) }
+            }
+            .padding(18)
+            .frame(width: 240)
+            .background(
+                LinearGradient(colors: [Color(red: 0.13, green: 0.17, blue: 0.22), Color(red: 0.08, green: 0.10, blue: 0.13)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-message-profile-card")
+        .task(id: userID) {
+            guard social.profile(for: userID) == nil else { return }
+            loaded = await social.profileCard(userID)
+        }
+    }
+}
+
 /// The athlete's own profile in the shared menu, with a QR code on the card.
 struct ATHLTHProfileShareView: View {
     let link: ATHLTHProfileLink
