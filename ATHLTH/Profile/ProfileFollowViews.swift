@@ -25,7 +25,16 @@ enum ProfileFollowListMode: String, Identifiable {
 struct ProfileFollowListView: View {
     @EnvironmentObject private var social: SocialStore
 
-    let mode: ProfileFollowListMode
+    /// Starts on the list that was tapped; the tabs switch without going back.
+    @State private var mode: ProfileFollowListMode
+
+    init(mode: ProfileFollowListMode) {
+        _mode = State(initialValue: mode)
+    }
+
+    private static let champagne = Color(red: 0.79, green: 0.70, blue: 0.49)
+    private static let champagneInk = Color(red: 0.55, green: 0.44, blue: 0.24)
+    private static let ivory = Color(red: 0.96, green: 0.95, blue: 0.92)
 
     private var profiles: [SocialProfileCard] {
         switch mode {
@@ -35,6 +44,10 @@ struct ProfileFollowListView: View {
     }
 
     private var expectedCount: Int {
+        count(for: mode)
+    }
+
+    private func count(for mode: ProfileFollowListMode) -> Int {
         switch mode {
         case .followers: return social.followerCount
         case .following: return social.followingCount
@@ -45,15 +58,13 @@ struct ProfileFollowListView: View {
         ScrollView {
             LazyVStack(
                 alignment: .leading,
-                spacing: 14
+                spacing: 10
             ) {
-                premiumSummary
-
                 if profiles.isEmpty {
                     premiumEmptyState
                 } else {
                     ForEach(profiles) { profile in
-                        premiumProfileRow(profile)
+                        memberCard(profile)
                     }
                 }
 
@@ -62,14 +73,14 @@ struct ProfileFollowListView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 12)
+            .padding(.top, 8)
             .padding(.bottom, 120)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
         .background {
             ATHLTHPremiumCanvas(
-                accent:
-                    listAccent
-                        .opacity(0.18)
+                accent: Self.champagne.opacity(0.10)
             )
             .ignoresSafeArea()
         }
@@ -79,6 +90,21 @@ struct ProfileFollowListView: View {
             .hidden,
             for: .navigationBar
         )
+        .toolbar {
+            // The tabs are the title, so nothing sits in the middle.
+            ToolbarItem(placement: .principal) {
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityHidden(true)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 18) {
+                    tab(.following)
+                    tab(.followers)
+                }
+                .padding(.horizontal, 6)
+            }
+        }
         .task {
             await social.refresh()
         }
@@ -87,165 +113,31 @@ struct ProfileFollowListView: View {
         }
     }
 
-    private var premiumSummary: some View {
-        HStack(spacing: 14) {
-            Image(
-                systemName:
-                    mode == .followers
-                        ? "person.2.fill"
-                        : "person.crop.circle.badge.checkmark"
-            )
-            .font(
-                .system(
-                    size: 20,
-                    weight: .semibold
-                )
-            )
-            .foregroundStyle(
-                listAccent
-            )
-            .frame(
-                width: 50,
-                height: 50
-            )
-            .background(
-                listAccent.opacity(
-                    0.11
-                ),
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 16,
-                        style: .continuous
-                    )
-            )
-
-            VStack(
-                alignment: .leading,
-                spacing: 3
-            ) {
-                Text(
-                    mode == .followers
-                        ? ATHLTHLocalization.choose(
-                            english:
-                                "YOUR NETWORK",
-                            norwegian:
-                                "NETTVERKET DITT"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english:
-                                "YOUR CIRCLE",
-                            norwegian:
-                                "DIN SIRKEL"
-                        )
-                )
-                .font(
-                    .caption2.weight(
-                        .bold
-                    )
-                )
-                .tracking(1.5)
-                .foregroundStyle(
-                    listAccent
-                )
-
-                Text(mode.title)
-                    .font(
-                        .title2
-                            .weight(.bold)
-                    )
-
-                Text(summaryDetail)
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                    .lineLimit(2)
+    private func tab(_ value: ProfileFollowListMode) -> some View {
+        let selected = mode == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) { mode = value }
+        } label: {
+            VStack(spacing: 3) {
+                HStack(alignment: .top, spacing: 3) {
+                    Text(value.title)
+                        .font(.system(.headline, design: .serif).weight(selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? ATHLTHTheme.primaryText : ATHLTHTheme.mutedText)
+                    Text(count(for: value).formatted())
+                        .font(.caption2.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(selected ? Self.champagneInk : ATHLTHTheme.mutedText)
+                }
+                Capsule()
+                    .fill(selected ? Self.champagneInk : Color.clear)
+                    .frame(height: 1.5)
             }
-
-            Spacer()
-
-            VStack(
-                alignment: .trailing,
-                spacing: 1
-            ) {
-                Text(
-                    expectedCount
-                        .formatted()
-                )
-                .font(
-                    .system(
-                        size: 30,
-                        weight: .bold,
-                        design: .rounded
-                    )
-                )
-                .monospacedDigit()
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .primaryText
-                )
-
-                Text(
-                    mode == .followers
-                        ? ATHLTHLocalization.choose(
-                            english: "people",
-                            norwegian: "personer"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "profiles",
-                            norwegian: "profiler"
-                        )
-                )
-                .font(.caption2)
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .mutedText
-                )
-            }
+            .fixedSize()
+            .contentShape(Rectangle())
         }
-        .padding(16)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(
-                        0.94
-                    ),
-                    listAccent.opacity(
-                        0.055
-                    )
-                ],
-                startPoint:
-                    .topLeading,
-                endPoint:
-                    .bottomTrailing
-            ),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 26,
-                    style: .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 26,
-                style: .continuous
-            )
-            .stroke(
-                listAccent.opacity(
-                    0.13
-                ),
-                lineWidth: 0.8
-            )
-        }
-        .shadow(
-            color:
-                Color.black.opacity(
-                    0.04
-                ),
-            radius: 14,
-            y: 6
-        )
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("profile-follow-tab-\(value.rawValue)")
     }
 
     private var premiumEmptyState: some View {
@@ -317,207 +209,138 @@ struct ProfileFollowListView: View {
         }
     }
 
-    private func premiumProfileRow(
+    /// The whole card opens the profile; the button on it only follows or unfollows.
+    private func memberCard(
         _ profile: SocialProfileCard
     ) -> some View {
-        HStack(spacing: 12) {
-            NavigationLink {
-                FriendProfileView(
-                    userID: profile.userID
+        let following = social.isFollowing(profile.userID)
+        let showsButton = mode == .following || !following
+
+        return NavigationLink {
+            FriendProfileView(
+                userID: profile.userID
+            )
+        } label: {
+            HStack(spacing: 15) {
+                ATHLTHSocialStatusAvatar(
+                    profile: profile,
+                    size: 48
                 )
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(
-                                listAccent
-                                    .opacity(
-                                        0.08
-                                    )
-                            )
-                            .frame(
-                                width: 54,
-                                height: 54
-                            )
-
-                        ATHLTHSocialStatusAvatar(
-                            profile: profile,
-                            size: 48
-                        )
-                    }
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 4
-                    ) {
-                        Text(
-                            profile
-                                .resolvedName
-                        )
-                        .font(
-                            .subheadline
-                                .weight(.bold)
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .primaryText
-                        )
-                        .lineLimit(1)
-
-                        Text(
-                            profile
-                                .usernameLabel
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .mutedText
-                        )
-
-                        Text(
-                            mode == .followers
-                                ? ATHLTHLocalization.choose(
-                                    english:
-                                        "Follows you",
-                                    norwegian:
-                                        "Følger deg"
-                                )
-                                : ATHLTHLocalization.choose(
-                                    english:
-                                        "In your circle",
-                                    norwegian:
-                                        "I din sirkel"
-                                )
-                        )
-                        .font(
-                            .caption2.weight(
-                                .semibold
-                            )
-                        )
-                        .foregroundStyle(
-                            listAccent
-                        )
-                    }
-
-                    Spacer(
-                        minLength: 6
-                    )
+                .padding(3)
+                .overlay {
+                    Circle().strokeBorder(Self.champagne, lineWidth: 1)
                 }
-            }
-            .buttonStyle(.plain)
 
-            if mode == .following {
-                Button {
-                    Task {
-                        await social
-                            .unfollow(
-                                profile
-                                    .userID
-                            )
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(
-                            systemName:
-                                "checkmark"
-                        )
-                        .font(.caption2.bold())
+                VStack(
+                    alignment: .leading,
+                    spacing: 4
+                ) {
+                    Text(profile.resolvedName)
+                        .font(.system(.body, design: .serif))
+                        .foregroundStyle(Self.ivory)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
 
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Following",
-                                norwegian:
-                                    "Følger"
-                            )
-                        )
-                    }
-                    .font(
-                        .caption
-                            .weight(
-                                .semibold
-                            )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                    .padding(
-                        .horizontal,
-                        12
-                    )
-                    .frame(height: 34)
-                    .background(
-                        listAccent
-                            .opacity(
-                                0.09
-                            ),
-                        in: Capsule()
-                    )
-                    .overlay {
-                        Capsule()
-                            .stroke(
-                                listAccent
-                                    .opacity(
-                                        0.16
-                                    ),
-                                lineWidth:
-                                    0.8
-                            )
+                    HStack(spacing: 7) {
+                        Text(profile.usernameLabel)
+                            .font(.caption)
+                            .foregroundStyle(Self.ivory.opacity(0.55))
+                            .lineLimit(1)
+                        if social.isMutualFollow(profile.userID) {
+                            Image(systemName: "arrow.left.arrow.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Self.champagne)
+                                .accessibilityLabel(ATHLTHLocalization.choose(
+                                    english: "You follow each other",
+                                    norwegian: "Dere følger hverandre"))
+                        }
                     }
                 }
-                .buttonStyle(.plain)
-            } else {
-                Image(
-                    systemName:
-                        "chevron.right"
-                )
-                .font(
-                    .caption
-                        .weight(.bold)
-                )
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .mutedText
-                        .opacity(0.5)
-                )
+
+                Spacer(minLength: 6)
+
+                if showsButton {
+                    // Room for the button laid over this corner.
+                    followButtonLabel(profile)
+                        .hidden()
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Self.ivory.opacity(0.45))
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(minHeight: 88)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.13, green: 0.17, blue: 0.22),
+                        Color(red: 0.08, green: 0.10, blue: 0.13)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+            .contentShape(Rectangle())
+            .shadow(color: Color.black.opacity(0.14), radius: 9, y: 6)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if showsButton {
+                followButton(profile)
+                    .padding(.trailing, 16)
             }
         }
-        .padding(
-            .horizontal,
-            14
-        )
-        .frame(minHeight: 82)
-        .background(
-            Color.white.opacity(
-                0.90
-            ),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style: .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                listAccent.opacity(
-                    0.08
-                ),
-                lineWidth: 0.8
-            )
+    }
+
+    private func followButton(_ profile: SocialProfileCard) -> some View {
+        Button {
+            Task {
+                if social.isFollowing(profile.userID) {
+                    await social.unfollow(profile.userID)
+                } else {
+                    await social.follow(profile)
+                }
+            }
+        } label: {
+            followButtonLabel(profile)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .shadow(
-            color:
-                Color.black.opacity(
-                    0.028
-                ),
-            radius: 10,
-            y: 4
-        )
+        .buttonStyle(.plain)
+        .disabled(isRequested(profile))
+    }
+
+    private func isRequested(_ profile: SocialProfileCard) -> Bool {
+        !social.isFollowing(profile.userID) &&
+            social.relationshipState(with: profile.userID) == .outgoingPending
+    }
+
+    private func followButtonLabel(_ profile: SocialProfileCard) -> some View {
+        let following = social.isFollowing(profile.userID)
+        let requested = isRequested(profile)
+        let title = following
+            ? ATHLTHLocalization.choose(english: "Following", norwegian: "Følger")
+            : requested
+                ? ATHLTHLocalization.choose(english: "Requested", norwegian: "Forespurt")
+                : ATHLTHLocalization.choose(english: "Follow back", norwegian: "Følg tilbake")
+        let filled = !following && !requested
+
+        return Text(title.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(1.4)
+            .foregroundStyle(filled ? Color(red: 0.10, green: 0.12, blue: 0.16) : Self.champagne)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(filled ? Self.champagne : Color.clear, in: Capsule())
+            .overlay {
+                Capsule().stroke(Self.champagne.opacity(filled ? 0 : 0.4), lineWidth: 0.8)
+            }
+            .fixedSize()
     }
 
     private var privateProfilesNote: some View {
@@ -533,30 +356,7 @@ struct ProfileFollowListView: View {
     }
 
     private var listAccent: Color {
-        mode == .followers
-            ? ATHLTHTheme
-                .recoveryBlue
-            : ATHLTHTheme
-                .vitality
-    }
-
-    private var summaryDetail: String {
-        switch mode {
-        case .followers:
-            return ATHLTHLocalization.choose(
-                english:
-                    "People following your ATHLTH profile",
-                norwegian:
-                    "Personer som følger ATHLTH-profilen din"
-            )
-        case .following:
-            return ATHLTHLocalization.choose(
-                english:
-                    "Profiles you have chosen to follow",
-                norwegian:
-                    "Profiler du har valgt å følge"
-            )
-        }
+        Self.champagneInk
     }
 
     private var emptyTitle: String {
