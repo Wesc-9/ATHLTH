@@ -8101,7 +8101,11 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-ipad-workbench-step-inspector")
         .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
             if let id = inlineStudioStepID, let index = blocks.firstIndex(where: { $0.editorDragID == id }) {
-                ATHLTHSpotifyIntervalTrackPicker(selection: $blocks[index].spotifyTrack, forWorkoutStep: true)
+                ATHLTHSpotifyMusicChooser(blocks: $blocks, scopes: [
+                    .step(blocks[index].editorDragID),
+                    .category(ATHLTHSpotifyStepSongAssignment.section(of: blocks[index])),
+                    .everyStep
+                ])
             }
         })
     }
@@ -9261,9 +9265,11 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
                     if let index = selection.index(in: blocks) {
-                        ATHLTHSpotifyIntervalTrackPicker(
-                            selection: $blocks[index].spotifyTrack, forWorkoutStep: true
-                        )
+                        ATHLTHSpotifyMusicChooser(blocks: $blocks, scopes: [
+                            .step(blocks[index].editorDragID),
+                            .category(ATHLTHSpotifyStepSongAssignment.section(of: blocks[index])),
+                            .everyStep
+                        ])
                     }
                 }
                 .presentationSizing(wideLibraryPickerSizing)

@@ -36,6 +36,9 @@ struct ATHLTHSpotifyIntervalTrack: Identifiable, Codable, Hashable {
     var stepPlaybackMode: ATHLTHSpotifyStepPlaybackMode? = nil
     var stepPlaylist: SpotifyPlaylistReference? = nil
     var playlistStart: ATHLTHSpotifyPlaylistStart? = nil
+    var artworkURL: URL? = nil
+    /// Chosen for a whole section; stored on the section's first step.
+    var startsCategory: Bool? = nil
 
     var playbackURI: String { stepPlaylist?.uri ?? uri }
     var isStepPlaylist: Bool { stepPlaylist != nil }

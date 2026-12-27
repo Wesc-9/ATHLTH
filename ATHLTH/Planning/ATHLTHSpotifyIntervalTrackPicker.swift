@@ -106,9 +106,7 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "music.note")
-                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
-                                    .frame(width: 25)
+                                ATHLTHSpotifyArtworkTile(url: track.artworkURL, size: 42)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(track.title)
                                         .foregroundStyle(.primary)

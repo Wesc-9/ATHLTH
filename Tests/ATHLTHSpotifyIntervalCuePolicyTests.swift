@@ -91,6 +91,47 @@ final class ATHLTHSpotifyIntervalCuePolicyTests: XCTestCase {
         XCTAssertTrue(expanded.filter { $0.kind == .exercise }.allSatisfy { $0.spotifyTrack == nil })
     }
 
+    func testSectionMusicStartsOnFirstStepAndKeepsOtherOwnSongs() {
+        var warmup = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
+        warmup.phase = .warmup
+        warmup.editorDragID = UUID()
+        var first = warmup
+        first.phase = .main
+        first.editorDragID = UUID()
+        var second = first
+        second.editorDragID = UUID()
+        let own = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Own", artist: "Artist", durationMilliseconds: 240_000)
+        let section = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Section", artist: "Artist", durationMilliseconds: 200_000)
+
+        let withOwn = ATHLTHSpotifyStepSongAssignment.applying(own, scope: .step(second.editorDragID), to: [warmup, first, second])
+        let updated = ATHLTHSpotifyStepSongAssignment.applying(section, scope: .category(.main), to: withOwn)
+        XCTAssertNil(updated[0].spotifyTrack)
+        XCTAssertEqual(updated[1].spotifyTrack?.startsCategory, true)
+        XCTAssertEqual(updated[2].spotifyTrack, own)
+        XCTAssertEqual(ATHLTHSpotifyStepSongAssignment.current(scope: .category(.main), in: updated)?.title, "Section")
+
+        let removed = ATHLTHSpotifyStepSongAssignment.applying(nil, scope: .category(.main), to: updated)
+        XCTAssertNil(removed[1].spotifyTrack)
+        XCTAssertEqual(removed[2].spotifyTrack, own)
+
+        // Choosing the section's music for one step makes it that step's own.
+        let single = ATHLTHSpotifyStepSongAssignment.applying(updated[1].spotifyTrack, scope: .step(first.editorDragID), to: removed)
+        XCTAssertNil(single[1].spotifyTrack?.startsCategory)
+    }
+
+    func testRecentSongsKeepNewestFirstWithoutDuplicates() {
+        var list: [ATHLTHSpotifyIntervalTrack] = []
+        for index in 0..<15 {
+            list = ATHLTHSpotifyRecentSongs.adding(
+                ATHLTHSpotifyIntervalTrack(id: "\(index)", title: "Song", artist: "", durationMilliseconds: 0), to: list
+            )
+        }
+        list = ATHLTHSpotifyRecentSongs.adding(list[3], to: list)
+        XCTAssertEqual(list.count, ATHLTHSpotifyRecentSongs.limit)
+        XCTAssertEqual(list.first?.id, "11")
+        XCTAssertEqual(Set(list.map(\.id)).count, list.count)
+    }
+
     func testStepPlaybackModeRoundTripsAndLegacyDefaultsRemainOptional() throws {
         var track = ATHLTHSpotifyIntervalTrack(id: exampleID, title: "Song", artist: "Artist", durationMilliseconds: 240_000)
         XCTAssertNil(track.stepPlaybackMode)

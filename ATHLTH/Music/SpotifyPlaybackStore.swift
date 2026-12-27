@@ -2148,9 +2148,14 @@ private struct SpotifyIntervalTrackSearchResponse: Decodable {
         let name: String
         let durationMilliseconds: Int
         let artists: [Artist]
+        struct Album: Decodable {
+            struct Cover: Decodable { let url: String }
+            let images: [Cover]?
+        }
+        let album: Album?
 
         enum CodingKeys: String, CodingKey {
-            case id, name, artists
+            case id, name, artists, album
             case durationMilliseconds = "duration_ms"
         }
 
@@ -2158,8 +2163,15 @@ private struct SpotifyIntervalTrackSearchResponse: Decodable {
             ATHLTHSpotifyIntervalTrack(
                 id: id, title: name,
                 artist: artists.map(\.name).joined(separator: ", "),
-                durationMilliseconds: durationMilliseconds
+                durationMilliseconds: durationMilliseconds,
+                artworkURL: coverURL
             )
+        }
+
+        /// Spotify lists covers largest first; the middle one suits a row.
+        private var coverURL: URL? {
+            let images = album?.images ?? []
+            return (images.dropFirst().first ?? images.first).flatMap { URL(string: $0.url) }
         }
     }
     struct Tracks: Decodable { let items: [Track] }
