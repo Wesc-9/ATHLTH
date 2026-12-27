@@ -776,7 +776,8 @@ final class SpotifyPlaybackStore: NSObject, ObservableObject {
         components?.queryItems = [
             URLQueryItem(name: "q", value: trimmed),
             URLQueryItem(name: "type", value: "track"),
-            URLQueryItem(name: "limit", value: "12")
+            // Spotify rejects search requests above 10 since February 2026.
+            URLQueryItem(name: "limit", value: "10")
         ]
         guard let url = components?.url else {
             throw SpotifyPlaybackError.invalidResponse

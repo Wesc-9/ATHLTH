@@ -79,6 +79,11 @@ struct ATHLTHSpotifyIntervalTrackPicker: View {
                         )
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit {
+                            guard searchText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
+                            Task { await search() }
+                        }
 
                         Button {
                             Task { await search() }
