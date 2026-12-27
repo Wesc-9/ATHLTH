@@ -28,10 +28,12 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
             loadNote: nil, notes: nil, phase: .main)
         block.isIndoor = true
         block.treadmillInclinePercent = 3
+        block.targetPaceSecondsPerKilometer = 360
 
         let detail = ATHLTHBasicFormatProjection.items(for: [block]).first?.detail ?? ""
 
         XCTAssertTrue(detail.contains("3 % "), detail)
+        XCTAssertTrue(detail.contains(" km/"), detail)
     }
 
     func testCoachPreparationOnlyFoldsContiguousExactLibraryMatches() {

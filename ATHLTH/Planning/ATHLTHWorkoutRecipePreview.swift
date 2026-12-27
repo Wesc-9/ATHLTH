@@ -328,13 +328,24 @@ enum ATHLTHSimpleWorkoutOutline {
 
     private static func compactItems(_ steps: [IndexedBlock], workoutTitle: String?, maximumBPM: Double?, includePace: Bool) -> [Item] {
         func paceText(for block: WorkoutTemplateBlock) -> String {
-            guard includePace, let pace = block.targetPaceSecondsPerKilometer,
+            // A planned pace is always shown for a timed step, whose line
+            // would otherwise hold nothing but the duration.
+            guard includePace || block.durationSeconds != nil,
+                  let pace = block.targetPaceSecondsPerKilometer,
                   pace.isFinite, (1...3600).contains(pace) else { return "" }
-            if block.isIndoor == true && block.treadmillInclinePercent != nil {
-                return " · " + String(format: ATHLTHLocalization.choose(english: "%.1f km/h", norwegian: "%.1f km/t"), 3600 / pace)
+            let slow = block.targetPaceMaxSecondsPerKilometer.flatMap {
+                $0.isFinite && $0 > pace && $0 <= 3600 ? $0 : nil
             }
-            let seconds = Int(pace.rounded())
-            return " · " + String(format: "%d:%02d/km", seconds / 60, seconds % 60)
+            if block.isIndoor == true && block.treadmillInclinePercent != nil {
+                let unit = ATHLTHLocalization.choose(english: " km/h", norwegian: " km/t")
+                let speed = String(format: "%.1f", 3600 / pace)
+                return " · " + (slow.map { String(format: "%.1f", 3600 / $0) + "–" + speed } ?? speed) + unit
+            }
+            func minutes(_ value: Double) -> String {
+                let seconds = Int(value.rounded())
+                return String(format: "%d:%02d", seconds / 60, seconds % 60)
+            }
+            return " · " + minutes(pace) + (slow.map { "–" + minutes($0) } ?? "") + "/km"
         }
         func zoneText(for block: WorkoutTemplateBlock) -> String {
             let suggestion = workoutTitle.flatMap { ATHLTHWorkoutStepCopy.suggestedZone(for: block, workoutTitle: $0) }
