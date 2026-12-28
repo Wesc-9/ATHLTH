@@ -211,10 +211,13 @@ struct AudioCoachDraft {
     }
 
     @MainActor
-    mutating func load(from settings: AppSettingsStore, standardActivity: ATHLTHCoachStandardActivity? = nil) {
+    mutating func load(from settings: AppSettingsStore, standardActivity: ATHLTHCoachStandardActivity? = nil,
+                       usingPreferred: Bool = false) {
         self.standardActivity = standardActivity
         if let standardActivity {
-            load(configuration: settings.activityStandard(standardActivity))
+            // Editors open the Standard itself; workouts use the preferred coach.
+            load(configuration: usingPreferred ? settings.activityCoach(standardActivity)
+                 : settings.activityStandard(standardActivity))
             return
         }
         strengthCues = nil
@@ -2148,7 +2151,7 @@ struct RunQuickStartSheet: View {
         }
 
         if !didLoadAudioCoachDefaults {
-            audioCoachDraft.load(from: settings, standardActivity: .running)
+            audioCoachDraft.load(from: settings, standardActivity: .running, usingPreferred: true)
             // Plan/individual workout choices supersede global defaults.
             // Never write these session-scoped overrides back to Settings.
             if let savedCoach = selectedWorkout?.launchAudioCoachConfiguration ??
@@ -3193,7 +3196,7 @@ struct RunQuickStartSheet: View {
                             .treadmillInclinePercent ?? 0
                         : nil,
                 audioCoach: session.canAccess(.audioCoach)
-                    ? (direct?.audioCoachConfiguration ??
+                    ? (direct.map { $0.audioCoachConfiguration ?? settings.defaultAudioCoachConfiguration(for: $0) } ??
                         (audioCoachDraft.enabled ? audioCoachConfiguration : .disabled))
                     : .disabled,
                 routeAlerts:
@@ -3449,7 +3452,7 @@ struct WalkQuickStartSheet: View {
             }
 
             if !didLoadAudioCoachDefaults {
-                audioCoachDraft.load(from: settings, standardActivity: .walking)
+                audioCoachDraft.load(from: settings, standardActivity: .walking, usingPreferred: true)
                 // Plan/individual workout choices supersede global defaults.
                 // Never write these session-scoped overrides back to Settings.
                 if let savedCoach = plannedSession?.audioCoachConfiguration {
@@ -4029,7 +4032,7 @@ struct WalkQuickStartSheet: View {
                 captureDevice: device,
                 audioCoach:
                     session.canAccess(.audioCoach)
-                        ? (snapshot?.audioCoachConfiguration ?? (audioCoachDraft.enabled ? audioCoachDraft.configuration() : .disabled))
+                        ? (snapshot.map { $0.audioCoachConfiguration ?? settings.defaultAudioCoachConfiguration(for: $0) } ?? (audioCoachDraft.enabled ? audioCoachDraft.configuration() : .disabled))
                         : .disabled,
                 autoPauseEnabled:
                     launchEnvironment == .outdoor && settings.autoPauseOutdoorWorkouts,

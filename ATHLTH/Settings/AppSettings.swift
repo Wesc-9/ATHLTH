@@ -589,6 +589,12 @@ final class AppSettingsStore: ObservableObject {
     @Published var audioCoachActivityStandards: [String: WatchAudioCoachConfiguration] {
         didSet { audioCoachDidChange() }
     }
+    @Published var audioCoachPreferredProfileIDs: [String: String] {
+        didSet {
+            defaults.set(audioCoachPreferredProfileIDs, forKey: "settings.audioCoach.preferredProfiles.v1")
+            audioCoachDidChange()
+        }
+    }
     @Published var audioCoachProfiles: [ATHLTHAudioCoachProfile] {
         didSet { audioCoachDidChange() }
     }
@@ -778,6 +784,7 @@ final class AppSettingsStore: ObservableObject {
         audioCoachOutputPreference =
             snapshot.configuration.outputPreference ?? .automatic
         audioCoachActivityStandards = snapshot.activityStandards ?? [:]
+        audioCoachPreferredProfileIDs = snapshot.preferredProfileIDs ?? [:]
         audioCoachProfiles = snapshot.profiles
         audioCoachSavedRuleSets = snapshot.savedRuleSets
         activeAudioCoachProfileID = snapshot.activeProfileID
@@ -1068,6 +1075,8 @@ final class AppSettingsStore: ObservableObject {
             initial.contextualFeedbackEnabled = false
             return initial
         }()
+        audioCoachPreferredProfileIDs = defaults.dictionary(
+            forKey: "settings.audioCoach.preferredProfiles.v1") as? [String: String] ?? [:]
         audioCoachActivityStandards = defaults.data(forKey: "settings.audioCoach.activityStandards.v1")
             .flatMap { try? JSONDecoder().decode([String: WatchAudioCoachConfiguration].self, from: $0) } ?? [:]
         audioCoachProfiles = defaults.data(
@@ -1867,7 +1876,24 @@ final class AppSettingsStore: ObservableObject {
             let legacy = StrengthAdvancedConfiguration.savedDefaults().audioCoach
             value.copyStrengthCues(from: legacy.watchConfiguration)
             if activity == .strength {
-                value.enabled = legacy.enabled
+                // Standard strength: start and first exercise, what comes next
+                // when the rest starts, and when to begin again.
+                value.announceStrengthSetComplete = false
+                value.announceStrengthRestStarted = true
+                value.announceStrengthRestCountdown = false
+                value.announceStrengthRestComplete = true
+                value.announceStrengthNextExercise = true
+                value.announceStrengthNextSetDetails = true
+                value.announceStrengthExerciseProgress = false
+                value.announceStrengthExerciseComplete = false
+                value.strengthMotivationEverySets = nil
+                value.strengthPersonalMotivationPhrase = nil
+                value.strengthCountdownToRestSeconds = nil
+                value.strengthCountdownFromRestSeconds = nil
+                value.strengthStatusIntervalSeconds = nil
+                value.boundaryCountdownRules = nil
+                value.announceWorkoutStart = true
+                value.announceWorkoutComplete = true
                 value.distanceIntervalMeters = nil
                 value.announceDistance = false
                 value.announceAveragePace = false
@@ -1883,6 +1909,27 @@ final class AppSettingsStore: ObservableObject {
         value.preferIPhoneAudioWhenReachable = nil
         value.useAcknowledgedVoiceLease = nil
         return value
+    }
+
+    /// What a new workout of this type uses: the athlete's preferred coach
+    /// when one is chosen, otherwise the Standard template. Choices made for a
+    /// single workout are stored on the workout and are never replaced.
+    func activityCoach(_ activity: ATHLTHCoachStandardActivity) -> WatchAudioCoachConfiguration {
+        let standard = activityStandard(activity)
+        guard let profile = preferredAudioCoachProfile(activity) else { return standard }
+        var value = profile.configuration
+        value.enabled = standard.enabled
+        // A coach made for running has no strength cues of its own.
+        if activity.includesStrength && value.announceStrengthRestStarted == nil {
+            value.copyStrengthCues(from: standard)
+        }
+        value.routeDistanceMeters = nil
+        return value
+    }
+
+    func preferredAudioCoachProfile(_ activity: ATHLTHCoachStandardActivity) -> ATHLTHAudioCoachProfile? {
+        guard let raw = audioCoachPreferredProfileIDs[activity.rawValue] else { return nil }
+        return audioCoachProfiles.first { $0.id.uuidString == raw }
     }
 
     func saveActivityStandard(_ activity: ATHLTHCoachStandardActivity, draft: AudioCoachDraft) {
@@ -1904,7 +1951,7 @@ final class AppSettingsStore: ObservableObject {
         guard let activity = ATHLTHCoachStandardActivity.resolve(for: workout) else {
             return audioCoachConfiguration(enabled: audioCoachEnabledByDefault)
         }
-        return applyingFuelVoice(to: activityStandard(activity))
+        return applyingFuelVoice(to: activityCoach(activity))
     }
 
     func audioCoachConfiguration(

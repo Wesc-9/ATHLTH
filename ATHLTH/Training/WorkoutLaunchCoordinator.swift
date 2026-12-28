@@ -1834,18 +1834,10 @@ enum WorkoutLaunchCoordinator {
 
         // Carry the same resolved strength events into the phone-owned
         // recording path. Watch-owned workouts keep their existing transfer.
+        // The coach chosen for this launch also drives iPhone speech, so a
+        // saved strength setup can never silence or replace it.
         var advancedConfiguration = advancedConfiguration
-        if audioCoach.enabled {
-            let rules = ATHLTHAudioCoachSportPolicy.eligibleStrengthRules(
-                audioCoach.activeCustomRules
-            ).filter { $0.trigger.isStrengthEvent }
-            if !rules.isEmpty {
-                advancedConfiguration.audioCoach.enabled = true
-                advancedConfiguration.audioCoach.customStrengthEventRules = rules
-            }
-        } else {
-            advancedConfiguration.audioCoach.customStrengthEventRules = nil
-        }
+        advancedConfiguration.audioCoach = .fromSharedCoach(audioCoach)
 
         // Basic tracking can still opt into voice guidance. Keep the
         // selected coach in all workout and invitation payloads without

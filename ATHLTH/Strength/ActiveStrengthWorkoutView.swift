@@ -1271,11 +1271,20 @@ struct ActiveStrengthWorkoutView: View {
 
         if workout.captureDevice == .iPhone,
            configuration.audioCoach.enabled {
+            var english = "Audio Coach is ready for your strength workout."
+            var norwegian = "Audio Coach er klar for styrkeøkten din."
+            if workout.totalCompletedSets == 0, let exercise = strength.currentExercise {
+                let target = strength.currentSet.map {
+                    strengthTargetCoachPhrase(
+                        set: $0, fallbackReps: nil, fallbackDurationSeconds: nil,
+                        fallbackWeightKilograms: nil, fallbackResistanceLevel: nil)
+                }
+                english = "The workout starts. First exercise: \(exercise.exercise.displayName). \(exercise.sets.count) sets. \(target?.english ?? "")"
+                norwegian = "Økten starter. Første øvelse: \(exercise.exercise.displayName). \(exercise.sets.count) sett. \(target?.norwegian ?? "")"
+            }
             strengthCoach.speak(
-                english:
-                    "Audio Coach is ready for your strength workout.",
-                norwegian:
-                    "Audio Coach er klar for styrkeøkten din.",
+                english: english,
+                norwegian: norwegian,
                 configuration:
                     configuration.audioCoach,
                 cueKind: .workoutStart
@@ -1666,9 +1675,9 @@ struct ActiveStrengthWorkoutView: View {
             )
 
         var english =
-            "Next exercise. \(exercise.exercise.displayName)."
+            "Next exercise. \(exercise.exercise.displayName). \(exercise.sets.count) sets."
         var norwegian =
-            "Neste øvelse. \(exercise.exercise.displayName)."
+            "Neste øvelse. \(exercise.exercise.displayName). \(exercise.sets.count) sett."
 
         if !target.english.isEmpty {
             english += " \(target.english)"
@@ -2000,6 +2009,8 @@ struct ActiveStrengthWorkoutView: View {
                 0
             )
 
+        // The next set or exercise is said once, as the rest starts.
+        var saidNext = false
         if coachConfiguration.enabled {
             let action = lastPreRestScopedCountdown?.after ?? (
                 coachConfiguration.resolvedCountdownToRest == nil
@@ -2009,10 +2020,25 @@ struct ActiveStrengthWorkoutView: View {
                 ? coachConfiguration.announceRestStarted
                 : action != .numbersOnly
             if shouldAnnounce {
-                let text = action == .shortAlert
+                var text = action == .shortAlert
                     ? ("Rest started.", "Pausen starter.")
                     : ("Rest started. \(initialRemaining) seconds.",
                        "Pausen starter. \(initialRemaining) sekunder.")
+                if action != .shortAlert {
+                    var next: (english: String, norwegian: String)?
+                    if strength.currentExerciseAllSetsCompleted {
+                        if coachConfiguration.announceNextExercise {
+                            next = upcomingExerciseCoachPhrase()
+                        }
+                    } else if let set = nextSetCoachPhrase() {
+                        let name = strength.currentExercise?.exercise.displayName ?? ""
+                        next = ("\(name). \(set.english)", "\(name). \(set.norwegian)")
+                    }
+                    if let next {
+                        text = (text.0 + " " + next.english, text.1 + " " + next.norwegian)
+                        saidNext = true
+                    }
+                }
                 strengthCoach.speak(
                     english: text.0, norwegian: text.1,
                     configuration: coachConfiguration, cueKind: .strengthRest
@@ -2020,6 +2046,7 @@ struct ActiveStrengthWorkoutView: View {
             }
         }
 
+        let announcedNext = saidNext
         restCueTask =
             Task { @MainActor in
                 if let duration = scopedRest?.resolvedSeconds ?? coachConfiguration.resolvedCountdownFromRest {
@@ -2108,18 +2135,23 @@ struct ActiveStrengthWorkoutView: View {
                         englishParts.append(
                             after == .shortAlert ? "Rest complete." :
                                 strength.currentExerciseAllSetsCompleted
-                                    ? "Rest complete. Ready for the next exercise." :
+                                    && !announcedNext ? "Rest complete. Ready for the next exercise." :
                                       "Rest complete."
                         )
                         norwegianParts.append(
                             after == .shortAlert ? "Pausen er ferdig." :
                                 strength.currentExerciseAllSetsCompleted
-                                    ? "Pausen er ferdig. Klar for neste øvelse." :
+                                    && !announcedNext ? "Pausen er ferdig. Klar for neste øvelse." :
                                       "Pausen er ferdig."
                         )
                     }
 
-                    if after == nil || after == .nextStep {
+                    if announcedNext && after != .numbersOnly && after != .shortAlert {
+                        englishParts.append(strength.currentExerciseAllSetsCompleted
+                            ? "Start the next exercise." : "Start the next set.")
+                        norwegianParts.append(strength.currentExerciseAllSetsCompleted
+                            ? "Start neste øvelse." : "Start neste sett.")
+                    } else if after == nil || after == .nextStep {
                     if strength
                         .currentExerciseAllSetsCompleted {
                         if coachConfiguration

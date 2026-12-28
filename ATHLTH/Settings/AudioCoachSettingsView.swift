@@ -180,6 +180,38 @@ struct ATHLTHAudioCoachSettingsView: View {
                     }
                 }
             }
+            ATHLTHSettingsGroup(title: ATHLTHLocalization.choose(english: "Preferred coach", norwegian: "Foretrukket coach")) {
+                PremiumSettingsCard {
+                    ForEach([ATHLTHCoachStandardActivity.running, .walking, .strength]) { activity in
+                        if activity != .running { SettingsDivider() }
+                        HStack {
+                            Label(activity.title, systemImage: activity.symbol)
+                                .font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 8)
+                            Picker(activity.title, selection: Binding(
+                                get: { settings.preferredAudioCoachProfile(activity)?.id.uuidString ?? "" },
+                                set: { settings.audioCoachPreferredProfileIDs[activity.rawValue] = $0.isEmpty ? nil : $0 }
+                            )) {
+                                Text("Standard").tag("")
+                                ForEach(settings.audioCoachProfiles) { profile in
+                                    Text(profile.name).tag(profile.id.uuidString)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+            Text(settings.audioCoachProfiles.isEmpty
+                ? ATHLTHLocalization.choose(
+                    english: "Save your own template in the editor to choose it here.",
+                    norwegian: "Lagre en egen mal i editoren for å kunne velge den her.")
+                : ATHLTHLocalization.choose(
+                    english: "Used instead of Standard when you start this kind of workout. A coach you pick for one workout is kept.",
+                    norwegian: "Brukes i stedet for Standard når du starter denne treningstypen. Velger du en coach for én økt, blir den stående."))
+                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
             Text(ATHLTHLocalization.choose(
                 english: "Choose or create personal templates using the template button in the same editor. Saved workouts keep their own settings.",
                 norwegian: "Velg eller opprett egne maler med malknappen i samme editor. Lagrede økter beholder egne innstillinger."

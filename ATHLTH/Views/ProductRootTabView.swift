@@ -7526,7 +7526,7 @@ struct ATHLTHTrainView: View {
                     let configuration = RunQuickStartConfiguration(
                         mode: .free, route: nil, workout: nil,
                         captureDevice: device, environment: .outdoor,
-                        treadmillInclinePercent: nil, audioCoach: session.canAccess(.audioCoach) ? settings.applyingFuelVoice(to: settings.activityStandard(.running)) : .disabled,
+                        treadmillInclinePercent: nil, audioCoach: session.canAccess(.audioCoach) ? settings.applyingFuelVoice(to: settings.activityCoach(.running)) : .disabled,
                         routeAlerts: alerts, ghostTargetDurationSeconds: nil, ghostUpdates: nil,
                         autoPauseEnabled: settings.autoPauseOutdoorWorkouts,
                         spotifyPlaylist: nil, spotifyAutoplay: false,
@@ -7542,7 +7542,7 @@ struct ATHLTHTrainView: View {
                     )
                 case .walking:
                     let configuration = WalkQuickStartConfiguration(
-                        captureDevice: device, audioCoach: session.canAccess(.audioCoach) ? settings.applyingFuelVoice(to: settings.activityStandard(.walking)) : .disabled,
+                        captureDevice: device, audioCoach: session.canAccess(.audioCoach) ? settings.applyingFuelVoice(to: settings.activityCoach(.walking)) : .disabled,
                         autoPauseEnabled: settings.autoPauseOutdoorWorkouts,
                         spotifyPlaylist: nil, spotifyAutoplay: false,
                         friends: [], socialMode: .physical, gearIDs: [],
@@ -7555,7 +7555,7 @@ struct ATHLTHTrainView: View {
                     )
                 case .strength, .freeTraining:
                     let coach = session.canAccess(.audioCoach)
-                        ? settings.applyingFuelVoice(to: settings.activityStandard(.strength)) : .disabled
+                        ? settings.applyingFuelVoice(to: settings.activityCoach(.strength)) : .disabled
                     var advanced = StrengthAdvancedConfiguration.standard
                     advanced.audioCoach = .fromSharedCoach(coach)
                     var workout = quickStrengthSession

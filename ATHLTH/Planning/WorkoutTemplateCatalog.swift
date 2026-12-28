@@ -3656,7 +3656,7 @@ struct WorkoutTemplateDetailView: View {
 
     private func openPersonalAudioCoach() {
         var draft = AudioCoachDraft()
-        draft.load(from: settings, standardActivity: ATHLTHCoachStandardActivity.resolve(for: entry.plannedSession()))
+        draft.load(from: settings, standardActivity: ATHLTHCoachStandardActivity.resolve(for: entry.plannedSession()), usingPreferred: true)
         if let saved = personalOptions.audioCoachConfiguration {
             draft.load(configuration: saved)
         }
@@ -6204,7 +6204,7 @@ struct WorkoutTemplateBuilderView: View {
         guard !guidanceDefaultsLoaded else { return }
         guidanceDefaultsLoaded = true
         if !coachIsCustomized {
-            audioCoachDraft.load(from: settings, standardActivity: coachStandardActivity)
+            audioCoachDraft.load(from: settings, standardActivity: coachStandardActivity, usingPreferred: true)
         }
         if !routeIsCustomized {
             routeGuardianDraft.load(from: settings)
@@ -6229,7 +6229,7 @@ struct WorkoutTemplateBuilderView: View {
     private func openAudioCoach() {
         loadGuidanceDefaultsIfNeeded()
         if !coachIsCustomized {
-            audioCoachDraft.load(from: settings, standardActivity: coachStandardActivity)
+            audioCoachDraft.load(from: settings, standardActivity: coachStandardActivity, usingPreferred: true)
         } else {
             audioCoachDraft.standardActivity = coachStandardActivity
         }

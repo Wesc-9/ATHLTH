@@ -2225,6 +2225,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             "Next exercise. \(next.name)."
         var norwegian =
             "Neste øvelse. \(next.name)."
+        if let count = next.setPlans?.count, count > 0 {
+            english += " \(count) sets."
+            norwegian += " \(count) sett."
+        }
 
         let pendingIndex =
             next.firstPendingSetIndex ??
@@ -2544,17 +2548,35 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 0
             )
 
+        // The next set or exercise is said once, as the rest starts.
+        var saidNext = false
         let beforeRestAction = audioCoachConfiguration.resolvedStrengthCountdownToRest == nil
             ? nil : (audioCoachConfiguration.strengthAfterCountdownToRest ?? .shortAlert)
         if beforeRestAction == nil
             ? audioCoachConfiguration.shouldAnnounceStrengthRestStarted
             : beforeRestAction != .numbersOnly {
-            let spoken = beforeRestAction == .shortAlert
+            var spoken = beforeRestAction == .shortAlert
                 ? ("Rest started.", "Pausen starter.")
                 : ("Rest started. \(remaining) seconds.",
                    "Pausen starter. \(remaining) sekunder.")
+            if beforeRestAction != .shortAlert {
+                var next: (english: String, norwegian: String)?
+                if snapshot.currentExerciseComplete {
+                    if audioCoachConfiguration.shouldAnnounceStrengthNextExercise {
+                        next = upcomingStrengthExerciseCoachPhrase(snapshot)
+                    }
+                } else if let set = strengthNextSetCoachPhrase(snapshot) {
+                    let name = snapshot.exerciseName ?? snapshot.title
+                    next = ("\(name). \(set.english)", "\(name). \(set.norwegian)")
+                }
+                if let next {
+                    spoken = (spoken.0 + " " + next.english, spoken.1 + " " + next.norwegian)
+                    saidNext = true
+                }
+            }
             speak(coachPhrase(english: spoken.0, norwegian: spoken.1))
         }
+        let announcedNext = saidNext
 
         strengthRestCoachTask =
             Task { @MainActor [weak self] in
@@ -2641,19 +2663,23 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     : after != .numbersOnly {
                     englishParts.append(
                         after == .shortAlert ? "Rest complete." :
-                            snapshot.currentExerciseComplete
+                            snapshot.currentExerciseComplete && !announcedNext
                                 ? "Rest complete. Ready for the next exercise."
                                 : "Rest complete."
                     )
                     norwegianParts.append(
                         after == .shortAlert ? "Pausen er ferdig." :
-                            snapshot.currentExerciseComplete
+                            snapshot.currentExerciseComplete && !announcedNext
                                 ? "Pausen er ferdig. Klar for neste øvelse."
                                 : "Pausen er ferdig."
                     )
                 }
 
-                if after == nil || after == .nextStep {
+                if announcedNext && after != .numbersOnly && after != .shortAlert {
+                    let finished = self.strengthSession?.currentExerciseComplete == true
+                    englishParts.append(finished ? "Start the next exercise." : "Start the next set.")
+                    norwegianParts.append(finished ? "Start neste øvelse." : "Start neste sett.")
+                } else if after == nil || after == .nextStep {
                 if let currentSnapshot =
                         self.strengthSession {
                     if currentSnapshot
@@ -6585,13 +6611,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
 
         WKInterfaceDevice.current().play(.click)
 
+        var english = "Audio Coach ready. Workout started."
+        var norwegian = "Audio Coach er klar. Økten er startet."
+        if let strength = strengthSession, strength.completedSets == 0,
+           let name = strength.exerciseName {
+            english += " First exercise: \(name). \(strength.setCount) sets."
+            norwegian += " Første øvelse: \(name). \(strength.setCount) sett."
+        }
+
         speak(
-            coachPhrase(
-                english:
-                    "Audio Coach ready. Workout started.",
-                norwegian:
-                    "Audio Coach er klar. Økten er startet."
-            ),
+            coachPhrase(english: english, norwegian: norwegian),
             priority: .routineCoach,
             event: ATHLTHCoachEvent(
                 kind: .workoutStart,

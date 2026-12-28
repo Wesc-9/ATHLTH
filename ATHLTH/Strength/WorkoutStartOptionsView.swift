@@ -256,7 +256,8 @@ struct WorkoutStartOptionsView: View {
                 }
                 if !audioCoachLoaded {
                     audioCoachDraft.load(
-                        from: settings, standardActivity: ATHLTHCoachStandardActivity.resolve(for: session) ?? .strength
+                        from: settings, standardActivity: ATHLTHCoachStandardActivity.resolve(for: session) ?? .strength,
+                        usingPreferred: true
                     )
                     if let saved = session.audioCoachConfiguration {
                         audioCoachDraft.load(configuration: saved)

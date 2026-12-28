@@ -425,10 +425,10 @@ struct ATHLTHAudioCoachActiveListView: View {
         .onAppear {
             guard baselineConfiguration == nil else { return }
             baselineConfiguration = draft.templateConfiguration()
-            if let id = settings.activeAudioCoachProfileID,
-               let profile = settings.audioCoachProfiles.first(where: { $0.id == id }),
-               profile.configuration == draft.templateConfiguration() {
-                selectedTemplateID = id
+            let current = draft.templateConfiguration()
+            let matches = settings.audioCoachProfiles.filter { $0.configuration == current }
+            if let profile = matches.first(where: { $0.id == settings.activeAudioCoachProfileID }) ?? matches.first {
+                selectedTemplateID = profile.id
                 selectedProfileName = profile.name
             } else {
                 selectedTemplateID = nil
