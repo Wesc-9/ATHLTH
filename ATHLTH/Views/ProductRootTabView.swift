@@ -140,6 +140,9 @@ struct ProductRootTabView: View {
     @State private var coachDockSuppressions: Set<UUID> = []
     @AppStorage(ATHLTHShortcutNavigation.preferenceKey) private var shortcutNavigationToken = ""
     @State private var showingSideMenu = false
+    /// The tab to go back to when a page the side menu opened inside Train
+    /// is closed again.
+    @State private var sideMenuReturnTab: Int?
     @State private var sideMenuModalDestination: ATHLTHSideMenuDestination?
     @State private var sideMenuUtilityDestination: ATHLTHSideMenuDestination?
     @State private var sideMenuSearchQuery = ""
@@ -370,7 +373,9 @@ struct ProductRootTabView: View {
             ATHLTHTrainView(
                 navigationRequest: $trainNavigationRequest,
                 isActive: selectedTab == 1,
-                deferInitialDashboard: true
+                deferInitialDashboard: true,
+                sideMenuReturnTab: $sideMenuReturnTab,
+                onReturnFromSideMenu: { selectedTab = $0 }
             )
                 .tabItem { Label("Train", systemImage: "dumbbell.fill") }
                 .onAppear {
@@ -590,6 +595,8 @@ struct ProductRootTabView: View {
             openPendingWorkoutInviteIfNeeded()
         }
         .onChange(of: selectedTab) { previous, next in
+            // Leaving Train by hand ends the side menu's way back.
+            if previous == 1 { sideMenuReturnTab = nil }
             if previous == 0 && next == 1 {
                 ATHLTHTrainSmokeTrace.record("native-home-to-train")
                 #if targetEnvironment(simulator)
@@ -900,6 +907,14 @@ struct ProductRootTabView: View {
 
     private func selectFromSideMenu(_ destination: ATHLTHSideMenuDestination) {
         showingSideMenu = false
+
+        switch destination {
+        case .trainingLibrary, .myExercises, .myRoutes, .myTrainingPlans,
+             .myWorkouts, .ghostRace:
+            if selectedTab != 1 { sideMenuReturnTab = selectedTab }
+        default:
+            sideMenuReturnTab = nil
+        }
 
         switch destination {
         case .home:
@@ -4390,6 +4405,8 @@ struct ATHLTHTrainView: View {
     private let studioLanding: Bool
     private let onStudioPlanWorkout: () -> Void
     private let onStudioTrainTogether: () -> Void
+    @Binding private var sideMenuReturnTab: Int?
+    private let onReturnFromSideMenu: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.athlthStudioFullscreenEditing) private var studioFullscreenEditing
@@ -4499,9 +4516,13 @@ struct ATHLTHTrainView: View {
         deferInitialDashboard: Bool = false,
         studioLanding: Bool = false,
         onStudioPlanWorkout: @escaping () -> Void = {},
-        onStudioTrainTogether: @escaping () -> Void = {}
+        onStudioTrainTogether: @escaping () -> Void = {},
+        sideMenuReturnTab: Binding<Int?> = .constant(nil),
+        onReturnFromSideMenu: @escaping (Int) -> Void = { _ in }
     ) {
         _navigationRequest = navigationRequest
+        _sideMenuReturnTab = sideMenuReturnTab
+        self.onReturnFromSideMenu = onReturnFromSideMenu
         self.isActive = isActive
         self.studioLanding = studioLanding
         self.onStudioPlanWorkout = onStudioPlanWorkout
@@ -4625,6 +4646,7 @@ struct ATHLTHTrainView: View {
             ATHLTHPersonalLibraryDestinationView(
                 section: section,
                 onStartRunning: { workout in
+                    sideMenuReturnTab = nil
                     pendingPlannedEnduranceWorkout = nil
                     pendingRunningTemplate = workout
                 },
@@ -4639,8 +4661,16 @@ struct ATHLTHTrainView: View {
         .navigationDestination(
             isPresented: $showingGhostHub
         ) {
-            ATHLTHSoloGhostSetupView(onStarted: { showingGhostHub = false }, showsCloseButton: false)
+            ATHLTHSoloGhostSetupView(onStarted: {
+                sideMenuReturnTab = nil
+                showingGhostHub = false
+            }, showsCloseButton: false)
                 .toolbar(.visible, for: .navigationBar)
+        }
+        .onChange(of: showingLibrary || personalLibrarySection != nil || showingGhostHub) { wasOpen, isOpen in
+            guard wasOpen, !isOpen, let tab = sideMenuReturnTab else { return }
+            sideMenuReturnTab = nil
+            onReturnFromSideMenu(tab)
         }
         .athlthStablePresentationBoundary()
     }
@@ -7322,6 +7352,7 @@ struct ATHLTHTrainView: View {
         highlightedTrainPlanID = planID
         selectedTrainPlanWeekIndex = nil
         selectedSection = .plan
+        sideMenuReturnTab = nil
         showingLibrary = false
         personalLibrarySection = nil
     }
@@ -7329,6 +7360,7 @@ struct ATHLTHTrainView: View {
     private var libraryContent: some View {
         TrainingLibraryHomeView(
             onStartRunning: { workout in
+                sideMenuReturnTab = nil
                 pendingPlannedEnduranceWorkout = nil
                 pendingRunningTemplate = workout
             },
