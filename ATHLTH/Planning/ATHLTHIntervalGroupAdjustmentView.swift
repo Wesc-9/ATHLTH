@@ -646,6 +646,7 @@ struct ATHLTHIntervalActivityPicker: View {
     @Binding var block: WorkoutTemplateBlock
     let recovery: Bool
     var allowsPassiveRecovery = true
+    var showsEnvironment = true
 
     private var active: Bool { !recovery || block.isActiveRecovery }
     private var selection: ATHLTHIntervalCardioExercise {
@@ -727,9 +728,11 @@ struct ATHLTHIntervalActivityPicker: View {
                         set: { select(walking: selection.walking, treadmill: true, inclined: $0) }
                     ))
                     .tint(accent)
-                    LabeledContent(tr("Environment", "Miljø"), value: tr("Indoor", "Inne"))
-                        .font(.subheadline)
-                } else {
+                    if showsEnvironment {
+                        LabeledContent(tr("Environment", "Miljø"), value: tr("Indoor", "Inne"))
+                            .font(.subheadline)
+                    }
+                } else if showsEnvironment {
                     Picker(tr("Environment", "Miljø"), selection: Binding(
                         get: { block.isIndoor == true },
                         set: { block = ATHLTHPlannedRunStepEditor.applyingIndoor($0, to: block) }

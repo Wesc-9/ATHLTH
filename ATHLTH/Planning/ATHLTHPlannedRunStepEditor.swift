@@ -40,6 +40,8 @@ struct ATHLTHPlannedRunStepEditor: View {
     var showsSummaryIdentity = false
     /// The summary card above already edits name, environment and unit.
     var identityInHeader = false
+    /// The summary card above owns the environment; no second control here.
+    var environmentInHeader = false
     @AppStorage(ATHLTHStepDistanceUnit.storageKey) private var storedDistanceUnit = ""
 
     private var distanceUnit: ATHLTHStepDistanceUnit { .resolved(storedDistanceUnit) }
@@ -164,55 +166,6 @@ struct ATHLTHPlannedRunStepEditor: View {
         ) + " m"
     }
 
-    private var advanceDetail: String {
-        if block.manuallyAdvance == true {
-            return tr("You choose when to continue.", "Du bestemmer når du vil gå videre.")
-        }
-        if isRouteStep {
-            return tr("Continues when the route distance is reached.", "Går videre når rutens distansemål er nådd.")
-        }
-        if Self.endGoal(for: block) == .time {
-            return tr("Continues when the planned time is up.", "Går videre når planlagt tid er ute.")
-        }
-        return tr("Continues when the distance goal is reached.", "Går videre når distansemålet er nådd.")
-    }
-
-    private func advanceOption(manual: Bool, title: String) -> some View {
-        let selected = (block.manuallyAdvance == true) == manual
-        return Button {
-            block.manuallyAdvance = manual ? true : nil
-        } label: {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.subheadline.weight(selected ? .semibold : .medium))
-                    .fixedSize(horizontal: false, vertical: true)
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-            }
-            .foregroundStyle(selected ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(
-                selected ? ATHLTHTrainDesign.bronze.opacity(0.12) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 12)
-            )
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(ATHLTHTrainDesign.bronze.opacity(0.55), lineWidth: 1)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(manual ? "athlth-run-step-advance-manual" : "athlth-run-step-advance-automatic")
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
             // Same step editor and WorkoutTemplateBlock as the simple plan
@@ -239,7 +192,7 @@ struct ATHLTHPlannedRunStepEditor: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(tr("Edit step name", "Rediger navn på deløkt"))
                 .accessibilityIdentifier("athlth-run-step-name")
-                environmentMenu
+                if !environmentInHeader { environmentMenu }
                 }
                 }
 
@@ -262,7 +215,8 @@ struct ATHLTHPlannedRunStepEditor: View {
 
             if !isRouteStep && showsRecoveryActivityPicker && Self.allowsRecoveryActivitySelection(for: block) {
                 ATHLTHIntervalActivityPicker(block: $block, recovery: true,
-                                            allowsPassiveRecovery: false)
+                                            allowsPassiveRecovery: false,
+                                            showsEnvironment: !environmentInHeader)
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -349,26 +303,7 @@ struct ATHLTHPlannedRunStepEditor: View {
             ATHLTHPlannedCardioTargetEditor(block: $block)
             if Self.endGoal(for: block) != .open || isRouteStep {
                 Divider()
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("Next step", "Neste deløkt"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    let layout = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(spacing: 4))
-                        : AnyLayout(HStackLayout(spacing: 4))
-                    layout {
-                        advanceOption(manual: false, title: tr("Automatic", "Automatisk"))
-                        advanceOption(manual: true, title: tr("Manual", "Manuell"))
-                    }
-                    .padding(3)
-                    .background(ATHLTHPlanDesign.outline.opacity(0.13),
-                                in: RoundedRectangle(cornerRadius: 15))
-                    Text(advanceDetail)
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                ATHLTHStepAdvancePicker(block: $block)
             }
             }
             .padding(14)
@@ -383,6 +318,89 @@ struct ATHLTHPlannedRunStepEditor: View {
 }
 
  
+/// Whether a timed or measured step moves on by itself. Shared by run, walk,
+/// pauses and other timed steps.
+struct ATHLTHStepAdvancePicker: View {
+    @Binding var block: WorkoutTemplateBlock
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private var advanceDetail: String {
+        if block.manuallyAdvance == true {
+            return tr("You choose when to continue.", "Du bestemmer når du vil gå videre.")
+        }
+        if block.routeID != nil {
+            return tr("Continues when the route distance is reached.", "Går videre når rutens distansemål er nådd.")
+        }
+        if ATHLTHPlannedRunStepEditor.endGoal(for: block) == .time {
+            return tr("Continues when the planned time is up.", "Går videre når planlagt tid er ute.")
+        }
+        return tr("Continues when the distance goal is reached.", "Går videre når distansemålet er nådd.")
+    }
+
+    private func advanceOption(manual: Bool, title: String) -> some View {
+        let selected = (block.manuallyAdvance == true) == manual
+        return Button {
+            block.manuallyAdvance = manual ? true : nil
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.subheadline.weight(selected ? .semibold : .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(selected ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(
+                selected ? ATHLTHTrainDesign.bronze.opacity(0.12) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(ATHLTHTrainDesign.bronze.opacity(0.55), lineWidth: 1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(manual ? "athlth-run-step-advance-manual" : "athlth-run-step-advance-automatic")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("Next step", "Neste deløkt"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .accessibilityAddTraits(.isHeader)
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 4))
+            layout {
+                advanceOption(manual: false, title: tr("Automatic", "Automatisk"))
+                advanceOption(manual: true, title: tr("Manual", "Manuell"))
+            }
+            .padding(3)
+            .background(ATHLTHPlanDesign.outline.opacity(0.13),
+                        in: RoundedRectangle(cornerRadius: 15))
+            Text(advanceDetail)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// One intensity target for a run or an active recovery. Duration/distance
 /// and incline remain independent of the selected intensity target.
 struct ATHLTHPlannedCardioTargetEditor: View {

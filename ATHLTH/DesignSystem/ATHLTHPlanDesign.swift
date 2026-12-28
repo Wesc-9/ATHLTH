@@ -143,13 +143,15 @@ struct ATHLTHPlanCardChrome: ViewModifier {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ))
+                    // Shadow the card shape only. On the whole card every
+                    // label and image is blurred too, which stutters in scroll.
+                    .shadow(color: ATHLTHTheme.accentDeep.opacity(warm ? 0.055 : 0.035),
+                            radius: warm ? 13 : 9, y: warm ? 6 : 3)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .stroke((advancedColors ? ATHLTHAdvancedWorkoutPalette.rule : ATHLTHPlanDesign.outline), lineWidth: 0.8)
             }
-            .shadow(color: ATHLTHTheme.accentDeep.opacity(warm ? 0.055 : 0.035),
-                    radius: warm ? 13 : 9, y: warm ? 6 : 3)
     }
 }
 

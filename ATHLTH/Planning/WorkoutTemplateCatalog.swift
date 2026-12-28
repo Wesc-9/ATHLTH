@@ -12469,6 +12469,7 @@ struct WorkoutTemplateBuilderView: View {
                      headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
                     headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil,
                     showsSummaryIdentity: summaryHeader,
+                    environmentInHeader: summaryHeader,
                     identityInHeader: summaryHeader && block.routeID == nil &&
                         routeForRunBlock(index) == nil && !block.isRestOrActiveRecovery
                 )
@@ -12491,6 +12492,14 @@ struct WorkoutTemplateBuilderView: View {
                         set: { blocks[index].notes = $0.isEmpty ? nil : $0 }
                     ), axis: .vertical)
                     .font(.caption)
+            }
+
+            // Pauses and other timed steps. Run and walk have it in their own
+            // editor; strength sets follow the strength workout instead.
+            if block.kind != .run && block.setCount == nil && (block.durationSeconds ?? 0) > 0 {
+                ATHLTHStepAdvancePicker(block: $blocks[index])
+                    .padding(14)
+                    .athlthPlanCard(radius: 18)
             }
 
             if block.kind != .rest && block.kind != .run {
