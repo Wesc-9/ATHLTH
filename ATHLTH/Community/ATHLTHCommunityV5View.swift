@@ -2774,27 +2774,23 @@ struct ATHLTHClubMatchHubView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("ATHLTH ARENA", systemImage: "shield.lefthalf.filled")
-                        .font(.caption.weight(.semibold)).tracking(1.8)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Text(tr("Club vs club", "Klubb mot klubb"))
-                        .font(.system(.largeTitle, design: .serif).weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Text(tr("Agree on a shared challenge with another club. Both administrators must approve before planning the competition.",
-                            "Avtal en felles utfordring med en annen klubb. Begge klubbenes administratorer må godkjenne før konkurransen planlegges."))
-                        .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                ATHLTHClubHero(
+                    kicker: "ATHLTH Arena",
+                    title: tr("Club vs club", "Klubb mot klubb"),
+                    subtitle: tr("Agree on a shared challenge with another club. Both administrators must approve before planning the competition.",
+                                 "Avtal en felles utfordring med en annen klubb. Begge klubbenes administratorer må godkjenne før konkurransen planlegges.")
+                ) {
                     if !manageable.isEmpty {
                         Button {
                             startNewProposal()
                         } label: {
-                            Label(tr("Challenge a club", "Utfordre en klubb"), systemImage: "plus")
-                                .font(.headline).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
-                        }.buttonStyle(.plain)
+                            ATHLTHClubCapsuleLabel(title: tr("Challenge a club", "Utfordre en klubb"),
+                                                   symbol: "plus", style: .onDark)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 6)
                     }
-                }.padding(18).athlthPlanCard()
+                }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -2815,32 +2811,17 @@ struct ATHLTHClubMatchHubView: View {
                 NavigationLink {
                     ATHLTHClubSeasonOverview(initialClubID: initialClubID)
                 } label: {
-                    HStack {
-                        Image(systemName: "chart.bar.xaxis").font(.title2)
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Klubbstatistikk").font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text("Historikk og sesongoversikt").font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    }.padding(14).athlthPlanCard()
+                    ATHLTHClubLinkRow(symbol: "chart.bar.xaxis",
+                                      title: tr("Club statistics", "Klubbstatistikk"),
+                                      subtitle: tr("History and season overview", "Historikk og sesongoversikt"))
                 }.buttonStyle(.plain)
                 NavigationLink {
                     ATHLTHClubPlayerStatisticsView(initialClubID: initialClubID)
                 } label: {
-                    HStack {
-                        Image(systemName: "person.3.sequence.fill").font(.title2)
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Spillerstatistikk").font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text("Deltakelse, stryk, kapteinsroller og bonus").font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    }.padding(14).athlthPlanCard()
+                    ATHLTHClubLinkRow(symbol: "person.3.sequence.fill",
+                                      title: tr("Player statistics", "Spillerstatistikk"),
+                                      subtitle: tr("Matches, no-shows, captaincies and bonus",
+                                                   "Deltakelse, stryk, kapteinsroller og bonus"))
                 }.buttonStyle(.plain)
             }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
@@ -2873,178 +2854,221 @@ struct ATHLTHClubMatchHubView: View {
         }
     }
 
+    private func side(_ id: UUID, _ name: String) -> ATHLTHClubVersusRow.Side {
+        let club = (groups.groups + groups.searchResults).first { $0.id == id }
+        return .init(name: name, imageURL: club?.imageURL, themeKey: club?.themeKey, readyCount: nil)
+    }
+
     private func seriesCard(_ rounds: [ATHLTHClubMatchProposal]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
             if let first = rounds.first {
-                Text(first.seriesTitle ?? first.title).font(.title2.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                HStack {
-                    teamName(first.challengerName)
-                    Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    teamName(first.opponentName)
-                }
-                Text(ATHLTHLocalization.choose(english: "\(first.roundCount ?? rounds.count) exercises · ", norwegian: "\(first.roundCount ?? rounds.count) øvelser · ") + statusTitle(first.status))
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                if let seriesID = first.seriesID, first.status == "accepted" {
-                    NavigationLink {
-                        ATHLTHClubSeriesOverview(seriesID: seriesID, rounds: rounds)
-                    } label: {
-                        Label("Samlet oppgjør og resultater", systemImage: "trophy")
-                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                ATHLTHClubFixtureCover(
+                    kicker: tr("\(first.roundCount ?? rounds.count) exercises", "\(first.roundCount ?? rounds.count) øvelser"),
+                    status: statusTitle(first.status),
+                    left: side(first.challengerClubID, first.challengerName),
+                    right: side(first.opponentClubID, first.opponentName),
+                    title: first.seriesTitle ?? first.title
+                )
+                VStack(alignment: .leading, spacing: 12) {
+                    if let seriesID = first.seriesID, first.status == "accepted" {
+                        NavigationLink {
+                            ATHLTHClubSeriesOverview(seriesID: seriesID, rounds: rounds)
+                        } label: {
+                            ATHLTHClubCapsuleLabel(title: tr("Overall score and results", "Samlet oppgjør og resultater"),
+                                                   symbol: "trophy")
+                        }.buttonStyle(.plain)
+                    }
+                    if rounds.count != first.roundCount {
+                        Text("Ikke alle rundene er lastet inn. Oppdater før du godkjenner.")
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    ForEach(rounds) { round in
+                        roundBlock(round)
+                    }
+                    if first.status == "pending" && manageable.contains(where: { $0.id == first.opponentClubID }) {
+                        VStack(spacing: 4) {
+                            Button { Task { await respond(first, decision: "accepted") } } label: {
+                                ATHLTHClubCapsuleLabel(title: tr("Approve all exercises", "Godkjenn alle øvelser"),
+                                                       symbol: "checkmark")
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(rounds.count != first.roundCount || first.registrationCloses <= Date())
+                            Button(tr("Decline the match", "Avslå oppgjør"), role: .destructive) {
+                                Task { await respond(first, decision: "declined") }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                        }.disabled(saving)
+                    }
+                    if first.status == "pending" && manageable.contains(where: { $0.id == first.challengerClubID }) {
+                        Button(tr("Withdraw the match", "Trekk oppgjør"), role: .destructive) {
+                            Task { await respond(first, decision: "cancelled") }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(saving)
                     }
                 }
-                if rounds.count != first.roundCount {
-                    Text("Ikke alle rundene er lastet inn. Oppdater før du godkjenner.")
-                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                ForEach(rounds) { round in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(ATHLTHLocalization.choose(english: "ROUND \(round.roundNumber ?? 1)", norwegian: "RUNDE \(round.roundNumber ?? 1)")).font(.caption2.weight(.semibold))
-                            .tracking(1).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        Text(round.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(ATHLTHClubScoringRule.label(round.aggregation, metric: round.metric) +
-                             ATHLTHLocalization.choose(english: " · \(round.teamSize) per team", norwegian: " · \(round.teamSize) per lag"))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        if let detail = round.measurementDetail {
-                            Text(detail).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
-                        }
-                        Text(ATHLTHLocalization.choose(english: "Sign-up ", norwegian: "Påmelding ") + round.registrationCloses.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Text(ATHLTHLocalization.choose(english: "Team deadline ", norwegian: "Lagfrist ") + round.lineupCloses.formatted(date: .abbreviated, time: .shortened) +
-                             " · Start " + round.startsAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Text(ATHLTHLocalization.choose(english: "End ", norwegian: "Slutt ") + round.endsAt.formatted(date: .abbreviated, time: .shortened) +
-                             ATHLTHLocalization.choose(english: " · At least \(round.minimumPlayers) per team", norwegian: " · Minst \(round.minimumPlayers) per lag"))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Text((round.selectionMode == "automatic" ? ATHLTHLocalization.choose(english: "Automatic selection", norwegian: "Automatisk uttak") : ATHLTHLocalization.choose(english: "Coach selection", norwegian: "Treneruttak")) + " · " +
-                             ATHLTHClubSchedulePolicy.label(round.shortTeamPolicy))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        if round.yellowCards == true {
-                            Text(round.pointsMode ? ATHLTHLocalization.choose(english: "Yellow card: −1 pt / captain −2 pts", norwegian: "Gult kort: −1 p / kaptein −2 p") :
-                                 ATHLTHLocalization.choose(english: "Yellow card: \(round.absencePercent ?? 0)% per no-show", norwegian: "Gult kort: \(round.absencePercent ?? 0) % per uteblivelse"))
-                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        if round.captainDouble == true { Text("Doble kapteinspoeng").font(.caption) }
-                        if (round.mvpPoints ?? 0) > 0 { Text(ATHLTHLocalization.choose(english: "Round MVP +\(round.mvpPoints ?? 0) pts", norwegian: "Rundens beste +\(round.mvpPoints ?? 0) p")).font(.caption) }
-                        if round.status == "accepted" {
-                            NavigationLink {
-                                ATHLTHClubMatchLobbyView(proposal: round)
-                            } label: {
-                                Label(ATHLTHLocalization.choose(english: "Lobby and teams", norwegian: "Lobby og lag"),
-                                      systemImage: "person.3").frame(minHeight: 44)
-                            }
-                            NavigationLink {
-                                ATHLTHClubSpectatorView(proposal: round)
-                            } label: {
-                                Label("Live og resultater", systemImage: "dot.radiowaves.left.and.right").frame(minHeight: 44)
-                            }
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12).background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                }
-                if first.status == "pending" && manageable.contains(where: { $0.id == first.opponentClubID }) {
-                    HStack {
-                        Button("Avslå oppgjør", role: .destructive) { Task { await respond(first, decision: "declined") } }
-                        Spacer()
-                        Button("Godkjenn alle øvelser") { Task { await respond(first, decision: "accepted") } }
-                            .buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
-                            .disabled(rounds.count != first.roundCount || first.registrationCloses <= Date())
-                    }.disabled(saving)
-                }
-                if first.status == "pending" && manageable.contains(where: { $0.id == first.challengerClubID }) {
-                    Button("Trekk oppgjør", role: .destructive) { Task { await respond(first, decision: "cancelled") } }
-                        .disabled(saving)
-                }
+                .padding(16)
             }
-        }.padding(16).athlthPlanCard()
+        }
+        .athlthPlanCard(radius: 24)
+    }
+
+    private func roundBlock(_ round: ATHLTHClubMatchProposal) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ATHLTHClubKicker(text: tr("Round \(round.roundNumber ?? 1)", "Runde \(round.roundNumber ?? 1)"))
+            Text(round.title)
+                .font(.system(.title3, design: .serif).weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            facts(round)
+            if round.status == "accepted" {
+                NavigationLink {
+                    ATHLTHClubMatchLobbyView(proposal: round)
+                } label: {
+                    ATHLTHClubCapsuleLabel(title: tr("Lobby and teams", "Lobby og lag"),
+                                           symbol: "person.3.fill", style: .soft)
+                }.buttonStyle(.plain)
+                NavigationLink {
+                    ATHLTHClubSpectatorView(proposal: round)
+                } label: {
+                    ATHLTHClubCapsuleLabel(title: tr("Live and results", "Live og resultater"),
+                                           symbol: "dot.radiowaves.left.and.right", style: .soft)
+                }.buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(ATHLTHPlanDesign.ink.opacity(0.035), in: .rect(cornerRadius: 18))
+    }
+
+    /// Scoring, teams, deadlines and extra rules for one exercise.
+    private func facts(_ item: ATHLTHClubMatchProposal) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
+                ATHLTHClubFactRow(title: tr("Scoring", "Poeng"),
+                                  value: ATHLTHClubScoringRule.label(item.aggregation, metric: item.metric))
+                Divider()
+                ATHLTHClubFactRow(title: tr("Teams", "Lag"),
+                                  value: tr("\(item.teamSize) per club", "\(item.teamSize) per klubb"))
+                if let detail = item.measurementDetail {
+                    Divider()
+                    ATHLTHClubFactRow(title: tr("Measured", "Måling"), value: detail)
+                }
+                if item.registrationDeadline != nil {
+                    Divider()
+                    ATHLTHClubFactRow(title: tr("Sign-up", "Påmelding"), value: moment(item.registrationCloses))
+                    Divider()
+                    ATHLTHClubFactRow(title: tr("Team ready", "Lag klart"), value: moment(item.lineupCloses))
+                    Divider()
+                    ATHLTHClubFactRow(title: tr("Selection", "Uttak"),
+                                      value: item.selectionMode == "automatic"
+                                        ? tr("Automatic", "Automatisk") : tr("Coach picks", "Trener velger"))
+                    Divider()
+                    ATHLTHClubFactRow(title: tr("Short team", "Få deltakere"),
+                                      value: ATHLTHClubSchedulePolicy.label(item.shortTeamPolicy))
+                }
+                Divider()
+                ATHLTHClubFactRow(title: "Start", value: moment(item.startsAt))
+                Divider()
+                ATHLTHClubFactRow(title: tr("End", "Slutt"), value: moment(item.endsAt))
+            }
+            rules(item)
+            if item.scheduleState == "cancelled" {
+                Label(tr("Called off", "Avlyst"), systemImage: "calendar.badge.exclamationmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rules(_ item: ATHLTHClubMatchProposal) -> some View {
+        let points = item.pointsMode
+        let yellow = item.yellowCards == true || (item.absencePercent ?? 0) > 0
+        if points || yellow || item.captainDouble == true || (item.mvpPoints ?? 0) > 0 {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { ruleChips(item) }
+                VStack(alignment: .leading, spacing: 8) { ruleChips(item) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func ruleChips(_ item: ATHLTHClubMatchProposal) -> some View {
+        if item.pointsMode {
+            ATHLTHClubRuleChip(text: tr("Point duels", "Poengdueller"), symbol: "flag.2.crossed.fill")
+        }
+        if item.yellowCards == true {
+            ATHLTHClubRuleChip(text: tr("Yellow card −1 / −2", "Gult kort −1 / −2"), symbol: "rectangle.portrait.fill")
+        } else if (item.absencePercent ?? 0) > 0 {
+            ATHLTHClubRuleChip(text: tr("Yellow card \(item.absencePercent ?? 0)%", "Gult kort \(item.absencePercent ?? 0) %"),
+                               symbol: "rectangle.portrait.fill")
+        }
+        if item.captainDouble == true {
+            ATHLTHClubRuleChip(text: tr("Captain counts double", "Kaptein teller dobbelt"), symbol: "c.circle.fill")
+        }
+        if (item.mvpPoints ?? 0) > 0 {
+            ATHLTHClubRuleChip(text: tr("MVP +\(item.mvpPoints ?? 0)", "Beste spiller +\(item.mvpPoints ?? 0)"),
+                               symbol: "star.fill")
+        }
+    }
+
+    private func moment(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 
     private func proposalCard(_ proposal: ATHLTHClubMatchProposal) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(statusTitle(proposal.status))
-                    .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                Spacer()
-                Text(proposal.startsAt.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            Text(proposal.title).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-            HStack(alignment: .center, spacing: 10) {
-                teamName(proposal.challengerName)
-                Text("VS").font(.caption.weight(.bold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                teamName(proposal.opponentName)
-            }
-            Text(formatTitle(proposal.format) + " · " + proposal.endsAt.formatted(date: .abbreviated, time: .omitted))
-                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric) +
-                 " · " + "\(proposal.teamSize) " + tr("per team", "per lag"))
-                .font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
-            if let detail = proposal.measurementDetail {
-                Text(detail).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
-            }
-            if proposal.pointsMode {
-                Text(ATHLTHLocalization.choose(english: "Point duels", norwegian: "Poengdueller") + (proposal.yellowCards == true ? ATHLTHLocalization.choose(english: " · Yellow card", norwegian: " · Gult kort") : "") +
-                     (proposal.captainDouble == true ? ATHLTHLocalization.choose(english: " · Double captain", norwegian: " · Dobbel kaptein") : ""))
-                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-            }
-            if (proposal.absencePercent ?? 0) > 0 {
-                Text(ATHLTHLocalization.choose(english: "Yellow card · \(proposal.absencePercent ?? 0)% per no-show", norwegian: "Gult kort · \(proposal.absencePercent ?? 0) % per uteblivelse"))
-                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-            }
-            if (proposal.mvpPoints ?? 0) > 0 {
-                Label(ATHLTHLocalization.choose(english: "Round MVP · +\(proposal.mvpPoints ?? 0) pts", norwegian: "Rundens beste · +\(proposal.mvpPoints ?? 0) p"), systemImage: "star.fill")
-                    .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-            }
-            if proposal.registrationDeadline != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ATHLTHLocalization.choose(english: "Sign-up: ", norwegian: "Påmelding: ") + proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
-                    Text(ATHLTHLocalization.choose(english: "Team ready: ", norwegian: "Lag klart: ") + proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
-                    Text("Start: " + proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
-                    Text((proposal.selectionMode == "automatic" ? ATHLTHLocalization.choose(english: "Automatic selection", norwegian: "Automatisk uttak") : ATHLTHLocalization.choose(english: "Coach selection", norwegian: "Treneruttak")) + " · " + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
-                    if proposal.scheduleState == "cancelled" { Text("Avlyst").fontWeight(.semibold) }
-                }.font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.opponentClubID }) {
-                HStack {
-                    Button(tr("Decline", "Avslå"), role: .destructive) { Task { await respond(proposal, decision: "declined") } }
-                    Spacer()
-                    Button(tr("Approve", "Godkjenn")) { Task { await respond(proposal, decision: "accepted") } }
-                        .buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
+        VStack(spacing: 0) {
+            ATHLTHClubFixtureCover(
+                kicker: formatTitle(proposal.format),
+                status: statusTitle(proposal.status),
+                left: side(proposal.challengerClubID, proposal.challengerName),
+                right: side(proposal.opponentClubID, proposal.opponentName),
+                title: proposal.title
+            )
+            VStack(spacing: 10) {
+                facts(proposal)
+                if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.opponentClubID }) {
+                    VStack(spacing: 4) {
+                        Button { Task { await respond(proposal, decision: "accepted") } } label: {
+                            ATHLTHClubCapsuleLabel(title: tr("Approve", "Godkjenn"), symbol: "checkmark")
+                        }
+                        .buttonStyle(.plain)
                         .disabled(proposal.startsAt <= Date())
-                }.disabled(saving)
-            }
-            if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.challengerClubID }) {
-                Button(tr("Withdraw proposal", "Trekk forslag"), role: .destructive) {
-                    Task { await respond(proposal, decision: "cancelled") }
-                }.font(.subheadline).disabled(saving)
-            }
-            if proposal.status == "accepted" {
-                NavigationLink {
-                    ATHLTHClubMatchLobbyView(proposal: proposal)
-                } label: {
-                    Label(tr("Lobby and teams", "Lobby og lag"), systemImage: "person.3")
+                        Button(tr("Decline", "Avslå"), role: .destructive) {
+                            Task { await respond(proposal, decision: "declined") }
+                        }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.plain)
-                NavigationLink {
-                    ATHLTHClubSpectatorView(proposal: proposal)
-                } label: {
-                    Label("Live og resultater", systemImage: "dot.radiowaves.left.and.right")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                    }.disabled(saving)
+                }
+                if proposal.status == "pending" && manageable.contains(where: { $0.id == proposal.challengerClubID }) {
+                    Button(tr("Withdraw proposal", "Trekk forslag"), role: .destructive) {
+                        Task { await respond(proposal, decision: "cancelled") }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+                    .disabled(saving)
+                }
+                if proposal.status == "accepted" {
+                    NavigationLink {
+                        ATHLTHClubMatchLobbyView(proposal: proposal)
+                    } label: {
+                        ATHLTHClubCapsuleLabel(title: tr("Lobby and teams", "Lobby og lag"),
+                                               symbol: "person.3.fill")
+                    }.buttonStyle(.plain)
+                    NavigationLink {
+                        ATHLTHClubSpectatorView(proposal: proposal)
+                    } label: {
+                        ATHLTHClubCapsuleLabel(title: tr("Live and results", "Live og resultater"),
+                                               symbol: "dot.radiowaves.left.and.right", style: .soft)
+                    }.buttonStyle(.plain)
+                }
             }
-        }.padding(16).athlthPlanCard()
-    }
-
-    private func teamName(_ name: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: "shield").font(.title2).foregroundStyle(ATHLTHPlanDesign.accentInk)
-            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
-                .multilineTextAlignment(.center)
-        }.frame(maxWidth: .infinity).padding(10)
-            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+            .padding(16)
+        }
+        .athlthPlanCard(radius: 24)
     }
 
     private var createPage: some View {
@@ -3897,137 +3921,39 @@ struct ATHLTHClubRosterView: View {
     @State private var signalRevision = UUID()
     private var isLocked: Bool { locks.contains { $0.club_id == clubID } }
     private var editable: Bool { proposal.lineupCloses > Date() && (schedule?.state ?? proposal.scheduleState) != "cancelled" && !isLocked && canSelect && !loading && !busy }
+    private func side(_ id: UUID, _ name: String) -> ATHLTHClubVersusRow.Side {
+        let club = groups.group(for: id)
+        return .init(name: name, imageURL: club?.imageURL, themeKey: club?.themeKey, readyCount: nil)
+    }
     var body: some View {
-        Form {
-            Section("Konkurranseregler") {
-                Text(ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric))
-                Text(ATHLTHLocalization.choose(english: "\(proposal.teamSize) athletes per team", norwegian: "\(proposal.teamSize) utøvere per lag"))
-                Text(ATHLTHLocalization.choose(english: "At least \(proposal.minimumPlayers) confirmed athletes per team. ", norwegian: "Minst \(proposal.minimumPlayers) bekreftede utøvere per lag. ") + ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
-                    .font(.footnote)
-                Text(ATHLTHLocalization.choose(english: "\(locks.count) of 2 teams have locked their selection", norwegian: "\(locks.count) av 2 lag har låst uttaket")).font(.subheadline)
-            }
-            if proposal.registrationDeadline != nil {
-                Section("Tidslinje") {
-                    LabeledContent("Påmelding", value: proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
-                    LabeledContent("Lag klart", value: proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
-                    LabeledContent("Oppstart", value: proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
-                    TimelineView(.periodic(from: .now, by: 60)) { context in
-                        if context.date < proposal.registrationCloses {
-                            Text(ATHLTHLocalization.choose(english: "Sign-up closes ", norwegian: "Påmelding stenger ") + proposal.registrationCloses.formatted(.relative(presentation: .numeric)))
-                                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                    }
-                    Text(ATHLTHClubSchedulePolicy.stateLabel(schedule?.state ?? proposal.scheduleState ?? "planning"))
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    if let reason = schedule?.reason {
-                        Text(ATHLTHClubSchedulePolicy.reasonLabel(reason)).font(.footnote).foregroundStyle(.secondary)
-                    }
+        ScrollView {
+            VStack(spacing: 14) {
+                ATHLTHClubFixtureCover(
+                    kicker: ATHLTHLocalization.choose(english: "Team selection", norwegian: "Laguttak"),
+                    status: ATHLTHLocalization.choose(english: "\(locks.count) of 2 locked", norwegian: "\(locks.count) av 2 låst"),
+                    left: side(proposal.challengerClubID, proposal.challengerName),
+                    right: side(proposal.opponentClubID, proposal.opponentName),
+                    title: proposal.title,
+                    standsAlone: true
+                )
+                if loading { ProgressView() }
+                if let error { Text(error).font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk) }
+                if let own = rows.first(where: { $0.user_id == session.profile.userID }) {
+                    invitationCard(own)
                 }
-            }
-            if let own = rows.first(where: { $0.user_id == session.profile.userID }) {
-                Section("Din invitasjon") {
-                    Text(status(own.response))
-                    if !locks.contains(where: { $0.club_id == own.club_id }) && proposal.lineupCloses > Date() {
-                        Button("Godta lagplass") { Task { await respond(true) } }.disabled(busy)
-                        Button("Avslå lagplass", role: .destructive) { Task { await respond(false) } }.disabled(busy)
-                    }
+                if !clubs.isEmpty {
+                    availabilityCard
+                    lineupSection
                 }
-            }
-            if !clubs.isEmpty {
-                Section("Tilgjengelighet") {
-                    if let representedClubID, let club = clubs.first(where: { $0.id == representedClubID }) {
-                        Label(ATHLTHLocalization.choose(english: "Representing ", norwegian: "Representerer ") + club.name, systemImage: "shield.checkered")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    }
-                    if clubs.count > 1 {
-                        Text("Du kan bare representere én klubb i hele oppgjøret. Første påmelding låser klubbvalget, også i de andre øvelsene. Livevisningen følger samme klubb.")
-                            .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    ForEach(clubs) { club in
-                        Toggle(isOn: Binding(
-                            get: { availability.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
-                            set: { available in
-                                if available && proposal.selectionMode == "automatic" { autoConsentClub = club.id }
-                                else { Task { await setAvailability(club.id, available: available) } }
-                            }
-                        )) {
-                            Text(ATHLTHLocalization.choose(english: "I want to take part · ", norwegian: "Jeg ønsker å delta · ") + club.name)
-                        }.disabled(busy || loading || proposal.registrationCloses <= Date() || schedule?.state == "cancelled" ||
-                            (representedClubID != nil && representedClubID != club.id) || locks.contains { $0.club_id == club.id })
-                    }
-                    Text(proposal.selectionMode == "automatic"
-                        ? ATHLTHLocalization.choose(english: "At the sign-up deadline you may be selected automatically, also as a reserve before the team deadline. You can withdraw your availability before the sign-up deadline.", norwegian: "Ved påmeldingsfristen kan du bli valgt automatisk, også som reserve før lagfristen. Du kan trekke tilgjengeligheten før påmeldingsfristen.")
-                        : ATHLTHLocalization.choose(english: "The coach selects the team. You must accept any invitation.", norwegian: "Treneren velger laget. Du må godta en eventuell invitasjon."))
-                        .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    ForEach(clubs) { club in
-                        if representedClubID == club.id {
-                            Toggle(isOn: Binding(
-                                get: { reserveConsents.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
-                                set: { value in Task { await updateReserveConsent(club.id, consent: value) } }
-                            )) {
-                                Text(ATHLTHLocalization.choose(english: "I can step in as a reserve · ", norwegian: "Jeg kan tre inn som reserve · ") + club.name)
-                            }.disabled(busy || proposal.startsAt <= Date() || schedule?.state == "cancelled")
-                        }
-                    }
-                    Text("Reservegodkjenning gir treneren lov til å sette deg inn før øvelsesstart. Du må fortsatt godta Arena-reglene.")
-                        .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse")) {
+                    VStack(alignment: .leading, spacing: 10) { competitionSection }
+                        .buttonStyle(.bordered)
                 }
-                Section("Laguttak") {
-                    Picker("Klubb", selection: $clubID) {
-                        Text("Velg klubb").tag(UUID?.none)
-                        ForEach(clubs) { club in Text(club.name).tag(Optional(club.id)) }
-                    }
-                    if let clubID, canSelect {
-                        formation
-                            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                            .listRowBackground(Color.clear)
-                        reserveBench
-                        if isLocked && link == nil && proposal.lineupCloses > Date() && schedule?.state != "cancelled" {
-                            Button("Åpne laguttaket for bytte", systemImage: "lock.open") {
-                                showingReopenConfirmation = true
-                            }.disabled(busy)
-                        }
-                        if canSelect && proposal.startsAt > Date() && schedule?.state != "cancelled" {
-                            Menu {
-                                ForEach(rows.filter { $0.club_id == clubID && $0.response == "accepted" }, id: \.user_id) { row in
-                                    Button {
-                                        Task { await setMatchCaptain(row.user_id) }
-                                    } label: {
-                                        Label(memberName(row.user_id), systemImage: matchCaptain == row.user_id ? "checkmark.circle.fill" : "person")
-                                    }
-                                }
-                            } label: {
-                                Label(matchCaptain.map { ATHLTHLocalization.choose(english: "Captain: ", norwegian: "Kaptein: ") + memberName($0) } ?? ATHLTHLocalization.choose(english: "Choose captain from the team", norwegian: "Velg kaptein fra laget"), systemImage: "c.circle")
-                                    .frame(minHeight: 44)
-                            }.disabled(busy)
-                        }
-                        if editable {
-                            Button("Foreslå lag", systemImage: "sparkles") {
-                                showingSuggestionConfirmation = true
-                            }
-                            Button("Gjenbruk forrige lag", systemImage: "arrow.clockwise") {
-                                showingRepeatConfirmation = true
-                            }
-                        }
-                        Text("Trykk på en spillerplass for å velge eller bytte. Treneren står på sidelinjen og kan selv delta. Kapteinen velges fra bekreftede utøvere.")
-                            .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        Button("Lagre uttak og inviter") { Task { await save(clubID) } }
-                            .disabled(!editable)
-                        Button("Lås godkjent lag") { Task { await lock(clubID) } }
-                            .disabled(!editable || selected.count < proposal.minimumPlayers ||
-                                      Set(rows.filter { $0.club_id == clubID && $0.response == "accepted" }.map(\.user_id)) != selected ||
-                                      !sameSavedFormation)
-                    } else {
-                        Text("Treneren eller en administrator velger laget. Du kan svare på din egen invitasjon over.")
-                            .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
+                rulesCard
             }
-            Section("Konkurranse") {
-                competitionSection
-            }
-            if loading { ProgressView() }
-            if let error { Text(error).foregroundStyle(.secondary) }
+            .padding(16)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle(ATHLTHLocalization.choose(english: "Team and rules", norwegian: "Lag og regler"))
         .navigationBarTitleDisplayMode(.inline)
@@ -4114,6 +4040,193 @@ struct ATHLTHClubRosterView: View {
         .background(ATHLTHPlanDesign.canvas)
         .tint(ATHLTHPlanDesign.accentInk)
         .refreshable { await reload() }
+    }
+    private func invitationCard(_ own: ATHLTHClubRosterRow) -> some View {
+        ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "Your invitation", norwegian: "Din invitasjon")) {
+            Text(status(own.response))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            if !locks.contains(where: { $0.club_id == own.club_id }) && proposal.lineupCloses > Date() {
+                Button { Task { await respond(true) } } label: {
+                    ATHLTHClubCapsuleLabel(title: ATHLTHLocalization.choose(english: "Accept team place", norwegian: "Godta lagplass"),
+                                           symbol: "checkmark")
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                Button(ATHLTHLocalization.choose(english: "Decline team place", norwegian: "Avslå lagplass"),
+                       role: .destructive) { Task { await respond(false) } }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(busy)
+            }
+        }
+    }
+    private var availabilityCard: some View {
+        ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "Availability", norwegian: "Tilgjengelighet")) {
+            if let representedClubID, let club = clubs.first(where: { $0.id == representedClubID }) {
+                Label(ATHLTHLocalization.choose(english: "Representing ", norwegian: "Representerer ") + club.name, systemImage: "shield.checkered")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+            }
+            if clubs.count > 1 {
+                Text("Du kan bare representere én klubb i hele oppgjøret. Første påmelding låser klubbvalget, også i de andre øvelsene. Livevisningen følger samme klubb.")
+                    .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            ForEach(clubs) { club in
+                Toggle(isOn: Binding(
+                    get: { availability.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
+                    set: { available in
+                        if available && proposal.selectionMode == "automatic" { autoConsentClub = club.id }
+                        else { Task { await setAvailability(club.id, available: available) } }
+                    }
+                )) {
+                    Text(ATHLTHLocalization.choose(english: "I want to take part · ", norwegian: "Jeg ønsker å delta · ") + club.name)
+                        .font(.subheadline.weight(.semibold))
+                }.disabled(busy || loading || proposal.registrationCloses <= Date() || schedule?.state == "cancelled" ||
+                    (representedClubID != nil && representedClubID != club.id) || locks.contains { $0.club_id == club.id })
+            }
+            Text(proposal.selectionMode == "automatic"
+                ? ATHLTHLocalization.choose(english: "At the sign-up deadline you may be selected automatically, also as a reserve before the team deadline. You can withdraw your availability before the sign-up deadline.", norwegian: "Ved påmeldingsfristen kan du bli valgt automatisk, også som reserve før lagfristen. Du kan trekke tilgjengeligheten før påmeldingsfristen.")
+                : ATHLTHLocalization.choose(english: "The coach selects the team. You must accept any invitation.", norwegian: "Treneren velger laget. Du må godta en eventuell invitasjon."))
+                .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            ForEach(clubs) { club in
+                if representedClubID == club.id {
+                    Toggle(isOn: Binding(
+                        get: { reserveConsents.contains { $0.club_id == club.id && $0.user_id == session.profile.userID } },
+                        set: { value in Task { await updateReserveConsent(club.id, consent: value) } }
+                    )) {
+                        Text(ATHLTHLocalization.choose(english: "I can step in as a reserve · ", norwegian: "Jeg kan tre inn som reserve · ") + club.name)
+                            .font(.subheadline.weight(.semibold))
+                    }.disabled(busy || proposal.startsAt <= Date() || schedule?.state == "cancelled")
+                }
+            }
+            Text("Reservegodkjenning gir treneren lov til å sette deg inn før øvelsesstart. Du må fortsatt godta Arena-reglene.")
+                .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+    }
+    @ViewBuilder private var lineupSection: some View {
+        if clubs.count > 1 {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Team for", norwegian: "Lag for"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                Picker("Klubb", selection: $clubID) {
+                    Text("Velg klubb").tag(UUID?.none)
+                    ForEach(clubs) { club in Text(club.name).tag(Optional(club.id)) }
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            .athlthPlanCard(radius: 20)
+        }
+        if let clubID, canSelect {
+            formation
+            reserveBench
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .athlthPlanCard(radius: 24)
+            lineupActions(clubID)
+        } else {
+            Text("Treneren eller en administrator velger laget. Du kan svare på din egen invitasjon over.")
+                .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    @ViewBuilder private func lineupActions(_ clubID: UUID) -> some View {
+        VStack(spacing: 10) {
+            Button { Task { await save(clubID) } } label: {
+                ATHLTHClubCapsuleLabel(title: ATHLTHLocalization.choose(english: "Save team and invite", norwegian: "Lagre uttak og inviter"),
+                                       symbol: "paperplane.fill")
+            }
+            .buttonStyle(.plain)
+            .disabled(!editable)
+            Button { Task { await lock(clubID) } } label: {
+                ATHLTHClubCapsuleLabel(title: ATHLTHLocalization.choose(english: "Lock approved team", norwegian: "Lås godkjent lag"),
+                                       symbol: "lock.fill", style: .soft)
+            }
+            .buttonStyle(.plain)
+            .disabled(!editable || selected.count < proposal.minimumPlayers ||
+                      Set(rows.filter { $0.club_id == clubID && $0.response == "accepted" }.map(\.user_id)) != selected ||
+                      !sameSavedFormation)
+            if isLocked && link == nil && proposal.lineupCloses > Date() && schedule?.state != "cancelled" {
+                Button { showingReopenConfirmation = true } label: {
+                    ATHLTHClubCapsuleLabel(title: ATHLTHLocalization.choose(english: "Open the team for changes", norwegian: "Åpne laguttaket for bytte"),
+                                           symbol: "lock.open", style: .soft)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+            }
+            if canSelect && proposal.startsAt > Date() && schedule?.state != "cancelled" {
+                Menu {
+                    ForEach(rows.filter { $0.club_id == clubID && $0.response == "accepted" }, id: \.user_id) { row in
+                        Button {
+                            Task { await setMatchCaptain(row.user_id) }
+                        } label: {
+                            Label(memberName(row.user_id), systemImage: matchCaptain == row.user_id ? "checkmark.circle.fill" : "person")
+                        }
+                    }
+                } label: {
+                    ATHLTHClubCapsuleLabel(title: matchCaptain.map { ATHLTHLocalization.choose(english: "Captain: ", norwegian: "Kaptein: ") + memberName($0) }
+                                           ?? ATHLTHLocalization.choose(english: "Choose captain from the team", norwegian: "Velg kaptein fra laget"),
+                                           symbol: "c.circle", style: .soft)
+                }.disabled(busy)
+            }
+            if editable {
+                Button { showingSuggestionConfirmation = true } label: {
+                    ATHLTHClubCapsuleLabel(title: ATHLTHLocalization.choose(english: "Suggest a team", norwegian: "Foreslå lag"),
+                                           symbol: "sparkles", style: .soft)
+                }.buttonStyle(.plain)
+                Button { showingRepeatConfirmation = true } label: {
+                    ATHLTHClubCapsuleLabel(title: ATHLTHLocalization.choose(english: "Use the previous team", norwegian: "Gjenbruk forrige lag"),
+                                           symbol: "arrow.clockwise", style: .soft)
+                }.buttonStyle(.plain)
+            }
+            Text("Trykk på en spillerplass for å velge eller bytte. Treneren står på sidelinjen og kan selv delta. Kapteinen velges fra bekreftede utøvere.")
+                .font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    private var rulesCard: some View {
+        ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "Rules and deadlines", norwegian: "Regler og frister")) {
+            VStack(spacing: 0) {
+                ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "Scoring", norwegian: "Poeng"),
+                                  value: ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric))
+                Divider()
+                ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "Teams", norwegian: "Lag"),
+                                  value: ATHLTHLocalization.choose(english: "\(proposal.teamSize) per club", norwegian: "\(proposal.teamSize) per klubb"))
+                Divider()
+                ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "At least", norwegian: "Minst"),
+                                  value: ATHLTHLocalization.choose(english: "\(proposal.minimumPlayers) confirmed per team", norwegian: "\(proposal.minimumPlayers) bekreftede per lag"))
+                Divider()
+                ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "Short team", norwegian: "Få deltakere"),
+                                  value: ATHLTHClubSchedulePolicy.label(proposal.shortTeamPolicy))
+                if proposal.registrationDeadline != nil {
+                    Divider()
+                    ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "Sign-up", norwegian: "Påmelding"),
+                                      value: proposal.registrationCloses.formatted(date: .abbreviated, time: .shortened))
+                    Divider()
+                    ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "Team ready", norwegian: "Lag klart"),
+                                      value: proposal.lineupCloses.formatted(date: .abbreviated, time: .shortened))
+                    Divider()
+                    ATHLTHClubFactRow(title: ATHLTHLocalization.choose(english: "Start", norwegian: "Oppstart"),
+                                      value: proposal.startsAt.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+            if proposal.registrationDeadline != nil {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    if context.date < proposal.registrationCloses {
+                        Text(ATHLTHLocalization.choose(english: "Sign-up closes ", norwegian: "Påmelding stenger ") + proposal.registrationCloses.formatted(.relative(presentation: .numeric)))
+                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
+                Text(ATHLTHClubSchedulePolicy.stateLabel(schedule?.state ?? proposal.scheduleState ?? "planning"))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                if let reason = schedule?.reason {
+                    Text(ATHLTHClubSchedulePolicy.reasonLabel(reason)).font(.footnote).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+        }
     }
     private var sameSavedFormation: Bool {
         rows.filter { $0.club_id == clubID }.allSatisfy { row in
@@ -4945,55 +5058,44 @@ struct ATHLTHClubSeasonOverview: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     private var key: String { session.profile.userID.uuidString + "|" + (club?.uuidString ?? "") + "|" + String(year) }
+    private var clubName: String {
+        clubs.first { $0.id == club }?.name ?? ATHLTHLocalization.choose(english: "Choose club", norwegian: "Velg klubb")
+    }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Picker("Klubb", selection: $club) {
-                        Text("Velg klubb").tag(UUID?.none)
-                        ForEach(clubs) { item in Text(item.name).tag(Optional(item.id)) }
-                    }
-                    Spacer()
-                    Picker("Sesong", selection: $year) {
-                        ForEach((2026...max(2026, ClubAgreementRules.season(Date()))).reversed(), id: \.self) { y in
-                            Text(String(y)).tag(y)
-                        }
-                    }
-                }.padding(12).athlthPlanCard()
-                HStack {
-                    stat(ATHLTHLocalization.choose(english: "Wins", norwegian: "Seire"), history.filter { $0.outcome == "win" }.count)
-                    stat(ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort"), history.filter { $0.outcome == "draw" }.count)
-                    stat("Tap", history.filter { $0.outcome == "loss" }.count)
-                }.padding(14).athlthPlanCard()
-                Text("Fullførte klubboppgjør").font(.system(.title2, design: .serif).weight(.semibold))
+                ATHLTHClubHero(
+                    kicker: ATHLTHLocalization.choose(english: "Season overview", norwegian: "Sesongoversikt"),
+                    title: clubName
+                ) {
+                    ATHLTHClubSeasonPickers(clubs: clubs, club: $club, year: $year)
+                }
+                HStack(spacing: 10) {
+                    ATHLTHClubStatTile(value: String(history.filter { $0.outcome == "win" }.count),
+                                       title: ATHLTHLocalization.choose(english: "Wins", norwegian: "Seire"))
+                    ATHLTHClubStatTile(value: String(history.filter { $0.outcome == "draw" }.count),
+                                       title: ATHLTHLocalization.choose(english: "Draws", norwegian: "Uavgjort"))
+                    ATHLTHClubStatTile(value: String(history.filter { $0.outcome == "loss" }.count),
+                                       title: ATHLTHLocalization.choose(english: "Losses", norwegian: "Tap"))
+                }
+                Text(ATHLTHLocalization.choose(english: "Finished club matches", norwegian: "Fullførte klubboppgjør"))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
-                Text("Viser inntil 100 siste godkjente oppgjør i valgt kalenderår. Ingen ufullstendige resultater teller.")
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .padding(.top, 6)
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 else if failed { Button("Kunne ikke hente historikk · Prøv igjen") { Task { await reload() } } }
                 else if history.isEmpty { ContentUnavailableView("Ingen godkjente oppgjør", systemImage: "trophy") }
                 ForEach(history) { item in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(item.title).font(.headline)
-                            Spacer()
-                            Text(item.outcome == "win" ? ATHLTHLocalization.choose(english: "Win", norwegian: "Seier") : item.outcome == "loss" ? "Tap" : ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort"))
-                                .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        }
-                        Text(ATHLTHLocalization.choose(english: "Against ", norwegian: "Mot ") + item.opponent).font(.subheadline)
-                        Text(item.own_score.formatted(.number.precision(.fractionLength(0...2))) + " – " +
-                             item.opponent_score.formatted(.number.precision(.fractionLength(0...2))))
-                            .font(.title3.weight(.semibold)).monospacedDigit()
-                        Text(ATHLTHClubScoringRule.label(item.aggregation, metric: item.metric) + " · " +
-                             item.starts_at.formatted(date: .abbreviated, time: .omitted))
-                            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }.foregroundStyle(ATHLTHPlanDesign.ink).padding(14).athlthPlanCard()
+                    result(item)
                 }
+                Text("Viser inntil 100 siste godkjente oppgjør i valgt kalenderår. Ingen ufullstendige resultater teller.")
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .navigationTitle(ATHLTHLocalization.choose(english: "Season overview", norwegian: "Sesongoversikt"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .onAppear { if club == nil { club = clubs.first(where: { $0.id == initialClubID })?.id ?? clubs.first?.id } }
         .onChange(of: session.profile.userID) { _, _ in
             history = []; club = nil
@@ -5001,12 +5103,43 @@ struct ATHLTHClubSeasonOverview: View {
         .task(id: key) { await reload() }
         .refreshable { await reload() }
     }
-    private func stat(_ title: String, _ number: Int) -> some View {
-        VStack(spacing: 4) {
-            Text(String(number)).font(.title.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-            Text(title).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        }.frame(maxWidth: .infinity)
+    private func result(_ item: ATHLTHClubSeasonResult) -> some View {
+        let won = item.outcome == "win"
+        let outcome = won ? ATHLTHLocalization.choose(english: "Win", norwegian: "Seier")
+            : item.outcome == "loss" ? ATHLTHLocalization.choose(english: "Loss", norwegian: "Tap")
+            : ATHLTHLocalization.choose(english: "Draw", norwegian: "Uavgjort")
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(outcome)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(won ? Color.white : ATHLTHPlanDesign.ink)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(won ? CommunityClubTheme.green.leaf : ATHLTHPlanDesign.ink.opacity(0.08), in: Capsule())
+                Spacer(minLength: 6)
+                Text(item.starts_at.formatted(date: .abbreviated, time: .omitted))
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ATHLTHLocalization.choose(english: "Against ", norwegian: "Mot ") + item.opponent)
+                        .font(.system(.title3, design: .serif).weight(.semibold))
+                    Text(item.title).font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                Spacer(minLength: 8)
+                Text(item.own_score.formatted(.number.precision(.fractionLength(0...2))) + " – " +
+                     item.opponent_score.formatted(.number.precision(.fractionLength(0...2))))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .monospacedDigit()
+            }
+            Text(ATHLTHClubScoringRule.label(item.aggregation, metric: item.metric))
+                .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(16)
+        .athlthPlanCard(radius: 24)
+        .accessibilityElement(children: .combine)
     }
     @MainActor private func reload() async {
         let request = key
@@ -5199,65 +5332,100 @@ struct ATHLTHClubPlayerStatisticsView: View {
         groups.groups.filter { groups.isMember(of: $0) || groups.canManage($0) }
     }
     private var key: String { session.profile.userID.uuidString + "|" + (club?.uuidString ?? "") + "|" + String(year) }
+    private var clubName: String {
+        clubs.first { $0.id == club }?.name ?? ATHLTHLocalization.choose(english: "Choose club", norwegian: "Velg klubb")
+    }
+    private var ranked: [ATHLTHClubPlayerStat] {
+        rows.sorted {
+            if $0.total_points != $1.total_points { return $0.total_points > $1.total_points }
+            if $0.approved != $1.approved { return $0.approved > $1.approved }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Picker("Klubb", selection: $club) {
-                        Text("Velg klubb").tag(UUID?.none)
-                        ForEach(clubs) { club in Text(club.name).tag(Optional(club.id)) }
-                    }
-                    Spacer()
-                    Picker("Sesong", selection: $year) {
-                        ForEach((2026...max(2026,ClubAgreementRules.season(Date()))).reversed(), id: \.self) { y in Text(String(y)).tag(y) }
-                    }
-                }.padding(12).athlthPlanCard()
-                Text("Kun fullførte klubbøvelser i valgt sesong. Totalpoeng er duellpoeng med kapteinsbonus, MVP, handicap og eventuelle minuspoeng. Råmålinger summeres ikke som poeng.")
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                ATHLTHClubHero(
+                    kicker: ATHLTHLocalization.choose(english: "Player statistics", norwegian: "Spillerstatistikk"),
+                    title: clubName
+                ) {
+                    ATHLTHClubSeasonPickers(clubs: clubs, club: $club, year: $year)
+                }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 else if failed { Button("Prøv igjen") { Task { await reload() } } }
                 else if rows.isEmpty { ContentUnavailableView("Ingen spillerstatistikk ennå",systemImage: "chart.bar") }
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(row.name).font(.headline)
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(row.total_points.formatted(.number.precision(.fractionLength(0...2))) + " p")
-                                    .font(.title2.weight(.semibold)).monospacedDigit()
-                                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                Text("Totalt").font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }
-                        }
-                        HStack {
-                            stat(ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder"),row.rounds)
-                            stat(ATHLTHLocalization.choose(english: "Approved", norwegian: "Godkjent"),row.approved)
-                            stat(ATHLTHLocalization.choose(english: "Missed", norwegian: "Stryk"),row.missed)
-                        }
-                        HStack {
-                            Label(ATHLTHLocalization.choose(english: "\(row.captain_rounds) rounds as captain", norwegian: "\(row.captain_rounds) kapteinsrunder"),systemImage: "c.circle")
-                            Spacer()
-                            Label(ATHLTHLocalization.choose(english: "\(row.yellow_cards) yellow cards", norwegian: "\(row.yellow_cards) gule kort"),systemImage: "rectangle.fill")
-                        }.font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        if row.mvp_bonus > 0 {
-                            Label(row.mvp_bonus.formatted(.number.precision(.fractionLength(0...2))) + ATHLTHLocalization.choose(english: " bonus points", norwegian: " bonuspoeng"),
-                                  systemImage: "star.fill").font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        }
-                    }.foregroundStyle(ATHLTHPlanDesign.ink).padding(14).athlthPlanCard()
+                ForEach(Array(ranked.enumerated()), id: \.element.id) { index, row in
+                    player(row, rank: index + 1)
                 }
+                Text("Kun fullførte klubbøvelser i valgt sesong. Totalpoeng er duellpoeng med kapteinsbonus, MVP, handicap og eventuelle minuspoeng. Råmålinger summeres ikke som poeng.")
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }.padding(16).frame(maxWidth: 820).frame(maxWidth: .infinity)
         }.background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .navigationTitle(ATHLTHLocalization.choose(english: "Player statistics", norwegian: "Spillerstatistikk")).navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .onAppear { if club == nil { club = clubs.first(where: { $0.id == initialClubID })?.id ?? clubs.first?.id } }
         .onChange(of: session.profile.userID) { _, _ in rows = []; club = nil }
         .task(id: key) { await reload() }.refreshable { await reload() }
     }
+    private func player(_ row: ATHLTHClubPlayerStat, rank: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text("\(rank)")
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(rank <= 3 ? Color.white : ATHLTHPlanDesign.secondaryInk)
+                    .frame(width: 36, height: 36)
+                    .background(rank <= 3 ? CommunityClubTheme.midnight.forest : ATHLTHPlanDesign.ink.opacity(0.06),
+                                in: Circle())
+                Text(row.name)
+                    .font(.system(.headline, design: .serif))
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(row.total_points.formatted(.number.precision(.fractionLength(0...2))))
+                        .font(.system(.title, design: .serif).weight(.semibold)).monospacedDigit()
+                    Text(ATHLTHLocalization.choose(english: "points", norwegian: "poeng"))
+                        .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            HStack {
+                stat(ATHLTHLocalization.choose(english: "Rounds", norwegian: "Runder"),row.rounds)
+                Divider()
+                stat(ATHLTHLocalization.choose(english: "Approved", norwegian: "Godkjent"),row.approved)
+                Divider()
+                stat(ATHLTHLocalization.choose(english: "Missed", norwegian: "Stryk"),row.missed)
+            }
+            if row.captain_rounds > 0 || row.yellow_cards > 0 || row.mvp_bonus > 0 {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { honours(row) }
+                    VStack(alignment: .leading, spacing: 8) { honours(row) }
+                }
+            }
+        }
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(16)
+        .athlthPlanCard(radius: 24)
+    }
+    @ViewBuilder private func honours(_ row: ATHLTHClubPlayerStat) -> some View {
+        if row.captain_rounds > 0 {
+            ATHLTHClubRuleChip(text: ATHLTHLocalization.choose(english: "Captain \(row.captain_rounds)×", norwegian: "Kaptein \(row.captain_rounds)×"),
+                               symbol: "c.circle.fill")
+        }
+        if row.yellow_cards > 0 {
+            ATHLTHClubRuleChip(text: ATHLTHLocalization.choose(english: "\(row.yellow_cards) yellow cards", norwegian: "\(row.yellow_cards) gule kort"),
+                               symbol: "rectangle.portrait.fill")
+        }
+        if row.mvp_bonus > 0 {
+            ATHLTHClubRuleChip(text: row.mvp_bonus.formatted(.number.precision(.fractionLength(0...2)))
+                               + ATHLTHLocalization.choose(english: " bonus points", norwegian: " bonuspoeng"),
+                               symbol: "star.fill")
+        }
+    }
     private func stat(_ title: String, _ number: Int) -> some View {
-        VStack(spacing: 4) {
-            Text(String(number)).font(.title3.weight(.semibold)).monospacedDigit()
+        VStack(spacing: 2) {
+            Text(String(number)).font(.system(.title3, design: .serif).weight(.semibold)).monospacedDigit()
             Text(title).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }.frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
     @MainActor private func reload() async {
         let request = key

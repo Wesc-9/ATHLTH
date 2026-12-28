@@ -25,10 +25,58 @@ enum ATHLTHClubMatchText {
         if hours > 0 { return "\(hours) \(hour) \(minutes) min" }
         return "\(max(minutes, 1)) min"
     }
+
+    /// Points and counts as numbers, measured times as «12:05».
+    static func score(_ value: Double, in proposal: ATHLTHClubMatchProposal) -> String {
+        if proposal.aggregation != "points", proposal.metric == "time" {
+            return Duration.seconds(value.rounded()).formatted(.time(pattern: .minuteSecond))
+        }
+        return value.formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    static func verdict(_ score: ATHLTHClubMatchScore, in proposal: ATHLTHClubMatchProposal) -> String {
+        if score.winner == "draw" {
+            return ATHLTHLocalization.choose(english: "A draw", norwegian: "Uavgjort")
+        }
+        let name = score.winner == "home" ? proposal.challengerName : proposal.opponentName
+        return ATHLTHLocalization.choose(english: "\(name) won", norwegian: "\(name) vant")
+    }
+}
+
+/// The part of the official result the cards need.
+struct ATHLTHClubMatchScore: Decodable, Equatable {
+    let state: String
+    let homeScore: Double?
+    let awayScore: Double?
+    let winner: String?
+
+    enum CodingKeys: String, CodingKey {
+        case state, winner
+        case homeScore = "home_score"
+        case awayScore = "away_score"
+    }
+
+    var isFinal: Bool { state == "completed" && homeScore != nil && awayScore != nil }
+    /// The match is over but the result is still being approved.
+    var isPending: Bool { state == "progress" || state == "incomplete" }
+
+    private struct Params: Encodable { let p_match: UUID }
+
+    static func load(_ matchID: UUID) async throws -> ATHLTHClubMatchScore {
+        try await SupabaseEnvironment.client
+            .rpc("arena_club_match_result", params: Params(p_match: matchID))
+            .execute()
+            .value
+    }
+}
+
+extension ATHLTHClubMatchProposal {
+    var isOver: Bool { scheduleState == "completed" || endsAt <= Date() }
 }
 
 struct ATHLTHClubCountdownPill: View {
     let proposal: ATHLTHClubMatchProposal
+    var finished = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -42,6 +90,9 @@ struct ATHLTHClubCountdownPill: View {
     }
 
     private func label(_ now: Date) -> String {
+        if finished || proposal.isOver {
+            return ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig")
+        }
         if proposal.registrationCloses > now {
             return ATHLTHLocalization.choose(english: "Sign-up closes in ", norwegian: "Påmeldingen stenger om ")
                 + ATHLTHClubMatchText.remaining(until: proposal.registrationCloses, from: now)
@@ -50,12 +101,9 @@ struct ATHLTHClubCountdownPill: View {
             return ATHLTHLocalization.choose(english: "Starts in ", norwegian: "Starter om ")
                 + ATHLTHClubMatchText.remaining(until: proposal.startsAt, from: now)
         }
-        if proposal.endsAt > now {
-            return ATHLTHLocalization.choose(english: "Live · ", norwegian: "Pågår · ")
-                + ATHLTHClubMatchText.remaining(until: proposal.endsAt, from: now)
-                + ATHLTHLocalization.choose(english: " left", norwegian: " igjen")
-        }
-        return ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig")
+        return ATHLTHLocalization.choose(english: "Live · ", norwegian: "Pågår · ")
+            + ATHLTHClubMatchText.remaining(until: proposal.endsAt, from: now)
+            + ATHLTHLocalization.choose(english: " left", norwegian: " igjen")
     }
 }
 
@@ -69,13 +117,19 @@ struct ATHLTHClubVersusRow: View {
 
     let left: Side
     let right: Side
+    /// The final score, in place of «mot».
+    var score: String? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             column(left)
-            Text(ATHLTHLocalization.choose(english: "vs", norwegian: "mot"))
+            Text(score ?? ATHLTHLocalization.choose(english: "vs", norwegian: "mot"))
                 .font(.system(.title, design: .serif).weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(CommunityClubTheme.midnight.highlight)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .layoutPriority(score == nil ? 0 : 1)
                 .padding(.top, 18)
             column(right)
         }
@@ -146,6 +200,8 @@ struct ATHLTHClubMatchSpotlight: View {
     private struct Item: Identifiable {
         let proposal: ATHLTHClubMatchProposal
         let lobby: ATHLTHClubLobby?
+        /// Set when the match is over.
+        let score: ATHLTHClubMatchScore?
         var id: UUID { proposal.id }
     }
 
@@ -158,7 +214,11 @@ struct ATHLTHClubMatchSpotlight: View {
                             NavigationLink {
                                 ATHLTHClubMatchLobbyView(proposal: item.proposal)
                             } label: {
-                                card(item)
+                                if let score = item.score {
+                                    resultCard(item, score: score)
+                                } else {
+                                    card(item)
+                                }
                             }
                             .buttonStyle(.plain)
                             .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
@@ -256,6 +316,60 @@ struct ATHLTHClubMatchSpotlight: View {
         .contentShape(.rect(cornerRadius: 28))
     }
 
+    private func resultCard(_ item: Item, score: ATHLTHClubMatchScore) -> some View {
+        let theme = CommunityClubTheme.midnight
+        let proposal = item.proposal
+        let teams = item.lobby?.teams ?? []
+        func side(_ id: UUID, _ name: String) -> ATHLTHClubVersusRow.Side {
+            let team = teams.first { $0.clubID == id }
+            return .init(name: name, imageURL: team?.imageURL, themeKey: team?.themeKey, readyCount: nil)
+        }
+        let line: String? = if let home = score.homeScore, let away = score.awayScore, score.isFinal {
+            ATHLTHClubMatchText.score(home, in: proposal) + " – " + ATHLTHClubMatchText.score(away, in: proposal)
+        } else {
+            nil
+        }
+
+        return VStack(spacing: 16) {
+            HStack {
+                ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Club vs club · result",
+                                                                 norwegian: "Klubb mot klubb · resultat"),
+                                 color: theme.cardSecondaryInk)
+                Spacer(minLength: 6)
+                ATHLTHClubCountdownPill(proposal: proposal, finished: true)
+            }
+            ATHLTHClubVersusRow(left: side(proposal.challengerClubID, proposal.challengerName),
+                                right: side(proposal.opponentClubID, proposal.opponentName),
+                                score: line)
+            Text(score.isFinal
+                 ? ATHLTHClubMatchText.verdict(score, in: proposal)
+                 : ATHLTHLocalization.choose(english: "Waiting for the result", norwegian: "Venter på resultatet"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            Text(proposal.seriesTitle ?? proposal.title)
+                .font(.footnote)
+                .foregroundStyle(theme.cardSecondaryInk)
+                .lineLimit(1)
+            Text(ATHLTHLocalization.choose(english: "See the match", norwegian: "Se kampen"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.forest)
+                .padding(.horizontal, 24)
+                .frame(minHeight: 44)
+                .background(Color.white, in: Capsule())
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(colors: [theme.leaf, theme.forest, theme.forest],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: .rect(cornerRadius: 28)
+        )
+        .shadow(color: theme.forest.opacity(0.22), radius: 14, y: 7)
+        .contentShape(.rect(cornerRadius: 28))
+    }
+
     private func column(_ title: String, _ value: String) -> some View {
         VStack(spacing: 4) {
             ATHLTHClubKicker(text: title, color: .white.opacity(0.55))
@@ -273,24 +387,40 @@ struct ATHLTHClubMatchSpotlight: View {
     private func load() async {
         guard session.signedIn, !clubIDs.isEmpty else { items = []; return }
         let list = clubIDs.map(\.uuidString).joined(separator: ",")
+        // A finished match stays on the page for three days.
+        let shownSince = Date().addingTimeInterval(-3 * 86_400)
         do {
             let proposals: [ATHLTHClubMatchProposal] = try await SupabaseEnvironment.client
                 .from("arena_club_match_proposals")
                 .select(ATHLTHClubMatchProposal.selectionColumns)
                 .or("challenger_club_id.in.(\(list)),opponent_club_id.in.(\(list))")
                 .eq("status", value: "accepted")
-                .gt("ends_at", value: ISO8601DateFormatter().string(from: Date()))
+                .gt("ends_at", value: ISO8601DateFormatter().string(from: shownSince))
                 .order("starts_at", ascending: true)
-                .limit(20)
+                .limit(30)
                 .execute().value
-            var seenSeries: Set<UUID> = []
+            let active = proposals.filter { $0.scheduleState != "cancelled" }
             var loaded: [Item] = []
-            for proposal in proposals where proposal.scheduleState != "cancelled" {
-                // A series shows its next round only.
-                if let series = proposal.seriesID, !seenSeries.insert(series).inserted { continue }
+
+            // Results first, newest on top; one round per series.
+            var seenResults: Set<UUID> = []
+            for proposal in active.reversed() where proposal.isOver {
+                if let series = proposal.seriesID, seenResults.contains(series) { continue }
+                guard let score = try? await ATHLTHClubMatchScore.load(proposal.id),
+                      score.isFinal || score.isPending else { continue }
+                if let series = proposal.seriesID { seenResults.insert(series) }
                 let lobby = try? await ATHLTHClubLobby.load(proposal.id)
-                loaded.append(Item(proposal: proposal, lobby: lobby))
-                if loaded.count == 5 { break }
+                loaded.append(Item(proposal: proposal, lobby: lobby, score: score))
+                if loaded.count == 3 { break }
+            }
+
+            // Then what is coming: a series shows its next round only.
+            var seenUpcoming: Set<UUID> = []
+            for proposal in active where !proposal.isOver {
+                if let series = proposal.seriesID, !seenUpcoming.insert(series).inserted { continue }
+                let lobby = try? await ATHLTHClubLobby.load(proposal.id)
+                loaded.append(Item(proposal: proposal, lobby: lobby, score: nil))
+                if loaded.count == 6 { break }
             }
             guard !Task.isCancelled else { return }
             items = loaded

@@ -3,7 +3,10 @@ import SwiftUI
 
 /// Something in a Club that a member can report to ATHLTH.
 struct ATHLTHContentReportTarget: Identifiable, Equatable {
-    enum Kind: String, Sendable { case club, post, comment, message }
+    enum Kind: String, Sendable {
+        case club, post, comment, message
+        case matchMessage = "match_message"
+    }
     let groupID: UUID
     let kind: Kind
     let contentID: UUID

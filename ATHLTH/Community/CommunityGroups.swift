@@ -7456,9 +7456,8 @@ struct CommunityGroupDetailView: View {
                         )
                             .padding(.top, 70)
                         } else {
-                            ForEach(messages) { message in
-                                messageRow(message)
-                                    .id(message.id)
+                            ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                                chatEntry(message, after: index > 0 ? messages[index - 1].createdAt : nil)
                             }
                         }
                     }
@@ -7490,9 +7489,7 @@ struct CommunityGroupDetailView: View {
                     }
                 }
                 .defaultScrollAnchor(.bottom)
-                .background(
-                    ATHLTHTheme.cardWarm.opacity(0.36)
-                )
+                .background(ATHLTHPlanDesign.canvas)
                 .frame(maxHeight: .infinity)
                 .onChange(
                     of: messages.count
@@ -7604,23 +7601,11 @@ struct CommunityGroupDetailView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(
-                    Color.white.opacity(0.86),
-                    in: RoundedRectangle(
-                        cornerRadius: 18,
-                        style: .continuous
-                    )
-                )
+                .background(ATHLTHPlanDesign.surface,
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay {
-                    RoundedRectangle(
-                        cornerRadius: 18,
-                        style: .continuous
-                    )
-                    .stroke(
-                        clubEmerald
-                            .opacity(0.16),
-                        lineWidth: 1
-                    )
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(ATHLTHPlanDesign.outline, lineWidth: 1)
                 }
                 .frame(maxWidth: .infinity)
                 .disabled(
@@ -7879,33 +7864,30 @@ struct CommunityGroupDetailView: View {
     }
 
     private var events: some View {
-        ATHLTHUnifiedCard {
-            HStack {
+        let canCreate = groups.canCreateGroupContent(currentGroup)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(english: "Club Events", norwegian: "Klubbarrangementer"))
-                        .font(.title3.weight(.bold))
-                    Text(
-                        groups.canCreateGroupContent(
-                            currentGroup
-                        )
-                            ? ATHLTHLocalization.choose(english: "Plan meetups and training sessions with the group.", norwegian: "Planlegg treff og fellestreninger med gruppen.")
-                            : ATHLTHLocalization.choose(english: "Only members allowed by the group settings can create events.", norwegian: "Bare medlemmer med tilgang kan opprette arrangementer.")
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    Text(ATHLTHLocalization.choose(english: "Club events", norwegian: "Klubbarrangementer"))
+                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(canCreate
+                         ? ATHLTHLocalization.choose(english: "Plan meetups and training sessions with the group.", norwegian: "Planlegg treff og fellestreninger med gruppen.")
+                         : ATHLTHLocalization.choose(english: "Only members allowed by the group settings can create events.", norwegian: "Bare medlemmer med tilgang kan opprette arrangementer."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
-
-                Spacer()
-
-                if groups.canCreateGroupContent(
-                    currentGroup
-                ) {
-                    Button {
-                        showingCreateEvent = true
-                    } label: {
+                Spacer(minLength: 4)
+                if canCreate {
+                    Button { showingCreateEvent = true } label: {
                         Image(systemName: "plus")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(clubForest, in: Circle())
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Create event", norwegian: "Opprett arrangement"))
                 }
             }
 
@@ -7913,226 +7895,99 @@ struct CommunityGroupDetailView: View {
                 ContentUnavailableView(
                     ATHLTHLocalization.choose(english: "No group events", norwegian: "Ingen arrangementer"),
                     systemImage: "calendar.badge.plus",
-                    description: Text(
-                        groups.canCreateGroupContent(
-                            currentGroup
-                        )
-                            ? ATHLTHLocalization.choose(english: "Create the first event for this group.", norwegian: "Opprett det første arrangementet i gruppen.")
-                            : ATHLTHLocalization.choose(english: "No events have been scheduled yet.", norwegian: "Ingen arrangementer er planlagt ennå.")
-                    )
+                    description: Text(canCreate
+                        ? ATHLTHLocalization.choose(english: "Create the first event for this group.", norwegian: "Opprett det første arrangementet i gruppen.")
+                        : ATHLTHLocalization.choose(english: "No events have been scheduled yet.", norwegian: "Ingen arrangementer er planlagt ennå."))
                 )
                 .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
+                .athlthPlanCard(radius: 24)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(
-                        visibleGroupEvents
-                    ) { event in
-                        NavigationLink {
-                            CommunityGroupEventDetailView(
-                                group: currentGroup,
-                                event: event
-                            )
-                        } label: {
-                            VStack(
-                                alignment: .leading,
-                                spacing: 10
-                            ) {
-                                if let imageURL =
-                                    event.imageURL,
-                                   !imageURL.isEmpty {
-                                    communityContentCover(
-                                        imageURL,
-                                        height: 140
-                                    )
-                                }
-
-                                HStack(spacing: 12) {
-                                    Image(
-                                        systemName:
-                                            eventIcon(
-                                                event
-                                                    .activityType
-                                            )
-                                    )
-                                    .foregroundStyle(ATHLTHTheme.recoveryBlue)
-                                    .frame(
-                                        width: 38,
-                                        height: 38
-                                    )
-                                    .background(
-                                        ATHLTHTheme.recoveryBlue
-                                            .opacity(0.08),
-                                        in:
-                                            RoundedRectangle(
-                                                cornerRadius:
-                                                    12
-                                            )
-                                    )
-
-                                    VStack(
-                                        alignment: .leading,
-                                        spacing: 2
-                                    ) {
-                                        HStack(spacing: 7) {
-                                            Text(event.title)
-                                                .font(
-                                                    .subheadline
-                                                        .weight(
-                                                            .semibold
-                                                        )
-                                                )
-
-                                            Text(
-                                                event
-                                                    .resolvedStatus
-                                                    .title
-                                            )
-                                            .font(
-                                                .system(
-                                                    size: 10,
-                                                    weight:
-                                                        .bold
-                                                )
-                                            ).minimumScaleFactor(0.8)
-                                            .foregroundStyle(
-                                                groupContentStatusColor(
-                                                    event
-                                                        .resolvedStatus
-                                                )
-                                            )
-                                            .padding(
-                                                .horizontal,
-                                                6
-                                            )
-                                            .padding(
-                                                .vertical,
-                                                3
-                                            )
-                                            .background(
-                                                groupContentStatusColor(
-                                                    event
-                                                        .resolvedStatus
-                                                )
-                                                .opacity(
-                                                    0.10
-                                                ),
-                                                in: Capsule()
-                                            )
-                                        }
-
-                                        Text(
-                                            eventDetailText(
-                                                event
-                                            )
-                                        )
-                                        .font(.caption)
-                                        .foregroundStyle(
-                                            .secondary
-                                        )
-
-                                        if let configuration =
-                                            event
-                                                .activityConfiguration {
-                                            Text(
-                                                configuration
-                                                    .compactSummary
-                                            )
-                                            .font(
-                                                .caption
-                                                    .weight(
-                                                        .semibold
-                                                    )
-                                            )
-                                            .foregroundStyle(
-                                                clubForest
-                                            )
-                                            .lineLimit(2)
-                                        }
-
-                                        if !event.summary.isEmpty {
-                                            Text(
-                                                event.summary
-                                            )
-                                            .font(.caption)
-                                            .foregroundStyle(
-                                                .secondary
-                                            )
-                                            .lineLimit(2)
-                                        }
-                                    }
-
-                                    Spacer()
-
-                                    Image(
-                                        systemName:
-                                            "chevron.right"
-                                    )
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(
-                                        .tertiary
-                                    )
-                                }
-
-                                let going =
-                                    groups
-                                        .eventRSVPCount(
-                                            eventID:
-                                                event.id,
-                                            status:
-                                                "going"
-                                        )
-                                let waitlist =
-                                    groups
-                                        .eventRSVPCount(
-                                            eventID:
-                                                event.id,
-                                            status:
-                                                "waitlist"
-                                        )
-
-                                if going > 0 ||
-                                    waitlist > 0 ||
-                                    event.capacity != nil {
-                                    HStack(spacing: 8) {
-                                        Label(
-                                            event.capacity.map {
-                                                "\(going)/\($0) going"
-                                            } ??
-                                            ATHLTHLocalization.choose(english: "\(going) going", norwegian: "\(going) kommer"),
-                                            systemImage:
-                                                "person.2.fill"
-                                        )
-
-                                        if waitlist > 0 {
-                                            Text(
-                                                ATHLTHLocalization.format(
-                                                english: "· %d waitlisted",
-                                                norwegian: "· %d på venteliste",
-                                                waitlist
-                                            )
-                                            )
-                                        }
-                                    }
-                                    .font(.caption2)
-                                    .foregroundStyle(
-                                        .secondary
-                                    )
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 10)
-                        }
-                        .buttonStyle(.plain)
-
-                        if event.id !=
-                            visibleGroupEvents.last?.id {
-                            Divider()
-                        }
+                ForEach(visibleGroupEvents) { event in
+                    NavigationLink {
+                        CommunityGroupEventDetailView(group: currentGroup, event: event)
+                    } label: {
+                        clubEventCard(event)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.top, 8)
             }
         }
+    }
+
+    private func clubEventCard(_ event: CommunityGroupEventRecord) -> some View {
+        let day = event.nextOccurrenceStart(relativeTo: Date()) ?? event.startsAt
+        let going = groups.eventRSVPCount(eventID: event.id, status: "going")
+        let waitlist = groups.eventRSVPCount(eventID: event.id, status: "waitlist")
+        return VStack(alignment: .leading, spacing: 0) {
+            if let imageURL = event.imageURL, !imageURL.isEmpty {
+                communityContentCover(imageURL, height: 150)
+                    .padding([.top, .horizontal], 8)
+            }
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 0) {
+                    Text(day.formatted(.dateTime.month(.abbreviated)).uppercased())
+                        .font(.caption2.weight(.bold))
+                    Text(day.formatted(.dateTime.day()))
+                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 62)
+                .background(currentGroup.clubTheme.gradient, in: .rect(cornerRadius: 16))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(event.title)
+                        .font(.system(.headline, design: .serif))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Label(eventDetailText(event), systemImage: eventIcon(event.activityType))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if let configuration = event.activityConfiguration {
+                        Text(configuration.compactSummary)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .lineLimit(2)
+                    }
+                    if !event.summary.isEmpty {
+                        Text(event.summary)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .lineLimit(2)
+                    }
+                    HStack(spacing: 8) {
+                        Text(event.resolvedStatus.title)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(groupContentStatusColor(event.resolvedStatus))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(groupContentStatusColor(event.resolvedStatus).opacity(0.10), in: Capsule())
+                        if going > 0 || event.capacity != nil {
+                            Label(event.capacity.map {
+                                ATHLTHLocalization.choose(english: "\(going)/\($0) going", norwegian: "\(going)/\($0) kommer")
+                            } ?? ATHLTHLocalization.choose(english: "\(going) going", norwegian: "\(going) kommer"),
+                                  systemImage: "person.2.fill")
+                        }
+                        if waitlist > 0 {
+                            Text(ATHLTHLocalization.format(english: "· %d waitlisted",
+                                                           norwegian: "· %d på venteliste",
+                                                           waitlist))
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 24)
+        .contentShape(.rect)
     }
 
     private var visibleGroupChallenges:
@@ -8212,7 +8067,7 @@ struct CommunityGroupDetailView: View {
                             )
                         )
                         .font(
-                            .title3.weight(.bold)
+                            .system(.title2, design: .serif).weight(.semibold)
                         )
 
                         Text(
@@ -8488,9 +8343,7 @@ struct CommunityGroupDetailView: View {
                 ) {
                     Text(title)
                         .font(
-                            .headline.weight(
-                                .bold
-                            )
+                            .system(.headline, design: .serif)
                         )
 
                     Text(subtitle)
@@ -8716,6 +8569,30 @@ struct CommunityGroupDetailView: View {
     }
 
 
+    /// A message, with the day above it when a new day starts.
+    @ViewBuilder
+    private func chatEntry(_ message: CommunityGroupMessageRecord, after previous: Date?) -> some View {
+        if previous.map({ !Calendar.current.isDate(message.createdAt, inSameDayAs: $0) }) ?? true {
+            chatDay(message.createdAt)
+        }
+        messageRow(message)
+            .id(message.id)
+    }
+
+    private func chatDay(_ date: Date) -> some View {
+        let calendar = Calendar.current
+        let title = calendar.isDateInToday(date)
+            ? ATHLTHLocalization.choose(english: "Today", norwegian: "I dag")
+            : calendar.isDateInYesterday(date)
+                ? ATHLTHLocalization.choose(english: "Yesterday", norwegian: "I går")
+                : date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return ATHLTHClubKicker(text: title)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(ATHLTHPlanDesign.ink.opacity(0.05), in: Capsule())
+            .frame(maxWidth: .infinity)
+    }
+
     private func messageRow(
         _ message: CommunityGroupMessageRecord
     ) -> some View {
@@ -8746,7 +8623,7 @@ struct CommunityGroupDetailView: View {
             ) {
                 Text(
                     mine
-                        ? "You"
+                        ? ATHLTHLocalization.choose(english: "You", norwegian: "Du")
                         : (
                             profile?.usernameLabel
                                 .isEmpty == false
@@ -8812,7 +8689,7 @@ struct CommunityGroupDetailView: View {
                         .isEmpty {
                         Text(message.body)
                             .font(
-                                .subheadline
+                                .body
                             )
                             .foregroundStyle(
                                 mine
@@ -8828,15 +8705,12 @@ struct CommunityGroupDetailView: View {
                             )
                     }
                 }
-                .padding(
-                    message.imageURL == nil
-                        ? 10
-                        : 6
-                )
+                .padding(.horizontal, message.imageURL == nil ? 14 : 6)
+                .padding(.vertical, message.imageURL == nil ? 10 : 6)
                 .background {
                     if mine {
                         RoundedRectangle(
-                            cornerRadius: 15,
+                            cornerRadius: 20,
                             style: .continuous
                         )
                         .fill(
@@ -8853,17 +8727,17 @@ struct CommunityGroupDetailView: View {
                         )
                     } else {
                         RoundedRectangle(
-                            cornerRadius: 15,
+                            cornerRadius: 20,
                             style: .continuous
                         )
                         .fill(
-                            ATHLTHTheme.card
+                            ATHLTHPlanDesign.surface
                         )
                     }
                 }
                 .overlay {
                     RoundedRectangle(
-                        cornerRadius: 15,
+                        cornerRadius: 20,
                         style: .continuous
                     )
                     .stroke(

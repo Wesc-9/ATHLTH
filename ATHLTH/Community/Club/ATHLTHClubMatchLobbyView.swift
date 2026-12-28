@@ -13,6 +13,7 @@ struct ATHLTHClubMatchLobbyView: View {
     @State private var choosingClub = false
     @State private var confirmingAutomatic: UUID?
     @State private var signalRevision = UUID()
+    @State private var score: ATHLTHClubMatchScore?
 
     private var theme: CommunityClubTheme { .midnight }
     private var teams: [ATHLTHClubLobby.Team] { model.lobby?.teams ?? [] }
@@ -44,6 +45,9 @@ struct ATHLTHClubMatchLobbyView: View {
             VStack(spacing: 14) {
                 header
                 VStack(spacing: 14) {
+                    if let score, score.isFinal || (score.isPending && proposal.isOver) {
+                        resultCard(score)
+                    }
                     facts
                     if model.lobby == nil {
                         if model.failed {
@@ -53,7 +57,13 @@ struct ATHLTHClubMatchLobbyView: View {
                         }
                     } else {
                         ForEach(teams) { team in teamCard(team) }
-                        ForEach(ownTeams) { team in readyCard(team) }
+                        ForEach(ownTeams) { team in
+                            ATHLTHClubTeamChatCard(matchID: proposal.id, team: team,
+                                                   revision: signalRevision)
+                        }
+                        if !proposal.isOver {
+                            ForEach(ownTeams) { team in readyCard(team) }
+                        }
                     }
                     NavigationLink {
                         ATHLTHClubRosterView(proposal: proposal)
@@ -147,7 +157,7 @@ struct ATHLTHClubMatchLobbyView: View {
                 .font(.system(.title, design: .serif).weight(.semibold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
-            ATHLTHClubCountdownPill(proposal: proposal)
+            ATHLTHClubCountdownPill(proposal: proposal, finished: score?.isFinal == true)
         }
         .padding(.horizontal, 20)
         .padding(.top, 58)
@@ -200,6 +210,36 @@ struct ATHLTHClubMatchLobbyView: View {
                 .multilineTextAlignment(.trailing)
         }
         .padding(.vertical, 13)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func resultCard(_ score: ATHLTHClubMatchScore) -> some View {
+        VStack(spacing: 8) {
+            ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Result", norwegian: "Resultat"))
+            if score.isFinal, let home = score.homeScore, let away = score.awayScore {
+                Text(ATHLTHClubMatchText.score(home, in: proposal) + " – "
+                     + ATHLTHClubMatchText.score(away, in: proposal))
+                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(ATHLTHClubMatchText.verdict(score, in: proposal))
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            } else {
+                Text(ATHLTHLocalization.choose(english: "Waiting for the result",
+                                               norwegian: "Venter på resultatet"))
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(ATHLTHLocalization.choose(english: "It shows when all results are approved.",
+                                               norwegian: "Det vises når alle resultater er godkjent."))
+                    .font(.footnote)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .athlthPlanCard(radius: 24)
         .accessibilityElement(children: .combine)
     }
 
@@ -525,6 +565,11 @@ struct ATHLTHClubMatchLobbyView: View {
 
     private func reload() async {
         await model.load(proposal.id)
+        // A result only exists once the match has started.
+        if proposal.startsAt <= Date(),
+           let loaded = try? await ATHLTHClubMatchScore.load(proposal.id) {
+            score = loaded
+        }
     }
 }
 

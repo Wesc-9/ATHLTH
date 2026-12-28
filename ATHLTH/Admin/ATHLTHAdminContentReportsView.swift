@@ -97,6 +97,7 @@ struct ATHLTHAdminContentReportsView: View {
         case "club": ATHLTHLocalization.choose(english: "Club", norwegian: "Klubb")
         case "post": ATHLTHLocalization.choose(english: "Post", norwegian: "Innlegg")
         case "comment": ATHLTHLocalization.choose(english: "Comment", norwegian: "Kommentar")
+        case "match_message": ATHLTHLocalization.choose(english: "Lobby message", norwegian: "Lobbymelding")
         default: ATHLTHLocalization.choose(english: "Message", norwegian: "Melding")
         }
     }

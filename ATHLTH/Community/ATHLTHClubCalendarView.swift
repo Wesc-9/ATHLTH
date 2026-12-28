@@ -68,6 +68,8 @@ struct ATHLTHClubCalendarView: View {
     let onCreateEvent: (Date) -> Void
     let onCreateChallenge: () -> Void
 
+    private var cover: CommunityClubTheme { .midnight }
+
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
@@ -100,12 +102,12 @@ struct ATHLTHClubCalendarView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(tr("Club calendar", "Klubbkalender"))
                             .font(.system(.title2, design: .serif).weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .foregroundStyle(.white)
                         if let first = week.first, let last = week.last {
                             Text(first.formatted(.dateTime.day().month(.abbreviated).locale(locale)) +
                                 " – " + last.formatted(.dateTime.day().month(.abbreviated).year().locale(locale)))
                                 .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .foregroundStyle(cover.cardSecondaryInk)
                         }
                     }
                     Spacer(minLength: 4)
@@ -125,7 +127,7 @@ struct ATHLTHClubCalendarView: View {
                             .font(.caption.weight(.medium))
                             .frame(minHeight: 44)
                     }.buttonStyle(.plain)
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .foregroundStyle(.white)
                         .accessibilityIdentifier("athlth-club-calendar-today")
                     Spacer(minLength: 0)
                     if canCreate {
@@ -141,17 +143,19 @@ struct ATHLTHClubCalendarView: View {
                         } label: {
                             Label(tr("Create", "Opprett"), systemImage: "plus")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(cover.forest)
                                 .padding(.horizontal, 13)
                                 .frame(minHeight: 44)
-                                .background(ATHLTHTheme.primaryAction, in: Capsule())
+                                .background(Color.white, in: Capsule())
                         }.buttonStyle(.plain)
                     }
                 }
-            }.padding(14).athlthPlanCard()
+            }
+            .padding(16)
+            .background(ATHLTHClubCover.gradient, in: .rect(cornerRadius: 28))
 
             Text(selectedDay.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale)))
-                .font(.headline)
+                .font(.system(.title3, design: .serif).weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityIdentifier("athlth-club-calendar-selected-day")
 
@@ -202,9 +206,9 @@ struct ATHLTHClubCalendarView: View {
         } label: {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                .background(.white.opacity(0.14), in: Circle())
         }.buttonStyle(.plain)
             .accessibilityLabel(title)
     }
@@ -224,16 +228,16 @@ struct ATHLTHClubCalendarView: View {
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                 HStack(spacing: 3) {
-                    Circle().fill(hasEvent ? (selected ? Color.white : ATHLTHTheme.primaryAction) : .clear).frame(width: 5, height: 5)
+                    Circle().fill(hasEvent ? (selected ? cover.forest : Color.white) : .clear).frame(width: 5, height: 5)
                     Circle().fill(hasChallenge ? ATHLTHTheme.premiumGold : .clear).frame(width: 5, height: 5)
                 }.accessibilityHidden(true)
             }
-            .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
+            .foregroundStyle(selected ? cover.forest : Color.white)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(selected ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 13))
+            .background(selected ? Color.white : Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
             .overlay {
                 if calendar.isDateInToday(day) && !selected {
-                    RoundedRectangle(cornerRadius: 13).strokeBorder(ATHLTHPlanDesign.accentInk, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.7), lineWidth: 1)
                 }
             }
         }.buttonStyle(.plain)
@@ -254,12 +258,12 @@ struct ATHLTHClubCalendarView: View {
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
                 Image(systemName: "calendar")
                     .font(.caption)
-            }.foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(minWidth: 52, minHeight: 54)
+            }.foregroundStyle(.white)
+                .frame(minWidth: 56, minHeight: 58)
                 .padding(.horizontal, 3)
-                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                .background(ATHLTHClubCover.gradient, in: RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 4) {
-                Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(event.title).font(.system(.headline, design: .serif)).foregroundStyle(ATHLTHPlanDesign.ink)
                 if !event.meetingName.isEmpty {
                     Label(event.meetingName, systemImage: "location").font(.caption)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -276,18 +280,18 @@ struct ATHLTHClubCalendarView: View {
             }
             Spacer(minLength: 2)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard()
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard(radius: 24)
     }
 
     private func challengeRow(_ challenge: CommunityGroupChallengeRecord) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "trophy.fill")
                 .font(.title3)
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 52, height: 52)
-                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(ATHLTHTheme.premiumGold)
+                .frame(width: 58, height: 58)
+                .background(ATHLTHClubCover.gradient, in: RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 4) {
-                Text(challenge.title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(challenge.title).font(.system(.headline, design: .serif)).foregroundStyle(ATHLTHPlanDesign.ink)
                 Text(challenge.challengeKind == "weekly" ? tr("Weekly challenge", "Ukesutfordring") : tr("Challenge", "Utfordring"))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Text(tr("Ends", "Avsluttes") + " " + challenge.endsAt.formatted(date: .abbreviated, time: .shortened))
@@ -295,6 +299,6 @@ struct ATHLTHClubCalendarView: View {
             }
             Spacer(minLength: 2)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard()
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard(radius: 24)
     }
 }
