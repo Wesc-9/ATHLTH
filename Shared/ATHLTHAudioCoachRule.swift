@@ -1719,10 +1719,54 @@ extension WatchAudioCoachConfiguration {
 /// Deterministic sample data for one group's test playback. Never reads
 /// personal HealthKit samples, and cannot claim to be an actual workout recap.
 enum ATHLTHAudioCoachGroupPreview {
+    /// The athlete's own update settings, so examples show the values the
+    /// Coach would actually say first.
+    struct Cadence: Equatable {
+        var distanceMeters: Double? = 1_000
+        var timeSeconds: Int? = nil
+        var countdownSeconds: Int = 10
+
+        /// The example runner's pace, 5:30 per kilometre.
+        static let paceSecondsPerKilometer = 330.0
+
+        /// Distance and time at the first scheduled update.
+        var firstUpdate: (meters: Double, seconds: Double) {
+            let pace = Self.paceSecondsPerKilometer
+            let meters = distanceMeters ?? timeSeconds.map { Double($0) / pace * 1_000 } ?? 1_000
+            return (meters, timeSeconds.map(Double.init) ?? meters / 1_000 * pace)
+        }
+    }
+
+    private static func distancePhrase(_ meters: Double, norwegian: Bool) -> String {
+        let locale = Locale(identifier: norwegian ? "nb_NO" : "en_US")
+        if meters < 1_000 {
+            let value = String(Int(meters.rounded()))
+            return norwegian ? "Distanse \(value) meter" : "Distance \(value) metres"
+        }
+        let value = (meters / 1_000).formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+        if norwegian { return "Distanse \(value) kilometer" }
+        return "Distance \(value) " + (value == "1" ? "kilometer" : "kilometers")
+    }
+
+    private static func timePhrase(_ total: Double, norwegian: Bool) -> String {
+        let value = Int(total.rounded())
+        let minutes = value / 60, seconds = value % 60
+        var parts: [String] = []
+        if minutes > 0 {
+            parts.append("\(minutes) " + (norwegian ? (minutes == 1 ? "minutt" : "minutter")
+                                                    : (minutes == 1 ? "minute" : "minutes")))
+        }
+        if seconds > 0 || minutes == 0 {
+            parts.append("\(seconds) " + (norwegian ? "sekunder" : "seconds"))
+        }
+        return (norwegian ? "Tid " : "Time ") + parts.joined(separator: norwegian ? " og " : " ")
+    }
+
     static func text(
         group: ATHLTHAudioCoachGroup,
         rules: [ATHLTHAudioCoachRule],
-        norwegian: Bool
+        norwegian: Bool,
+        cadence: Cadence = Cadence()
     ) -> String {
         var context = ATHLTHCoachReadoutContext()
         context.stepName = norwegian ? "Intervall 2" : "Interval 2"
@@ -1762,15 +1806,38 @@ enum ATHLTHAudioCoachGroupPreview {
         }
         let messages = groupRules.compactMap { rule in
             var sample = context
-            if rule.trigger == .beforeNextStep || rule.trigger == .beforeEffort {
-                sample.stepRemainingSeconds = Double(rule.validatedInterval)
-                sample.nextExerciseStartSeconds = Double(rule.validatedInterval)
+            var meters = 2_000.0
+            var seconds = 750.0
+            var heartRate = 145.0
+            let value = Double(rule.validatedInterval)
+            let pace = Cadence.paceSecondsPerKilometer
+            switch rule.trigger {
+            case .distance:
+                meters = value
+                seconds = value / 1_000 * pace
+            case .time:
+                seconds = value
+                meters = value / pace * 1_000
+            case .beforeNextStep, .beforeEffort:
+                sample.stepRemainingSeconds = value
+                sample.nextExerciseStartSeconds = value
+            case .nearFinishTime:
+                sample.workoutRemainingSeconds = value
+            case .nearFinishDistance:
+                sample.workoutRemainingMeters = value
+                sample.routeRemainingMeters = value
+            case .heartRateAbove:
+                heartRate = value + 3
+            case .heartRateBelow:
+                heartRate = value - 3
+            default:
+                break
             }
             return rule.phrase(
-                distanceMeters: 2_000,
-                elapsedSeconds: 750,
-                paceSecondsPerKilometer: 330,
-                heartRateBPM: 145,
+                distanceMeters: meters,
+                elapsedSeconds: seconds,
+                paceSecondsPerKilometer: pace,
+                heartRateBPM: heartRate,
                 norwegian: norwegian,
                 maximumHeartRateBPM: 190,
                 context: sample
@@ -1783,10 +1850,14 @@ enum ATHLTHAudioCoachGroupPreview {
         for raw in group.optionIDs {
             let phrase: String?
             switch raw {
-            case "distanceUpdates", "distance":
-                phrase = norwegian ? "Distanse 2 kilometer" : "Distance 2 kilometers"
-            case "timedUpdates", "elapsedTime":
-                phrase = norwegian ? "Tid 12 minutter" : "Time 12 minutes"
+            case "distanceUpdates":
+                phrase = distancePhrase(cadence.distanceMeters ?? 1_000, norwegian: norwegian)
+            case "distance":
+                phrase = distancePhrase(cadence.firstUpdate.meters, norwegian: norwegian)
+            case "timedUpdates":
+                phrase = timePhrase(Double(cadence.timeSeconds ?? 600), norwegian: norwegian)
+            case "elapsedTime":
+                phrase = timePhrase(cadence.firstUpdate.seconds, norwegian: norwegian)
             case "averagePace":
                 phrase = norwegian ? "Gjennomsnittstempo 5 minutter og 30 sekunder per kilometer"
                                    : "Average pace 5 minutes 30 seconds per kilometer"
@@ -1817,7 +1888,9 @@ enum ATHLTHAudioCoachGroupPreview {
             case "remainingStepDistance":
                 phrase = norwegian ? "200 meter igjen av draget" : "200 metres remaining in the effort"
             case "intervalRecoveryCountdown", "scopedCountdowns":
-                phrase = norwegian ? "Neste del om 3, 2, 1" : "Next step in 3, 2, 1"
+                let start = max(cadence.countdownSeconds, 3)
+                let count = "\(start), \(start - 1), \(start - 2) …"
+                phrase = norwegian ? "Neste del om \(count)" : "Next step in \(count)"
             case "contextual":
                 phrase = norwegian ? "Motbakke foran. Finn en jevn rytme." : "Uphill ahead. Find a steady rhythm."
             default:

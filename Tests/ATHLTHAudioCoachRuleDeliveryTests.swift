@@ -1091,6 +1091,20 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
         XCTAssertFalse(message.contains("Vanlig status"))
     }
 
+    func testGroupPreviewFollowsTheChosenUpdateIntervals() {
+        func example(_ option: String, _ cadence: ATHLTHAudioCoachGroupPreview.Cadence) -> String {
+            ATHLTHAudioCoachGroupPreview.text(
+                group: ATHLTHAudioCoachGroup(name: "Preview", optionIDs: [option]),
+                rules: [], norwegian: true, cadence: cadence
+            )
+        }
+        let timed = ATHLTHAudioCoachGroupPreview.Cadence(distanceMeters: nil, timeSeconds: 600)
+        XCTAssertEqual(example("elapsedTime", timed), "Tid 10 minutter")
+        let byDistance = ATHLTHAudioCoachGroupPreview.Cadence(distanceMeters: 1_000, timeSeconds: nil)
+        XCTAssertEqual(example("distanceUpdates", byDistance), "Distanse 1 kilometer")
+        XCTAssertEqual(example("elapsedTime", byDistance), "Tid 5 minutter og 30 sekunder")
+    }
+
     func testGroupPreviewUsesExampleDataNotHealthKitWorkout() {
         let rule = ATHLTHAudioCoachRule(
             trigger: .stepStart, metric: .nextExercise, interval: 1

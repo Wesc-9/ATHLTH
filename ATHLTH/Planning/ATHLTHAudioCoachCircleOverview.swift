@@ -34,6 +34,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
     private struct PreviewKey: Equatable {
         let rules: [ATHLTHAudioCoachRule]
         let norwegian: Bool
+        let cadence: ATHLTHAudioCoachGroupPreview.Cadence
     }
     @State private var previewMemo = ATHLTHProjectionMemo<PreviewKey, [String: String]>()
 
@@ -48,12 +49,20 @@ struct ATHLTHAudioCoachCircleOverview: View {
         }
     }
 
+    private var previewCadence: ATHLTHAudioCoachGroupPreview.Cadence {
+        .init(
+            distanceMeters: draft.distanceTriggerEnabled ? draft.distanceIntervalKilometers * 1_000 : nil,
+            timeSeconds: draft.timeTriggerEnabled ? draft.timeIntervalSeconds : nil,
+            countdownSeconds: draft.smartPrompts.intervalCountdownToRecoverySeconds ?? 10
+        )
+    }
+
     private func sampleKey(_ rule: ATHLTHAudioCoachRule, _ metric: ATHLTHAudioCoachRule.Metric) -> String {
         rule.id.uuidString + ":" + metric.rawValue
     }
 
     private var sampleMessages: [String: String] {
-        let key = PreviewKey(rules: draft.customRules, norwegian: previewNorwegian)
+        let key = PreviewKey(rules: draft.customRules, norwegian: previewNorwegian, cadence: previewCadence)
         return previewMemo.value(for: key) {
             var result: [String: String] = [:]
             for rule in key.rules {
@@ -63,14 +72,14 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     copy.additionalMetrics = nil
                     result[sampleKey(rule, metric)] = ATHLTHAudioCoachGroupPreview.text(
                         group: ATHLTHAudioCoachGroup(name: metric.title, ruleIDs: [copy.id]),
-                        rules: [copy], norwegian: key.norwegian
+                        rules: [copy], norwegian: key.norwegian, cadence: key.cadence
                     )
                 }
             }
             for option in ATHLTHAudioCoachOption.allCases {
                 result["option:" + option.rawValue] = ATHLTHAudioCoachGroupPreview.text(
                     group: ATHLTHAudioCoachGroup(name: option.title, optionIDs: [option.rawValue]),
-                    rules: [], norwegian: key.norwegian
+                    rules: [], norwegian: key.norwegian, cadence: key.cadence
                 )
             }
             return result
@@ -258,7 +267,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(ink)
+                .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                 .background(highlightGold, in: RoundedRectangle(cornerRadius: 18))
                 .accessibilityIdentifier("athlth-coach-add-group")
 
@@ -665,7 +674,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
             )
         }
         let text = ATHLTHAudioCoachGroupPreview.text(
-            group: group, rules: rules ?? draft.customRules, norwegian: norwegian
+            group: group, rules: rules ?? draft.customRules, norwegian: norwegian, cadence: previewCadence
         )
         ATHLTHAudioCoachPreviewSpeaker.shared.speak(
             language: draft.language,
