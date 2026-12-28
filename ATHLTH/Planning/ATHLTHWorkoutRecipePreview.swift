@@ -424,9 +424,12 @@ enum ATHLTHSimpleWorkoutOutline {
                 ATHLTHWorkoutStepCopy.duration($0)
             } ?? work.block.targetText ?? (
                 (work.block.kind == .run || work.block.kind == .rest)
-                    ? ATHLTHLocalization.choose(
-                        english: "Manual next", norwegian: "Fortsett manuelt"
-                    ) : ""
+                    ? (work.block.kind == .rest
+                        ? ATHLTHLocalization.choose(
+                            english: "Until you continue", norwegian: "Til du går videre")
+                        : ATHLTHLocalization.choose(
+                            english: "You decide how long", norwegian: "Du bestemmer lengden"))
+                    : ""
             )
             let recoveryText = recovery?.block.durationSeconds.map {
                 ATHLTHWorkoutStepCopy.duration($0)
