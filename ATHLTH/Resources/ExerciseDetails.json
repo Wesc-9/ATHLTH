@@ -6532,5 +6532,5428 @@
         "Choose a load light enough to control the lowering phase."
       ]
     }
+  },
+  "air-bike": {
+    "summary": "Kondisjon på luftsykkel der armer og bein jobber samtidig.",
+    "instructions": [
+      "Sett deg på sykkelen, ta tak i de bevegelige håndtakene og stram kjernen.",
+      "Tråkk mens du skyver og trekker med armene.",
+      "Hold jevn kraft gjennom hele intervallet."
+    ],
+    "tips": [
+      "Motstanden øker med farten, så ikke start for hardt."
+    ]
+  },
+  "battle-rope-double-slam": {
+    "summary": "Eksplosive slag der begge tauene kastes i gulvet samtidig.",
+    "instructions": [
+      "Hold en tauende i hver hånd og stå med litt slakk i tauene.",
+      "Sving armene opp mens du strekker hoften.",
+      "Slå begge tauene hardt ned og ta imot i lett knebøy."
+    ],
+    "tips": [
+      "Bruk hele kroppen, ikke bare armene."
+    ]
+  },
+  "battle-ropes": {
+    "summary": "Intervalltrening med bølger i tunge tau.",
+    "instructions": [
+      "Ta en tauende i hver hånd og gå bakover til tauene har passe slakk.",
+      "Gå ned i lett knebøy med føttene i skulderbredde.",
+      "Slå armene vekselvis opp og ned så bølgene går helt ut."
+    ],
+    "tips": [
+      "Hold brystet oppe og pust jevnt."
+    ]
+  },
+  "cycling": {
+    "summary": "Utholdenhetstrening på sykkel.",
+    "instructions": [
+      "Juster setet så kneet er litt bøyd nederst i tråkket.",
+      "Hold styret avslappet med lett bøyde albuer.",
+      "Tråkk jevnt med fotballen over pedalen."
+    ],
+    "tips": [
+      "Start rolig og øk gradvis."
+    ]
+  },
+  "elliptical-trainer": {
+    "summary": "Skånsom kondisjon på ellipsemaskin.",
+    "instructions": [
+      "Hold i det faste håndtaket mens du går på pedalene.",
+      "Ta de bevegelige håndtakene og start rolig forover.",
+      "Hold hele foten på pedalen og stå oppreist."
+    ],
+    "tips": [
+      "Øk motstanden før du øker farten."
+    ]
+  },
+  "heel-flicks": {
+    "summary": "Løpsdrill der hælen sparkes opp mot setet.",
+    "instructions": [
+      "Stå rett med armene bøyd som ved løping.",
+      "Jogg lett på stedet.",
+      "Spark hælene vekselvis opp mot setet uten å føre kneet frem."
+    ],
+    "tips": [
+      "Hold raske og lette steg."
+    ]
+  },
+  "high-knees": {
+    "summary": "Løpsdrill med høye kneløft i raskt tempo.",
+    "instructions": [
+      "Stå med føttene i hoftebredde.",
+      "Driv ett kne opp mot brystet og motsatt arm frem.",
+      "Bytt raskt bein og fortsett i jevn rytme."
+    ],
+    "tips": [
+      "Land på forfoten og hold overkroppen rett."
+    ]
+  },
+  "incline-treadmill-walk": {
+    "summary": "Gange på tredemølle med stigning.",
+    "instructions": [
+      "Start båndet i rolig gangfart og gå på.",
+      "Øk stigningen til ønsket nivå.",
+      "Gå med lange, rolige steg og stå oppreist."
+    ],
+    "tips": [
+      "Unngå å henge i rekkverket."
+    ]
+  },
+  "jump-rope": {
+    "summary": "Hopping med hoppetau for kondisjon og spenst.",
+    "instructions": [
+      "Hold et håndtak i hver hånd med tauet bak deg.",
+      "Sving tauet over hodet med håndleddene.",
+      "Hopp lavt og land mykt på forfoten."
+    ],
+    "tips": [
+      "Hold albuene tett inntil kroppen."
+    ]
+  },
+  "jumping-jacks": {
+    "summary": "Sprellemann for oppvarming og puls.",
+    "instructions": [
+      "Stå med samlede føtter og armene langs siden.",
+      "Hopp føttene ut mens armene løftes over hodet.",
+      "Hopp tilbake til start og fortsett jevnt."
+    ],
+    "tips": [
+      "Land mykt med lett bøyde knær."
+    ]
+  },
+  "running": {
+    "summary": "Løping i jevnt tempo ute.",
+    "instructions": [
+      "Start med rolig jogg og øk gradvis til planlagt fart.",
+      "Sett foten ned under hoften med kort, stille bakkekontakt.",
+      "Løp oppreist med avslappede skuldre og armer som svinger frem og tilbake."
+    ],
+    "tips": [
+      "Hold igjen i starten så du har krefter til slutten."
+    ]
+  },
+  "stair-climber": {
+    "summary": "Kondisjon på trappemaskin.",
+    "instructions": [
+      "Gå på nederste trinn med lav hastighet og hold lett i rekkverket.",
+      "Ta ett trinn om gangen med hele foten.",
+      "Stå oppreist med brystet frem."
+    ],
+    "tips": [
+      "Ikke len vekten på armene."
+    ]
+  },
+  "stationary-bike": {
+    "summary": "Sykling på ergometersykkel.",
+    "instructions": [
+      "Still setet så kneet er litt bøyd nederst.",
+      "Sett deg med rett rygg og avslappet grep.",
+      "Tråkk jevnt med passe motstand."
+    ],
+    "tips": [
+      "Ha nok motstand til at du ikke spretter i setet."
+    ]
+  },
+  "treadmill-running": {
+    "summary": "Løping på tredemølle.",
+    "instructions": [
+      "Stå på siderammene, start båndet i gangfart og gå på.",
+      "Øk til løpsfart og land under hoften.",
+      "Løp oppreist midt på båndet."
+    ],
+    "tips": [
+      "Bruk sikkerhetssnoren og senk farten før du går av."
+    ]
+  },
+  "walking": {
+    "summary": "Rask eller rolig gange.",
+    "instructions": [
+      "Stå oppreist med avslappede skuldre.",
+      "Land på hælen, rull over foten og skyv fra med tærne.",
+      "Sving armene naturlig i takt med stegene."
+    ],
+    "tips": [
+      "Øk tempoet gradvis."
+    ]
+  },
+  "box-jump": {
+    "summary": "Eksplosivt hopp opp på en kasse.",
+    "instructions": [
+      "Stå en fotlengde foran en stabil kasse.",
+      "Sving armene bak, gå ned i lett knebøy og hopp opp.",
+      "Land mykt med hele foten og gå rolig ned."
+    ],
+    "tips": [
+      "Velg en høyde du lander trygt på."
+    ]
+  },
+  "jump-squat": {
+    "summary": "Knebøy med hopp.",
+    "instructions": [
+      "Stå med føttene i skulderbredde.",
+      "Gå ned i lett knebøy og hopp eksplosivt opp.",
+      "Land mykt og gå rett ned i neste repetisjon."
+    ],
+    "tips": [
+      "Stopp når hoppene blir tunge og landingen høylytt."
+    ]
+  },
+  "plyo-lunge": {
+    "summary": "Utfall med hopp og beinbytte.",
+    "instructions": [
+      "Start i utfall med ett bein foran.",
+      "Gå dypt ned og hopp eksplosivt opp.",
+      "Bytt bein i luften og land mykt i utfall."
+    ],
+    "tips": [
+      "Hold kneet foran i linje med tærne."
+    ]
+  },
+  "plyo-push-up": {
+    "summary": "Eksplosiv armheving der hendene slipper gulvet.",
+    "instructions": [
+      "Start i armhevingsstilling med rett kropp.",
+      "Senk brystet kontrollert mot gulvet.",
+      "Press så kraftig at hendene letter, og land med bøyde albuer."
+    ],
+    "tips": [
+      "Gjør øvelsen på knærne til du har nok styrke."
+    ]
+  },
+  "clean": {
+    "summary": "Vektløfting der stangen løftes fra gulvet til skuldrene i én bevegelse.",
+    "instructions": [
+      "Stå med stangen over midtfoten og grip rett utenfor knærne.",
+      "Driv fra med beina og strekk hoften kraftig.",
+      "Dra deg under stangen og ta imot den foran på skuldrene."
+    ],
+    "tips": [
+      "Lær teknikken med lett vekt først."
+    ]
+  },
+  "clean-and-jerk": {
+    "summary": "Frivending til skuldrene etterfulgt av støt over hodet.",
+    "instructions": [
+      "Løft stangen fra gulvet til skuldrene og reis deg helt opp.",
+      "Gjør en kort dypp og driv stangen opp med beina.",
+      "Gå under stangen og strek armene før du samler føttene."
+    ],
+    "tips": [
+      "Ta en pust og stram kjernen før hver del."
+    ]
+  },
+  "double-kettlebell-dead-clean": {
+    "summary": "Vending av to kettlebells fra gulvet.",
+    "instructions": [
+      "Sett to kettlebells mellom føttene og ta tak med bøyd hofte.",
+      "Driv fra med bein og hofte.",
+      "Vend kulene til rackposisjon og sett dem kontrollert ned."
+    ],
+    "tips": [
+      "Hold albuene tett inntil kroppen."
+    ]
+  },
+  "double-kettlebell-dead-split-snatch": {
+    "summary": "To kettlebells rykkes fra gulvet og tas imot i splitt.",
+    "instructions": [
+      "Sett kulene mellom føttene og grip godt.",
+      "Trekk dem eksplosivt over hodet i én bevegelse.",
+      "Ta imot i splittstilling og samle føttene."
+    ],
+    "tips": [
+      "Krever god kontroll over hodet, så start lett."
+    ]
+  },
+  "double-kettlebell-split-jerk": {
+    "summary": "Støt med to kettlebells og splitt.",
+    "instructions": [
+      "Vend kulene til skuldrene.",
+      "Gjør en kort dypp og driv dem opp.",
+      "Ta imot med strake armer i splitt og samle føttene."
+    ],
+    "tips": [
+      "Hold ribbeina nede når armene er over hodet."
+    ]
+  },
+  "double-kettlebell-swing-snatch": {
+    "summary": "Rykk med to kettlebells fra sving.",
+    "instructions": [
+      "Stå i skulderbredde med en kule i hver hånd.",
+      "Sving kulene bak mellom beina med hoftebøy.",
+      "Driv hoften frem og før kulene opp til strake armer."
+    ],
+    "tips": [
+      "La hoften gjøre jobben, ikke armene."
+    ]
+  },
+  "dumbbell-clean-and-press": {
+    "summary": "Manualer vendes til skuldrene og presses over hodet.",
+    "instructions": [
+      "Stå i hoftebredde med en manual i hver hånd.",
+      "Senk til under knærne og strekk kraftig så vektene kommer til skuldrene.",
+      "Press vektene over hodet og senk kontrollert."
+    ],
+    "tips": [
+      "Hold manualene nær kroppen i draget."
+    ]
+  },
+  "dumbbell-snatch": {
+    "summary": "Manual rykkes fra gulvet til strak arm med én hånd.",
+    "instructions": [
+      "Sett manualen mellom føttene og ta tak med rett rygg.",
+      "Strekk hofte, knær og ankler eksplosivt.",
+      "Før vekten opp nær kroppen og lås armen over hodet."
+    ],
+    "tips": [
+      "Bytt arm og hold motsatt side like stabil."
+    ]
+  },
+  "hang-clean": {
+    "summary": "Frivending som starter med stangen i hengende posisjon.",
+    "instructions": [
+      "Hold stangen ved lårene med skulderbredt grep.",
+      "Bøy i hoften til stangen er rett over knærne.",
+      "Strekk eksplosivt, trekk deg under og ta imot på skuldrene."
+    ],
+    "tips": [
+      "Hold albuene høye i mottaket."
+    ]
+  },
+  "hang-power-clean": {
+    "summary": "Frivending fra hengende posisjon, tatt imot i halv knebøy.",
+    "instructions": [
+      "Stå med stangen ved lårene.",
+      "Senk til rett over knærne med flat rygg.",
+      "Driv hoften frem og ta imot stangen høyt på skuldrene."
+    ],
+    "tips": [
+      "Land stabilt før du reiser deg."
+    ]
+  },
+  "hang-snatch": {
+    "summary": "Rykk som starter med stangen i hengende posisjon.",
+    "instructions": [
+      "Hold stangen med bredt grep ved lårene.",
+      "Senk til over knærne med skuldrene foran stangen.",
+      "Strekk kraftig og ta imot stangen på strake armer over hodet."
+    ],
+    "tips": [
+      "Øv med kost eller tom stang først."
+    ]
+  },
+  "kettlebell-swing-clean": {
+    "summary": "Vending av kettlebell fra sving.",
+    "instructions": [
+      "Stå i skulderbredde med kulen mellom føttene.",
+      "Sving kulen bak mellom beina.",
+      "Driv hoften frem og før kulen mykt inn til rackposisjon."
+    ],
+    "tips": [
+      "La hånden gå rundt kulen så den ikke slår mot underarmen."
+    ]
+  },
+  "muscle-snatch": {
+    "summary": "Rykk uten å dykke under stangen.",
+    "instructions": [
+      "Grip stangen bredt med føttene i hoftebredde.",
+      "Trekk eksplosivt med stangen nær kroppen.",
+      "Før stangen helt over hodet og lås armene."
+    ],
+    "tips": [
+      "Bruk lettere vekt enn i vanlig rykk."
+    ]
+  },
+  "push-jerk": {
+    "summary": "Støt fra skuldrene med dypp og mottak i halv knebøy.",
+    "instructions": [
+      "Hold stangen foran på skuldrene.",
+      "Gjør en kort, rett dypp med knærne.",
+      "Driv stangen opp og ta imot med strake armer i lett knebøy."
+    ],
+    "tips": [
+      "Hold overkroppen loddrett i dyppen."
+    ]
+  },
+  "snatch": {
+    "summary": "Stangen løftes fra gulvet til over hodet i én bevegelse.",
+    "instructions": [
+      "Stå i hoftebredde med bredt grep og flat rygg.",
+      "Strekk hofte, knær og ankler eksplosivt.",
+      "Dra deg under til dyp mottaksposisjon og reis deg opp."
+    ],
+    "tips": [
+      "En teknisk øvelse – få gjerne veiledning."
+    ]
+  },
+  "split-jerk": {
+    "summary": "Støt over hodet med splitt.",
+    "instructions": [
+      "Hold stangen i frontrack med høye albuer.",
+      "Dypp rett ned og driv stangen opp.",
+      "Splitt føttene, lås armene og samle føttene."
+    ],
+    "tips": [
+      "Flytt fremre fot først tilbake halvveis, så bakre."
+    ]
+  },
+  "archer-pull-ups": {
+    "summary": "Pull-up der vekten flyttes mot én arm.",
+    "instructions": [
+      "Grip stangen bredere enn skuldrene.",
+      "Trekk deg opp mot den ene hånden mens den andre armen holdes nesten strak.",
+      "Senk kontrollert og bytt side."
+    ],
+    "tips": [
+      "Mestre vanlige pull-ups først."
+    ]
+  },
+  "archer-push-ups": {
+    "summary": "Bred armheving med vekten over én arm om gangen.",
+    "instructions": [
+      "Stå i bred armhevingsstilling.",
+      "Senk deg mot den ene hånden med den andre armen strak.",
+      "Press opp og bytt side."
+    ],
+    "tips": [
+      "Hold hoften parallell med gulvet."
+    ]
+  },
+  "assisted-dips": {
+    "summary": "Dips i apparat med motvekt.",
+    "instructions": [
+      "Still inn hjelpevekten og sett knærne på puten.",
+      "Senk deg til overarmene er omtrent parallelle med gulvet.",
+      "Press opp til strake armer."
+    ],
+    "tips": [
+      "Mer motvekt gjør øvelsen lettere."
+    ]
+  },
+  "back-lever": {
+    "summary": "Statisk hold der kroppen ligger vannrett under stangen.",
+    "instructions": [
+      "Heng i stangen og roter bakover mellom armene.",
+      "Senk kroppen til den er vannrett med ansiktet ned.",
+      "Hold strake armer og stram kropp."
+    ],
+    "tips": [
+      "Bygg opp gradvis, skuldre og albuer trenger tid."
+    ]
+  },
+  "balance-dome-crunch": {
+    "summary": "Magecrunch liggende på balansepute.",
+    "instructions": [
+      "Sett deg på kuppelen og len deg bak så korsryggen hviler på den.",
+      "Plasser føttene i gulvet og hendene bak hodet.",
+      "Løft overkroppen rolig og senk kontrollert."
+    ],
+    "tips": [
+      "Ikke dra i nakken."
+    ]
+  },
+  "balance-dome-glute-bridge": {
+    "summary": "Seteløft med føttene på balansepute.",
+    "instructions": [
+      "Ligg på ryggen med føttene oppå kuppelen.",
+      "Stram kjernen og press gjennom føttene til hoften er strak.",
+      "Senk rolig ned."
+    ],
+    "tips": [
+      "Klem setet på toppen."
+    ]
+  },
+  "balance-dome-plank": {
+    "summary": "Planke med underarmene på balansepute.",
+    "instructions": [
+      "Sett underarmene på kuppelen med albuene under skuldrene.",
+      "Gå bakover til kroppen er rett fra hode til hæl.",
+      "Hold stillingen og pust rolig."
+    ],
+    "tips": [
+      "Bredere fotstilling gir mer stabilitet."
+    ]
+  },
+  "balance-dome-single-leg-stand": {
+    "summary": "Balanse på ett bein på balansepute.",
+    "instructions": [
+      "Stå ved en vegg eller støtte.",
+      "Gå midt på kuppelen med ett bein og lett bøyd kne.",
+      "Løft det andre beinet og hold balansen."
+    ],
+    "tips": [
+      "Fest blikket på ett punkt."
+    ]
+  },
+  "balance-dome-squat": {
+    "summary": "Knebøy på balansepute.",
+    "instructions": [
+      "Stå midt på kuppelen i hoftebredde.",
+      "Skyv hoften bak og bøy knærne kontrollert.",
+      "Press deg opp igjen."
+    ],
+    "tips": [
+      "Ha armene frem som motvekt."
+    ]
+  },
+  "balance-dome-squat-hold": {
+    "summary": "Statisk knebøy på balansepute.",
+    "instructions": [
+      "Stå stabilt midt på kuppelen.",
+      "Gå ned i knebøy.",
+      "Hold stillingen med brystet opp."
+    ],
+    "tips": [
+      "Start med grunne bøy og korte hold."
+    ]
+  },
+  "balance-dome-stand": {
+    "summary": "Balansetrening stående på balansepute.",
+    "instructions": [
+      "Sett kuppelen på flatt gulv med den runde siden opp.",
+      "Gå opp med én fot og deretter den andre.",
+      "Stå oppreist og hold balansen."
+    ],
+    "tips": [
+      "Stå nær en støtte i starten."
+    ]
+  },
+  "ball-pike": {
+    "summary": "Kjerneøvelse der hoften løftes med beina på gymball.",
+    "instructions": [
+      "Start i planke med leggene på ballen.",
+      "Løft hoften og rull ballen mot brystet med strake bein.",
+      "Senk kontrollert tilbake til planke."
+    ],
+    "tips": [
+      "Trekk knærne inn i stedet hvis strake bein blir for tungt."
+    ]
+  },
+  "band-assisted-pull-ups": {
+    "summary": "Pull-up med strikk som hjelp.",
+    "instructions": [
+      "Fest strikken rundt stangen og sett én fot i den.",
+      "Trekk albuene ned til haken er over stangen.",
+      "Senk deg til strake armer."
+    ],
+    "tips": [
+      "Tykkere strikk gir mer hjelp."
+    ]
+  },
+  "band-pull-apart": {
+    "summary": "Strikk dras fra hverandre for øvre rygg og bakside skulder.",
+    "instructions": [
+      "Hold strikken foran deg med strake armer i skulderhøyde.",
+      "Dra hendene ut til sidene og klem skulderbladene.",
+      "Før rolig tilbake."
+    ],
+    "tips": [
+      "Hold skuldrene nede."
+    ]
+  },
+  "band-pull-through": {
+    "summary": "Hoftehengsel med strikk mellom beina.",
+    "instructions": [
+      "Fest strikken lavt og stå med ryggen til.",
+      "Hold enden mellom beina og gå frem til den er stram.",
+      "Skyv hoften bak og driv den så frem til strak stilling."
+    ],
+    "tips": [
+      "Bevegelsen kommer fra hoften, ikke armene."
+    ]
+  },
+  "banded-clamshell": {
+    "summary": "Sideliggende knehev med strikk for setet.",
+    "instructions": [
+      "Ligg på siden med bøyde knær og strikk over knærne.",
+      "Hold føttene sammen og løft øverste kne.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Ikke la bekkenet rulle bakover."
+    ]
+  },
+  "banded-fire-hydrant": {
+    "summary": "Sideløft av beinet på alle fire med strikk.",
+    "instructions": [
+      "Stå på alle fire med strikk over knærne.",
+      "Løft ett kne ut til siden uten å vri hoften.",
+      "Senk kontrollert og bytt side."
+    ],
+    "tips": [
+      "Hold ryggen flat."
+    ]
+  },
+  "banded-good-morning": {
+    "summary": "Hoftehengsel med strikk bak nakken.",
+    "instructions": [
+      "Stå på strikken og legg den bak nakken.",
+      "Skyv hoften bak med flat rygg til du kjenner strekk bak lårene.",
+      "Driv hoften frem og reis deg."
+    ],
+    "tips": [
+      "Ha lett bøyde knær."
+    ]
+  },
+  "banded-kneeling-hip-thrust": {
+    "summary": "Knestående hofteløft mot strikk.",
+    "instructions": [
+      "Fest strikken i hoftehøyde og stå på knærne med den rundt hoften.",
+      "Sett deg tilbake mot hælene.",
+      "Driv hoften frem og klem setet."
+    ],
+    "tips": [
+      "Ikke svai i korsryggen."
+    ]
+  },
+  "banded-lateral-walk": {
+    "summary": "Sidegange med strikk for setet.",
+    "instructions": [
+      "Sett strikken over knærne eller rundt anklene.",
+      "Gå ned i lett knebøy.",
+      "Ta steg til siden uten å miste spenningen."
+    ],
+    "tips": [
+      "Hold tærne pekende frem."
+    ]
+  },
+  "banded-overhead-press": {
+    "summary": "Skulderpress med strikk.",
+    "instructions": [
+      "Stå på strikken og hold endene i skulderhøyde.",
+      "Press hendene rett opp.",
+      "Senk rolig til skuldrene."
+    ],
+    "tips": [
+      "Stram mage og sete så ryggen ikke svaier."
+    ]
+  },
+  "banded-pallof-press": {
+    "summary": "Antirotasjonsøvelse der strikken presses rett frem.",
+    "instructions": [
+      "Fest strikken i brysthøyde og stå med siden til.",
+      "Press hendene rett frem fra brystet.",
+      "Hold kort og før tilbake."
+    ],
+    "tips": [
+      "Stå lenger unna for mer motstand."
+    ]
+  },
+  "banded-push-up": {
+    "summary": "Armheving med strikk over ryggen.",
+    "instructions": [
+      "Legg strikken over øvre rygg og hold endene under hendene.",
+      "Senk brystet mot gulvet.",
+      "Press opp mot motstanden."
+    ],
+    "tips": [
+      "Hold kroppen rett."
+    ]
+  },
+  "banded-romanian-deadlift": {
+    "summary": "Rumensk markløft med strikk.",
+    "instructions": [
+      "Stå på strikken og hold toppen.",
+      "Skyv hoften bak med flat rygg og lett bøyde knær.",
+      "Driv hoften frem til du står rett."
+    ],
+    "tips": [
+      "Hold hendene nær beina."
+    ]
+  },
+  "banded-seated-hip-abduction": {
+    "summary": "Sittende hofteutoverføring med strikk.",
+    "instructions": [
+      "Sitt med strikken rundt knærne og føttene i gulvet.",
+      "Press knærne ut mot strikken.",
+      "Hold kort og før sakte tilbake."
+    ],
+    "tips": [
+      "Sitt oppreist eller len deg litt frem."
+    ]
+  },
+  "banded-squat": {
+    "summary": "Knebøy med strikk over knærne.",
+    "instructions": [
+      "Stå i skulderbredde med strikken over knærne.",
+      "Gå ned mens du presser knærne ut.",
+      "Driv gjennom hælene og reis deg."
+    ],
+    "tips": [
+      "Ikke la knærne falle innover."
+    ]
+  },
+  "banded-standing-curl": {
+    "summary": "Stående lårcurl med strikk.",
+    "instructions": [
+      "Fest strikken rundt ankelen og hold i noe for balanse.",
+      "Bøy kneet og før hælen mot setet.",
+      "Senk kontrollert og bytt bein."
+    ],
+    "tips": [
+      "Hold knærne samlet."
+    ]
+  },
+  "banded-standing-hip-abduction": {
+    "summary": "Beinhev ut til siden med strikk.",
+    "instructions": [
+      "Sett strikken rundt anklene og stå på ett bein.",
+      "Før det andre beinet ut til siden.",
+      "Før rolig tilbake."
+    ],
+    "tips": [
+      "Hold overkroppen i ro."
+    ]
+  },
+  "banded-standing-hip-adduction": {
+    "summary": "Bein føres inn mot midten mot strikk.",
+    "instructions": [
+      "Fest strikken i ankelhøyde og stå med siden til.",
+      "Sveip det nærmeste beinet inn forbi standbeinet.",
+      "Før kontrollert tilbake."
+    ],
+    "tips": [
+      "Hold i noe for balanse."
+    ]
+  },
+  "banded-sumo-walk": {
+    "summary": "Bred sidegange med strikk.",
+    "instructions": [
+      "Sett strikken over anklene og stå bredt i lett knebøy.",
+      "Ta steg til siden.",
+      "Trekk etter den andre foten uten å miste spenningen."
+    ],
+    "tips": [
+      "Hold hoften lavt og jevnt."
+    ]
+  },
+  "banded-terminal-knee-extension": {
+    "summary": "Full strekk av kneet mot strikk.",
+    "instructions": [
+      "Fest strikken i knehøyde og legg den bak ett kne.",
+      "La kneet bøye seg litt.",
+      "Strekk kneet helt og stram låret."
+    ],
+    "tips": [
+      "Fin som oppvarming eller opptrening."
+    ]
+  },
+  "barbell-ab-rollout": {
+    "summary": "Utrulling med vektstang for kjernen.",
+    "instructions": [
+      "Stå på knærne bak stangen og grip i skulderbredde.",
+      "Rull sakte frem med stram mage.",
+      "Rull tilbake før korsryggen svaier."
+    ],
+    "tips": [
+      "Start med kort bevegelse."
+    ]
+  },
+  "barbell-bulgarian-split-squat": {
+    "summary": "Ettbeins knebøy med stang og bakre fot på benk.",
+    "instructions": [
+      "Legg stangen på øvre rygg og sett bakre fot på benken.",
+      "Senk deg til fremre lår er omtrent vannrett.",
+      "Press opp gjennom fremre fot."
+    ],
+    "tips": [
+      "Øv uten vekt til balansen sitter."
+    ]
+  },
+  "barbell-isometric-squat-hold": {
+    "summary": "Statisk hold i knebøy med stang.",
+    "instructions": [
+      "Ta stangen på øvre rygg og gå ut fra stativet.",
+      "Gå ned til ønsket dybde.",
+      "Hold stillingen med stram kjerne og rolig pust."
+    ],
+    "tips": [
+      "Bruk sikringsarmer."
+    ]
+  },
+  "barbell-lunge": {
+    "summary": "Utfall med vektstang.",
+    "instructions": [
+      "Legg stangen på øvre rygg og stå rett.",
+      "Ta et langt steg frem og senk bakre kne mot gulvet.",
+      "Skyv fra med fremre hæl tilbake til start."
+    ],
+    "tips": [
+      "Hold overkroppen oppreist."
+    ]
+  },
+  "barbell-overhead-extension": {
+    "summary": "Triceps trenes med stang bak hodet.",
+    "instructions": [
+      "Press stangen over hodet med skulderbredt grep.",
+      "Senk den bak hodet ved å bøye albuene.",
+      "Strekk armene igjen uten å flytte overarmene."
+    ],
+    "tips": [
+      "Hold albuene pekende fremover."
+    ]
+  },
+  "barbell-pullover": {
+    "summary": "Pullover med stang for bryst og brede ryggmuskel.",
+    "instructions": [
+      "Ligg på benk med stangen over brystet.",
+      "Senk den i en bue bak hodet.",
+      "Trekk tilbake til start."
+    ],
+    "tips": [
+      "Gå bare så langt skuldrene tillater."
+    ]
+  },
+  "barbell-rear-delt-row": {
+    "summary": "Bred roing for bakside skulder.",
+    "instructions": [
+      "Bøy i hoften til overkroppen er nesten vannrett.",
+      "Grip stangen bredere enn skuldrene.",
+      "Ro mot øvre bryst med albuene ut og senk rolig."
+    ],
+    "tips": [
+      "Bruk lettere vekt enn i vanlig roing."
+    ]
+  },
+  "barbell-reverse-lunge": {
+    "summary": "Utfall bakover med stang.",
+    "instructions": [
+      "Legg stangen på øvre rygg.",
+      "Ta et langt steg bakover og senk bakre kne.",
+      "Skyv fra med fremre hæl tilbake til start."
+    ],
+    "tips": [
+      "Hold overkroppen oppreist."
+    ]
+  },
+  "barbell-wrist-curl": {
+    "summary": "Håndleddscurl for underarmene.",
+    "instructions": [
+      "Sitt med underarmene på lårene og håndflatene opp.",
+      "La stangen rulle ned mot fingrene.",
+      "Curl opp med håndleddene."
+    ],
+    "tips": [
+      "Bruk lett vekt og rolig tempo."
+    ]
+  },
+  "barbell-zercher-hold": {
+    "summary": "Statisk hold med stangen i albuekroken.",
+    "instructions": [
+      "Legg albuekrokene under stangen og samle hendene foran brystet.",
+      "Løft den ut av stativet.",
+      "Stå rett og hold med stram kjerne."
+    ],
+    "tips": [
+      "Bruk pute hvis stangen gjør vondt."
+    ]
+  },
+  "barbell-zercher-squat-hold": {
+    "summary": "Statisk knebøy med stangen i albuekroken.",
+    "instructions": [
+      "Ta stangen i albuekrokene og gå ut fra stativet.",
+      "Gå ned i knebøy.",
+      "Hold stillingen med brystet opp."
+    ],
+    "tips": [
+      "Sett sikringsarmer i riktig høyde."
+    ]
+  },
+  "bear-crawl": {
+    "summary": "Gange på alle fire med knærne over gulvet.",
+    "instructions": [
+      "Stå på alle fire og løft knærne noen centimeter.",
+      "Flytt motsatt hånd og fot frem samtidig.",
+      "Fortsett med flat rygg og lav hofte."
+    ],
+    "tips": [
+      "Ta korte steg."
+    ]
+  },
+  "behind-the-neck-lat-pulldown": {
+    "summary": "Nedtrekk bak nakken.",
+    "instructions": [
+      "Sitt med lårene festet og ta bredt grep.",
+      "Trekk stangen rolig ned bak hodet.",
+      "Før den kontrollert opp."
+    ],
+    "tips": [
+      "Krever god skulderbevegelighet – nedtrekk foran er tryggere."
+    ]
+  },
+  "behind-the-neck-press": {
+    "summary": "Skulderpress fra nakken.",
+    "instructions": [
+      "Legg stangen øverst på ryggen med bredt grep.",
+      "Press rett opp til strake armer.",
+      "Senk kontrollert tilbake."
+    ],
+    "tips": [
+      "Gå bare så lavt som skuldrene tåler."
+    ]
+  },
+  "behind-the-neck-pull-ups": {
+    "summary": "Pull-up der nakken føres foran stangen.",
+    "instructions": [
+      "Heng med bredt overhåndsgrep.",
+      "Trekk albuene ned og ut.",
+      "Senk deg til strake armer."
+    ],
+    "tips": [
+      "Skånsommere å trekke haken over stangen."
+    ]
+  },
+  "bench-decline-plank-hold": {
+    "summary": "Planke med føttene på benk.",
+    "instructions": [
+      "Sett føttene på benken og hendene i gulvet.",
+      "Gå frem til kroppen er rett.",
+      "Hold med stram mage og sete."
+    ],
+    "tips": [
+      "Ikke la korsryggen henge."
+    ]
+  },
+  "bench-dips": {
+    "summary": "Dips mot benk for triceps.",
+    "instructions": [
+      "Sett hendene på benkekanten ved hoftene.",
+      "Senk deg til albuene er omtrent 90 grader.",
+      "Press opp gjennom håndflatene."
+    ],
+    "tips": [
+      "Bøy knærne for en lettere variant."
+    ]
+  },
+  "bench-hollow-hold": {
+    "summary": "Statisk magehold liggende på benk.",
+    "instructions": [
+      "Ligg på benken med armene over hodet.",
+      "Press korsryggen ned og løft skuldre og bein.",
+      "Hold stillingen."
+    ],
+    "tips": [
+      "Bøy knærne hvis ryggen løfter seg."
+    ]
+  },
+  "bench-leg-pull-in": {
+    "summary": "Knehev sittende på benk.",
+    "instructions": [
+      "Sitt på benken og hold i kanten.",
+      "Strekk beina frem uten å sette dem ned.",
+      "Trekk knærne mot brystet."
+    ],
+    "tips": [
+      "Len deg litt bak og beveg rolig."
+    ]
+  },
+  "bench-pull": {
+    "summary": "Roing liggende på magen på høy benk.",
+    "instructions": [
+      "Ligg på magen med armene hengende.",
+      "Ro vekten opp mot undersiden av benken.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Klem skulderbladene sammen på toppen."
+    ]
+  },
+  "bent-arm-barbell-pullover": {
+    "summary": "Pullover med bøyde armer.",
+    "instructions": [
+      "Ligg på benk med stangen over brystet og bøyde albuer.",
+      "Senk den i bue bak hodet.",
+      "Trekk den tilbake med ryggen."
+    ],
+    "tips": [
+      "Hold albuevinkelen lik hele veien."
+    ]
+  },
+  "bent-arm-ez-bar-pullover": {
+    "summary": "Pullover med EZ-stang.",
+    "instructions": [
+      "Ligg med smalt grep og stangen over brystet.",
+      "Senk bak hodet med fast albuevinkel.",
+      "Trekk tilbake til start."
+    ],
+    "tips": [
+      "Hold ribbeina nede."
+    ]
+  },
+  "bent-knee-copenhagen-raises": {
+    "summary": "Hofteløft i siden med beinet på benk, for innside lår.",
+    "instructions": [
+      "Ligg på siden med øverste bein på benken og albuen under skulderen.",
+      "Løft hoften til kroppen er rett.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Kortere vektarm er lettere – støtt på kneet."
+    ]
+  },
+  "bent-over-ez-bar-row": {
+    "summary": "Foroverbøyd roing med EZ-stang.",
+    "instructions": [
+      "Bøy i hoften til omtrent 45 grader.",
+      "Dra stangen mot nedre del av ribbeina.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Hold ryggen flat."
+    ]
+  },
+  "bodyweight-good-morning": {
+    "summary": "Hoftehengsel uten vekt.",
+    "instructions": [
+      "Stå i hoftebredde med hendene bak hodet.",
+      "Bøy i hoften med lett bøyde knær.",
+      "Driv hoften frem og reis deg."
+    ],
+    "tips": [
+      "God oppvarming for bakside lår."
+    ]
+  },
+  "bodyweight-lateral-raise": {
+    "summary": "Sidehev uten vekt.",
+    "instructions": [
+      "Stå oppreist med armene langs siden.",
+      "Løft armene ut til skulderhøyde.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Hold skuldrene lave."
+    ]
+  },
+  "bodyweight-overhead-press": {
+    "summary": "Skulderpress uten vekt.",
+    "instructions": [
+      "Stå med hendene ved skuldrene.",
+      "Press armene rett opp med stram mage.",
+      "Senk rolig tilbake."
+    ],
+    "tips": [
+      "Fin oppvarming før press med vekt."
+    ]
+  },
+  "bow-pose": {
+    "summary": "Bakoverbøy der du holder anklene.",
+    "instructions": [
+      "Ligg på magen, bøy knærne og ta tak i anklene.",
+      "Press leggene bakover så bryst og lår løftes.",
+      "Hold og pust rolig."
+    ],
+    "tips": [
+      "Stopp ved smerte i korsrygg eller knær."
+    ]
+  },
+  "box-squat": {
+    "summary": "Knebøy ned til kasse.",
+    "instructions": [
+      "Stå foran kassen i skulderbredde.",
+      "Skyv hoften bak og sett deg lett på kassen.",
+      "Press opp gjennom føttene."
+    ],
+    "tips": [
+      "Ikke slipp deg ned på kassen."
+    ]
+  },
+  "cable-bent-over-row": {
+    "summary": "Foroverbøyd roing i kabel.",
+    "instructions": [
+      "Fest håndtaket lavt og bøy i hoften.",
+      "Dra mot nedre bryst og klem skulderbladene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Hold overkroppen i ro."
+    ]
+  },
+  "cable-front-raise": {
+    "summary": "Fronthev i kabel.",
+    "instructions": [
+      "Stå med ryggen til kabelen og hold håndtaket ved låret.",
+      "Løft strak arm til skulderhøyde.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Ikke sving med overkroppen."
+    ]
+  },
+  "cable-kickback": {
+    "summary": "Beinspark bakover i kabel for setet.",
+    "instructions": [
+      "Fest mansjetten rundt ankelen og hold i stativet.",
+      "Spark beinet rett bakover.",
+      "Før rolig tilbake og bytt bein."
+    ],
+    "tips": [
+      "Ikke svai i ryggen."
+    ]
+  },
+  "cable-overhead-tricep-extension": {
+    "summary": "Triceps over hodet i kabel.",
+    "instructions": [
+      "Fest tau lavt og stå med ryggen til, ett bein foran.",
+      "Hold tauet over hodet med bøyde albuer.",
+      "Strekk armene og senk kontrollert."
+    ],
+    "tips": [
+      "Hold overarmene i ro."
+    ]
+  },
+  "cable-pull-through": {
+    "summary": "Hoftehengsel med tau mellom beina.",
+    "instructions": [
+      "Stå med ryggen til lav kabel og tauet mellom beina.",
+      "Skyv hoften bak med flat rygg.",
+      "Driv hoften frem og klem setet."
+    ],
+    "tips": [
+      "Armene skal bare holde."
+    ]
+  },
+  "cable-reverse-fly": {
+    "summary": "Omvendt flyes i kryssende kabler.",
+    "instructions": [
+      "Sett trinsene i skulderhøyde og kryss grepet.",
+      "Før armene ut til siden med lett bøyde albuer.",
+      "Før rolig tilbake."
+    ],
+    "tips": [
+      "Bruk lett vekt."
+    ]
+  },
+  "cable-upright-row": {
+    "summary": "Stående roing opp mot haken i kabel.",
+    "instructions": [
+      "Hold stangen ved lårene.",
+      "Trekk opp mot brystet med albuene først.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stopp i brysthøyde hvis skuldrene klager."
+    ]
+  },
+  "cable-wrist-curl": {
+    "summary": "Håndleddscurl i kabel.",
+    "instructions": [
+      "Sitt vendt mot lav trinse med underarmene på lårene.",
+      "Curl håndleddene opp.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Hold underarmene i ro."
+    ]
+  },
+  "captains-chair-knee-raise": {
+    "summary": "Knehev hengende i dipsstativ med ryggstøtte.",
+    "instructions": [
+      "Støtt ryggen mot puten og underarmene på armlenene.",
+      "Løft knærne mot brystet.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Vipp bekkenet opp på toppen."
+    ]
+  },
+  "captains-chair-leg-raise": {
+    "summary": "Strake beinhev i stativ med ryggstøtte.",
+    "instructions": [
+      "Støtt ryggen og underarmene.",
+      "Løft strake bein til vannrett.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Bøy knærne hvis du svinger."
+    ]
+  },
+  "chair-pose": {
+    "summary": "Stående yogastilling som sitter på en tenkt stol.",
+    "instructions": [
+      "Stå med føttene samlet eller i hoftebredde.",
+      "Skyv hoften bak og bøy knærne, løft armene.",
+      "Hold og pust jevnt."
+    ],
+    "tips": [
+      "Hold vekten i hælene."
+    ]
+  },
+  "cheat-curl": {
+    "summary": "Bicepscurl med litt fart fra hoften.",
+    "instructions": [
+      "Stå med vekten ved lårene, håndflatene frem.",
+      "Start løftet med et lite hofteskyv og curl opp.",
+      "Senk sakte."
+    ],
+    "tips": [
+      "Det er den rolige senkingen som gir effekten."
+    ]
+  },
+  "chest-supported-smith-machine-row": {
+    "summary": "Roing i Smithmaskin med brystet mot skråbenk.",
+    "instructions": [
+      "Sett skråbenken i maskinen og stangen lavt.",
+      "Ligg med brystet mot puten og ta tak.",
+      "Ro opp og senk kontrollert."
+    ],
+    "tips": [
+      "Brystet skal hvile på puten hele tiden."
+    ]
+  },
+  "chin-tuck-hold": {
+    "summary": "Nakkeøvelse der haken trekkes rett bak.",
+    "instructions": [
+      "Sitt eller stå med avslappede skuldre.",
+      "Trekk haken rett bak uten å nikke.",
+      "Hold og slipp."
+    ],
+    "tips": [
+      "Fin mot foroverført hodestilling."
+    ]
+  },
+  "clap-push-ups": {
+    "summary": "Eksplosiv armheving med klapp.",
+    "instructions": [
+      "Start i armhevingsstilling.",
+      "Senk deg og press kraftig så hendene letter.",
+      "Klapp og land mykt."
+    ],
+    "tips": [
+      "Krever god styrke – start uten klapp."
+    ]
+  },
+  "close-grip-barbell-curl": {
+    "summary": "Smal bicepscurl med stang.",
+    "instructions": [
+      "Grip smalere enn skuldrene med håndflatene opp.",
+      "Curl stangen til skuldrene med albuene inntil.",
+      "Senk til strake armer."
+    ],
+    "tips": [
+      "Ikke flytt albuene frem."
+    ]
+  },
+  "close-grip-db-bench-press": {
+    "summary": "Smalt manualpress for triceps og bryst.",
+    "instructions": [
+      "Ligg på benk med manualene samlet over brystet.",
+      "Senk med albuene tett inntil.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Press manualene mot hverandre."
+    ]
+  },
+  "close-grip-ez-bar-bench-press": {
+    "summary": "Smal benkpress med EZ-stang.",
+    "instructions": [
+      "Grip de indre bøyene.",
+      "Senk til brystet med albuene inntil.",
+      "Press til strake armer."
+    ],
+    "tips": [
+      "Ikke grip så smalt at håndleddene knekker."
+    ]
+  },
+  "close-grip-ez-bar-curl": {
+    "summary": "Smal curl med EZ-stang.",
+    "instructions": [
+      "Hold de indre bøyene med håndflatene opp.",
+      "Curl opp til skulderhøyde.",
+      "Senk til full strekk."
+    ],
+    "tips": [
+      "Albuene skal ligge i ro."
+    ]
+  },
+  "close-grip-incline-bench": {
+    "summary": "Smal skråbenkpress.",
+    "instructions": [
+      "Still benken skrå og grip i skulderbredde.",
+      "Senk til øvre bryst.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Hold albuene nær kroppen."
+    ]
+  },
+  "close-grip-pull-ups": {
+    "summary": "Pull-up med smalt grep.",
+    "instructions": [
+      "Heng med hendene i skulderbredde eller smalere.",
+      "Trekk haken over stangen.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Start hver repetisjon med skuldrene ned."
+    ]
+  },
+  "close-grip-push-ups": {
+    "summary": "Smale armhevinger for triceps.",
+    "instructions": [
+      "Plasser hendene rett under skuldrene.",
+      "Senk brystet med albuene tett inntil.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Gjør den på knærne ved behov."
+    ]
+  },
+  "commando-pull-up": {
+    "summary": "Pull-up sidelengs med hendene foran hverandre.",
+    "instructions": [
+      "Grip med den ene hånden foran den andre.",
+      "Trekk deg opp med hodet til den ene siden.",
+      "Senk og veksle side."
+    ],
+    "tips": [
+      "Bytt hva som er fremste hånd mellom settene."
+    ]
+  },
+  "copenhagen-plank": {
+    "summary": "Sideplanke med øverste bein på benk.",
+    "instructions": [
+      "Ligg på siden med øverste bein på benken.",
+      "Løft hoften til kroppen er rett.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Støtt på kneet til innside lår er sterkere."
+    ]
+  },
+  "copenhagen-plank-raises": {
+    "summary": "Hofteløft i Copenhagen-planke.",
+    "instructions": [
+      "Ligg i sideplanke med øverste bein på benk.",
+      "Løft hoften til rett linje.",
+      "Senk rolig og gjenta."
+    ],
+    "tips": [
+      "Start med få repetisjoner – innside lår blir lett støl."
+    ]
+  },
+  "cossack-squat": {
+    "summary": "Dyp sideveis knebøy.",
+    "instructions": [
+      "Stå bredt med tærne litt ut.",
+      "Flytt vekten til ett bein og gå dypt ned med det andre strakt.",
+      "Press opp og bytt side."
+    ],
+    "tips": [
+      "Hold hælen på det bøyde beinet i gulvet."
+    ]
+  },
+  "crab-dips": {
+    "summary": "Dips fra krabbestilling.",
+    "instructions": [
+      "Sitt med hendene bak deg og fingrene mot hælene.",
+      "Løft hoften til kroppen er omtrent flat.",
+      "Bøy og strekk albuene."
+    ],
+    "tips": [
+      "Gå ikke dypere enn skuldrene liker."
+    ]
+  },
+  "crescent-lunge": {
+    "summary": "Høyt utfall som yogastilling.",
+    "instructions": [
+      "Ta et langt steg frem med bakre hæl løftet.",
+      "Bøy fremre kne over ankelen.",
+      "Løft armene og hold."
+    ],
+    "tips": [
+      "Vend hoften rett frem."
+    ]
+  },
+  "cross-body-crunch": {
+    "summary": "Skrå magecrunch.",
+    "instructions": [
+      "Ligg på ryggen med bøyde knær og hendene bak ørene.",
+      "Før høyre albue mot venstre kne.",
+      "Senk og bytt side."
+    ],
+    "tips": [
+      "Roter fra overkroppen, ikke dra i nakken."
+    ]
+  },
+  "crow-pose": {
+    "summary": "Armbalanse med knærne på overarmene.",
+    "instructions": [
+      "Sett hendene i skulderbredde og knærne høyt på overarmene.",
+      "Flytt vekten frem.",
+      "Løft føttene og hold."
+    ],
+    "tips": [
+      "Legg en pute foran deg."
+    ]
+  },
+  "dancer-pose": {
+    "summary": "Balansestilling med bakoverbøy.",
+    "instructions": [
+      "Stå på ett bein og ta tak i ankelen bak deg.",
+      "Press foten bakover i hånden og strekk motsatt arm frem.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Fest blikket for bedre balanse."
+    ]
+  },
+  "db-kickstand-deadlift": {
+    "summary": "Markløft med vekten mest på ett bein, én manual.",
+    "instructions": [
+      "Sett bakre fot lett på tåen.",
+      "Bøy i hoften med flat rygg.",
+      "Driv gjennom fremre hæl og reis deg."
+    ],
+    "tips": [
+      "Bakre bein er bare støtte."
+    ]
+  },
+  "db-overhead-carry": {
+    "summary": "Gange med manual på strak arm over hodet.",
+    "instructions": [
+      "Press manualen opp til strak arm.",
+      "Hold ribbeina nede og armen ved øret.",
+      "Gå rolig og bytt side."
+    ],
+    "tips": [
+      "Senk vekten hvis du må svaie."
+    ]
+  },
+  "db-pullover": {
+    "summary": "Pullover med manual.",
+    "instructions": [
+      "Ligg på benk med manualen over brystet.",
+      "Senk den bak hodet med lett bøyde albuer.",
+      "Trekk den tilbake."
+    ],
+    "tips": [
+      "Gå bare til du kjenner et behagelig strekk."
+    ]
+  },
+  "db-skull-crusher": {
+    "summary": "Liggende triceps med manualer.",
+    "instructions": [
+      "Ligg på benk med manualene over brystet.",
+      "Senk dem mot sidene av hodet.",
+      "Strekk armene igjen."
+    ],
+    "tips": [
+      "Hold overarmene i ro."
+    ]
+  },
+  "db-somersault-squat": {
+    "summary": "Knebøy der manualen føres på skrå frem.",
+    "instructions": [
+      "Hold én manual ved skulderen i skulderbredde.",
+      "Gå ned mens vekten strekkes frem forbi motsatt kne.",
+      "Reis deg og før vekten tilbake."
+    ],
+    "tips": [
+      "Bruk lett vekt og hold ryggen nøytral."
+    ]
+  },
+  "db-sumo-squat": {
+    "summary": "Bred knebøy med én manual.",
+    "instructions": [
+      "Stå bredt med tærne ut og manualen hengende.",
+      "Gå ned med brystet opp.",
+      "Press opp og klem setet."
+    ],
+    "tips": [
+      "Press knærne ut i tråd med tærne."
+    ]
+  },
+  "db-svend-press": {
+    "summary": "Press der manualene klemmes sammen.",
+    "instructions": [
+      "Hold to manualer mot hverandre i brysthøyde.",
+      "Press frem til armene er nesten strake.",
+      "Trekk tilbake uten å slippe trykket."
+    ],
+    "tips": [
+      "Lett vekt holder."
+    ]
+  },
+  "dead-hang": {
+    "summary": "Passivt heng i stang.",
+    "instructions": [
+      "Grip stangen i skulderbredde.",
+      "Heng med strake armer og føttene fri.",
+      "Hold og pust rolig."
+    ],
+    "tips": [
+      "Bygger grep og åpner skuldrene."
+    ]
+  },
+  "decline-bench-press-ez-bar": {
+    "summary": "Nedoverbenk med EZ-stang.",
+    "instructions": [
+      "Still benken på skrå nedover og fest føttene.",
+      "Senk til nedre bryst.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Få gjerne en sikrer."
+    ]
+  },
+  "decline-crunch": {
+    "summary": "Magecrunch på skråbenk.",
+    "instructions": [
+      "Fest føttene øverst på benken.",
+      "Rull overkroppen opp mot knærne.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Krum ryggen, ikke dra i hodet."
+    ]
+  },
+  "decline-db-fly": {
+    "summary": "Flyes på nedoverbenk.",
+    "instructions": [
+      "Ligg med manualene over brystet.",
+      "Senk dem ut til siden med lett bøyde albuer.",
+      "Klem brystet og før opp."
+    ],
+    "tips": [
+      "Ikke senk for dypt."
+    ]
+  },
+  "deficit-deadlift": {
+    "summary": "Markløft fra en lav forhøyning.",
+    "instructions": [
+      "Stå på platen med stangen over midtfoten.",
+      "Grip utenfor knærne og stram ryggen.",
+      "Reis deg med stangen tett inntil."
+    ],
+    "tips": [
+      "Gir lengre bevegelse – bruk mindre vekt."
+    ]
+  },
+  "dips": {
+    "summary": "Dips i parallelle stenger.",
+    "instructions": [
+      "Press deg opp til strake armer.",
+      "Len deg litt frem og senk til skuldrene er rett under albuene.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Stopp før det strammer foran i skulderen."
+    ]
+  },
+  "dolphin-pose": {
+    "summary": "Omvendt V på underarmene.",
+    "instructions": [
+      "Sett underarmene i gulvet i skulderbredde.",
+      "Løft hoften opp og bak.",
+      "Press underarmene ned og hold."
+    ],
+    "tips": [
+      "Bøy knærne for å holde ryggen lang."
+    ]
+  },
+  "double-db-kickstand-deadlift": {
+    "summary": "Markløft mest på ett bein med to manualer.",
+    "instructions": [
+      "Sett bakre fot lett på tåen.",
+      "Bøy i hoften med en manual i hver hånd.",
+      "Driv gjennom fremre hæl og reis deg."
+    ],
+    "tips": [
+      "Hold hoften rett."
+    ]
+  },
+  "double-db-overhead-carry": {
+    "summary": "Gange med to manualer over hodet.",
+    "instructions": [
+      "Press begge manualene opp til strake armer.",
+      "Stram mage og sete.",
+      "Gå rolig med korte steg."
+    ],
+    "tips": [
+      "Se rett frem og hold ribbeina nede."
+    ]
+  },
+  "double-kettlebell-bicep-curl": {
+    "summary": "Curl med to kettlebells.",
+    "instructions": [
+      "Hold en kule i hver hånd med håndflatene frem.",
+      "Curl opp med albuene inntil.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Ikke len deg bakover."
+    ]
+  },
+  "double-kettlebell-clean": {
+    "summary": "Vending av to kettlebells til skuldrene.",
+    "instructions": [
+      "Grip kulene med bøyd hofte og sving dem bak.",
+      "Strekk hoften kraftig.",
+      "Ta imot mykt i rackposisjon."
+    ],
+    "tips": [
+      "La hendene gli rundt kulene."
+    ]
+  },
+  "double-kettlebell-clean-and-press": {
+    "summary": "Vending og press med to kettlebells.",
+    "instructions": [
+      "Vend kulene fra gulvet til skuldrene.",
+      "Stram mage og press dem over hodet.",
+      "Senk til skuldrene og videre ned."
+    ],
+    "tips": [
+      "Pause i rack før presset."
+    ]
+  },
+  "double-kettlebell-jerk": {
+    "summary": "Støt med to kettlebells.",
+    "instructions": [
+      "Hold kulene i rack med albuene mot hoftene.",
+      "Dypp og driv dem opp.",
+      "Dypp under og lås armene."
+    ],
+    "tips": [
+      "Øv på rytmen med lette kuler."
+    ]
+  },
+  "double-kettlebell-overhead-carry": {
+    "summary": "Gange med to kettlebells over hodet.",
+    "instructions": [
+      "Press begge kulene til strake armer.",
+      "Hold rette håndledd og stram kjerne.",
+      "Gå rolig."
+    ],
+    "tips": [
+      "Sett kulene ned via skuldrene."
+    ]
+  },
+  "double-kettlebell-overhead-press": {
+    "summary": "Skulderpress med to kettlebells.",
+    "instructions": [
+      "Vend kulene til rackposisjon.",
+      "Press rett opp til strake armer.",
+      "Senk kontrollert tilbake."
+    ],
+    "tips": [
+      "Klem setet så ryggen ikke svaier."
+    ]
+  },
+  "double-kettlebell-push-press": {
+    "summary": "Press med hjelp fra beina.",
+    "instructions": [
+      "Stå med kulene i rack.",
+      "Gjør en kort dypp.",
+      "Strekk beina og press kulene opp."
+    ],
+    "tips": [
+      "Hold overkroppen loddrett i dyppen."
+    ]
+  },
+  "double-kettlebell-rear-delt-row": {
+    "summary": "Bred roing med to kettlebells.",
+    "instructions": [
+      "Bøy i hoften til nesten vannrett rygg.",
+      "Ro med albuene ut til siden.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Lett vekt og tydelig stopp på toppen."
+    ]
+  },
+  "double-kettlebell-row": {
+    "summary": "Foroverbøyd roing med to kettlebells.",
+    "instructions": [
+      "Bøy i hoften med armene hengende.",
+      "Dra albuene bak mot hoftene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Hold ryggen flat."
+    ]
+  },
+  "downward-dog-knee-tuck": {
+    "summary": "Kjerneøvelse fra hunden.",
+    "instructions": [
+      "Stå i nedovervendt hund.",
+      "Trekk ett kne mot brystet.",
+      "Før det tilbake og bytt side."
+    ],
+    "tips": [
+      "Skyv gulvet fra deg."
+    ]
+  },
+  "downward-dog-to-knee-drive": {
+    "summary": "Fra tre-beins hund til knedriv.",
+    "instructions": [
+      "Løft ett bein bakover fra hunden.",
+      "Flytt vekten frem og driv kneet mot albuen.",
+      "Strekk beinet tilbake."
+    ],
+    "tips": [
+      "Beveg deg i takt med pusten."
+    ]
+  },
+  "downward-dog-to-plank": {
+    "summary": "Veksling mellom hunden og planke.",
+    "instructions": [
+      "Start i nedovervendt hund.",
+      "Rull frem til høy planke.",
+      "Hold kort og skyv tilbake."
+    ],
+    "tips": [
+      "Hold magen aktiv i planken."
+    ]
+  },
+  "downward-dog-to-upward-dog": {
+    "summary": "Flyt mellom ned- og oppovervendt hund.",
+    "instructions": [
+      "Start i nedovervendt hund.",
+      "Gå frem gjennom planke og løft brystet til oppovervendt hund.",
+      "Skyv tilbake."
+    ],
+    "tips": [
+      "Trekk skuldrene ned og bak."
+    ]
+  },
+  "drag-curl": {
+    "summary": "Curl der stangen dras tett opp langs kroppen.",
+    "instructions": [
+      "Hold stangen ved lårene.",
+      "Dra den rett opp mens albuene går bakover.",
+      "Senk samme vei."
+    ],
+    "tips": [
+      "Stangen skal røre kroppen hele veien."
+    ]
+  },
+  "dumbbell-bench-pull": {
+    "summary": "Manualroing liggende på skråbenk.",
+    "instructions": [
+      "Ligg på magen med armene hengende.",
+      "Dra manualene opp og klem skulderbladene.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Brystet blir på benken."
+    ]
+  },
+  "dumbbell-curl-and-press": {
+    "summary": "Curl etterfulgt av skulderpress.",
+    "instructions": [
+      "Curl manualene opp til skuldrene.",
+      "Press dem over hodet.",
+      "Senk til skuldrene og ned langs siden."
+    ],
+    "tips": [
+      "Velg vekt du klarer å presse."
+    ]
+  },
+  "dumbbell-deadlift": {
+    "summary": "Markløft med manualer.",
+    "instructions": [
+      "Stå i hoftebredde og bøy til manualene er ved leggene.",
+      "Stram ryggen og hold vektene tett inntil.",
+      "Press gjennom hælene og reis deg."
+    ],
+    "tips": [
+      "Ikke rund ryggen."
+    ]
+  },
+  "dumbbell-face-pull": {
+    "summary": "Trekk mot ansiktet med manualer.",
+    "instructions": [
+      "Hold manualene med armene frem.",
+      "Trekk mot ansiktet med albuene høyt.",
+      "Før rolig tilbake."
+    ],
+    "tips": [
+      "Lett vekt og kontroll."
+    ]
+  },
+  "dumbbell-farmers-walk": {
+    "summary": "Gange med tunge manualer.",
+    "instructions": [
+      "Stå rett med en manual i hver hånd.",
+      "Trekk skuldrene bak og stram kjernen.",
+      "Gå rolig med korte steg."
+    ],
+    "tips": [
+      "Trener grep og holdning."
+    ]
+  },
+  "dumbbell-floor-press": {
+    "summary": "Manualpress liggende på gulvet.",
+    "instructions": [
+      "Ligg på gulvet med manualene ved brystet.",
+      "Press til strake armer.",
+      "Senk til albuene tar i gulvet."
+    ],
+    "tips": [
+      "Skånsomt for skuldrene."
+    ]
+  },
+  "dumbbell-front-squat": {
+    "summary": "Frontbøy med manualer på skuldrene.",
+    "instructions": [
+      "Hvil manualene på skuldrene med albuene høyt.",
+      "Gå ned til lårene er vannrette.",
+      "Press opp gjennom hælene."
+    ],
+    "tips": [
+      "Hold overkroppen oppreist."
+    ]
+  },
+  "dumbbell-pistol-squat": {
+    "summary": "Ettbeins knebøy med manualer.",
+    "instructions": [
+      "Stå på ett bein med det andre strakt frem.",
+      "Senk deg kontrollert.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Øv ned til en benk først."
+    ]
+  },
+  "dumbbell-push-press": {
+    "summary": "Skulderpress med dytt fra beina.",
+    "instructions": [
+      "Hold manualene ved skuldrene.",
+      "Gjør en liten knebøy.",
+      "Strekk beina og press vektene opp."
+    ],
+    "tips": [
+      "La beina starte bevegelsen."
+    ]
+  },
+  "dumbbell-reverse-fly": {
+    "summary": "Omvendt flyes for bakside skulder.",
+    "instructions": [
+      "Bøy i hoften med armene hengende.",
+      "Løft manualene ut til skulderhøyde.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Ikke sving."
+    ]
+  },
+  "dumbbell-romanian-deadlift": {
+    "summary": "Rumensk markløft med manualer.",
+    "instructions": [
+      "Stå med manualene foran lårene.",
+      "Skyv hoften bak til du kjenner strekk bak lårene.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Flat rygg og lett bøyde knær."
+    ]
+  },
+  "dumbbell-side-bend": {
+    "summary": "Sidebøy for magens sider.",
+    "instructions": [
+      "Stå med en manual i én hånd.",
+      "Bøy rolig mot siden med vekten.",
+      "Reis deg og gjenta før du bytter."
+    ],
+    "tips": [
+      "Ikke len deg frem eller bak."
+    ]
+  },
+  "dumbbell-split-squat": {
+    "summary": "Utfall på stedet med manualer.",
+    "instructions": [
+      "Stå i splittstilling med manualene langs siden.",
+      "Senk bakre kne mot gulvet.",
+      "Press opp gjennom fremre fot."
+    ],
+    "tips": [
+      "Gjør alle på én side før du bytter."
+    ]
+  },
+  "dumbbell-tricep-extension": {
+    "summary": "Triceps over hodet med manualer.",
+    "instructions": [
+      "Hold manualene over hodet med strake armer.",
+      "Senk dem bak hodet.",
+      "Strekk armene igjen."
+    ],
+    "tips": [
+      "Albuene tett ved hodet."
+    ]
+  },
+  "dumbbell-windmill": {
+    "summary": "Sidebøy med manual på strak arm over hodet.",
+    "instructions": [
+      "Hold manualen over hodet og vri føttene litt bort fra den.",
+      "Skyv hoften ut og bøy ned til siden med blikket på vekten.",
+      "Press hoften inn og reis deg."
+    ],
+    "tips": [
+      "Øv uten vekt først."
+    ]
+  },
+  "eagle-pose": {
+    "summary": "Balansestilling med krysset bein og armer.",
+    "instructions": [
+      "Bøy lett i knærne og stå på ett bein.",
+      "Kryss det andre låret over og tvinn armene.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Sett tåen i gulvet hvis du vakler."
+    ]
+  },
+  "extended-side-angle": {
+    "summary": "Stående yogastilling med strekk i siden.",
+    "instructions": [
+      "Stå bredt med fremste fot vendt ut.",
+      "Bøy fremste kne og støtt underarmen på låret.",
+      "Strekk øverste arm over hodet."
+    ],
+    "tips": [
+      "Åpne brystet opp mot taket."
+    ]
+  },
+  "ez-bar-bench-press": {
+    "summary": "Benkpress med EZ-stang.",
+    "instructions": [
+      "Ligg på benk og grip de vinklede bøyene.",
+      "Senk kontrollert mot nedre bryst.",
+      "Press til strake armer."
+    ],
+    "tips": [
+      "Føttene stabilt i gulvet."
+    ]
+  },
+  "ez-bar-lying-tricep-extension": {
+    "summary": "Liggende triceps med EZ-stang.",
+    "instructions": [
+      "Ligg på benk med smalt grep.",
+      "Senk stangen mot pannen ved å bøye albuene.",
+      "Strekk armene igjen."
+    ],
+    "tips": [
+      "Hold overarmene i ro."
+    ]
+  },
+  "ez-bar-overhead-extension": {
+    "summary": "Triceps over hodet med EZ-stang.",
+    "instructions": [
+      "Hold stangen over hodet med strake armer.",
+      "Senk den bak hodet.",
+      "Strekk armene opp igjen."
+    ],
+    "tips": [
+      "Stram mage så ryggen ikke svaier."
+    ]
+  },
+  "ez-bar-pullover": {
+    "summary": "Pullover med EZ-stang.",
+    "instructions": [
+      "Ligg på benk med stangen over brystet.",
+      "Senk den i bue bak hodet.",
+      "Trekk tilbake."
+    ],
+    "tips": [
+      "Lett bøy i albuene hele veien."
+    ]
+  },
+  "ez-bar-reverse-curl": {
+    "summary": "Curl med overhåndsgrep for underarmene.",
+    "instructions": [
+      "Hold stangen med håndflatene ned.",
+      "Curl opp mot skuldrene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Hold håndleddene rette."
+    ]
+  },
+  "ez-bar-reverse-grip-row": {
+    "summary": "Roing med underhåndsgrep.",
+    "instructions": [
+      "Bøy i hoften med rett rygg.",
+      "Dra stangen mot magen.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Albuene tett inntil."
+    ]
+  },
+  "ez-bar-romanian-deadlift": {
+    "summary": "Rumensk markløft med EZ-stang.",
+    "instructions": [
+      "Stå med stangen ved lårene.",
+      "Skyv hoften bak og la stangen gli ned langs beina.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Stopp når ryggen ikke kan holdes flat."
+    ]
+  },
+  "ez-bar-shrug": {
+    "summary": "Skuldertrekk for øvre nakkemuskel.",
+    "instructions": [
+      "Hold stangen foran deg.",
+      "Trekk skuldrene rett opp.",
+      "Hold kort og senk."
+    ],
+    "tips": [
+      "Ikke rull skuldrene."
+    ]
+  },
+  "ez-bar-spider-curl": {
+    "summary": "Curl liggende på magen på skråbenk.",
+    "instructions": [
+      "La armene henge rett ned.",
+      "Curl opp og klem biceps.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Overarmene står stille."
+    ]
+  },
+  "ez-bar-upright-row": {
+    "summary": "Stående roing med EZ-stang.",
+    "instructions": [
+      "Hold de vinklede delene av stangen.",
+      "Trekk opp langs kroppen med albuene først.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stopp i brysthøyde."
+    ]
+  },
+  "ez-bar-wrist-curl": {
+    "summary": "Håndleddscurl med EZ-stang.",
+    "instructions": [
+      "Sitt med underarmene på lårene.",
+      "La stangen rulle ned mot fingrene.",
+      "Curl opp."
+    ],
+    "tips": [
+      "Lett vekt, mange repetisjoner."
+    ]
+  },
+  "fire-hydrant": {
+    "summary": "Sideløft av beinet på alle fire.",
+    "instructions": [
+      "Stå på alle fire med flat rygg.",
+      "Løft ett bøyd kne ut til siden.",
+      "Senk rolig og bytt side."
+    ],
+    "tips": [
+      "Hold hoften parallell med gulvet."
+    ]
+  },
+  "flexed-arm-hang": {
+    "summary": "Statisk hold med haken over stangen.",
+    "instructions": [
+      "Grip stangen og kom deg opp.",
+      "Hold albuene bøyd og haken over stangen.",
+      "Senk deg rolig når du ikke orker mer."
+    ],
+    "tips": [
+      "God vei til første pull-up."
+    ]
+  },
+  "floor-ez-bar-press": {
+    "summary": "Press liggende på gulvet med EZ-stang.",
+    "instructions": [
+      "Ligg med stangen over brystet.",
+      "Senk til albuene tar i gulvet.",
+      "Press til strake armer."
+    ],
+    "tips": [
+      "Hold håndleddene over albuene."
+    ]
+  },
+  "floor-kettlebell-pullover": {
+    "summary": "Pullover liggende på gulvet med kettlebell.",
+    "instructions": [
+      "Hold kulen over brystet med nesten strake armer.",
+      "Senk den i bue over hodet.",
+      "Trekk tilbake."
+    ],
+    "tips": [
+      "Press korsryggen lett ned."
+    ]
+  },
+  "floor-press": {
+    "summary": "Press med vektstang fra gulvet.",
+    "instructions": [
+      "Ligg under stangen i stativet.",
+      "Senk til overarmene tar i gulvet.",
+      "Press opp til strake armer."
+    ],
+    "tips": [
+      "Kort pause mot gulvet."
+    ]
+  },
+  "front-lever": {
+    "summary": "Statisk hold vannrett under stangen med ansiktet opp.",
+    "instructions": [
+      "Heng og trekk knærne mot brystet.",
+      "Press strake armer ned til overkroppen er vannrett.",
+      "Strekk ut beina gradvis."
+    ],
+    "tips": [
+      "Tren lettere varianter lenge først."
+    ]
+  },
+  "glute-kickback": {
+    "summary": "Beinspark bakover på alle fire.",
+    "instructions": [
+      "Stå på alle fire.",
+      "Driv hælen mot taket med bøyd kne.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Ikke svai i ryggen."
+    ]
+  },
+  "glute-kickback-hold": {
+    "summary": "Statisk hold i beinspark.",
+    "instructions": [
+      "Stå på alle fire med stram kjerne.",
+      "Løft beinet til låret er i linje med kroppen.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hold bekkenet rett."
+    ]
+  },
+  "good-morning": {
+    "summary": "Hoftehengsel med stang på ryggen.",
+    "instructions": [
+      "Stå med stangen på øvre rygg.",
+      "Skyv hoften bak og senk overkroppen med flat rygg.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Start svært lett."
+    ]
+  },
+  "half-moon-pose": {
+    "summary": "Balanse på ett bein og én hånd.",
+    "instructions": [
+      "Bøy fremste kne og sett hånden i gulvet.",
+      "Løft bakre bein til vannrett og strekk ut.",
+      "Åpne brystet og hold."
+    ],
+    "tips": [
+      "Bruk en blokk under hånden."
+    ]
+  },
+  "handstand-hold": {
+    "summary": "Statisk håndstående.",
+    "instructions": [
+      "Sett hendene i skulderbredde og spark opp.",
+      "Press høyt gjennom skuldrene.",
+      "Hold kroppen stram."
+    ],
+    "tips": [
+      "Øv mot vegg først."
+    ]
+  },
+  "handstand-push-ups": {
+    "summary": "Armhevinger i håndstående.",
+    "instructions": [
+      "Kom opp i håndstående på håndtakene.",
+      "Senk hodet kontrollert mellom dem.",
+      "Press opp til strake armer."
+    ],
+    "tips": [
+      "Start mot vegg med kort bevegelse."
+    ]
+  },
+  "hanging-l-sit": {
+    "summary": "Statisk L-hold hengende.",
+    "instructions": [
+      "Heng med skuldrene trukket ned.",
+      "Løft strake bein til vannrett.",
+      "Hold og pust."
+    ],
+    "tips": [
+      "Trekk knærne opp om det blir for tungt."
+    ]
+  },
+  "hanging-pike": {
+    "summary": "Tær til stang med strake bein.",
+    "instructions": [
+      "Heng med skulderbredt grep og stram kjerne.",
+      "Løft strake bein opp mot stangen.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Unngå å svinge."
+    ]
+  },
+  "hanging-tuck-hold": {
+    "summary": "Statisk knehold hengende.",
+    "instructions": [
+      "Heng med strake armer.",
+      "Trekk knærne opp mot brystet.",
+      "Hold stillingen."
+    ],
+    "tips": [
+      "Vipp bekkenet opp."
+    ]
+  },
+  "heel-elevated-squat": {
+    "summary": "Knebøy med hælene hevet.",
+    "instructions": [
+      "Sett hælene på vektskiver.",
+      "Gå dypt ned med oppreist overkropp.",
+      "Press opp."
+    ],
+    "tips": [
+      "Legger mer arbeid på forsiden av låret."
+    ]
+  },
+  "heel-to-toe-walk": {
+    "summary": "Linjegange for balanse.",
+    "instructions": [
+      "Stå på en rett linje med armene ut.",
+      "Sett hælen rett foran tærne på den andre foten.",
+      "Fortsett sakte fremover."
+    ],
+    "tips": [
+      "Se fremover, ikke ned."
+    ]
+  },
+  "hex-bar-deadlift": {
+    "summary": "Markløft med trapbar.",
+    "instructions": [
+      "Stå midt i stangen.",
+      "Bøy og grip håndtakene med flat rygg.",
+      "Press gjennom hælene og reis deg."
+    ],
+    "tips": [
+      "Snillere mot ryggen enn vanlig markløft."
+    ]
+  },
+  "high-plank": {
+    "summary": "Planke på strake armer.",
+    "instructions": [
+      "Start i armhevingsstilling.",
+      "Hold kroppen rett fra hode til hæl.",
+      "Stram kjernen og pust jevnt."
+    ],
+    "tips": [
+      "Skyv gulvet fra deg."
+    ]
+  },
+  "human-flag": {
+    "summary": "Kroppen holdes vannrett ut fra en stolpe.",
+    "instructions": [
+      "Grip stolpen høyt og lavt.",
+      "Spark beina opp mens nederste arm presser.",
+      "Hold kroppen rett ut til siden."
+    ],
+    "tips": [
+      "Svært krevende – bygg opp gradvis."
+    ]
+  },
+  "hyperextension-hold-bench": {
+    "summary": "Statisk rygghold i apparat.",
+    "instructions": [
+      "Still puten rett under hoftebeina og fest hælene.",
+      "Løft overkroppen til kroppen er rett.",
+      "Hold stillingen."
+    ],
+    "tips": [
+      "Ikke overstrekk ryggen."
+    ]
+  },
+  "inchworm": {
+    "summary": "Gange ut i planke og tilbake med hendene.",
+    "instructions": [
+      "Bøy frem og sett hendene i gulvet.",
+      "Gå hendene ut til planke.",
+      "Gå tilbake og reis deg."
+    ],
+    "tips": [
+      "Fin helkroppsoppvarming."
+    ]
+  },
+  "incline-bench-ez-bar-press": {
+    "summary": "Skråbenkpress med EZ-stang.",
+    "instructions": [
+      "Still benken 30–45 grader.",
+      "Senk til øvre bryst.",
+      "Press til strake armer."
+    ],
+    "tips": [
+      "Skuldrene ned og bak."
+    ]
+  },
+  "incline-plank-hold": {
+    "summary": "Planke med underarmene på benk.",
+    "instructions": [
+      "Sett underarmene på benken.",
+      "Gå bakover til kroppen er rett.",
+      "Stram sete og mage og hold."
+    ],
+    "tips": [
+      "Lettere enn planke på gulv."
+    ]
+  },
+  "isometric-neck-side": {
+    "summary": "Statisk nakkeøvelse til siden.",
+    "instructions": [
+      "Legg hånden mot siden av hodet.",
+      "Press hodet mot hånden uten at det flytter seg.",
+      "Hold 5–10 sekunder og bytt side."
+    ],
+    "tips": [
+      "Press forsiktig."
+    ]
+  },
+  "isometric-split-squat": {
+    "summary": "Statisk utfall.",
+    "instructions": [
+      "Stå i splittstilling.",
+      "Senk til fremre lår er nesten vannrett.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hold overkroppen rett."
+    ]
+  },
+  "jackknife-sit-up": {
+    "summary": "Foldekniv for magen.",
+    "instructions": [
+      "Ligg med armene over hodet og strake bein.",
+      "Løft overkropp og bein samtidig og møtes over hoften.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Bøy knærne for en lettere variant."
+    ]
+  },
+  "jefferson-curl": {
+    "summary": "Kontrollert rulling av ryggen med lett vekt.",
+    "instructions": [
+      "Stå med lett vekt og strake armer.",
+      "Rull ned virvel for virvel fra haken.",
+      "Rull opp i motsatt rekkefølge."
+    ],
+    "tips": [
+      "Bruk svært lett vekt."
+    ]
+  },
+  "kettlebell-bottoms-up-hold": {
+    "summary": "Hold med kettlebellen opp ned.",
+    "instructions": [
+      "Vend kulen til skulderen og snu den så bunnen peker opp.",
+      "Hold underarmen loddrett.",
+      "Grip hardt og hold."
+    ],
+    "tips": [
+      "Start med lett kule."
+    ]
+  },
+  "kettlebell-bulgarian-split-squat": {
+    "summary": "Ettbeins knebøy med bakre fot på benk og kettlebells.",
+    "instructions": [
+      "Sett bakre fot på benken.",
+      "Senk deg kontrollert med oppreist overkropp.",
+      "Press opp gjennom fremre fot."
+    ],
+    "tips": [
+      "Finn avstanden uten vekt først."
+    ]
+  },
+  "kettlebell-close-grip-floor-press": {
+    "summary": "Smalt press fra gulvet med kettlebell.",
+    "instructions": [
+      "Ligg på ryggen med kulen i begge hender på brystet.",
+      "Press rett opp med albuene inntil.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "God for triceps."
+    ]
+  },
+  "kettlebell-concentration-curl": {
+    "summary": "Sittende enarms curl.",
+    "instructions": [
+      "Støtt overarmen mot innsiden av låret.",
+      "Curl kulen mot skulderen.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Albuen ligger fast."
+    ]
+  },
+  "kettlebell-curl": {
+    "summary": "Curl med kettlebell i begge hender.",
+    "instructions": [
+      "Hold håndtaket foran lårene.",
+      "Bøy albuene og curl opp.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Albuene tett inntil."
+    ]
+  },
+  "kettlebell-curl-iso-hold": {
+    "summary": "Statisk curlhold.",
+    "instructions": [
+      "Curl kulen opp til albuene er 90 grader.",
+      "Hold albuene inntil.",
+      "Hold ut og senk rolig."
+    ],
+    "tips": [
+      "Stå rett uten å lene bak."
+    ]
+  },
+  "kettlebell-deadlift": {
+    "summary": "Markløft med kettlebell.",
+    "instructions": [
+      "Stå med kulen mellom føttene.",
+      "Bøy i hofte og knær med flat rygg.",
+      "Press gjennom hælene og reis deg."
+    ],
+    "tips": [
+      "God innlæring av hoftehengsel."
+    ]
+  },
+  "kettlebell-farmers-walk": {
+    "summary": "Gange med tunge kettlebells.",
+    "instructions": [
+      "Løft kulene med rett rygg.",
+      "Stå høyt med skuldrene bak.",
+      "Gå med korte, kontrollerte steg."
+    ],
+    "tips": [
+      "Sett ned med bøy i hoften."
+    ]
+  },
+  "kettlebell-floor-press": {
+    "summary": "Press fra gulvet med kettlebells.",
+    "instructions": [
+      "Ligg med kulene ved brystet.",
+      "Press til strake armer.",
+      "Senk til overarmene tar i gulvet."
+    ],
+    "tips": [
+      "Hold håndleddene rette."
+    ]
+  },
+  "kettlebell-goblet-lunge": {
+    "summary": "Utfall med kettlebell foran brystet.",
+    "instructions": [
+      "Hold kulen i hornene ved brystet.",
+      "Ta et steg frem og senk til 90 grader.",
+      "Skyv deg tilbake."
+    ],
+    "tips": [
+      "Hold albuene inn."
+    ]
+  },
+  "kettlebell-halo": {
+    "summary": "Kettlebell føres i sirkel rundt hodet.",
+    "instructions": [
+      "Hold kulen opp ned i hornene ved brystet.",
+      "Før den rolig rundt bak hodet.",
+      "Tilbake foran og bytt retning."
+    ],
+    "tips": [
+      "Hold hoften i ro."
+    ]
+  },
+  "kettlebell-hip-thrust": {
+    "summary": "Hofteløft med kettlebell.",
+    "instructions": [
+      "Støtt øvre rygg mot en benk og legg kulen på hoften.",
+      "Press gjennom hælene og løft.",
+      "Klem setet og senk."
+    ],
+    "tips": [
+      "Haken litt inn."
+    ]
+  },
+  "kettlebell-kickstand-deadlift": {
+    "summary": "Markløft mest på ett bein.",
+    "instructions": [
+      "Sett bakre fot lett på tåen.",
+      "Bøy i hoften og grip kulen med én hånd.",
+      "Driv gjennom fremre hæl og reis deg."
+    ],
+    "tips": [
+      "Hold hoften rett."
+    ]
+  },
+  "kettlebell-lunge-press": {
+    "summary": "Utfall kombinert med press.",
+    "instructions": [
+      "Hold kulen ved skulderen.",
+      "Gå ned i utfall og press den opp.",
+      "Gå tilbake og senk."
+    ],
+    "tips": [
+      "Øv delene hver for seg først."
+    ]
+  },
+  "kettlebell-offset-reverse-lunge-and-press": {
+    "summary": "Utfall bakover med press på én side.",
+    "instructions": [
+      "Hold kulen ved den ene skulderen.",
+      "Ta et utfall bakover med motsatt bein og press.",
+      "Skyv deg tilbake til start."
+    ],
+    "tips": [
+      "Hold ribbeina nede."
+    ]
+  },
+  "kettlebell-overhead-carry": {
+    "summary": "Gange med kettlebell over hodet.",
+    "instructions": [
+      "Press kulen til strak arm.",
+      "Hold den rett over skulderen.",
+      "Gå rolig og bytt side."
+    ],
+    "tips": [
+      "Ikke len deg til siden."
+    ]
+  },
+  "kettlebell-overhead-hold": {
+    "summary": "Statisk hold med kettlebell over hodet.",
+    "instructions": [
+      "Press kulen opp til strak arm.",
+      "Lås albuen og stram kjernen.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Senk via skulderen."
+    ]
+  },
+  "kettlebell-overhead-tricep-extension": {
+    "summary": "Triceps over hodet med kettlebell.",
+    "instructions": [
+      "Hold kulen i hornene over hodet.",
+      "Senk bak hodet ved å bøye albuene.",
+      "Strekk armene."
+    ],
+    "tips": [
+      "Overarmene står stille."
+    ]
+  },
+  "kettlebell-pistol-squat": {
+    "summary": "Ettbeins knebøy med kettlebell som motvekt.",
+    "instructions": [
+      "Hold kulen ved brystet og stå på ett bein.",
+      "Gå ned med det andre beinet strakt frem.",
+      "Press opp."
+    ],
+    "tips": [
+      "Sett deg til en kasse i starten."
+    ]
+  },
+  "kettlebell-pullover": {
+    "summary": "Pullover på benk med kettlebell.",
+    "instructions": [
+      "Ligg med kulen over brystet.",
+      "Senk den bak hodet i en bue.",
+      "Trekk tilbake."
+    ],
+    "tips": [
+      "Ikke senk lenger enn behagelig."
+    ]
+  },
+  "kettlebell-rack-hold": {
+    "summary": "Statisk hold i rackposisjon.",
+    "instructions": [
+      "Vend kulen til skulderen.",
+      "Hold albuen inntil og stå høyt.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Trener kjerne og holdning."
+    ]
+  },
+  "kettlebell-reverse-wrist-curl": {
+    "summary": "Omvendt håndleddscurl.",
+    "instructions": [
+      "Sitt med underarmene på lårene, håndflatene ned.",
+      "Senk håndleddene.",
+      "Løft håndbaken opp."
+    ],
+    "tips": [
+      "Bruk svært lett vekt."
+    ]
+  },
+  "kettlebell-rotational-lunge": {
+    "summary": "Utfall med rotasjon.",
+    "instructions": [
+      "Hold kulen foran brystet.",
+      "Ta utfall bakover og roter mot fremste bein.",
+      "Roter tilbake og reis deg."
+    ],
+    "tips": [
+      "Roter fra brystryggen."
+    ]
+  },
+  "kettlebell-russian-twist": {
+    "summary": "Russisk vri med kettlebell.",
+    "instructions": [
+      "Sitt med bøyde knær og len deg litt bak.",
+      "Vri overkroppen og før kulen til siden.",
+      "Veksle side rolig."
+    ],
+    "tips": [
+      "Ha føttene i gulvet om ryggen krummer."
+    ]
+  },
+  "kettlebell-shrug": {
+    "summary": "Skuldertrekk med kettlebells.",
+    "instructions": [
+      "Hold en kule i hver hånd.",
+      "Trekk skuldrene mot ørene.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Armene forblir strake."
+    ]
+  },
+  "kettlebell-single-leg-deadlift": {
+    "summary": "Ettbeins markløft med kettlebell.",
+    "instructions": [
+      "Stå på ett bein med kulen i hånden.",
+      "Bøy i hoften og strekk frie beinet bakover.",
+      "Reis deg opp."
+    ],
+    "tips": [
+      "Hold hoften parallell med gulvet."
+    ]
+  },
+  "kettlebell-skull-crusher": {
+    "summary": "Liggende triceps med kettlebell.",
+    "instructions": [
+      "Ligg med kulen over brystet.",
+      "Senk den bak hodet ved å bøye albuene.",
+      "Strekk armene."
+    ],
+    "tips": [
+      "Gå rolig så kulen ikke treffer hodet."
+    ]
+  },
+  "kettlebell-squat": {
+    "summary": "Knebøy med kettlebell mellom beina.",
+    "instructions": [
+      "Stå i skulderbredde med kulen hengende.",
+      "Gå ned med brystet opp.",
+      "Press opp."
+    ],
+    "tips": [
+      "Knærne følger tærne."
+    ]
+  },
+  "kettlebell-sumo-deadlift": {
+    "summary": "Bredt markløft med kettlebell.",
+    "instructions": [
+      "Stå bredt med kulen mellom føttene.",
+      "Bøy ned med flat rygg.",
+      "Press og reis deg."
+    ],
+    "tips": [
+      "Press knærne ut."
+    ]
+  },
+  "kettlebell-sumo-high-pull": {
+    "summary": "Eksplosivt drag fra bred stilling.",
+    "instructions": [
+      "Stå bredt og grip kulen.",
+      "Strekk hoften og trekk kulen opp mot brystet.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Albuene høyere enn hendene."
+    ]
+  },
+  "kettlebell-svend-press": {
+    "summary": "Press der hendene klemmes sammen.",
+    "instructions": [
+      "Hold kulen ved brystet og press hendene sammen.",
+      "Press den rett frem.",
+      "Trekk tilbake."
+    ],
+    "tips": [
+      "Behold trykket hele veien."
+    ]
+  },
+  "kettlebell-tibialis-raise": {
+    "summary": "Tåløft for fremside legg med kettlebell.",
+    "instructions": [
+      "Sitt på benk med hælen i gulvet og kulen hengende over tærne.",
+      "Trekk tærne opp mot leggen.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Bruk lett vekt."
+    ]
+  },
+  "kettlebell-turkish-get-ups": {
+    "summary": "Fra liggende til stående med kettlebell på strak arm.",
+    "instructions": [
+      "Ligg på ryggen med kulen presset opp.",
+      "Rull opp på albue og hånd, løft hoften og før beinet bakover til knestående.",
+      "Reis deg, og gå samme vei ned."
+    ],
+    "tips": [
+      "Øv trinnvis uten vekt."
+    ]
+  },
+  "kettlebell-windmills": {
+    "summary": "Sidebøy med kettlebell over hodet.",
+    "instructions": [
+      "Hold kulen over hodet og vri føttene bort.",
+      "Skyv hoften ut og før motsatt hånd mot foten.",
+      "Press hoften inn og reis deg."
+    ],
+    "tips": [
+      "Hold blikket på kulen."
+    ]
+  },
+  "kettlebell-wrist-curl": {
+    "summary": "Håndleddscurl med kettlebells.",
+    "instructions": [
+      "Sitt med underarmene på lårene, håndflatene opp.",
+      "La kulene rulle ned mot fingrene.",
+      "Curl opp."
+    ],
+    "tips": [
+      "Rolig tempo."
+    ]
+  },
+  "kneeling-cable-row": {
+    "summary": "Knestående roing i kabel.",
+    "instructions": [
+      "Stå på knærne vendt mot trinsen.",
+      "Dra håndtaket mot kroppen og klem skulderbladene.",
+      "Strekk armene rolig."
+    ],
+    "tips": [
+      "Ikke vipp med overkroppen."
+    ]
+  },
+  "l-sit": {
+    "summary": "Statisk hold med beina rett frem.",
+    "instructions": [
+      "Sett hendene i gulv eller stenger med strake armer.",
+      "Press skuldrene ned og løft beina.",
+      "Hold formen."
+    ],
+    "tips": [
+      "Start med ett bein eller bøyde knær."
+    ]
+  },
+  "landmine-press": {
+    "summary": "Skrått press med stang festet i ene enden.",
+    "instructions": [
+      "Hold stangenden med begge hender ved brystet.",
+      "Press skrått opp og frem.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Skånsomt for skuldrene."
+    ]
+  },
+  "landmine-single-arm-overhead-hold": {
+    "summary": "Statisk enarms hold med landmine.",
+    "instructions": [
+      "Stå i splittstilling med stangenden ved skulderen.",
+      "Press til strak arm.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Stram mage og sete."
+    ]
+  },
+  "locust-pose": {
+    "summary": "Ryggstrekk liggende på magen.",
+    "instructions": [
+      "Ligg på magen med armene langs siden.",
+      "Løft bryst, armer og bein samtidig.",
+      "Hold og senk."
+    ],
+    "tips": [
+      "Se ned for å holde nakken lang."
+    ]
+  },
+  "lunge": {
+    "summary": "Utfall for lår og sete.",
+    "instructions": [
+      "Stå i hoftebredde.",
+      "Ta et langt steg frem og senk bakre kne.",
+      "Skyv deg tilbake med fremre hæl."
+    ],
+    "tips": [
+      "Hold kneet i linje med tærne."
+    ]
+  },
+  "lying-tricep-extension": {
+    "summary": "Liggende triceps med én manual.",
+    "instructions": [
+      "Ligg på benk med manualen i begge hender.",
+      "Senk bak hodet ved å bøye albuene.",
+      "Strekk armene."
+    ],
+    "tips": [
+      "Albuene peker mot taket."
+    ]
+  },
+  "machine-back-extension": {
+    "summary": "Ryggstrekk i apparat.",
+    "instructions": [
+      "Sitt med puten bak øvre rygg.",
+      "Len deg kontrollert bakover.",
+      "Gå rolig frem igjen."
+    ],
+    "tips": [
+      "Ikke kast deg bakover."
+    ]
+  },
+  "machine-preacher-curl": {
+    "summary": "Preachercurl i apparat.",
+    "instructions": [
+      "Juster setet så armhulen ligger øverst på puten.",
+      "Curl opp.",
+      "Senk til nesten strake armer."
+    ],
+    "tips": [
+      "Ikke lås albuene hardt."
+    ]
+  },
+  "machine-seated-crunch": {
+    "summary": "Sittende magecrunch i apparat.",
+    "instructions": [
+      "Sitt med puten mot overkroppen.",
+      "Krum deg frem med magen.",
+      "Gå rolig tilbake."
+    ],
+    "tips": [
+      "Ikke dra med armene."
+    ]
+  },
+  "machine-triceps-extension": {
+    "summary": "Tricepsstrekk i apparat.",
+    "instructions": [
+      "Legg overarmene flatt på puten.",
+      "Strekk armene.",
+      "Før rolig tilbake."
+    ],
+    "tips": [
+      "Hold overarmene nede."
+    ]
+  },
+  "medicine-ball-side-throw": {
+    "summary": "Rotasjonskast med medisinball mot vegg.",
+    "instructions": [
+      "Stå med siden til og ballen foran deg.",
+      "Vri mot bakre hofte.",
+      "Roter eksplosivt og kast."
+    ],
+    "tips": [
+      "Kraften skal komme fra hoften."
+    ]
+  },
+  "medicine-ball-slam": {
+    "summary": "Ballen kastes hardt i gulvet.",
+    "instructions": [
+      "Hold slamballen foran hoften.",
+      "Løft den over hodet på strake armer.",
+      "Kast den hardt ned med kjernen."
+    ],
+    "tips": [
+      "Bruk ball som ikke spretter."
+    ]
+  },
+  "muscle-ups": {
+    "summary": "Pull-up som går over i dips over stangen.",
+    "instructions": [
+      "Heng med falsk grep.",
+      "Trekk eksplosivt til brystet er ved stangen og vend albuene over.",
+      "Press til strake armer."
+    ],
+    "tips": [
+      "Krever sterke pull-ups og dips."
+    ]
+  },
+  "negative-pull-ups": {
+    "summary": "Rolig senking fra toppen av en pull-up.",
+    "instructions": [
+      "Kom deg opp med kasse eller hopp.",
+      "Hold haken over stangen.",
+      "Senk deg over 3–5 sekunder."
+    ],
+    "tips": [
+      "God vei til første pull-up."
+    ]
+  },
+  "ohp": {
+    "summary": "Stående skulderpress med stang.",
+    "instructions": [
+      "Stå med stangen ved kragebeina.",
+      "Press den over hodet til strake armer.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Klem setet så ryggen ikke svaier."
+    ]
+  },
+  "one-arm-dumbbell-preacher-curl": {
+    "summary": "Enarms preachercurl.",
+    "instructions": [
+      "Legg overarmen flatt på puten.",
+      "Curl manualen mot skulderen.",
+      "Senk nesten til strak arm."
+    ],
+    "tips": [
+      "Rolig i bunnen."
+    ]
+  },
+  "one-arm-dumbbell-push-press": {
+    "summary": "Enarms press med dytt fra beina.",
+    "instructions": [
+      "Hold manualen ved skulderen.",
+      "Gjør en kort knebøy.",
+      "Strekk beina og press opp."
+    ],
+    "tips": [
+      "Ikke len deg til siden."
+    ]
+  },
+  "one-arm-dumbbell-swing": {
+    "summary": "Enarms sving med manual.",
+    "instructions": [
+      "Grip manualen med flat rygg.",
+      "Sving den bak mellom beina.",
+      "Driv hoften frem så den svinger opp."
+    ],
+    "tips": [
+      "Grip godt om manualen."
+    ]
+  },
+  "one-arm-kettlebell-bicep-curl": {
+    "summary": "Enarms curl med kettlebell.",
+    "instructions": [
+      "Stå med albuen inntil siden.",
+      "Curl mot skulderen.",
+      "Senk kontrollert og bytt arm."
+    ],
+    "tips": [
+      "Ikke roter overkroppen."
+    ]
+  },
+  "one-arm-kettlebell-bottoms-up-press": {
+    "summary": "Press med kettlebellen opp ned.",
+    "instructions": [
+      "Snu kulen så bunnen peker opp.",
+      "Grip hardt med rett håndledd.",
+      "Press rett opp og senk rolig."
+    ],
+    "tips": [
+      "Bruk lett kule."
+    ]
+  },
+  "one-arm-kettlebell-floor-glute-bridge-press": {
+    "summary": "Seteløft kombinert med enarms press.",
+    "instructions": [
+      "Ligg med kulen ved skulderen.",
+      "Løft hoften.",
+      "Press kulen opp og senk."
+    ],
+    "tips": [
+      "Hold hoften høyt under presset."
+    ]
+  },
+  "one-arm-kettlebell-floor-press": {
+    "summary": "Enarms press fra gulvet.",
+    "instructions": [
+      "Ligg med kulen ved skulderen.",
+      "Press til strak arm.",
+      "Senk til overarmen tar i gulvet."
+    ],
+    "tips": [
+      "Stram magen så du ikke vrir deg."
+    ]
+  },
+  "one-arm-kettlebell-front-squat": {
+    "summary": "Knebøy med kettlebell på én skulder.",
+    "instructions": [
+      "Hold kulen i rack.",
+      "Gå ned med oppreist overkropp.",
+      "Press opp."
+    ],
+    "tips": [
+      "Motstå vridning mot vekten."
+    ]
+  },
+  "one-arm-kettlebell-push-press": {
+    "summary": "Enarms press med beindriv.",
+    "instructions": [
+      "Hold kulen i rack.",
+      "Gjør en kort dypp.",
+      "Driv opp og press til strak arm."
+    ],
+    "tips": [
+      "Loddrett overkropp i dyppen."
+    ]
+  },
+  "one-arm-kettlebell-row": {
+    "summary": "Enarms roing med støtte på benk.",
+    "instructions": [
+      "Sett ett kne og en hånd på benken.",
+      "Dra kulen mot hoften.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Hold ryggen flat."
+    ]
+  },
+  "one-arm-kettlebell-shoulder-press": {
+    "summary": "Enarms skulderpress.",
+    "instructions": [
+      "Hold kulen i rack.",
+      "Press rett opp til strak arm.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stram kjernen."
+    ]
+  },
+  "one-arm-kettlebell-swing": {
+    "summary": "Enarms kettlebellsving.",
+    "instructions": [
+      "Grip kulen med bøyd hofte.",
+      "Sving den bak mellom beina.",
+      "Driv hoften frem til kulen er i brysthøyde."
+    ],
+    "tips": [
+      "Armen er bare et tau."
+    ]
+  },
+  "one-arm-kettlebell-tricep-kickback": {
+    "summary": "Triceps bakover med kettlebell.",
+    "instructions": [
+      "Bøy i hoften med overarmen langs siden.",
+      "Strekk albuen bakover.",
+      "Bøy rolig tilbake."
+    ],
+    "tips": [
+      "Overarmen står stille."
+    ]
+  },
+  "one-arm-landmine-press": {
+    "summary": "Enarms skrått press med landmine.",
+    "instructions": [
+      "Stå eller knel med stangenden ved skulderen.",
+      "Press frem og opp til strak arm.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Len deg litt inn i presset."
+    ]
+  },
+  "one-arm-single-leg-dumbbell-romanian-deadlift": {
+    "summary": "Ettbeins rumensk markløft med manual i motsatt hånd.",
+    "instructions": [
+      "Stå på ett bein.",
+      "Bøy i hoften og strekk frie beinet bak.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Ha lett bøy i standbeinet."
+    ]
+  },
+  "one-arm-single-leg-kettlebell-romanian-deadlift": {
+    "summary": "Ettbeins rumensk markløft med kettlebell.",
+    "instructions": [
+      "Stå på ett bein med kulen i motsatt hånd.",
+      "Bøy i hoften med flat rygg.",
+      "Reis deg opp."
+    ],
+    "tips": [
+      "Hold hoften lukket."
+    ]
+  },
+  "overhead-squat": {
+    "summary": "Knebøy med stang på strake armer over hodet.",
+    "instructions": [
+      "Hold stangen over hodet med bredt grep.",
+      "Gå ned med stangen rett over midtfoten.",
+      "Press opp."
+    ],
+    "tips": [
+      "Øv med kost først."
+    ]
+  },
+  "pause-deadlift": {
+    "summary": "Markløft med stopp underveis.",
+    "instructions": [
+      "Sett opp som vanlig markløft.",
+      "Stopp 2–3 sekunder ved knærne.",
+      "Fullfør løftet og senk."
+    ],
+    "tips": [
+      "Bruk mindre vekt enn vanlig."
+    ]
+  },
+  "pause-pull-up": {
+    "summary": "Pull-up med stopp på toppen.",
+    "instructions": [
+      "Heng med overhåndsgrep.",
+      "Trekk haken over stangen og hold.",
+      "Senk til strake armer."
+    ],
+    "tips": [
+      "Stopp helt før du senker."
+    ]
+  },
+  "pause-squat": {
+    "summary": "Knebøy med stopp i bunnen.",
+    "instructions": [
+      "Ta stangen på øvre rygg.",
+      "Gå ned og hold 2–3 sekunder.",
+      "Press opp gjennom hælene."
+    ],
+    "tips": [
+      "Behold spenningen i bunnen."
+    ]
+  },
+  "paused-bench-press": {
+    "summary": "Benkpress med stopp på brystet.",
+    "instructions": [
+      "Grip litt bredere enn skuldrene.",
+      "Senk og hold 1–2 sekunder på brystet.",
+      "Press til strake armer."
+    ],
+    "tips": [
+      "Ikke slapp av i stoppet."
+    ]
+  },
+  "paused-incline-bench-press": {
+    "summary": "Skråbenk med stopp på brystet.",
+    "instructions": [
+      "Ligg på skråbenken med grep litt bredere enn skuldrene.",
+      "Senk og hold kort.",
+      "Press opp."
+    ],
+    "tips": [
+      "Bruk litt mindre vekt."
+    ]
+  },
+  "paused-ohp": {
+    "summary": "Skulderpress med stopp.",
+    "instructions": [
+      "Stå med stangen ved skuldrene.",
+      "Press til utstrakte albuer og hold.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stram hele kroppen i pausen."
+    ]
+  },
+  "pec-deck": {
+    "summary": "Brystøvelse i flyesapparat.",
+    "instructions": [
+      "Juster setet så håndtakene er i brysthøyde.",
+      "Før håndtakene sammen og klem brystet.",
+      "Gå rolig tilbake."
+    ],
+    "tips": [
+      "Ikke slipp armene for langt bak."
+    ]
+  },
+  "pike-push-ups": {
+    "summary": "Armheving med hoften høyt, for skuldrene.",
+    "instructions": [
+      "Stå i omvendt V.",
+      "Senk hodet mot gulvet.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Føttene på kasse gjør den tyngre."
+    ]
+  },
+  "pilates-kneeling-side-kick": {
+    "summary": "Knestående beinøvelse i pilates.",
+    "instructions": [
+      "Stå på ett kne og sett hånden i gulvet.",
+      "Strekk øverste bein ut til siden.",
+      "Løft og senk beinet uten å røre overkroppen."
+    ],
+    "tips": [
+      "Hold hoften stablet."
+    ]
+  },
+  "pilates-leg-pull-back": {
+    "summary": "Omvendt planke med beinløft.",
+    "instructions": [
+      "Sitt med hendene bak deg.",
+      "Løft hoften til rett linje.",
+      "Løft ett strakt bein, senk og bytt."
+    ],
+    "tips": [
+      "Hold hoften høyt."
+    ]
+  },
+  "pilates-leg-pull-front": {
+    "summary": "Planke med beinløft i pilates.",
+    "instructions": [
+      "Start i høy planke.",
+      "Stram mage og sete så hoften ikke roterer.",
+      "Løft ett strakt bein litt, senk og bytt."
+    ],
+    "tips": [
+      "Små løft holder."
+    ]
+  },
+  "pilates-roll-over": {
+    "summary": "Rolling av beina over hodet.",
+    "instructions": [
+      "Ligg på ryggen med armene ned i matten.",
+      "Løft strake bein til loddrett.",
+      "Før dem over hodet og rull rolig ned igjen."
+    ],
+    "tips": [
+      "Ikke legg vekten på nakken."
+    ]
+  },
+  "pilates-side-bend": {
+    "summary": "Sidebue fra sittende.",
+    "instructions": [
+      "Sitt på ene hoften med hånden under skulderen.",
+      "Løft hoften fra gulvet.",
+      "Strekk øverste arm over hodet og senk rolig."
+    ],
+    "tips": [
+      "Støtt på kneet for en lettere variant."
+    ]
+  },
+  "pistol-squat": {
+    "summary": "Ettbeins knebøy.",
+    "instructions": [
+      "Stå på ett bein med det andre strakt frem.",
+      "Senk deg rolig med brystet opp.",
+      "Press opp gjennom hælen."
+    ],
+    "tips": [
+      "Øv mot en kasse først."
+    ]
+  },
+  "planche": {
+    "summary": "Kroppen holdes vannrett kun på hendene.",
+    "instructions": [
+      "Start i armhevingsstilling med hendene vendt litt ut.",
+      "Len deg frem til vekten er over hendene.",
+      "Løft føttene og hold."
+    ],
+    "tips": [
+      "Svært krevende – bruk progresjoner."
+    ]
+  },
+  "planche-lean-floor": {
+    "summary": "Planke med vekten lent frem over hendene.",
+    "instructions": [
+      "Start i høy planke med hendene nær hoften.",
+      "Lås albuene og skyv skulderbladene frem.",
+      "Len deg frem og hold."
+    ],
+    "tips": [
+      "Varm opp håndleddene godt."
+    ]
+  },
+  "plank-knee-tuck": {
+    "summary": "Planke med knetrekk.",
+    "instructions": [
+      "Start i høy planke.",
+      "Trekk ett kne mot brystet.",
+      "Sett det tilbake og bytt side."
+    ],
+    "tips": [
+      "Hold hoften i ro."
+    ]
+  },
+  "plate-loaded-glute-drive": {
+    "summary": "Seteløft i maskin med vektskiver.",
+    "instructions": [
+      "Sitt med øvre rygg mot puten og føttene på platen.",
+      "Legg hoftepolstringen i hoftefolden.",
+      "Løft hoften, klem setet og senk."
+    ],
+    "tips": [
+      "Haken litt inn og ribbeina nede."
+    ]
+  },
+  "plate-loaded-lateral-raise": {
+    "summary": "Sidehev i maskin med vektskiver.",
+    "instructions": [
+      "Juster setet så leddet er i skulderhøyde.",
+      "Sett overarmene mot putene.",
+      "Løft ut til skulderhøyde og senk rolig."
+    ],
+    "tips": [
+      "Led med albuene."
+    ]
+  },
+  "plate-loaded-seated-dip-machine": {
+    "summary": "Sittende dips i maskin.",
+    "instructions": [
+      "Sitt med ryggen mot puten og håndtakene ved sidene.",
+      "Press ned til nesten strake armer.",
+      "Før kontrollert opp."
+    ],
+    "tips": [
+      "Hold skuldrene nede."
+    ]
+  },
+  "plate-loaded-shrug": {
+    "summary": "Skuldertrekk i maskin.",
+    "instructions": [
+      "Stå på platen med et håndtak i hver hånd.",
+      "Trekk skuldrene rett opp.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Ikke bøy albuene."
+    ]
+  },
+  "plate-pinch": {
+    "summary": "Gripeøvelse der en vektskive klemmes mellom fingrene.",
+    "instructions": [
+      "Sett skiven på høykant.",
+      "Klem rundt kanten og reis deg.",
+      "Hold på tid og bytt hånd."
+    ],
+    "tips": [
+      "Begynn med lett skive."
+    ]
+  },
+  "plate-pullover": {
+    "summary": "Pullover med vektskive.",
+    "instructions": [
+      "Ligg på benk med skiven over brystet.",
+      "Senk den i bue bak hodet.",
+      "Trekk tilbake."
+    ],
+    "tips": [
+      "Lett bøy i albuene."
+    ]
+  },
+  "preacher-curl": {
+    "summary": "Curl på preacherbenk.",
+    "instructions": [
+      "Legg overarmene på puten med underhåndsgrep.",
+      "Curl stangen opp.",
+      "Senk til nesten strake armer."
+    ],
+    "tips": [
+      "Ikke slipp ned i bunnen."
+    ]
+  },
+  "preacher-hammer-curl": {
+    "summary": "Hammercurl på preacherbenk.",
+    "instructions": [
+      "Legg overarmene på puten med håndflatene mot hverandre.",
+      "Curl opp.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Rette håndledd."
+    ]
+  },
+  "pseudo-planche-push-ups": {
+    "summary": "Armhevinger med vekten lent frem.",
+    "instructions": [
+      "Sett hendene med fingrene bakover.",
+      "Len skuldrene forbi håndleddene.",
+      "Senk og press opp med rett kropp."
+    ],
+    "tips": [
+      "Varm opp håndleddene først."
+    ]
+  },
+  "push-press": {
+    "summary": "Skulderpress med dytt fra beina.",
+    "instructions": [
+      "Stå med stangen foran på skuldrene.",
+      "Gjør en kort dypp.",
+      "Driv opp og press til strake armer."
+    ],
+    "tips": [
+      "Kort og rask dypp."
+    ]
+  },
+  "rack-pull": {
+    "summary": "Delvis markløft fra stativ.",
+    "instructions": [
+      "Sett sikringsarmene i knehøyde.",
+      "Grip utenfor beina og stram ryggen.",
+      "Reis deg til full strekk og senk."
+    ],
+    "tips": [
+      "Ikke len deg bakover på toppen."
+    ]
+  },
+  "renegade-row": {
+    "summary": "Roing i plankestilling med manualer.",
+    "instructions": [
+      "Start i planke på to manualer med brede føtter.",
+      "Ro én manual mot hoften.",
+      "Sett ned og bytt side."
+    ],
+    "tips": [
+      "Unngå at hoften vrir seg."
+    ]
+  },
+  "reverse-curl": {
+    "summary": "Curl med overhåndsgrep.",
+    "instructions": [
+      "Hold stangen med håndflatene ned.",
+      "Curl opp mot skuldrene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Trener underarmene."
+    ]
+  },
+  "reverse-grip-bent-over-row": {
+    "summary": "Foroverbøyd roing med underhåndsgrep.",
+    "instructions": [
+      "Bøy i hoften med stangen hengende.",
+      "Dra mot nedre mage.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Flat rygg hele veien."
+    ]
+  },
+  "reverse-nordic-curl": {
+    "summary": "Knestående lening bakover for forside lår.",
+    "instructions": [
+      "Stå på knærne med rett overkropp.",
+      "Len deg rolig bakover i rett linje fra kne til skulder.",
+      "Dra deg opp igjen."
+    ],
+    "tips": [
+      "Gå bare så langt knærne tåler."
+    ]
+  },
+  "revolved-chair-pose": {
+    "summary": "Stolstillingen med vri.",
+    "instructions": [
+      "Sett deg i stolstillingen med håndflatene samlet.",
+      "Roter brystet og hekt albuen utenfor motsatt kne.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hold knærne på linje."
+    ]
+  },
+  "revolved-crescent-lunge": {
+    "summary": "Høyt utfall med vri.",
+    "instructions": [
+      "Ta et høyt utfall med hendene samlet.",
+      "Roter mot fremste bein og hekt albuen utenfor kneet.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Sett bakre kne ned ved behov."
+    ]
+  },
+  "ring-dead-hang": {
+    "summary": "Passivt heng i ringer.",
+    "instructions": [
+      "Grip ringene med håndflatene mot hverandre.",
+      "Heng med strake armer.",
+      "Hold og pust rolig."
+    ],
+    "tips": [
+      "La ringene rotere fritt."
+    ]
+  },
+  "ring-dips": {
+    "summary": "Dips i turnringer.",
+    "instructions": [
+      "Støtt deg på strake armer.",
+      "Senk til overarmene er vannrette.",
+      "Press opp igjen."
+    ],
+    "tips": [
+      "Hold ringene tett inntil."
+    ]
+  },
+  "ring-face-pull": {
+    "summary": "Trekk mot ansiktet i ringer.",
+    "instructions": [
+      "Grip ringene og len deg bakover.",
+      "Trekk mot ansiktet med albuene ut.",
+      "Hold kort og senk."
+    ],
+    "tips": [
+      "Mer lening gjør den tyngre."
+    ]
+  },
+  "ring-l-sit": {
+    "summary": "L-sitt i ringer.",
+    "instructions": [
+      "Press deg opp i støtte.",
+      "Press skuldrene ned og vri ringene litt ut.",
+      "Løft beina til vannrett og hold."
+    ],
+    "tips": [
+      "Start med bøyde knær."
+    ]
+  },
+  "ring-muscle-up": {
+    "summary": "Muscle-up i ringer.",
+    "instructions": [
+      "Heng med falsk grep.",
+      "Trekk eksplosivt og før albuene over ringene.",
+      "Press til strake armer og senk rolig."
+    ],
+    "tips": [
+      "Tren overgangen lavt først."
+    ]
+  },
+  "ring-plank": {
+    "summary": "Planke i ringer.",
+    "instructions": [
+      "Sett ringene i knehøyde og grip med strake armer.",
+      "Gå bak til rett linje.",
+      "Hold med stram mage og sete."
+    ],
+    "tips": [
+      "Høyere ringer er lettere."
+    ]
+  },
+  "ring-push-up": {
+    "summary": "Armhevinger i ringer.",
+    "instructions": [
+      "Start i planke med hendene i ringene.",
+      "Senk brystet med albuene inntil.",
+      "Press opp."
+    ],
+    "tips": [
+      "Vri håndflatene litt ut på toppen."
+    ]
+  },
+  "ring-row": {
+    "summary": "Roing i ringer.",
+    "instructions": [
+      "Len deg bakover med strake armer.",
+      "Dra brystet mot ringene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Flytt føttene frem for tyngre variant."
+    ]
+  },
+  "ring-support-hold": {
+    "summary": "Statisk støtte på ringer.",
+    "instructions": [
+      "Press deg opp til strake armer.",
+      "Vri håndflatene litt frem.",
+      "Hold stabilt."
+    ],
+    "tips": [
+      "Grunnlaget for ringdips."
+    ]
+  },
+  "rings-inverted-row": {
+    "summary": "Liggende roing i ringer.",
+    "instructions": [
+      "Ligg under ringene og grip dem.",
+      "Strekk kroppen rett og dra brystet opp.",
+      "Senk til strake armer."
+    ],
+    "tips": [
+      "Bøy knærne for lettere variant."
+    ]
+  },
+  "rope-climb": {
+    "summary": "Klatring i tau med beinlås.",
+    "instructions": [
+      "Grip høyt og lås tauet med føttene.",
+      "Trekk med armene og ta knærne opp.",
+      "Klem med føttene og reis deg."
+    ],
+    "tips": [
+      "Lær beinlåsen nede først."
+    ]
+  },
+  "sandbag-carry": {
+    "summary": "Gange med sandsekk inntil brystet.",
+    "instructions": [
+      "Sett deg ned og få armene rundt sekken.",
+      "Reis deg og klem den inntil.",
+      "Gå med brystet opp."
+    ],
+    "tips": [
+      "Løft med beina."
+    ]
+  },
+  "scapular-pull-ups": {
+    "summary": "Heng der bare skulderbladene beveges.",
+    "instructions": [
+      "Heng med strake armer.",
+      "Trekk skulderbladene ned og sammen.",
+      "Hold kort og slipp rolig."
+    ],
+    "tips": [
+      "Albuene skal ikke bøyes."
+    ]
+  },
+  "seated-barbell-overhead-press": {
+    "summary": "Sittende skulderpress med stang.",
+    "instructions": [
+      "Sitt med ryggen mot puten i stativet.",
+      "Press stangen over hodet.",
+      "Senk kontrollert foran."
+    ],
+    "tips": [
+      "Ikke svai i korsryggen."
+    ]
+  },
+  "seated-db-press": {
+    "summary": "Sittende skulderpress med manualer.",
+    "instructions": [
+      "Sitt med ryggstøtte og manualene i skulderhøyde.",
+      "Press til strake armer.",
+      "Senk til skuldrene."
+    ],
+    "tips": [
+      "Albuene litt foran kroppen."
+    ]
+  },
+  "seated-dip-machine": {
+    "summary": "Sittende dips på vektstabel.",
+    "instructions": [
+      "Juster setet og sitt med ryggen mot puten.",
+      "Press håndtakene ned.",
+      "Før rolig tilbake."
+    ],
+    "tips": [
+      "Albuene tett inntil."
+    ]
+  },
+  "seated-dumbbell-tricep-extension": {
+    "summary": "Sittende triceps over hodet.",
+    "instructions": [
+      "Hold manualen over hodet med begge hender.",
+      "Senk bak hodet.",
+      "Strekk armene."
+    ],
+    "tips": [
+      "Overarmene ved ørene."
+    ]
+  },
+  "seated-smith-machine-shoulder-press": {
+    "summary": "Sittende skulderpress i Smithmaskin.",
+    "instructions": [
+      "Sett benken inne i maskinen.",
+      "Press stangen rett opp.",
+      "Senk til hakehøyde."
+    ],
+    "tips": [
+      "Grip litt bredere enn skuldrene."
+    ]
+  },
+  "shrimp-squat": {
+    "summary": "Ettbeins knebøy med bakre fot holdt i hånden.",
+    "instructions": [
+      "Stå på ett bein og hold den andre foten bak deg.",
+      "Bøy til bakre kne nærmer seg gulvet.",
+      "Press opp."
+    ],
+    "tips": [
+      "Støtt deg til noe i starten."
+    ]
+  },
+  "shrug": {
+    "summary": "Skuldertrekk med stang.",
+    "instructions": [
+      "Hold stangen med overhåndsgrep.",
+      "Trekk skuldrene mot ørene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Kort stopp på toppen."
+    ]
+  },
+  "side-lying-lateral-raise": {
+    "summary": "Sidehev liggende på siden.",
+    "instructions": [
+      "Ligg på siden med manualen i øverste hånd.",
+      "Løft armen med lett bøyd albue.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Lett vekt."
+    ]
+  },
+  "single-arm-chest-supported-dumbbell-row": {
+    "summary": "Enarms roing med brystet mot skråbenk.",
+    "instructions": [
+      "Ligg på magen med manualen hengende.",
+      "Dra albuen forbi overkroppen.",
+      "Senk rolig og bytt arm."
+    ],
+    "tips": [
+      "Behold brystet på puten."
+    ]
+  },
+  "single-arm-dumbbell-overhead-tricep-extension": {
+    "summary": "Enarms triceps over hodet.",
+    "instructions": [
+      "Hold manualen over hodet.",
+      "Senk bak hodet.",
+      "Strekk armen og bytt side."
+    ],
+    "tips": [
+      "Støtt overarmen med den andre hånden."
+    ]
+  },
+  "single-arm-machine-shoulder-press": {
+    "summary": "Enarms skulderpress i maskin.",
+    "instructions": [
+      "Juster setet så håndtaket er i skulderhøyde.",
+      "Press opp med rett håndledd.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Ikke vri overkroppen."
+    ]
+  },
+  "single-arm-plate-loaded-lateral-raise": {
+    "summary": "Enarms sidehev i maskin.",
+    "instructions": [
+      "Juster setet til skulderen.",
+      "Legg overarmen mot puten.",
+      "Løft til skulderhøyde og senk."
+    ],
+    "tips": [
+      "Start med svakeste side."
+    ]
+  },
+  "single-db-svend-press": {
+    "summary": "Press med én manual klemt mellom hendene.",
+    "instructions": [
+      "Hold manualen stående foran brystet.",
+      "Klem håndflatene hardt inn.",
+      "Press frem og trekk tilbake."
+    ],
+    "tips": [
+      "Behold trykket."
+    ]
+  },
+  "single-leg-box-squat": {
+    "summary": "Ettbeins knebøy ned til kasse.",
+    "instructions": [
+      "Stå med ryggen til kassen på ett bein.",
+      "Sett deg kontrollert.",
+      "Reis deg uten å sette ned det andre beinet."
+    ],
+    "tips": [
+      "Høyere kasse er lettere."
+    ]
+  },
+  "single-leg-rdl-hold": {
+    "summary": "Statisk ettbeins hoftehengsel.",
+    "instructions": [
+      "Stå på ett bein med lett bøy.",
+      "Bøy i hoften og strekk frie beinet bak.",
+      "Hold med flat rygg."
+    ],
+    "tips": [
+      "Hold hoften parallell."
+    ]
+  },
+  "sissy-squat": {
+    "summary": "Knebøy på tå der knærne skyves frem.",
+    "instructions": [
+      "Stå på tå med strak hofte.",
+      "Bøy knærne og len deg bakover.",
+      "Press deg opp."
+    ],
+    "tips": [
+      "Hold i noe for balanse."
+    ]
+  },
+  "sled-row": {
+    "summary": "Roing med slede.",
+    "instructions": [
+      "Hold et håndtak i hver hånd vendt mot sleden.",
+      "Len deg litt bak og dra albuene bakover.",
+      "Gå bakover og gjenta."
+    ],
+    "tips": [
+      "Hold ryggen nøytral."
+    ]
+  },
+  "smith-machine-bent-over-row": {
+    "summary": "Foroverbøyd roing i Smithmaskin.",
+    "instructions": [
+      "Bøy til omtrent 45 grader.",
+      "Dra stangen mot nedre bryst.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Albuene bakover."
+    ]
+  },
+  "smith-machine-bulgarian-split": {
+    "summary": "Bulgarsk utfall i Smithmaskin.",
+    "instructions": [
+      "Legg stangen på øvre rygg og bakre fot på benk.",
+      "Senk bakre kne mot gulvet.",
+      "Press opp og bytt bein."
+    ],
+    "tips": [
+      "Fremre fot godt frem."
+    ]
+  },
+  "smith-machine-decline-bench-press": {
+    "summary": "Nedoverbenk i Smithmaskin.",
+    "instructions": [
+      "Ligg med beina festet og stangen ved nedre bryst.",
+      "Senk kontrollert.",
+      "Press opp."
+    ],
+    "tips": [
+      "Still sikringene først."
+    ]
+  },
+  "smith-machine-front-squat": {
+    "summary": "Frontbøy i Smithmaskin.",
+    "instructions": [
+      "Legg stangen foran på skuldrene med albuene høyt.",
+      "Gå ned til lårene er vannrette.",
+      "Press opp."
+    ],
+    "tips": [
+      "Føttene litt foran stangen."
+    ]
+  },
+  "smith-machine-good-morning": {
+    "summary": "Hoftehengsel i Smithmaskin.",
+    "instructions": [
+      "Stå med stangen på øvre rygg.",
+      "Skyv hoften bak med lett bøyde knær.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Start lett."
+    ]
+  },
+  "smith-machine-hip-thrust": {
+    "summary": "Hofteløft i Smithmaskin.",
+    "instructions": [
+      "Sett benken slik at stangen er over hoftefolden.",
+      "Støtt øvre rygg og løft hoften.",
+      "Klem setet og senk."
+    ],
+    "tips": [
+      "Bruk pute på stangen."
+    ]
+  },
+  "smith-machine-incline-bench-press": {
+    "summary": "Skråbenkpress i Smithmaskin.",
+    "instructions": [
+      "Still benken 30–45 grader.",
+      "Senk til øvre bryst med kort stopp.",
+      "Press opp."
+    ],
+    "tips": [
+      "Skuldrene ned og bak."
+    ]
+  },
+  "smith-machine-rdl": {
+    "summary": "Rumensk markløft i Smithmaskin.",
+    "instructions": [
+      "Stå tett inntil stangen i lårhøyde.",
+      "Skyv hoften bak og la stangen gli ned.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Flat rygg."
+    ]
+  },
+  "smith-machine-reverse-grip-bent-over-row": {
+    "summary": "Roing med underhåndsgrep i Smithmaskin.",
+    "instructions": [
+      "Bøy til omtrent 45 grader.",
+      "Dra stangen mot nedre mage.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stram kjernen."
+    ]
+  },
+  "smith-machine-reverse-lunge": {
+    "summary": "Utfall bakover i Smithmaskin.",
+    "instructions": [
+      "Legg stangen på øvre rygg.",
+      "Steg bakover og senk bakre kne.",
+      "Skyv deg tilbake."
+    ],
+    "tips": [
+      "Fremre legg loddrett."
+    ]
+  },
+  "smith-machine-shoulder-press": {
+    "summary": "Stående skulderpress i Smithmaskin.",
+    "instructions": [
+      "Stå med stangen i skulderhøyde.",
+      "Press til strake armer.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stram sete og mage."
+    ]
+  },
+  "smith-machine-shrug": {
+    "summary": "Skuldertrekk i Smithmaskin.",
+    "instructions": [
+      "Hold stangen foran lårene.",
+      "Trekk skuldrene rett opp.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Armene strake."
+    ]
+  },
+  "smith-machine-split-squat": {
+    "summary": "Utfall på stedet i Smithmaskin.",
+    "instructions": [
+      "Stå i splittstilling med stangen på øvre rygg.",
+      "Senk bakre kne.",
+      "Press opp og bytt side."
+    ],
+    "tips": [
+      "Hold overkroppen rett."
+    ]
+  },
+  "smith-machine-squat": {
+    "summary": "Knebøy i Smithmaskin.",
+    "instructions": [
+      "Legg stangen på øvre rygg med føttene litt foran.",
+      "Gå ned til lårene er vannrette.",
+      "Press opp."
+    ],
+    "tips": [
+      "Still sikringene først."
+    ]
+  },
+  "smith-machine-upright-row": {
+    "summary": "Stående roing opp mot haken i Smithmaskin.",
+    "instructions": [
+      "Stå tett med overhåndsgrep.",
+      "Trekk stangen opp med albuene først.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Stopp i brysthøyde."
+    ]
+  },
+  "spiderman-push-up": {
+    "summary": "Armheving med kne mot albue.",
+    "instructions": [
+      "Start i planke.",
+      "Senk deg mens ett kne føres mot albuen.",
+      "Press opp og bytt side."
+    ],
+    "tips": [
+      "Hold hoften lavt."
+    ]
+  },
+  "spoto-press": {
+    "summary": "Benkpress med stopp rett over brystet.",
+    "instructions": [
+      "Ligg med stangen på strake armer.",
+      "Senk til noen centimeter over brystet.",
+      "Stopp ett sekund og press opp."
+    ],
+    "tips": [
+      "Bruk mindre vekt enn i vanlig benk."
+    ]
+  },
+  "squat-pulse": {
+    "summary": "Små pulser nederst i knebøy.",
+    "instructions": [
+      "Stå i skulderbredde.",
+      "Gå ned til lårene er vannrette.",
+      "Puls små bevegelser uten å reise deg helt."
+    ],
+    "tips": [
+      "Hælene i gulvet."
+    ]
+  },
+  "stability-ball-hip-bridge": {
+    "summary": "Seteløft med føttene på treningsball.",
+    "instructions": [
+      "Ligg på ryggen med føttene på ballen.",
+      "Løft hoften til rett linje.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Armene i gulvet gir balanse."
+    ]
+  },
+  "stability-ball-knee-tuck": {
+    "summary": "Knetrekk med beina på treningsball.",
+    "instructions": [
+      "Start i planke med leggene på ballen.",
+      "Trekk knærne mot brystet.",
+      "Rull rolig tilbake."
+    ],
+    "tips": [
+      "Hold skuldrene over hendene."
+    ]
+  },
+  "stability-ball-push-up": {
+    "summary": "Armheving med føttene på treningsball.",
+    "instructions": [
+      "Sett leggene på ballen og hendene i gulvet.",
+      "Stram kjernen.",
+      "Senk brystet og press opp."
+    ],
+    "tips": [
+      "Jo lenger ut ballen er, jo tyngre."
+    ]
+  },
+  "stability-ball-push-up-hands-on-ball": {
+    "summary": "Armheving med hendene på treningsball.",
+    "instructions": [
+      "Sett hendene på ballen og gå ut i planke.",
+      "Senk brystet mot ballen.",
+      "Press opp."
+    ],
+    "tips": [
+      "Sett ballen mot en vegg i starten."
+    ]
+  },
+  "stability-ball-wall-squat": {
+    "summary": "Knebøy med treningsball mot vegg.",
+    "instructions": [
+      "Plasser ballen bak korsryggen.",
+      "Sett føttene litt frem og gå ned.",
+      "Press opp mens ballen ruller."
+    ],
+    "tips": [
+      "Stopp ved vannrette lår."
+    ]
+  },
+  "standing-hip-abduction": {
+    "summary": "Stående sidespark for setet.",
+    "instructions": [
+      "Stå med hendene på hoftene.",
+      "Løft ett bein rett ut til siden.",
+      "Senk rolig og bytt."
+    ],
+    "tips": [
+      "Ikke len deg til siden."
+    ]
+  },
+  "stiff-leg-deadlift": {
+    "summary": "Markløft med nesten strake bein.",
+    "instructions": [
+      "Stå med stangen foran leggene.",
+      "Bøy i hoften med flat rygg.",
+      "Driv hoften frem."
+    ],
+    "tips": [
+      "Lett bøy i knærne."
+    ]
+  },
+  "straight-bar-dips": {
+    "summary": "Dips oppå en rett stang.",
+    "instructions": [
+      "Hopp opp i støtte med stangen ved hoften.",
+      "Len brystet frem og senk deg.",
+      "Press opp."
+    ],
+    "tips": [
+      "God øvelse mot muscle-up."
+    ]
+  },
+  "strict-curl": {
+    "summary": "Curl uten hjelp fra kroppen.",
+    "instructions": [
+      "Stå med manualene langs siden.",
+      "Curl opp med albuene inntil.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Stå gjerne med ryggen mot vegg."
+    ]
+  },
+  "suitcase-carry": {
+    "summary": "Gange med vekt i én hånd.",
+    "instructions": [
+      "Løft vekten med rett rygg.",
+      "Stå rett uten å lene deg.",
+      "Gå rolig og bytt hånd."
+    ],
+    "tips": [
+      "Trener magens sider."
+    ]
+  },
+  "sumo-deadlift": {
+    "summary": "Markløft med bred fotstilling.",
+    "instructions": [
+      "Stå bredt og grip mellom beina.",
+      "Stram kjernen og press gjennom hælene.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Press knærne ut."
+    ]
+  },
+  "sumo-squat": {
+    "summary": "Bred knebøy med stang.",
+    "instructions": [
+      "Stå bredt med tærne ut.",
+      "Gå dypt ned med brystet opp.",
+      "Press opp."
+    ],
+    "tips": [
+      "Knærne i tråd med tærne."
+    ]
+  },
+  "supported-shoulderstand": {
+    "summary": "Skulderstående med støtte i ryggen.",
+    "instructions": [
+      "Ligg med et brettet teppe under skuldrene.",
+      "Løft beina over hodet og støtt korsryggen.",
+      "Strekk kroppen opp og hold."
+    ],
+    "tips": [
+      "Ikke vri på hodet."
+    ]
+  },
+  "supported-single-leg-stand": {
+    "summary": "Balanse på ett bein med støtte.",
+    "instructions": [
+      "Stå ved en stol og hold lett i den.",
+      "Løft ett kne til hoftehøyde.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Slipp taket når du er klar."
+    ]
+  },
+  "svend-press": {
+    "summary": "Press med vektskive klemt mellom hendene.",
+    "instructions": [
+      "Hold skiven ved brystet og klem.",
+      "Press rett frem.",
+      "Trekk tilbake."
+    ],
+    "tips": [
+      "Lett vekt holder."
+    ]
+  },
+  "tandem-stance": {
+    "summary": "Balanse med føttene på linje.",
+    "instructions": [
+      "Stå med armene ut til siden.",
+      "Sett hælen rett foran tærne.",
+      "Hold og bytt fot."
+    ],
+    "tips": [
+      "Fest blikket på et punkt."
+    ]
+  },
+  "thoracic-bridge": {
+    "summary": "Brostilling som åpner brystryggen.",
+    "instructions": [
+      "Sitt med hendene bak deg.",
+      "Press hoften opp og åpne brystet.",
+      "La hodet synke forsiktig og hold."
+    ],
+    "tips": [
+      "Gå rolig inn og ut."
+    ]
+  },
+  "three-legged-dog": {
+    "summary": "Hunden med ett bein løftet.",
+    "instructions": [
+      "Start i nedovervendt hund.",
+      "Løft ett bein i linje med ryggen.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hold hoften rett."
+    ]
+  },
+  "thruster": {
+    "summary": "Frontbøy og press i én bevegelse.",
+    "instructions": [
+      "Hold stangen foran på skuldrene.",
+      "Gå ned til lårene er vannrette.",
+      "Driv opp og press over hodet."
+    ],
+    "tips": [
+      "Bruk farten fra beina."
+    ]
+  },
+  "toes-to-bar": {
+    "summary": "Løft tærne opp til stangen.",
+    "instructions": [
+      "Heng i ro med strake armer.",
+      "Stram kjernen og løft beina.",
+      "Berør stangen og senk kontrollert."
+    ],
+    "tips": [
+      "Start med knehev."
+    ]
+  },
+  "tree-pose": {
+    "summary": "Balansestillingen treet.",
+    "instructions": [
+      "Stå på ett bein.",
+      "Sett foten mot innsiden av legg eller lår.",
+      "Samle hendene og hold."
+    ],
+    "tips": [
+      "Aldri press foten mot kneet."
+    ]
+  },
+  "tricep-pushdown": {
+    "summary": "Nedpress for triceps i kabel.",
+    "instructions": [
+      "Stå med albuene inntil siden.",
+      "Press stangen ned til strake armer.",
+      "Før rolig opp."
+    ],
+    "tips": [
+      "Bare underarmene beveges."
+    ]
+  },
+  "triceps-dip-hold-bars": {
+    "summary": "Statisk dips i stativ.",
+    "instructions": [
+      "Press deg opp på stengene.",
+      "Senk deg til ønsket dybde.",
+      "Hold med skuldrene nede."
+    ],
+    "tips": [
+      "Start høyt."
+    ]
+  },
+  "triceps-dip-hold-bench": {
+    "summary": "Statisk dips mot benk.",
+    "instructions": [
+      "Sett hendene på benkekanten.",
+      "Skyv setet av benken.",
+      "Hold på strake eller lett bøyde armer."
+    ],
+    "tips": [
+      "Bøy knærne for lettere variant."
+    ]
+  },
+  "trx-bicep-curl": {
+    "summary": "Bicepscurl i slynger.",
+    "instructions": [
+      "Len deg bakover med underhåndsgrep.",
+      "Curl deg opp med høye albuer.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Gå lenger frem for tyngre."
+    ]
+  },
+  "trx-face-pull": {
+    "summary": "Trekk mot ansiktet i slynger.",
+    "instructions": [
+      "Len deg bakover med strake armer.",
+      "Trekk mot ansiktet med albuene høyt.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Hold kroppen stiv."
+    ]
+  },
+  "trx-lunge": {
+    "summary": "Utfall med bakre fot i slynge.",
+    "instructions": [
+      "Sett bakre fot i løkken.",
+      "Senk deg til fremre lår er vannrett.",
+      "Press opp og bytt side."
+    ],
+    "tips": [
+      "Finn balansen først."
+    ]
+  },
+  "trx-pistol-squat": {
+    "summary": "Ettbeins knebøy med slynger.",
+    "instructions": [
+      "Hold håndtakene og løft ett bein.",
+      "Sett deg dypt ned.",
+      "Press opp."
+    ],
+    "tips": [
+      "Bruk armene bare så mye du må."
+    ]
+  },
+  "trx-plank": {
+    "summary": "Planke med føttene i slynger.",
+    "instructions": [
+      "Sett føttene i løkkene.",
+      "Løft opp i planke.",
+      "Hold rett linje."
+    ],
+    "tips": [
+      "Start på underarmene."
+    ]
+  },
+  "trx-side-plank": {
+    "summary": "Sideplanke med føttene i slynger.",
+    "instructions": [
+      "Sett føttene i løkkene og ligg på siden.",
+      "Løft hoften på underarmen.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Kryss føttene for stabilitet."
+    ]
+  },
+  "trx-squat": {
+    "summary": "Knebøy med støtte i slynger.",
+    "instructions": [
+      "Hold håndtakene vendt mot festet.",
+      "Sett deg bak og ned.",
+      "Press opp."
+    ],
+    "tips": [
+      "God for å øve dybde."
+    ]
+  },
+  "trx-tricep-extension": {
+    "summary": "Triceps i slynger.",
+    "instructions": [
+      "Stå med ryggen til festet og armene frem.",
+      "Bøy albuene så hodet går mot hendene.",
+      "Strekk armene og press deg tilbake."
+    ],
+    "tips": [
+      "Hold albuene i ro."
+    ]
+  },
+  "trx-y-fly": {
+    "summary": "Y-hev i slynger for skuldre og øvre rygg.",
+    "instructions": [
+      "Len deg bakover med strake armer.",
+      "Løft armene opp i en Y.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Stå mer oppreist om det blir tungt."
+    ]
+  },
+  "upright-row": {
+    "summary": "Stående roing opp mot haken med stang.",
+    "instructions": [
+      "Hold stangen med skulderbredt overhåndsgrep.",
+      "Trekk opp langs kroppen med albuene først.",
+      "Senk rolig."
+    ],
+    "tips": [
+      "Stopp i brysthøyde om skuldrene klager."
+    ]
+  },
+  "v-bar-lat-pulldown": {
+    "summary": "Nedtrekk med V-håndtak.",
+    "instructions": [
+      "Sitt med lårene festet og armene strake.",
+      "Dra håndtaket ned mot brystbeinet.",
+      "Før rolig opp."
+    ],
+    "tips": [
+      "Led med albuene."
+    ]
+  },
+  "warrior-one": {
+    "summary": "Krigerstilling 1.",
+    "instructions": [
+      "Ta et langt steg bak med foten vinklet ut.",
+      "Bøy fremste kne over ankelen.",
+      "Vend hoften frem og løft armene."
+    ],
+    "tips": [
+      "Press bakre fot i gulvet."
+    ]
+  },
+  "warrior-three": {
+    "summary": "Krigerstilling 3, balanse på ett bein.",
+    "instructions": [
+      "Stå på ett bein og bøy frem fra hoften.",
+      "Løft det andre beinet bak til vannrett.",
+      "Hold med lang rygg."
+    ],
+    "tips": [
+      "Hendene mot en vegg gir støtte."
+    ]
+  },
+  "warrior-two": {
+    "summary": "Krigerstilling 2.",
+    "instructions": [
+      "Stå bredt med fremste fot vendt ut.",
+      "Bøy fremste kne over tærne.",
+      "Strekk armene ut og se frem."
+    ],
+    "tips": [
+      "Hold overkroppen midt over hoften."
+    ]
+  },
+  "weighted-dips": {
+    "summary": "Dips med ekstra vekt.",
+    "instructions": [
+      "Fest vekt i dipsbelte.",
+      "Press deg opp til strake armer.",
+      "Senk kontrollert og press opp."
+    ],
+    "tips": [
+      "Mestre vanlige dips først."
+    ]
+  },
+  "weighted-pull-up": {
+    "summary": "Pull-up med ekstra vekt.",
+    "instructions": [
+      "Fest vekt i belte eller mellom føttene.",
+      "Heng med strake armer.",
+      "Trekk haken over stangen og senk rolig."
+    ],
+    "tips": [
+      "Øk vekten i små steg."
+    ]
+  },
+  "weighted-wall-crunch": {
+    "summary": "Magecrunch med vekt og beina mot vegg.",
+    "instructions": [
+      "Ligg med føttene mot veggen eller beina hevet.",
+      "Hold vekten mot brystet.",
+      "Rull opp skuldrene og senk rolig."
+    ],
+    "tips": [
+      "Liten bevegelse med full kontroll."
+    ]
+  },
+  "wide-grip-pull-ups": {
+    "summary": "Pull-up med bredt grep.",
+    "instructions": [
+      "Grip bredere enn skuldrene.",
+      "Trekk brystet mot stangen med albuene ned.",
+      "Senk kontrollert."
+    ],
+    "tips": [
+      "Ikke grip så bredt at skuldrene gjør vondt."
+    ]
+  },
+  "wrist-curl": {
+    "summary": "Håndleddscurl med manualer.",
+    "instructions": [
+      "Sitt med underarmene på lårene, håndflatene opp.",
+      "La manualene rulle ned mot fingrene.",
+      "Curl opp og senk rolig."
+    ],
+    "tips": [
+      "Lett vekt."
+    ]
+  },
+  "wrist-roller": {
+    "summary": "Rull opp en vekt i snor for underarmene.",
+    "instructions": [
+      "Hold håndtaket foran deg med bøyde albuer.",
+      "Rull vekten opp med vekselvise håndleddsbevegelser.",
+      "Rull kontrollert ned igjen."
+    ],
+    "tips": [
+      "Start lett."
+    ]
+  },
+  "zercher-squat": {
+    "summary": "Knebøy med stangen i albuekroken.",
+    "instructions": [
+      "Hent stangen fra hoftehøyde i albuekrokene.",
+      "Gå dypt ned med oppreist overkropp.",
+      "Press opp."
+    ],
+    "tips": [
+      "Bruk pute rundt stangen."
+    ]
+  },
+  "90-90-hold": {
+    "summary": "Hoftemobilitet sittende i 90/90.",
+    "instructions": [
+      "Sitt med fremre og bakre kne bøyd 90 grader.",
+      "Hold overkroppen høy.",
+      "Len deg litt frem og hold, bytt side."
+    ],
+    "tips": [
+      "Støtt med hendene ved behov."
+    ]
+  },
+  "90-90-switch": {
+    "summary": "Veksling mellom sidene i 90/90.",
+    "instructions": [
+      "Sitt i 90/90 med hendene bak.",
+      "Løft knærne og roter beina til motsatt side.",
+      "Veksle rolig."
+    ],
+    "tips": [
+      "Sitt så oppreist du klarer."
+    ]
+  },
+  "banded-adductor-stretch": {
+    "summary": "Tøying av innside lår med strikk.",
+    "instructions": [
+      "Ligg på ryggen med strikken rundt foten.",
+      "La beinet falle ut til siden med kontroll.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Hold motsatt hofte i gulvet."
+    ]
+  },
+  "banded-ankle-stretch": {
+    "summary": "Tøying av ankel med strikk.",
+    "instructions": [
+      "Sitt med strak fot og strikk rundt forfoten.",
+      "Dra tærne mot leggen.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Pust rolig."
+    ]
+  },
+  "banded-calf-stretch": {
+    "summary": "Tøying av legg med strikk.",
+    "instructions": [
+      "Ligg og fest strikken rundt tåballen.",
+      "Løft beinet og dra tærne mot deg.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Hold kneet nesten strakt."
+    ]
+  },
+  "banded-chest-stretch": {
+    "summary": "Tøying av bryst med strikk bak ryggen.",
+    "instructions": [
+      "Hold strikken bak deg med strake armer.",
+      "Åpne brystet og klem skulderbladene.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Ikke svai i ryggen."
+    ]
+  },
+  "banded-figure-4-stretch": {
+    "summary": "Setetøying i firertall med strikk.",
+    "instructions": [
+      "Ligg og legg ankelen over motsatt lår.",
+      "Dra beina mot brystet med strikken.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "La hodet hvile."
+    ]
+  },
+  "banded-hamstring-stretch": {
+    "summary": "Tøying av bakside lår med strikk.",
+    "instructions": [
+      "Ligg med strikken rundt foten.",
+      "Løft strakt bein og dra mot deg.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Det andre beinet blir i gulvet."
+    ]
+  },
+  "banded-it-band-stretch": {
+    "summary": "Tøying av utside lår med strikk.",
+    "instructions": [
+      "Ligg med strikken rundt løftet fot.",
+      "Før beinet over kroppen.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Hold skuldrene i gulvet."
+    ]
+  },
+  "banded-lat-stretch": {
+    "summary": "Tøying av brede ryggmuskel med strikk.",
+    "instructions": [
+      "Hold strikken over hodet.",
+      "Bøy frem fra hoften og strekk armene.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "La brystet synke."
+    ]
+  },
+  "banded-rear-delt-stretch": {
+    "summary": "Tøying av bakside skulder med strikk.",
+    "instructions": [
+      "Før armen over brystet.",
+      "Dra forsiktig med strikken.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Skulderen ned."
+    ]
+  },
+  "banded-shoulder-stretch": {
+    "summary": "Skuldertøying med strikk bak ryggen.",
+    "instructions": [
+      "Hold strikken med en hånd høyt og en lavt.",
+      "Åpne brystet forsiktig.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Ingen rykk."
+    ]
+  },
+  "banded-triceps-stretch": {
+    "summary": "Tricepstøying med strikk.",
+    "instructions": [
+      "Hold strikken langs ryggen med øverste hånd bak hodet.",
+      "La nederste hånd dra forsiktig.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Albuen peker opp."
+    ]
+  },
+  "bench-adductor-stretch": {
+    "summary": "Tøying av innside lår mot benk.",
+    "instructions": [
+      "Stå med siden til og legg strakt bein på benken.",
+      "Skyv deg forsiktig mot benken.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Stå oppreist."
+    ]
+  },
+  "bench-ankle-stretch": {
+    "summary": "Ankelmobilitet med foten på benk.",
+    "instructions": [
+      "Sett hele foten på benken.",
+      "Før kneet frem over tærne.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Hælen blir nede."
+    ]
+  },
+  "bench-bulgarian-split-stretch": {
+    "summary": "Dyp hoftetøying med bakre fot på benk.",
+    "instructions": [
+      "Legg vristen på benken bak deg.",
+      "Senk hoften rett ned.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Hold noe for balanse."
+    ]
+  },
+  "bench-chest-stretch": {
+    "summary": "Brysttøying med hendene på benk bak deg.",
+    "instructions": [
+      "Knel med ryggen til benken.",
+      "Sett hendene på kanten og senk hoften.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Ikke gå for dypt."
+    ]
+  },
+  "bench-childs-pose": {
+    "summary": "Barnestillingen med armene på benk.",
+    "instructions": [
+      "Knel foran benken med armene på den.",
+      "Sett deg mot hælene og la brystet synke.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Pust ned i ryggen."
+    ]
+  },
+  "bench-couch-stretch": {
+    "summary": "Tøying av forside lår og hofte mot benk.",
+    "instructions": [
+      "Knel med bakre legg mot benken.",
+      "Reis overkroppen til det strammer foran.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Legg noe mykt under kneet."
+    ]
+  },
+  "bench-figure-4-glute-stretch": {
+    "summary": "Setetøying sittende på benk.",
+    "instructions": [
+      "Legg ankelen over motsatt kne.",
+      "Bøy frem med rett rygg.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Bøy fra hoften."
+    ]
+  },
+  "bench-hamstring-stretch": {
+    "summary": "Tøying av bakside lår med hælen på benk.",
+    "instructions": [
+      "Legg hælen på benken med strakt bein.",
+      "Bøy frem fra hoften.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Hold ryggen lang."
+    ]
+  },
+  "bench-lat-stretch": {
+    "summary": "Tøying av brede ryggmuskel mot benk.",
+    "instructions": [
+      "Knel og legg hendene på benken.",
+      "Sett hoften bak og senk brystet.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Armene strake."
+    ]
+  },
+  "butterfly-stretch": {
+    "summary": "Sommerfugltøying for innside lår.",
+    "instructions": [
+      "Sitt med fotsålene mot hverandre.",
+      "La knærne synke ut.",
+      "Hold 20–30 sekunder med rett rygg."
+    ],
+    "tips": [
+      "Ikke press knærne ned med makt."
+    ]
+  },
+  "camel-pose": {
+    "summary": "Knestående bakoverbøy.",
+    "instructions": [
+      "Stå på knærne med hendene i korsryggen.",
+      "Løft brystet og skyv hoften frem.",
+      "Bøy bakover og hold, ta hælene om det går."
+    ],
+    "tips": [
+      "Kom rolig opp."
+    ]
+  },
+  "cat-cow": {
+    "summary": "Veksling mellom krum og svai rygg.",
+    "instructions": [
+      "Stå på alle fire.",
+      "Pust ut og skyt rygg.",
+      "Pust inn og svai forsiktig."
+    ],
+    "tips": [
+      "Følg pusten."
+    ]
+  },
+  "cat-stretch": {
+    "summary": "Ryggtøying på alle fire.",
+    "instructions": [
+      "Stå på alle fire.",
+      "Press ryggen opp mot taket og haken mot brystet.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Skyv gulvet fra deg."
+    ]
+  },
+  "childs-pose": {
+    "summary": "Barnestillingen.",
+    "instructions": [
+      "Sitt tilbake mot hælene.",
+      "Fold overkroppen over lårene med armene frem.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Pust rolig."
+    ]
+  },
+  "cobra-stretch": {
+    "summary": "Tøying av mage og bryst liggende.",
+    "instructions": [
+      "Ligg på magen med hendene under skuldrene.",
+      "Press brystet opp med hoften i gulvet.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Skuldrene bort fra ørene."
+    ]
+  },
+  "cow-face-pose": {
+    "summary": "Sittende stilling for hofter og skuldre.",
+    "instructions": [
+      "Sitt med knærne oppå hverandre.",
+      "Før den ene armen ned bak ryggen og den andre opp.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Bruk et håndkle om hendene ikke møtes."
+    ]
+  },
+  "cross-body-shoulder-stretch": {
+    "summary": "Skuldertøying med armen over brystet.",
+    "instructions": [
+      "Før strak arm over brystet.",
+      "Dra den inntil med den andre armen.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Skulderen lavt."
+    ]
+  },
+  "doorway-chest-stretch": {
+    "summary": "Brysttøying med armene i målstolpestilling.",
+    "instructions": [
+      "Løft armene med albuene i 90 grader.",
+      "Dra albuene bakover.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "En døråpning gir ekstra støtte."
+    ]
+  },
+  "downward-dog": {
+    "summary": "Nedovervendt hund.",
+    "instructions": [
+      "Start på alle fire.",
+      "Løft hoften opp og bak.",
+      "Press hælene mot gulvet og hold."
+    ],
+    "tips": [
+      "Bøy knærne for lang rygg."
+    ]
+  },
+  "downward-dog-pedal": {
+    "summary": "Hunden med vekselvis hæl ned.",
+    "instructions": [
+      "Stå i nedovervendt hund.",
+      "Bøy ett kne mens motsatt hæl presses ned.",
+      "Veksle rolig."
+    ],
+    "tips": [
+      "Hold hoften høyt."
+    ]
+  },
+  "downward-dog-to-low-lunge": {
+    "summary": "Fra hunden til lavt utfall.",
+    "instructions": [
+      "Start i nedovervendt hund.",
+      "Sett en fot frem mellom hendene og senk bakre kne.",
+      "Gå tilbake og bytt side."
+    ],
+    "tips": [
+      "Hjelp foten frem med hånden ved behov."
+    ]
+  },
+  "easy-pose": {
+    "summary": "Enkel sittestilling med krysset bein.",
+    "instructions": [
+      "Sitt med leggene krysset, gjerne på en pute.",
+      "Stable ribbeina over bekkenet.",
+      "La hendene hvile og pust."
+    ],
+    "tips": [
+      "Sitt høyere hvis knærne står høyt."
+    ]
+  },
+  "fish-pose": {
+    "summary": "Liggende bryståpner.",
+    "instructions": [
+      "Ligg med hendene under hoften.",
+      "Press underarmene ned og løft brystet.",
+      "La issen hvile lett og hold."
+    ],
+    "tips": [
+      "Lite vekt på hodet."
+    ]
+  },
+  "frog-stretch": {
+    "summary": "Dyp tøying av innside lår.",
+    "instructions": [
+      "Stå på alle fire og la knærne gli ut.",
+      "Hold leggene i linje med knærne.",
+      "Senk deg på underarmene og hold."
+    ],
+    "tips": [
+      "Legg noe mykt under knærne."
+    ]
+  },
+  "garland-pose": {
+    "summary": "Dyp huk.",
+    "instructions": [
+      "Stå litt bredere enn hoftene.",
+      "Gå dypt ned med hælene i gulvet.",
+      "Samle hendene og press albuene mot knærne."
+    ],
+    "tips": [
+      "Sett noe under hælene ved behov."
+    ]
+  },
+  "half-kneeling-hip-flexor-rock": {
+    "summary": "Rytmisk hoftetøying på ett kne.",
+    "instructions": [
+      "Knel med den andre foten foran.",
+      "Vipp bekkenet under.",
+      "Gynge hoften frem og tilbake."
+    ],
+    "tips": [
+      "Ikke svai i korsryggen."
+    ]
+  },
+  "happy-baby": {
+    "summary": "Liggende hofteåpner.",
+    "instructions": [
+      "Ligg på ryggen med knærne mot brystet.",
+      "Ta tak i føttene og åpne knærne.",
+      "Hold og pust."
+    ],
+    "tips": [
+      "Hold leggene om du ikke når føttene."
+    ]
+  },
+  "head-to-knee-pose": {
+    "summary": "Sittende fremoverbøy over ett bein.",
+    "instructions": [
+      "Sitt med ett bein strakt og det andre bøyd inn.",
+      "Vend brystet mot det strake beinet.",
+      "Bøy frem fra hoften og hold."
+    ],
+    "tips": [
+      "Bruk gjerne et håndkle rundt foten."
+    ]
+  },
+  "hero-pose": {
+    "summary": "Sittende stilling mellom hælene.",
+    "instructions": [
+      "Knel med føttene litt utenfor hoftene.",
+      "Sett deg ned mellom hælene.",
+      "Sitt oppreist og pust."
+    ],
+    "tips": [
+      "Sitt på en blokk hvis knærne strammer."
+    ]
+  },
+  "knee-to-chest-stretch": {
+    "summary": "Kne mot bryst for korsrygg og sete.",
+    "instructions": [
+      "Ligg på ryggen.",
+      "Trekk ett kne mot brystet.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Skuldrene avslappet."
+    ]
+  },
+  "kneeling-hip-flexor-stretch": {
+    "summary": "Hoftebøyertøying på ett kne.",
+    "instructions": [
+      "Knel med den andre foten foran.",
+      "Stram kjernen og skyv hoften frem.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Klem setet på bakre side."
+    ]
+  },
+  "kneeling-wrist-stretch": {
+    "summary": "Håndleddstøying på alle fire.",
+    "instructions": [
+      "Sett håndflatene i gulvet med fingrene mot knærne.",
+      "Skyv vekten forsiktig bakover.",
+      "Hold 20–30 sekunder."
+    ],
+    "tips": [
+      "Gå svært rolig."
+    ]
+  },
+  "lateral-leg-swing": {
+    "summary": "Beinsving fra side til side.",
+    "instructions": [
+      "Stå på ett bein, gjerne med støtte.",
+      "Sving det frie beinet foran kroppen.",
+      "Sving det ut til siden og gjenta."
+    ],
+    "tips": [
+      "Øk utslaget gradvis."
+    ]
+  },
+  "lean-back-90-90-hold": {
+    "summary": "90/90 med lening bakover.",
+    "instructions": [
+      "Sitt i 90/90 med hendene bak.",
+      "Len deg litt tilbake.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hold brystet oppe."
+    ]
+  },
+  "leg-swing-front-to-back": {
+    "summary": "Beinsving frem og tilbake.",
+    "instructions": [
+      "Stå med støtte og vekten på innerste bein.",
+      "Sving ytterste bein frem.",
+      "La det gå bakover og gjenta."
+    ],
+    "tips": [
+      "Hold overkroppen i ro."
+    ]
+  },
+  "legs-up-the-wall": {
+    "summary": "Hvilestilling med beina opp langs veggen.",
+    "instructions": [
+      "Sitt med hoften inntil veggen.",
+      "Sving beina opp mens du legger deg ned.",
+      "La armene hvile og pust."
+    ],
+    "tips": [
+      "Fin nedtrapping etter økten."
+    ]
+  },
+  "lizard-stretch": {
+    "summary": "Dypt utfall for hofte og lyske.",
+    "instructions": [
+      "Ta et bredt, dypt utfall.",
+      "Senk underarmene på innsiden av fremre fot.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Sett hendene på blokker om det er for dypt."
+    ]
+  },
+  "low-lunge": {
+    "summary": "Lavt utfall for forside hofte.",
+    "instructions": [
+      "Knel og sett en fot frem.",
+      "Skyv hoften frem med bekkenet vippet under.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Legg noe mykt under kneet."
+    ]
+  },
+  "low-lunge-to-half-split": {
+    "summary": "Veksling mellom lavt utfall og bakside lår.",
+    "instructions": [
+      "Start i lavt utfall.",
+      "Skyv hoften bak og strekk fremste bein.",
+      "Gå frem igjen og gjenta."
+    ],
+    "tips": [
+      "Bruk blokker under hendene."
+    ]
+  },
+  "lying-quad-stretch": {
+    "summary": "Liggende tøying av forside lår.",
+    "instructions": [
+      "Ligg på siden og bøy øverste kne.",
+      "Dra hælen mot setet.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Knærne samlet."
+    ]
+  },
+  "mountain-pose": {
+    "summary": "Grunnleggende stående stilling.",
+    "instructions": [
+      "Stå i hoftebredde med jevn vekt.",
+      "Aktiver lårene lett og stable ribbein over bekken.",
+      "La armene henge og pust."
+    ],
+    "tips": [
+      "Se rett frem."
+    ]
+  },
+  "neck-side-stretch": {
+    "summary": "Sidetøying av nakken.",
+    "instructions": [
+      "La øret synke mot skulderen.",
+      "Legg hånden lett på hodet.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Ikke dra hardt."
+    ]
+  },
+  "overhead-triceps-stretch": {
+    "summary": "Tricepstøying bak hodet.",
+    "instructions": [
+      "Løft armen og bøy albuen.",
+      "Press albuen forsiktig bakover med den andre hånden.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Ikke skyv hodet frem."
+    ]
+  },
+  "pigeon-stretch": {
+    "summary": "Duestillingen for sete og hofte.",
+    "instructions": [
+      "Fra alle fire, legg ene leggen frem på tvers.",
+      "Strekk det andre beinet bakover.",
+      "Senk hoften og hold, bytt side."
+    ],
+    "tips": [
+      "Støtt hoften med en pute."
+    ]
+  },
+  "pilates-roll-down": {
+    "summary": "Rulling ned og opp virvel for virvel.",
+    "instructions": [
+      "Stå i hoftebredde.",
+      "Rull ned fra haken til armer og hode henger.",
+      "Rull rolig opp igjen."
+    ],
+    "tips": [
+      "Bøy gjerne lett i knærne."
+    ]
+  },
+  "pilates-saw": {
+    "summary": "Sittende rotasjon med fremoverbøy.",
+    "instructions": [
+      "Sitt med brede, strake bein.",
+      "Roter til én side.",
+      "Bøy frem og strekk motsatt hånd forbi lilletåa."
+    ],
+    "tips": [
+      "Begge sitteknuter i gulvet."
+    ]
+  },
+  "pilates-spine-stretch-forward": {
+    "summary": "Sittende ryggstrekk fremover.",
+    "instructions": [
+      "Sitt med strake bein og armene frem.",
+      "Krum deg frem virvel for virvel.",
+      "Rull opp igjen."
+    ],
+    "tips": [
+      "Pust ut på vei frem."
+    ]
+  },
+  "pilates-spine-twist": {
+    "summary": "Sittende rotasjon.",
+    "instructions": [
+      "Sitt med beina samlet og armene ut.",
+      "Voks høy i ryggen.",
+      "Roter til hver side med hoften i ro."
+    ],
+    "tips": [
+      "Roter fra ribbeina."
+    ]
+  },
+  "plow-pose": {
+    "summary": "Plogen med beina over hodet.",
+    "instructions": [
+      "Ligg og løft beina over hodet.",
+      "Støtt korsryggen med hendene.",
+      "Senk tærne mot gulvet og hold."
+    ],
+    "tips": [
+      "Ikke vri på hodet."
+    ]
+  },
+  "puppy-pose": {
+    "summary": "Valpestillingen for skuldre og brystrygg.",
+    "instructions": [
+      "Stå på alle fire.",
+      "Gå hendene frem og senk brystet med hoften høyt.",
+      "Hold og pust."
+    ],
+    "tips": [
+      "Hvil pannen i gulvet."
+    ]
+  },
+  "pyramid-pose": {
+    "summary": "Fremoverbøy over fremste bein.",
+    "instructions": [
+      "Ta et steg bak med begge bein strake.",
+      "Vend hoften frem.",
+      "Bøy frem fra hoften og hold."
+    ],
+    "tips": [
+      "Bruk blokker under hendene."
+    ]
+  },
+  "reclined-butterfly": {
+    "summary": "Liggende sommerfugl.",
+    "instructions": [
+      "Ligg med bøyde knær.",
+      "Sett fotsålene sammen og la knærne falle ut.",
+      "Hvil armene og pust."
+    ],
+    "tips": [
+      "Støtt knærne med puter."
+    ]
+  },
+  "savasana": {
+    "summary": "Avsluttende avspenning.",
+    "instructions": [
+      "Ligg på ryggen med armer og bein litt ut.",
+      "Slipp spenningen i hele kroppen.",
+      "Ligg stille og pust rolig."
+    ],
+    "tips": [
+      "Sett av noen minutter."
+    ]
+  },
+  "seated-forward-fold": {
+    "summary": "Sittende fremoverbøy.",
+    "instructions": [
+      "Sitt med strake bein.",
+      "Bøy frem fra hoften med lang rygg.",
+      "Strekk mot føttene og hold."
+    ],
+    "tips": [
+      "Lett bøy i knærne er greit."
+    ]
+  },
+  "seated-spinal-twist": {
+    "summary": "Sittende rotasjon av ryggen.",
+    "instructions": [
+      "Sitt og sett en fot over det andre beinet.",
+      "Støtt albuen mot utsiden av kneet.",
+      "Roter og hold, bytt side."
+    ],
+    "tips": [
+      "Voks i høyden før du roterer."
+    ]
+  },
+  "seated-straddle-stretch": {
+    "summary": "Sittende tøying med brede bein.",
+    "instructions": [
+      "Sitt med beina i V.",
+      "Bøy frem fra hoften.",
+      "Gå hendene frem og hold."
+    ],
+    "tips": [
+      "Knærne peker opp."
+    ]
+  },
+  "sphinx-pose": {
+    "summary": "Mild bakoverbøy på underarmene.",
+    "instructions": [
+      "Ligg på magen med albuene under skuldrene.",
+      "Press underarmene ned og løft brystet.",
+      "Hold og pust."
+    ],
+    "tips": [
+      "Skuldrene ned."
+    ]
+  },
+  "standing-adductor-stretch": {
+    "summary": "Stående tøying av innside lår.",
+    "instructions": [
+      "Stå bredt med tærne frem.",
+      "Bøy ett kne og flytt hoften over det.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Det andre beinet er strakt."
+    ]
+  },
+  "standing-forward-fold": {
+    "summary": "Stående fremoverbøy.",
+    "instructions": [
+      "Stå i hoftebredde.",
+      "Bøy frem fra hoften.",
+      "La hode og armer henge og hold."
+    ],
+    "tips": [
+      "Bøy knærne ved behov."
+    ]
+  },
+  "standing-forward-fold-to-half-lift": {
+    "summary": "Veksling mellom fremoverbøy og halvt løft.",
+    "instructions": [
+      "Fold deg frem fra hoften.",
+      "Løft brystet til ryggen er flat.",
+      "Fold ned igjen."
+    ],
+    "tips": [
+      "Følg pusten."
+    ]
+  },
+  "standing-quad-stretch": {
+    "summary": "Stående tøying av forside lår.",
+    "instructions": [
+      "Stå på ett bein, gjerne med støtte.",
+      "Dra ankelen mot setet.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Knærne samlet."
+    ]
+  },
+  "standing-side-bend": {
+    "summary": "Stående sidestrekk.",
+    "instructions": [
+      "Strekk armene over hodet.",
+      "Bøy rolig til siden i en lang bue.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Ikke roter overkroppen."
+    ]
+  },
+  "standing-side-bend-flow": {
+    "summary": "Sidebøy i rytme fra side til side.",
+    "instructions": [
+      "Stå med armene over hodet.",
+      "Bøy til én side og tilbake.",
+      "Bøy til den andre."
+    ],
+    "tips": [
+      "Hold hoften i ro."
+    ]
+  },
+  "standing-split": {
+    "summary": "Stående spagat.",
+    "instructions": [
+      "Fra fremoverbøy, sett hendene i gulv eller blokker.",
+      "Løft ett bein bakover.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hoften så rett som mulig."
+    ]
+  },
+  "supine-spinal-twist": {
+    "summary": "Liggende rotasjon.",
+    "instructions": [
+      "Ligg på ryggen og bøy ett kne.",
+      "Før det over kroppen mot gulvet.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Begge skuldre i gulvet."
+    ]
+  },
+  "thread-the-needle": {
+    "summary": "Rotasjonstøying for brystrygg og skulder.",
+    "instructions": [
+      "Stå på alle fire.",
+      "Før ene armen under kroppen til skulderen når matten.",
+      "Hold og bytt side."
+    ],
+    "tips": [
+      "Hold hoften over knærne."
+    ]
+  },
+  "thread-the-needle-flow": {
+    "summary": "Dynamisk rotasjon av brystryggen.",
+    "instructions": [
+      "Stå på alle fire.",
+      "Før armen under kroppen.",
+      "Åpne den opp mot taket og gjenta."
+    ],
+    "tips": [
+      "Følg hånden med blikket."
+    ]
+  },
+  "torso-twists": {
+    "summary": "Lette rotasjoner stående.",
+    "instructions": [
+      "Stå med myke knær og hendene foran brystet.",
+      "Roter overkroppen til én side.",
+      "Roter til den andre i jevn rytme."
+    ],
+    "tips": [
+      "Føttene står stille."
+    ]
+  },
+  "triangle-pose": {
+    "summary": "Trekanten.",
+    "instructions": [
+      "Stå bredt med fremste fot vendt ut.",
+      "Strekk frem og tipp ned til siden.",
+      "Støtt hånden på legg eller blokk og åpne brystet."
+    ],
+    "tips": [
+      "Ikke len deg på kneet."
+    ]
+  },
+  "upward-dog": {
+    "summary": "Oppovervendt hund.",
+    "instructions": [
+      "Ligg på magen med hendene ved ribbeina.",
+      "Press opp så bryst og lår løftes.",
+      "Skuldrene ned og bak, hold."
+    ],
+    "tips": [
+      "Aktiver sete og lår."
+    ]
+  },
+  "wall-hamstring-stretch": {
+    "summary": "Tøying av bakside lår mot vegg.",
+    "instructions": [
+      "Ligg ved en døråpning eller vegg.",
+      "Hvil hælen høyt på veggen.",
+      "Hold 20–30 sekunder og bytt."
+    ],
+    "tips": [
+      "Flytt nærmere for mer strekk."
+    ]
+  },
+  "wide-legged-forward-fold": {
+    "summary": "Bred fremoverbøy.",
+    "instructions": [
+      "Stå bredt med føttene parallelle.",
+      "Bøy frem fra hoften.",
+      "Sett hendene i gulvet og la hodet henge."
+    ],
+    "tips": [
+      "Kom rolig opp."
+    ]
+  },
+  "worlds-greatest-stretch": {
+    "summary": "Helkroppstøying med utfall og rotasjon.",
+    "instructions": [
+      "Start i armhevingsstilling og sett en fot frem utenfor hånden.",
+      "Senk albuen mot innsiden av foten.",
+      "Roter opp med armen mot taket, bytt side."
+    ],
+    "tips": [
+      "Rolig tempo."
+    ]
   }
 }
