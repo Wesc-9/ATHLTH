@@ -85,9 +85,9 @@ struct TrophyCollectionView: View {
         self.stats = stats
         self.healthRecords = healthRecords
         self.performanceWorkouts = performanceWorkouts
-        _selectedTab = State(initialValue: .shelf)
+        _selectedTab = State(initialValue: .records)
         // Existing entry points can still open the cabinet directly.
-        // All selection is now handled on the shelf itself.
+        // All selection is handled in the display case above the tabs.
     }
 
     private var filtered:
@@ -157,24 +157,20 @@ struct TrophyCollectionView: View {
                 spacing: 18
             ) {
                 if canEdit {
-                    if selectedTab == .shelf {
-                        ATHLTHShowcaseDisplayCase(items: selection, recordValues: recordValues, awards: trophies.trophies) { item in
-                            if let item { opened = .item(item) } else { opened = .add }
-                        }
-                    } else {
-                        premiumHero
+                    // The display case is the only place the chosen four are
+                    // listed; the tabs below are the library to pick from.
+                    ATHLTHShowcaseDisplayCase(items: selection, recordValues: recordValues, awards: trophies.trophies) { item in
+                        if let item { opened = .item(item) } else { opened = .add }
                     }
                     premiumTabControl
 
                     switch selectedTab {
+                    case .records:
+                        recordsContent
                     case .collection:
                         collectionContent
                     case .trophies:
                         trophiesContent
-                    case .shelf:
-                        shelfContent
-                    case .records:
-                        recordsContent
                     }
                     if profileRecords.lastSyncError != nil || trophies.lastCloudSyncIssue != nil {
                         Label(ATHLTHLocalization.choose(english: "Account sync pending. Your local choices are saved.", norwegian: "Kontosynk venter. Dine lokale valg er lagret."), systemImage: "icloud.slash")
@@ -199,223 +195,6 @@ struct TrophyCollectionView: View {
         }
         .task(id: owner) { localRecordValues = [:]; opened = nil; await refreshRecords() }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { opened = nil; localRecordValues = [:] } }
-    }
-
-    private var heroEyebrow:
-        String {
-        switch selectedTab {
-        case .collection:
-            return ATHLTHLocalization.choose(english: "ATHLTH ACHIEVEMENTS", norwegian: "ATHLTH UTMERKELSER")
-        case .trophies:
-            return ATHLTHLocalization.choose(
-                english:
-                    "ATHLTH GOLD TROPHIES",
-                norwegian:
-                    "ATHLTH GULLPOKALER"
-            )
-        case .shelf:
-            return ATHLTHLocalization.choose(
-                english:
-                    "PROFILE SHOWCASE",
-                norwegian:
-                    "UTSTILLING"
-            )
-        case .records:
-            return ATHLTHLocalization.choose(english: "PERSONAL RECORDS", norwegian: "PERSONLIGE REKORDER")
-        }
-    }
-
-    private var heroCountText:
-        String {
-        let count: Int
-
-        switch selectedTab {
-        case .collection:
-            count =
-                trophies
-                    .unlockedAchievementCount
-        case .trophies:
-            count =
-                trophies
-                    .unlockedPrestigeTrophyCount
-        case .shelf:
-            count = selection.count
-        case .records:
-            count = recordValues.values.filter { available($0) }.count
-        }
-
-        if selectedTab == .shelf {
-            return ATHLTHLocalization.choose(
-                english:
-                    "\(count)/\(TrophyStore.showcaseLimit) selected",
-                norwegian:
-                    "\(count)/\(TrophyStore.showcaseLimit) valgt"
-            )
-        }
-
-        if selectedTab == .records {
-            return ATHLTHLocalization.choose(english: "\(count) recorded", norwegian: "\(count) registrert")
-        }
-        return ATHLTHLocalization.format(
-            english:
-                "%d unlocked",
-            norwegian:
-                "%d låst opp",
-            count
-        )
-    }
-
-    private var heroSubtitle:
-        String {
-        switch selectedTab {
-        case .collection:
-            return ATHLTHLocalization.choose(
-                english:
-                    "Build clean performance emblems that evolve with your training.",
-                norwegian:
-                    "Bygg prestasjonsemblemer som utvikler seg med treningen din."
-            )
-        case .trophies:
-            return ATHLTHLocalization.choose(
-                english:
-                    "Verified gold trophies mark the performances that stand apart.",
-                norwegian:
-                    "Verifiserte gullpokaler markerer prestasjonene som virkelig skiller seg ut."
-            )
-        case .shelf:
-            return ATHLTHLocalization.choose(
-                english:
-                    "Choose up to four records, medals or trophies.",
-                norwegian:
-                    "Velg opptil fire rekorder, medaljer eller pokaler."
-            )
-        case .records:
-            return ATHLTHLocalization.choose(english: "Your best recorded performances.", norwegian: "Dine beste registrerte prestasjoner.")
-        }
-    }
-
-    private var premiumHero:
-        some View {
-        ZStack(
-            alignment: .leading
-        ) {
-            LinearGradient(
-                colors: [
-                    Color(
-                        red: 0.08,
-                        green: 0.09,
-                        blue: 0.12
-                    ),
-                    ATHLTHTheme.isMidnight ? Color(red: 0.13, green: 0.19, blue: 0.27) : Color(red: 0.19, green: 0.17, blue: 0.13),
-                    Color(
-                        red: 0.10,
-                        green: 0.11,
-                        blue: 0.16
-                    )
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            ATHLTHMarkShape()
-                .fill(
-                    Color.white
-                        .opacity(0.055)
-                )
-                .frame(
-                    width: 210,
-                    height: 150
-                )
-                .rotationEffect(
-                    .degrees(-8)
-                )
-                .offset(
-                    x: 190,
-                    y: 8
-                )
-
-            HStack(
-                alignment: .center,
-                spacing: 16
-            ) {
-                ATHLTHMintedBrandSeal(
-                    size: 86,
-                    metal: .gold
-                )
-                .frame(width: 86, height: 92)
-                .shadow(
-                    color:
-                        ATHLTHTheme
-                            .premiumGold
-                            .opacity(0.24),
-                    radius: 18,
-                    y: 9
-                )
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 5
-                ) {
-                    Text(heroEyebrow)
-                    .font(
-                        .caption2.bold()
-                    )
-                    .tracking(2.0)
-                    .foregroundStyle(
-                        .white.opacity(0.60)
-                    )
-
-                    Text(heroCountText)
-                    .font(
-                        .system(
-                            size: 28,
-                            weight: .bold,
-                            design: .rounded
-                        )
-                    )
-                    .foregroundStyle(.white)
-
-                    Text(heroSubtitle)
-                    .font(.caption)
-                    .foregroundStyle(
-                        .white.opacity(0.66)
-                    )
-                    .fixedSize(
-                        horizontal: false,
-                        vertical: true
-                    )
-                }
-
-                Spacer(
-                    minLength: 0
-                )
-            }
-            .padding(20)
-        }
-        .frame(height: 132)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: 28,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 28,
-                style: .continuous
-            )
-            .stroke(
-                Color.white
-                    .opacity(0.10),
-                lineWidth: 0.8
-            )
-        }
-        .shadow(
-            color:
-                Color.black.opacity(0.12),
-            radius: 20,
-            y: 10
-        )
     }
 
     private var premiumTabControl:
@@ -488,164 +267,98 @@ struct TrophyCollectionView: View {
         )
     }
 
+    private var gridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 10, alignment: .top)]
+    }
+
+    private func countLine(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(ATHLTHTheme.mutedText)
+    }
+
+    private func unlockedLine(_ items: [TrophyProgressItem]) -> some View {
+        let unlocked = items.filter(\.isUnlocked).count
+        return countLine(ATHLTHLocalization.choose(
+            english: "\(unlocked) of \(items.count) unlocked",
+            norwegian: "\(unlocked) av \(items.count) låst opp"))
+    }
+
     @ViewBuilder
-    private var collectionContent:
-        some View {
+    private var collectionContent: some View {
         filters
-
-        LazyVGrid(
-            columns: [
-                GridItem(
-                    .adaptive(
-                        minimum: 150,
-                        maximum: 230
-                    ),
-                    spacing: 12
-                )
-            ],
-            spacing: 12
-        ) {
-            ForEach(filtered) {
-                trophy in
-                awardTile(trophy)
-            }
+        unlockedLine(filtered)
+        LazyVGrid(columns: gridColumns, spacing: 10) {
+            ForEach(filtered) { awardTile($0) }
         }
     }
 
     @ViewBuilder
-    private var trophiesContent:
-        some View {
-        VStack(
-            alignment: .leading,
-            spacing: 12
-        ) {
-            Text(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Gold trophies",
-                    norwegian:
-                        "Gullpokaler"
-                )
-            )
-            .font(
-                .title3
-                    .weight(.bold)
-            )
-
-            Text(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Harder, verified milestones. Half marathon and marathon are joined by 30K and 50K ultra-distance trophies.",
-                    norwegian:
-                        "Vanskeligere, verifiserte milepæler. Halvmaraton og maraton får nå selskap av 30K og 50K ultra-distanser."
-                )
-            )
-            .font(.caption)
-            .foregroundStyle(
-                ATHLTHTheme
-                    .mutedText
-            )
-
-            LazyVGrid(
-                columns: [
-                    GridItem(
-                        .adaptive(
-                            minimum: 155,
-                            maximum: 240
-                        ),
-                        spacing: 10
-                    )
-                ],
-                spacing: 10
-            ) {
-                ForEach(prestige) {
-                    trophy in
-                    awardTile(trophy)
-                }
-            }
+    private var trophiesContent: some View {
+        unlockedLine(prestige)
+        LazyVGrid(columns: gridColumns, spacing: 10) {
+            ForEach(prestige) { awardTile($0) }
         }
-    }
-
-    /// The chosen achievements themselves are in the display case above.
-    private var shelfContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(selection) { item in
-                Button { opened = .item(item) } label: {
-                    ATHLTHAwardRow(item: item, value: value(of: item), award: award(of: item))
-                }
-                .buttonStyle(.plain)
-            }
-            if selection.count < ATHLTHShowcaseItem.limit {
-                Button { opened = .add } label: {
-                    Label(ATHLTHLocalization.choose(english: "Add achievement", norwegian: "Legg til utmerkelse"), systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func value(of item: ATHLTHShowcaseItem) -> String? {
-        guard case .record(let kind) = item else { return nil }
-        return recordValues[kind]
-    }
-
-    private func award(of item: ATHLTHShowcaseItem) -> TrophyProgressItem? {
-        guard case .award(let id) = item else { return nil }
-        return trophies.trophies.first { $0.id == id && !$0.isPrivateGoalAward }
     }
 
     /// Medals, trophies and records open in the same card.
     private func awardTile(_ trophy: TrophyProgressItem) -> some View {
-        Button { opened = .item(.award(trophy.id)) } label: { collectionCard(trophy) }
-            .buttonStyle(.plain)
+        Button { opened = .item(.award(trophy.id)) } label: {
+            ATHLTHAwardTile(
+                title: trophy.title,
+                detail: trophy.stageLabel,
+                isShown: selection.contains(.award(trophy.id)),
+                progress: trophy.isComplete ? nil : trophy.progress,
+                footer: trophy.isComplete
+                    ? ATHLTHLocalization.choose(english: "Unlocked", norwegian: "Låst opp")
+                    : (trophy.concreteProgressText ?? ATHLTHLocalization.choose(english: "Locked", norwegian: "Låst"))
+            ) {
+                ATHLTHTrophyCoreView(
+                    trophy: trophy,
+                    size: 62,
+                    inscription: trophies.inscription(for: trophy.id)
+                )
+            }
+        }
+        .buttonStyle(.plain)
     }
 
-    private func recordSummary(_ kind: ProfileFeaturedRecordKind) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                ATHLTHRecordMark(kind: kind, size: 52)
-                Spacer(minLength: 0)
-                if selection.contains(.record(kind)) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(ATHLTHTheme.premiumGold)
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "On your profile", norwegian: "Vises på profilen"))
-                }
+    private func recordTile(_ kind: ProfileFeaturedRecordKind) -> some View {
+        Button { opened = .item(.record(kind)) } label: {
+            ATHLTHAwardTile(
+                title: recordValues[kind] ?? "—",
+                detail: kind.showcaseTitle,
+                isShown: selection.contains(.record(kind)),
+                progress: nil,
+                footer: ATHLTHLocalization.choose(english: "Personal record", norwegian: "Personlig rekord")
+            ) {
+                ATHLTHRecordMark(kind: kind, size: 62)
             }
-            Text(recordValues[kind] ?? "—").font(.title2.bold().monospacedDigit())
-                .foregroundStyle(ATHLTHTheme.primaryText)
-                .lineLimit(1).minimumScaleFactor(0.5)
-            Text(kind.showcaseTitle).font(.caption.weight(.medium)).lineLimit(2)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .frame(minHeight: 30, alignment: .topLeading)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
     }
 
     private var recordsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if !recordValues.values.contains(where: { available($0) }) {
+        VStack(alignment: .leading, spacing: 14) {
+            let recorded = ProfileFeaturedRecordKind.allCases.filter { available(recordValues[$0]) }
+            if recorded.isEmpty {
                 ContentUnavailableView(
                     ATHLTHLocalization.choose(english: "No recorded results yet", norwegian: "Ingen registrerte rekorder ennå"),
                     systemImage: "rosette"
                 )
+            } else {
+                countLine(ATHLTHLocalization.choose(
+                    english: "\(recorded.count) recorded",
+                    norwegian: "\(recorded.count) registrert"))
             }
             ForEach(ProfileRecordGroup.allCases) { group in
-                let kinds = ProfileFeaturedRecordKind.allCases.filter { $0.group == group && available(recordValues[$0]) }
+                let kinds = recorded.filter { $0.group == group }
                 if !kinds.isEmpty {
-                    Text(group.title).font(.headline).foregroundStyle(ATHLTHTheme.primaryText)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
-                        ForEach(kinds) { kind in
-                            Button { opened = .item(.record(kind)) } label: { recordSummary(kind) }
-                                .buttonStyle(.plain)
-                        }
+                    Text(group.title)
+                        .font(.system(.headline, design: .serif))
+                        .foregroundStyle(ATHLTHTheme.primaryText)
+                    LazyVGrid(columns: gridColumns, spacing: 10) {
+                        ForEach(kinds) { recordTile($0) }
                     }
                 }
             }
@@ -711,303 +424,73 @@ struct TrophyCollectionView: View {
             }
         }
     }
+}
 
-    private func collectionCard(
-        _ trophy:
-            TrophyProgressItem
-    ) -> some View {
-        VStack(spacing: 10) {
-            if trophy.isPrestigeTrophy {
-                ATHLTHTrophyCoreView(
-                    trophy:
-                        trophy,
-                    size: 96,
-                    inscription:
-                        trophies
-                            .inscription(
-                                for:
-                                    trophy.id
-                            )
-                )
-            } else {
-                VStack(spacing: 4) {
-                    ZStack {
-                        Circle()
-                            .stroke(
-                                Color.black
-                                    .opacity(0.065),
-                                lineWidth: 4
-                            )
+/// One card for records, medals and trophies, so all three tabs have the same
+/// size and reading order: piece, name, detail, status.
+private struct ATHLTHAwardTile<Piece: View>: View {
+    let title: String
+    let detail: String
+    let isShown: Bool
+    /// Nil once earned.
+    let progress: Double?
+    let footer: String
+    @ViewBuilder let piece: Piece
 
-                        Circle()
-                            .trim(
-                                from: 0,
-                                to:
-                                    trophy.isComplete
-                                        ? 1
-                                        : trophy.progress
-                            )
-                            .stroke(
-                                AngularGradient(
-                                    colors:
-                                        trophy
-                                            .displayRarity
-                                            .progressPalette,
-                                    center: .center
-                                ),
-                                style:
-                                    StrokeStyle(
-                                        lineWidth: 4,
-                                        lineCap:
-                                            .round
-                                    )
-                            )
-                            .rotationEffect(
-                                .degrees(-90)
-                            )
-
-                        ATHLTHTrophyCoreView(
-                            trophy:
-                                trophy,
-                            size: 86,
-                            inscription:
-                                trophies
-                                    .inscription(
-                                        for:
-                                            trophy.id
-                                    )
-                        )
-                    }
-                    .frame(
-                        width: 112,
-                        height: 112
-                    )
-                }
-            }
-
-            VStack(spacing: 3) {
-                Text(trophy.title)
-                    .font(
-                        .subheadline
-                            .weight(.bold)
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                    .multilineTextAlignment(
-                        .center
-                    )
-                    .lineLimit(2)
-
-                if trophy.isPrestigeTrophy {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Gold Trophy",
-                            norwegian:
-                                "Gullpokal"
-                        )
-                    )
-                    .font(
-                        .caption2
-                            .weight(
-                                .semibold
-                            )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .premiumGold
-                    )
-                } else if trophy.stageLabel
-                    .lowercased() !=
-                    trophy.displayRarity
-                        .title
-                        .lowercased() {
-                    Text(
-                        trophy.stageLabel
-                    )
-                    .font(
-                        .caption2
-                            .weight(
-                                .semibold
-                            )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                }
-
-                Label(
-                    trophy
-                        .verificationSource
-                        .title,
-                    systemImage:
-                        trophy
-                            .verificationSource
-                            .systemImage
-                )
-                .font(
-                    .system(
-                        size: 10
-                    )
-                ).minimumScaleFactor(0.8)
-                .foregroundStyle(
-                    .secondary
-                )
-            }
-
-            if !trophy.isComplete {
-                GeometryReader {
-                    proxy in
-                    ZStack(
-                        alignment:
-                            .leading
-                    ) {
-                        Capsule()
-                            .fill(
-                                Color.black
-                                    .opacity(
-                                        0.06
-                                    )
-                            )
-
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors:
-                                        trophy
-                                            .displayRarity
-                                            .progressPalette,
-                                    startPoint:
-                                        .leading,
-                                    endPoint:
-                                        .trailing
-                                )
-                            )
-                            .frame(
-                                width:
-                                    proxy
-                                        .size
-                                        .width *
-                                    trophy
-                                        .progress
-                            )
-                    }
-                }
-                .frame(height: 6)
-
-                if let progressText =
-                        trophy
-                            .concreteProgressText {
-                    Text(progressText)
-                        .font(
-                            .system(
-                                size: 10,
-                                weight:
-                                    .semibold,
-                                design:
-                                    .rounded
-                            )
-                        )
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .mutedText
-                        )
-                        .lineLimit(1)
-                        .minimumScaleFactor(
-                            0.72
-                        )
-                }
-            }
-
-            if trophies
-                .isShowcased(
-                    trophy.id
-                ) {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "On your profile",
-                        norwegian:
-                            "Vises på profilen"
-                    ),
-                    systemImage:
-                        "checkmark.circle.fill"
-                )
-                .font(
-                    .system(
-                        size: 10,
-                        weight: .bold
-                    )
-                ).minimumScaleFactor(0.8)
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .premiumGold
-                )
-            }
+    var body: some View {
+        VStack(spacing: 6) {
+            piece
+                .frame(width: 76, height: 72)
+                .opacity(progress == nil ? 1 : 0.55)
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.center)
+            ProgressView(value: min(1, max(0, progress ?? 0)))
+                .tint(ATHLTHTheme.premiumGold)
+                .opacity(progress == nil ? 0 : 1)
+                .accessibilityHidden(progress == nil)
+            Text(footer)
+                .font(.caption2.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .padding(14)
-        .frame(
-            maxWidth: .infinity,
-            minHeight: 190
-        )
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white
-                        .opacity(0.985),
-                    Color.black
-                        .opacity(
-                            trophy
-                                .isUnlocked
-                                ? 0.018
-                                : 0.010
-                        )
-                ],
-                startPoint:
-                    .topLeading,
-                endPoint:
-                    .bottomTrailing
-            ),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 24,
-                    style: .continuous
-                )
-        )
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
-            RoundedRectangle(
-                cornerRadius: 24,
-                style: .continuous
-            )
-            .stroke(
-                Color.black
-                    .opacity(
-                        trophy.isUnlocked
-                            ? 0.065
-                            : 0.040
-                    ),
-                lineWidth: 0.9
-            )
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(isShown ? ATHLTHTheme.premiumGold.opacity(0.8) : Color.black.opacity(0.06),
+                              lineWidth: isShown ? 1.4 : 0.8)
         }
-        .shadow(
-            color:
-                Color.black.opacity(0.045),
-            radius: 14,
-            y: 7
-        )
+        .overlay(alignment: .topTrailing) {
+            if isShown {
+                Image(systemName: "star.fill")
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHTheme.premiumGold)
+                    .padding(10)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "On your profile", norwegian: "Vises på profilen"))
+            }
+        }
+        .shadow(color: .black.opacity(0.04), radius: 10, y: 5)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
-
-
 }
 
 private enum TrophyHubTab:
     String,
     CaseIterable,
     Identifiable {
-    case shelf
     case records
     case collection
     case trophies
@@ -1028,8 +511,6 @@ private enum TrophyHubTab:
                 english: "Trophies",
                 norwegian: "Pokaler"
             )
-        case .shelf:
-            return ATHLTHLocalization.choose(english: "Showcase", norwegian: "Utstilling")
         case .records:
             return ATHLTHLocalization.choose(english: "Records", norwegian: "Rekorder")
         }

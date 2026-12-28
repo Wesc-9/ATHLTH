@@ -741,7 +741,7 @@ struct ATHLTHShowcaseDisplayCase: View {
     let awards: [TrophyProgressItem]
     let onSelect: (ATHLTHShowcaseItem?) -> Void
 
-    private let gold = ATHLTHTheme.premiumGold
+    private let gold = ATHLTHGearStage.gold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
