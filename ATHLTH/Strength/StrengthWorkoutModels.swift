@@ -342,8 +342,21 @@ struct StrengthAdvancedConfiguration:
 
     private static let defaultsKey =
         "strength.advanced.configuration.v1"
+    /// Rest cues are also kept on their own, so they can follow the account
+    /// without the coach setup, which has its own sync.
+    static let restCuesKey = "strength.restCues.v1"
 
     static func savedDefaults() ->
+        StrengthAdvancedConfiguration {
+        var saved = storedDefaults()
+        if let data = UserDefaults.standard.data(forKey: restCuesKey),
+           let cues = try? JSONDecoder().decode(StrengthRestCueConfiguration.self, from: data) {
+            saved.restCues = cues
+        }
+        return saved
+    }
+
+    private static func storedDefaults() ->
         StrengthAdvancedConfiguration {
         guard let data =
                 UserDefaults.standard.data(
@@ -362,6 +375,14 @@ struct StrengthAdvancedConfiguration:
     }
 
     func saveAsDefaults() {
+        // Sorted keys keep the bytes stable, so account sync only sends real
+        // changes and never overwrites another phone with old ones.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        if let cues = try? encoder.encode(restCues) {
+            UserDefaults.standard.set(cues, forKey: Self.restCuesKey)
+        }
+
         guard let data =
                 try? JSONEncoder().encode(self)
         else {

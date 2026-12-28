@@ -91,6 +91,8 @@ enum ATHLTHAccountPreferenceKeys {
         "settings.lastRunAdvancedSetup",
         "settings.lastWalkAdvancedSetup",
         "settings.lastStrengthAdvancedSetup",
+        // Rest timer, haptics and automatic pauses in strength workouts.
+        "strength.restCues.v1",
         "settings.autoPauseOutdoor",
         "settings.defaultFreeRunEnvironment",
         "settings.keepWorkoutScreenAwake",
