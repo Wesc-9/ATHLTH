@@ -278,6 +278,7 @@ struct StructuredWorkoutSessionView: View {
     @State private var stepEnteredAt = Date()
     /// Set by the switch on a pause card; replaces the saved choices.
     @State private var pauseAutoChoice: Bool?
+    @State private var workAutoChoice: Bool?
     @State private var pausedAt: Date?
     @State private var completedPauseSeconds: TimeInterval = 0
     @State private var emomWaitingForMinute = false
@@ -1394,16 +1395,35 @@ struct StructuredWorkoutSessionView: View {
             (block.durationSeconds ?? 0) > 0
     }
 
-    /// Automatic only when chosen: on the switch, on the pause in the
-    /// builder, or as the athlete's standing choice.
+    /// A run, walk or exercise that ends on time. Distance, route and set
+    /// goals wait for the athlete, and AMRAP and EMOM keep their own clock.
+    private func isTimedWork(_ block: WorkoutTemplateBlock) -> Bool {
+        !block.isRestOrActiveRecovery && block.wellnessKind == nil &&
+            (block.kind == .run || block.kind == .exercise) &&
+            block.setCount == nil && block.routeID == nil &&
+            block.executionGroupKind != .amrap && block.executionGroupKind != .emom &&
+            (block.durationSeconds ?? 0) > 0
+    }
+
+    /// A pause is automatic only when chosen: on the switch, on the pause in
+    /// the builder, or as the athlete's standing choice. Timed work is
+    /// automatic unless the builder or the switch says manual, which is what
+    /// the step's own setting shows.
     private func advancesByItself(_ block: WorkoutTemplateBlock) -> Bool {
-        pauseAutoChoice
+        if isTimedWork(block) {
+            return workAutoChoice ?? (block.manuallyAdvance != true)
+        }
+        return pauseAutoChoice
             ?? block.manuallyAdvance.map { !$0 }
             ?? StrengthAdvancedConfiguration.savedDefaults().restCues.autoContinue
             ?? false
     }
 
-    private func setPauseAdvance(_ enabled: Bool) {
+    private func setStepAdvance(_ enabled: Bool, for block: WorkoutTemplateBlock) {
+        if isTimedWork(block) {
+            workAutoChoice = enabled
+            return
+        }
         pauseAutoChoice = enabled
         var saved = StrengthAdvancedConfiguration.savedDefaults()
         saved.restCues.autoContinue = enabled
@@ -1414,7 +1434,8 @@ struct StructuredWorkoutSessionView: View {
         checkRecoverySideCue(at: date)
         if hasStarted, !savedCompletion, pausedAt == nil,
            !showingFinishConfirmation, let block = currentBlock,
-           isTimedPause(block), !completedBlockIDs.contains(block.id),
+           isTimedPause(block) || isTimedWork(block),
+           !completedBlockIDs.contains(block.id),
            let seconds = block.durationSeconds,
            date.timeIntervalSince(stepEnteredAt) >= seconds,
            advancesByItself(block) {
@@ -1530,7 +1551,8 @@ struct StructuredWorkoutSessionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onChange(of: context.date) { _, date in checkTimedMode(at: date) }
                 }
-            } else if isTimedPause(block), let seconds = block.durationSeconds {
+            } else if isTimedPause(block) || isTimedWork(block),
+                      let seconds = block.durationSeconds {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let effective = ATHLTHStructuredWorkoutClock.at(context.date, pause: pausedAt) ?? context.date
                     let elapsed = hasStarted ? max(0, effective.timeIntervalSince(stepEnteredAt)) : 0
@@ -1547,7 +1569,7 @@ struct StructuredWorkoutSessionView: View {
                 }
                 Toggle(isOn: Binding(
                     get: { advancesByItself(block) },
-                    set: { setPauseAdvance($0) }
+                    set: { setStepAdvance($0, for: block) }
                 )) {
                     Text(ATHLTHLocalization.choose(
                         english: "Continue automatically", norwegian: "Gå videre automatisk"
@@ -1557,7 +1579,9 @@ struct StructuredWorkoutSessionView: View {
                 }
                 .tint(ATHLTHTheme.premiumGold)
                 .frame(minHeight: 44)
-                .accessibilityIdentifier("athlth-pause-auto-advance")
+                .accessibilityIdentifier(
+                    isTimedPause(block) ? "athlth-pause-auto-advance" : "athlth-step-auto-advance"
+                )
             }
             HStack {
                 Label(block.isActiveRecovery
