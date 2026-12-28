@@ -97,17 +97,17 @@ struct ATHLTHWorkoutGearSlot: Identifiable, Equatable {
     var id: String { category.rawValue }
 
     /// A category with nothing chosen is an empty place, never a suggestion.
-    /// Shoes only belong to running and walking, and "other" only shows when
-    /// there is something to choose. A retired product stays visible while
+    /// Shoes can be chosen for everything but swimming (only the running shoe
+    /// is added by itself), and "other" only shows when there is something to
+    /// choose. A retired product stays visible while
     /// this workout still uses it.
     static func slots(activity: WorkoutActivity, active: [ProfileGearItem], all: [ProfileGearItem],
                       selected: Set<UUID>) -> [ATHLTHWorkoutGearSlot] {
         let activeIDs = Set(active.map(\.id))
         let available = active + all.filter { selected.contains($0.id) && !activeIDs.contains($0.id) }
-        let onFoot = activity == .running || activity == .walking
         return order.compactMap { category in
             let items = available.filter { $0.category == category }
-            if items.isEmpty && (category == .other || (category == .shoes && !onFoot)) { return nil }
+            if items.isEmpty && (category == .other || (category == .shoes && activity == .swimming)) { return nil }
             return ATHLTHWorkoutGearSlot(
                 category: category, items: items, chosen: items.filter { selected.contains($0.id) })
         }
@@ -684,7 +684,7 @@ final class ProfileGearStore: ObservableObject {
             guard isActive(item) else { return false }
 
             if item.category == .shoes {
-                return activity == .running || activity == .walking
+                return activity != .swimming
             }
 
             return true

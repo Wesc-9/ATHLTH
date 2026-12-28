@@ -87,6 +87,14 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         let earlier = ATHLTHWorkoutGearSlot.slots(
             activity: .running, active: active, all: all, selected: [retired.id])
         XCTAssertEqual(earlier[0].chosen, [retired])
+
+        // Strength workouts can use shoes too; swimming has no place for them.
+        let strength = ATHLTHWorkoutGearSlot.slots(
+            activity: .strength, active: active, all: all, selected: [])
+        XCTAssertEqual(strength.map(\.category), [.shoes, .headphones, .watch])
+        let swimming = ATHLTHWorkoutGearSlot.slots(
+            activity: .swimming, active: [airpods], all: [airpods], selected: [])
+        XCTAssertEqual(swimming.map(\.category), [.headphones, .watch])
     }
 
     func testNewWorkoutsStartWithStandardGearOnly() {

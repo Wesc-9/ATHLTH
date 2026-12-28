@@ -6431,16 +6431,8 @@ struct SessionEditorView: View {
     }
 
     private var plannedGearIDsForSave: [UUID]? {
-        let allowed = selectedGearIDs.filter { id in
-            guard let item = gear.items.first(
-                where: { $0.id == id }
-            ) else {
-                return true
-            }
-
-            return item.category != .shoes ||
-                kind == .running
-        }
+        // Shoes may be chosen for any workout in the gear card.
+        let allowed = selectedGearIDs
 
         if allowed.isEmpty &&
             !gearSelectionTouched &&

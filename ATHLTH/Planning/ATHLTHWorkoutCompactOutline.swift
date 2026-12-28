@@ -681,7 +681,10 @@ struct ATHLTHWorkoutCompactOutlineView: View {
               !first.isRestOrActiveRecovery, first.durationSeconds == nil, !detail.contains("~"),
               let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members), seconds > 0
         else { return detail }
-        let time = "~" + ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+        let duration = ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+        // A planned "45 min" already says it; don't repeat it as an estimate.
+        guard !detail.contains(duration) else { return detail }
+        let time = "~" + duration
         return detail.isEmpty ? time : detail + " · " + time
     }
 
