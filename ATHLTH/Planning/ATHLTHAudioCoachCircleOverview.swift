@@ -31,13 +31,6 @@ struct ATHLTHAudioCoachCircleOverview: View {
     @State private var showingLegacyOptions = true
     @State private var confirmingStandaloneDeletion = false
 
-    private struct PreviewKey: Equatable {
-        let rules: [ATHLTHAudioCoachRule]
-        let norwegian: Bool
-        let cadence: ATHLTHAudioCoachGroupPreview.Cadence
-    }
-    @State private var previewMemo = ATHLTHProjectionMemo<PreviewKey, [String: String]>()
-
     private var previewNorwegian: Bool {
         switch draft.language {
         case .norwegian: return true
@@ -55,35 +48,6 @@ struct ATHLTHAudioCoachCircleOverview: View {
             timeSeconds: draft.timeTriggerEnabled ? draft.timeIntervalSeconds : nil,
             countdownSeconds: draft.smartPrompts.intervalCountdownToRecoverySeconds ?? 10
         )
-    }
-
-    private func sampleKey(_ rule: ATHLTHAudioCoachRule, _ metric: ATHLTHAudioCoachRule.Metric) -> String {
-        rule.id.uuidString + ":" + metric.rawValue
-    }
-
-    private var sampleMessages: [String: String] {
-        let key = PreviewKey(rules: draft.customRules, norwegian: previewNorwegian, cadence: previewCadence)
-        return previewMemo.value(for: key) {
-            var result: [String: String] = [:]
-            for rule in key.rules {
-                for metric in rule.selectedMetrics {
-                    var copy = rule
-                    copy.metric = metric
-                    copy.additionalMetrics = nil
-                    result[sampleKey(rule, metric)] = ATHLTHAudioCoachGroupPreview.text(
-                        group: ATHLTHAudioCoachGroup(name: metric.title, ruleIDs: [copy.id]),
-                        rules: [copy], norwegian: key.norwegian, cadence: key.cadence
-                    )
-                }
-            }
-            for option in ATHLTHAudioCoachOption.allCases {
-                result["option:" + option.rawValue] = ATHLTHAudioCoachGroupPreview.text(
-                    group: ATHLTHAudioCoachGroup(name: option.title, optionIDs: [option.rawValue]),
-                    rules: [], norwegian: key.norwegian, cadence: key.cadence
-                )
-            }
-            return result
-        }
     }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -138,7 +102,6 @@ struct ATHLTHAudioCoachCircleOverview: View {
         let rulesByID = Dictionary(draft.customRules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let standalone = ungroupedRules
         let options = legacyOptions
-        let samples = sampleMessages
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -252,10 +215,10 @@ struct ATHLTHAudioCoachCircleOverview: View {
 
             LazyVStack(spacing: 9) {
                 if !options.isEmpty || !standalone.isEmpty {
-                    builtInCoachGroupCard(options: options, rules: standalone, samples: samples)
+                    builtInCoachGroupCard(options: options, rules: standalone)
                 }
                 ForEach(draft.coachGroups) { group in
-                    coachGroupCard(group, rulesByID: rulesByID, samples: samples)
+                    coachGroupCard(group, rulesByID: rulesByID)
                 }
             }
 
@@ -368,7 +331,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
         )
     }
 
-    private func builtInCoachGroupCard(options: [ATHLTHAudioCoachOption], rules: [ATHLTHAudioCoachRule], samples: [String: String]) -> some View {
+    private func builtInCoachGroupCard(options: [ATHLTHAudioCoachOption], rules: [ATHLTHAudioCoachRule]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Button {
@@ -414,11 +377,11 @@ struct ATHLTHAudioCoachCircleOverview: View {
             if showingLegacyOptions {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(options) { option in
-                        optionRow(option, sample: samples["option:" + option.rawValue])
+                        optionRow(option)
                     }
                     ForEach(rules) { rule in
                         ForEach(rule.selectedMetrics) { metric in
-                            commandRow(rule, metric: metric, symbol: "waveform", sample: samples[sampleKey(rule, metric)])
+                            commandRow(rule, metric: metric, symbol: "waveform")
                         }
                     }
                 }
@@ -436,7 +399,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
         .accessibilityIdentifier("athlth-coach-standard-group")
     }
 
-    private func coachGroupCard(_ group: ATHLTHAudioCoachGroup, rulesByID: [UUID: ATHLTHAudioCoachRule], samples: [String: String]) -> some View {
+    private func coachGroupCard(_ group: ATHLTHAudioCoachGroup, rulesByID: [UUID: ATHLTHAudioCoachRule]) -> some View {
         let rules = group.ruleIDs.compactMap { rulesByID[$0] }
         let options = group.optionIDs.compactMap(ATHLTHAudioCoachOption.init(rawValue:))
         let spokenValues = rules.reduce(0) { $0 + $1.selectedMetrics.count }
@@ -530,7 +493,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
 
             if expanded {
                 Divider().overlay(ATHLTHTheme.planGoldRule)
-                Text(tr("Example messages · values vary during training", "Eksempelmeldinger · verdiene varierer under økten"))
+                Text(tr("When each command is read out", "Når kommandoene leses opp"))
                     .font(.caption2)
                     .foregroundStyle(dim)
                     .padding(.top, 8)
@@ -538,12 +501,11 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     ForEach(rules) { rule in
                         ForEach(rule.selectedMetrics) { metric in
                             commandRow(rule, metric: metric,
-                                       symbol: rule.beforeEndSeconds == nil ? "waveform" : "flag",
-                                       sample: samples[sampleKey(rule, metric)])
+                                       symbol: rule.beforeEndSeconds == nil ? "waveform" : "flag")
                         }
                     }
                     ForEach(options) { option in
-                        optionRow(option, sample: samples["option:" + option.rawValue])
+                        optionRow(option)
                     }
 
                     Button { onAddCommand(group.id) } label: {
@@ -604,12 +566,13 @@ struct ATHLTHAudioCoachCircleOverview: View {
     }
 
     private func commandRow(
-        _ rule: ATHLTHAudioCoachRule, metric: ATHLTHAudioCoachRule.Metric, symbol: String, sample: String?
+        _ rule: ATHLTHAudioCoachRule, metric: ATHLTHAudioCoachRule.Metric, symbol: String
     ) -> some View {
         HStack(spacing: 4) {
             Button { onEditRule(rule.id) } label: {
                 rowLabel(metric.title, symbol: symbol,
-                         detail: sample.map { "“" + $0 + "”" } ?? tr("Depends on workout data", "Avhenger av øktdata"))
+                         detail: ATHLTHAudioCoachSchedulePhrase.rule(
+                             rule.trigger, interval: rule.validatedInterval, subject: metric.title))
             }
             .buttonStyle(.plain)
             .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")
@@ -623,10 +586,10 @@ struct ATHLTHAudioCoachCircleOverview: View {
         }
     }
 
-    private func optionRow(_ option: ATHLTHAudioCoachOption, sample: String?) -> some View {
+    private func optionRow(_ option: ATHLTHAudioCoachOption) -> some View {
         HStack(spacing: 4) {
             Button { onEditOption(option) } label: {
-                rowLabel(option.title, symbol: option.symbol, detail: sample.map { "“" + $0 + "”" } ?? option.detail(in: draft))
+                rowLabel(option.title, symbol: option.symbol, detail: ATHLTHAudioCoachSchedulePhrase.option(option, in: draft))
             }
             .buttonStyle(.plain)
             previewButton(title: option.title, identifier: "athlth-coach-preview-option-" + option.rawValue) {

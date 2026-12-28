@@ -288,7 +288,7 @@ struct ATHLTHCoachSimpleTriggerEditor: View {
                         .font(.caption2.weight(.bold))
                         .tracking(1.2)
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    Text(trigger.summary(interval: interval))
+                    Text(ATHLTHAudioCoachSchedulePhrase.preview(trigger, interval: interval))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.ink)
                     if trigger.supportsThresholdConditions && !conditions.isEmpty {

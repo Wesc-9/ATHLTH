@@ -1107,7 +1107,7 @@ struct ATHLTHCoachRuleComposer: View {
                 Image(systemName: "arrow.right")
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(ATHLTHTheme.primaryText)
+            .foregroundStyle(ATHLTHTheme.onPremiumAccent)
             .padding(.horizontal, 17)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(ATHLTHTheme.premiumGold, in: RoundedRectangle(cornerRadius: 17))
@@ -1145,7 +1145,7 @@ struct ATHLTHCoachRuleComposer: View {
                           : tr("Save command", "Lagre kommando"),
                           systemImage: "checkmark")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
+                        .foregroundStyle(ATHLTHTheme.onPremiumAccent)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(ATHLTHTheme.premiumGold.opacity(canSave ? 1 : 0.45),
                                     in: RoundedRectangle(cornerRadius: 17))
