@@ -10,6 +10,18 @@ enum ATHLTHRouteHomePrivacyPolicy {
     static let hiddenRadiusMeters: CLLocationDistance = 250
     private static let safetyMarginMeters: CLLocationDistance = 5
 
+    /// The route ends the athlete has switched on hiding for. Shared workout
+    /// maps that start or finish there hide the same area.
+    static func homePoints(in routes: [TrainingRoute]) -> [CLLocation] {
+        routes.flatMap { route -> [CLLocation] in
+            let points = route.coordinates.sorted { $0.sequence < $1.sequence }
+            var homes: [RouteCoordinate] = []
+            if route.hideSharedStartNearHome == true, let first = points.first { homes.append(first) }
+            if route.hideSharedEndNearHome == true, let last = points.last { homes.append(last) }
+            return homes.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
+        }
+    }
+
     static func sharedVersion(of route: TrainingRoute) -> TrainingRoute? {
         let hideStart = route.hideSharedStartNearHome == true
         let hideEnd = route.hideSharedEndNearHome == true

@@ -2954,7 +2954,8 @@ final class SocialStore: ObservableObject {
         includeHealthData: Bool = false,
         pulseSamples: [ATHLTHRunningHeartRatePoint] = [],
         maximumHeartRateBPM: Double? = nil,
-        route: [CLLocation] = []
+        route: [CLLocation] = [],
+        homes: [CLLocation] = []
     ) async -> Bool {
         guard let currentUserID else { return false }
 
@@ -3031,12 +3032,14 @@ final class SocialStore: ObservableObject {
             }
             metadata["share_health_data"] = "false"
 
-            // A shared run or walk carries the whole route, start and finish included.
+            // A shared run or walk carries the whole route, except around the
+            // route ends the athlete has chosen to hide.
             if visibility != .privateOnly, !workout.isSports, workout.isIndoor != true,
-               let preview = WorkoutRouteSharing.encode(
-                WorkoutRouteSharing.preview(route, hideStartAndEnd: false)
-               ) {
-                metadata["route_preview"] = preview
+               !route.isEmpty {
+                // Empty means no map: it also replaces one shared earlier.
+                metadata["route_preview"] = WorkoutRouteSharing.encode(
+                    WorkoutRouteSharing.preview(route, hideStartAndEnd: false, homes: homes)
+                ) ?? ""
             }
 
             let cleanDescription = description

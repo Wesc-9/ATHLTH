@@ -3,23 +3,28 @@ import MapKit
 import SwiftUI
 
 enum WorkoutRouteSharing {
-    static func preview(_ route: [CLLocation], hideStartAndEnd: Bool) -> [RouteCoordinate] {
+    static func preview(_ route: [CLLocation], hideStartAndEnd: Bool,
+                        homes: [CLLocation] = []) -> [RouteCoordinate] {
         guard route.count >= 2, route.allSatisfy({ CLLocationCoordinate2DIsValid($0.coordinate) }),
               let first = route.first, let last = route.last else { return [] }
         var visible = route
-        if hideStartAndEnd {
+        // A home only counts when this workout starts or finishes there.
+        let hidden = (hideStartAndEnd ? [first, last] : []) + homes.filter {
+            $0.distance(from: first) <= 250 || $0.distance(from: last) <= 250
+        }
+        if !hidden.isEmpty {
             // Keep one continuous safe section. Connecting separated sections could
             // draw a line back through a hidden area, including on loop routes.
             var longest: [CLLocation] = []
             var section: [CLLocation] = []
             for point in route {
-                guard point.distance(from: first) >= 250, point.distance(from: last) >= 250 else {
+                guard hidden.allSatisfy({ point.distance(from: $0) >= 250 }) else {
                     if section.count > longest.count { longest = section }
                     section = []
                     continue
                 }
                 if let previous = section.last,
-                   (!segmentIsSafe(previous, point, around: first) || !segmentIsSafe(previous, point, around: last)) {
+                   !hidden.allSatisfy({ segmentIsSafe(previous, point, around: $0) }) {
                     if section.count > longest.count { longest = section }
                     section = []
                 }
@@ -33,15 +38,13 @@ enum WorkoutRouteSharing {
         let step = max(1, Int(ceil(Double(visible.count) / 299)))
         var sampled = stride(from: 0, to: visible.count, by: step).map { visible[$0] }
         // Thinning out the points must not cut off the end of the route.
-        if !hideStartAndEnd, (visible.count - 1) % step != 0 {
+        if hidden.isEmpty, (visible.count - 1) % step != 0 {
             sampled.append(visible[visible.count - 1])
         }
         guard sampled.count >= 2 else { return [] }
         // Simplification must not introduce a line through either private area.
-        if hideStartAndEnd {
-            for (a, b) in zip(sampled, sampled.dropFirst()) {
-                guard segmentIsSafe(a, b, around: first), segmentIsSafe(a, b, around: last) else { return [] }
-            }
+        for (a, b) in zip(sampled, sampled.dropFirst()) {
+            guard hidden.allSatisfy({ segmentIsSafe(a, b, around: $0) }) else { return [] }
         }
         return sampled.enumerated().map { index, point in
             RouteCoordinate(latitude: point.coordinate.latitude,

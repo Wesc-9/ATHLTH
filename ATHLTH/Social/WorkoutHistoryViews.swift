@@ -4879,7 +4879,8 @@ struct PostWorkoutReviewView: View {
             includeHealthData: false,
             pulseSamples: completionMeasuredPulse,
             maximumHeartRateBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init),
-            route: completionRoute
+            route: completionRoute,
+            homes: ATHLTHRouteHomePrivacyPolicy.homePoints(in: session.savedRoutes)
         )
 
         let mediaSaved =

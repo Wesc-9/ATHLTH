@@ -57,4 +57,19 @@ extension WorkoutRouteSharingTests {
         XCTAssertEqual(result.last?.latitude, route.last?.coordinate.latitude)
         XCTAssertNotNil(WorkoutRouteSharing.encode(result))
     }
+
+    func testHomeIsHiddenOnlyWhenSwitchedOnAndUsed() {
+        let route = (0..<100).map { CLLocation(latitude: Double($0) * 0.0001, longitude: 10) }
+        let home = route[0]
+        let hidden = WorkoutRouteSharing.preview(route, hideStartAndEnd: false, homes: [home])
+        XCTAssertFalse(hidden.isEmpty)
+        for coordinate in hidden {
+            let point = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            XCTAssertGreaterThanOrEqual(point.distance(from: home), 250)
+        }
+        XCTAssertEqual(hidden.last?.latitude, route.last?.coordinate.latitude)
+
+        let elsewhere = CLLocation(latitude: 1, longitude: 10)
+        XCTAssertEqual(WorkoutRouteSharing.preview(route, hideStartAndEnd: false, homes: [elsewhere]).count, 100)
+    }
 }
