@@ -70,11 +70,11 @@ struct ATHLTHAudioCoachCircleOverview: View {
     private var activeMessageCount: Int {
         let muted = Set(draft.coachGroups.filter { !$0.isEnabled }.flatMap(\.ruleIDs))
         return draft.customRules.filter { $0.isEnabled && !muted.contains($0.id) }.count +
-        ATHLTHAudioCoachOption.allCases.filter {
+        ATHLTHAudioCoachOption.withoutRepeats(ATHLTHAudioCoachOption.allCases.filter {
             $0 != .customAnnouncements &&
             $0.isActive(in: draft) &&
             $0.isVisible(route: showRouteOptions, structured: showStructuredOptions)
-        }.count
+        }).count
     }
 
     // Standalone commands are not coach groups and must not inflate this count.
@@ -110,7 +110,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
     var body: some View {
         let rulesByID = Dictionary(draft.customRules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let standalone = ungroupedRules
-        let options = legacyOptions
+        // Delete-all still receives every value; only the list hides repeats.
+        let options = ATHLTHAudioCoachOption.withoutRepeats(legacyOptions)
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -391,7 +392,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
 
     private func coachGroupCard(_ group: ATHLTHAudioCoachGroup, rulesByID: [UUID: ATHLTHAudioCoachRule]) -> some View {
         let rules = group.ruleIDs.compactMap { rulesByID[$0] }
-        let options = group.optionIDs.compactMap(ATHLTHAudioCoachOption.init(rawValue:))
+        let options = ATHLTHAudioCoachOption.withoutRepeats(
+            group.optionIDs.compactMap(ATHLTHAudioCoachOption.init(rawValue:)))
         let spokenValues = rules.reduce(0) { $0 + $1.selectedMetrics.count }
         let expanded = expandedGroups.contains(group.id)
         let displayTrigger = group.trigger ?? rules.first?.trigger

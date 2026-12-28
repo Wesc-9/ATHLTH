@@ -294,6 +294,29 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
         )
     }
 
+    func testOwnSentencesShareTheMotivationListAndOffOnesStaySilent() throws {
+        let suite = "athlth.tests.motivation.own"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let selection = ["own:Kom igjen, Stian!", "off:Ikke denne"]
+        XCTAssertEqual(ATHLTHMotivationPhrases.pool(selection).map(\.norwegian), ["Kom igjen, Stian!"])
+        XCTAssertEqual(
+            ATHLTHMotivationPhrases.next(selected: selection, norwegian: true, defaults: defaults),
+            "Kom igjen, Stian!"
+        )
+    }
+
+    func testDistanceAndTimeAreListedOnce() {
+        XCTAssertEqual(
+            ATHLTHAudioCoachOption.withoutRepeats(
+                [.distanceUpdates, .timedUpdates, .distance, .elapsedTime, .averagePace]),
+            [.distanceUpdates, .timedUpdates, .averagePace]
+        )
+        XCTAssertEqual(ATHLTHAudioCoachOption.withoutRepeats([.distance, .elapsedTime]),
+                       [.distance, .elapsedTime])
+    }
+
     func testPersonalMotivationTextIsSpokenWithGroupMetrics() {
         var rule = ATHLTHAudioCoachRule(
             trigger: .time,

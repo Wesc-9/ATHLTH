@@ -1367,6 +1367,16 @@ enum ATHLTHAudioCoachRuleDelivery {
             let effective = available.filter { !(spokenByScope[scope] ?? []).contains($0) }
             guard !effective.isEmpty else { continue }
             var speaking = rule
+            let ownChoices = (rule.ownMessages ?? [])
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if effective.contains(.ownMessage), ownChoices.count > 1 {
+                // Same no-repeat bag as the motivating phrases.
+                speaking.ownMessages = [ATHLTHMotivationPhrases.next(
+                    selected: ownChoices.map { ATHLTHMotivationPhrases.ownPrefix + $0 },
+                    norwegian: norwegian
+                )]
+            }
             if effective.contains(.motivation), rule.usesMotivationPhrases {
                 speaking.customPhrase = ATHLTHMotivationPhrases.next(
                     selected: rule.motivationPool, norwegian: norwegian
@@ -2435,10 +2445,22 @@ enum ATHLTHMotivationPhrases {
     private static let historyKey = "athlth.audioCoach.motivationHistory"
     private static let lastPickKey = "athlth.audioCoach.motivationLastPick"
 
-    /// Ids in the library's order. Nil or an empty selection means every phrase.
+    /// The athlete's own sentences live in the same selection as the library:
+    /// "own:" is ticked, "off:" is kept in the list but not spoken.
+    static let ownPrefix = "own:"
+    static let offPrefix = "off:"
+    private static let ownHeardKey = "athlth.audioCoach.motivationOwnOffered"
+
+    static func own(_ text: String) -> Phrase {
+        Phrase(id: ownPrefix + text, norwegian: text, english: text)
+    }
+
+    /// Library order, then own sentences. Nil or nothing ticked means the library.
     static func pool(_ selected: [String]?) -> [Phrase] {
         let ids = Set(selected ?? [])
-        let chosen = all.filter { ids.contains($0.id) }
+        let mine = (selected ?? []).filter { $0.hasPrefix(ownPrefix) }
+            .map { own(String($0.dropFirst(ownPrefix.count))) }
+        let chosen = all.filter { ids.contains($0.id) } + mine
         return chosen.isEmpty ? all : chosen
     }
 
@@ -2467,12 +2489,28 @@ enum ATHLTHMotivationPhrases {
         }
         guard let phrase = (fresh.isEmpty ? choices : fresh).randomElement() else { return "" }
         defaults.set(phrase.id, forKey: lastPickKey)
+        if phrase.id.hasPrefix(ownPrefix) {
+            var offered = defaults.stringArray(forKey: ownHeardKey) ?? []
+            offered.removeAll { $0 == phrase.id }
+            offered.append(phrase.id)
+            defaults.set(Array(offered.suffix(all.count)), forKey: ownHeardKey)
+        }
         return phrase.text(norwegian: norwegian)
     }
 
     /// Call when speech has actually started, so a dropped cue is not used up.
     static func markHeard(in text: String, defaults: UserDefaults = .standard) {
-        let heard = all.filter { text.contains($0.norwegian) || text.contains($0.english) }
+        let mine = (defaults.stringArray(forKey: ownHeardKey) ?? [])
+            .map { own(String($0.dropFirst(ownPrefix.count))) }
+        let heard = (all + mine).filter { phrase in
+            // The short speech style abbreviates units, also inside own sentences.
+            let brief = ATHLTHCoachSpeechStyle.minimal.render(
+                phrase.norwegian, language: .norwegian,
+                priority: .routineCoach, eventKind: .routineMilestone
+            )
+            return text.contains(phrase.norwegian) || text.contains(phrase.english)
+                || text.contains(brief)
+        }
         guard !heard.isEmpty else { return }
         var history = defaults.stringArray(forKey: historyKey) ?? []
         for phrase in heard where history.last != phrase.id {

@@ -14,6 +14,15 @@ enum ATHLTHAudioCoachOption: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// "Distance updates" already says the distance, and "Timed updates" the
+    /// time, so their content values are not listed as separate commands.
+    static func withoutRepeats(_ options: [ATHLTHAudioCoachOption]) -> [ATHLTHAudioCoachOption] {
+        options.filter {
+            !($0 == .distance && options.contains(.distanceUpdates)) &&
+            !($0 == .elapsedTime && options.contains(.timedUpdates))
+        }
+    }
+
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
