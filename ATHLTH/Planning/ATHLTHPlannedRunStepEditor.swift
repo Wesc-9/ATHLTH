@@ -38,6 +38,11 @@ struct ATHLTHPlannedRunStepEditor: View {
     var headerArtwork: AnyView? = nil
     var headerGuidance: AnyView? = nil
     var showsSummaryIdentity = false
+    /// The summary card above already edits name, environment and unit.
+    var identityInHeader = false
+    @AppStorage(ATHLTHStepDistanceUnit.storageKey) private var storedDistanceUnit = ""
+
+    private var distanceUnit: ATHLTHStepDistanceUnit { .resolved(storedDistanceUnit) }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -214,6 +219,7 @@ struct ATHLTHPlannedRunStepEditor: View {
             // engine. One readable editable title, not the old duplicated
             // heading followed by an ellipsized second title field.
             VStack(alignment: .leading, spacing: 9) {
+                if !identityInHeader {
                 HStack(alignment: .center, spacing: 8) {
                 if let headerArtwork { headerArtwork }
                 if showsSummaryIdentity {
@@ -234,6 +240,7 @@ struct ATHLTHPlannedRunStepEditor: View {
                 .accessibilityLabel(tr("Edit step name", "Rediger navn på deløkt"))
                 .accessibilityIdentifier("athlth-run-step-name")
                 environmentMenu
+                }
                 }
 
                 if let notes = block.notes?.trimmingCharacters(
@@ -283,7 +290,7 @@ struct ATHLTHPlannedRunStepEditor: View {
                     .frame(minHeight: 44)
                 } else {
                     Picker(tr("End goal", "Sluttmål"), selection: endGoal) {
-                        Text(tr("Open", "Uten delmål")).tag(EndGoal.open)
+                        Text(tr("Free", "Fri")).tag(EndGoal.open)
                         Text(tr("Time", "Tid")).tag(EndGoal.time)
                         Text(tr("Distance", "Distanse")).tag(EndGoal.distance)
                     }
@@ -309,20 +316,27 @@ struct ATHLTHPlannedRunStepEditor: View {
                                 get: { block.distanceMeters ?? 1_000 },
                                 set: { block.distanceMeters = $0 }
                             ),
-                            in: 1...100_000, step: 100
+                            in: 1...100_000, step: distanceUnit.stepMeters
                         ) {
                             HStack {
                                 TextField(tr("Distance", "Distanse"), value: Binding(
-                                    get: { (block.distanceMeters ?? 1_000) / 1_000 },
+                                    get: { (block.distanceMeters ?? 1_000) / distanceUnit.metersPerUnit },
                                     set: { value in
                                         guard value.isFinite else { return }
-                                        block.distanceMeters = min(max(value * 1_000, 1), 100_000)
+                                        block.distanceMeters = min(max(value * distanceUnit.metersPerUnit, 1), 100_000)
                                     }
                                 ), format: .number.precision(.fractionLength(0...3)).locale(locale))
                                 .keyboardType(.decimalPad)
                                 .font(.headline.monospacedDigit())
-                                .accessibilityLabel(tr("Distance in kilometres", "Distanse i kilometer"))
-                                Text("km").foregroundStyle(.secondary)
+                                .accessibilityLabel(tr("Distance", "Distanse") + ", " + distanceUnit.title)
+                                ATHLTHStepDistanceUnitMenu { unit in
+                                    HStack(spacing: 3) {
+                                        Text(unit.symbol)
+                                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                                    }
+                                    .foregroundStyle(ATHLTHTrainDesign.bronze)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                }
                             }
                         }
                         .frame(minHeight: 44)

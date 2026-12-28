@@ -247,7 +247,7 @@ struct ATHLTHWorkoutContentMetric: Identifiable {
                 ATHLTHWorkoutDurationEstimator.conciseDuration(duration), "clock")
         }
         if block.kind == .run, !isRoute, block.distanceMeters == nil && block.durationSeconds == nil {
-            add("open", tr("Goal", "Mål"), tr("No end goal", "Uten delmål"), "flag")
+            add("open", tr("Goal", "Mål"), tr("Free", "Fri"), "flag")
         }
         if block.kind == .exercise {
             let count = block.setCount ?? 1
@@ -361,10 +361,14 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
     let route: TrainingRoute?
     let step: WorkoutTemplateBlock?
     let formatMembers: [WorkoutTemplateBlock]
+    var titleText: Binding<String>? = nil
+    /// Metrics, by id, that the athlete can change right in the card.
+    var metricControls: [String: AnyView] = [:]
 
     init(title: String, category: String, context: String? = nil, summary: String? = nil,
          metrics: [ATHLTHWorkoutContentMetric], route: TrainingRoute? = nil,
          step: WorkoutTemplateBlock? = nil, formatMembers: [WorkoutTemplateBlock] = [],
+         titleText: Binding<String>? = nil, metricControls: [String: AnyView] = [:],
          @ViewBuilder artwork: () -> Artwork) {
         self.title = title
         self.category = category
@@ -374,6 +378,8 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
         self.route = route
         self.step = step
         self.formatMembers = formatMembers
+        self.titleText = titleText
+        self.metricControls = metricControls
         self.artwork = artwork()
     }
 
@@ -410,7 +416,9 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
     @ViewBuilder private var metricsStrip: some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(stripMetrics) { metricLine($0) }
+                ForEach(stripMetrics) { metric in
+                    if let control = metricControls[metric.id] { control } else { metricLine(metric) }
+                }
             }
         } else {
             HStack(spacing: 0) {
@@ -418,7 +426,7 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
                     if metric.id != stripMetrics.first?.id {
                         Rectangle().fill(accent.opacity(0.22)).frame(width: 0.75, height: 32)
                     }
-                    metricColumn(metric)
+                    if let control = metricControls[metric.id] { control } else { metricColumn(metric) }
                 }
             }
             .padding(.vertical, 12)
@@ -483,11 +491,26 @@ struct ATHLTHWorkoutContentCard<Artwork: View>: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(accent)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(title)
-                        .font(.system(.title2, design: .serif).weight(.semibold))
-                        .foregroundStyle(ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+                    if let titleText {
+                        HStack(spacing: 6) {
+                            TextField(ATHLTHLocalization.choose(english: "Step name", norwegian: "Navn på deløkt"),
+                                      text: titleText, axis: .vertical)
+                                .font(.system(.title2, design: .serif).weight(.semibold))
+                                .foregroundStyle(ink)
+                                .lineLimit(1...3)
+                                .accessibilityIdentifier("athlth-run-step-name")
+                            Image(systemName: "pencil")
+                                .font(.subheadline)
+                                .foregroundStyle(accent)
+                                .accessibilityHidden(true)
+                        }
+                    } else {
+                        Text(title)
+                            .font(.system(.title2, design: .serif).weight(.semibold))
+                            .foregroundStyle(ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     if let context, !context.isEmpty {
                         Text(context)
                             .font(.caption.weight(.medium))

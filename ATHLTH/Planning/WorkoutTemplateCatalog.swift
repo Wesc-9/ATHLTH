@@ -12296,13 +12296,69 @@ struct WorkoutTemplateBuilderView: View {
                     block, routeDistance: route.map { $0.distanceKilometers * 1_000 },
                     isRoute: isRoute, zone: guidance.zone, route: route,
                     muscle: muscle, equipment: equipment
-                ), route: route, step: block
+                ), route: route, step: block,
+                titleText: block.kind == .run && !isRoute && !block.isRestOrActiveRecovery
+                    ? Binding(
+                        get: { blocks.indices.contains(index) ? blocks[index].title : "" },
+                        set: { if blocks.indices.contains(index) { blocks[index].title = $0 } })
+                    : nil,
+                metricControls: stepSummaryControls(index, isRoute: isRoute)
             ) {
                 blockArtwork(block, size: 88)
             }
             if !editorDestination.isShared && (block.kind == .run || block.kind == .exercise) {
                 ATHLTHWorkoutPersonalReferenceCard(blocks: [block], stepDetails: true, route: route)
             }
+        }
+    }
+
+    /// Environment and distance are changed where the summary shows them.
+    private func stepSummaryControls(_ index: Int, isRoute: Bool) -> [String: AnyView] {
+        let block = blocks[index]
+        guard block.kind == .run, !isRoute else { return [:] }
+        var controls: [String: AnyView] = [:]
+        if !ATHLTHRunningLibraryExerciseAdapter.isHill(block) && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill(block) {
+            let indoor = block.isIndoor == true
+            controls["environment"] = AnyView(
+                Menu {
+                    ForEach([false, true], id: \.self) { choice in
+                        Button {
+                            guard blocks.indices.contains(index) else { return }
+                            blocks[index] = ATHLTHPlannedRunStepEditor.applyingIndoor(choice, to: blocks[index])
+                            runStepEnvironmentChanged(choice, stepID: block.editorDragID)
+                        } label: {
+                            Label(choice ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"),
+                                  systemImage: indoor == choice ? "checkmark" : choice ? "house" : "tree")
+                        }
+                    }
+                } label: {
+                    ATHLTHStepMetricLabel(value: indoor ? tr("Indoor", "Inne") : tr("Outdoor", "Ute"),
+                                          title: tr("Environment", "Miljø"))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-run-step-environment")
+            )
+        }
+        if let meters = block.distanceMeters, meters > 0 {
+            let distanceTitle = tr("Distance", "Distanse")
+            controls["distance"] = AnyView(
+                ATHLTHStepDistanceUnitMenu { unit in
+                    ATHLTHStepMetricLabel(value: unit.text(meters: meters), title: distanceTitle)
+                }
+            )
+        }
+        return controls
+    }
+
+    private func runStepEnvironmentChanged(_ indoor: Bool, stepID: UUID) {
+        manualEnvironmentStepIDs.insert(stepID)
+        if indoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
+            selectedRouteID = nil
+        }
+        let cardio = blocks.filter { $0.kind == .run }
+        if !usesDirectTrainTogetherSetup && !environmentChosenManually {
+            if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
+            else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
         }
     }
 
@@ -12352,20 +12408,14 @@ struct WorkoutTemplateBuilderView: View {
                             ? route.distanceKilometers * 1_000 : nil
                     },
                     onEnvironmentChange: { indoor in
-                        manualEnvironmentStepIDs.insert(block.editorDragID)
-                        if indoor && !blocks.contains(where: { $0.kind == .run && $0.isIndoor != true }) {
-                            selectedRouteID = nil
-                        }
-                        let cardio = blocks.filter { $0.kind == .run }
-                        if !usesDirectTrainTogetherSetup && !environmentChosenManually {
-                            if cardio.allSatisfy({ $0.isIndoor == true }) { studioBasicRunEnvironment = .indoor }
-                            else if cardio.allSatisfy({ $0.isIndoor != true }) { studioBasicRunEnvironment = .outdoor }
-                        }
+                        runStepEnvironmentChanged(indoor, stepID: block.editorDragID)
                     },
                     environmentLocked: block.routeID != nil,
                      headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
                     headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil,
-                    showsSummaryIdentity: summaryHeader
+                    showsSummaryIdentity: summaryHeader,
+                    identityInHeader: summaryHeader && block.routeID == nil &&
+                        routeForRunBlock(index) == nil && !block.isRestOrActiveRecovery
                 )
             case .exercise:
                 // Sets, reps, load, rest and timing share one targets panel below.
@@ -14114,6 +14164,7 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                 }
                 let instructions = library.localizedExerciseInstructions(entry)
                 if !instructions.isEmpty {
+                    ATHLTHExercisePhaseStrip(entry: entry)
                     if showsExerciseIdentity {
                         Text(ATHLTHLocalization.choose(english: "How to perform", norwegian: "Slik utføres øvelsen")).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
                     }
@@ -14174,7 +14225,7 @@ private struct ATHLTHStudioQuickStepSheet: View {
                         LabeledContent(ATHLTHLocalization.choose(english: "Full route", norwegian: "Hele ruten"), value: ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(draft.distanceMeters ?? 0))
                     } else if draft.assessmentMethod == nil {
                         Picker("Delmål", selection: Binding(get: { ATHLTHPlannedRunStepEditor.endGoal(for: draft) }, set: { draft = ATHLTHPlannedRunStepEditor.applying($0, to: draft) })) {
-                            Text("Uten delmål").tag(ATHLTHPlannedRunStepEditor.EndGoal.open)
+                            Text(ATHLTHLocalization.choose(english: "Free", norwegian: "Fri")).tag(ATHLTHPlannedRunStepEditor.EndGoal.open)
                             Text("Tid").tag(ATHLTHPlannedRunStepEditor.EndGoal.time)
                             Text("Distanse").tag(ATHLTHPlannedRunStepEditor.EndGoal.distance)
                         }.pickerStyle(.segmented)
