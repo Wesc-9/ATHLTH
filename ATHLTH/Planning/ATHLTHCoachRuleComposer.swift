@@ -225,6 +225,8 @@ struct ATHLTHCoachRuleComposer: View {
     private let ink = ATHLTHPlanDesign.ink
     private let muted = ATHLTHPlanDesign.secondaryInk
 
+    private let onOpenCountdown: (() -> Void)?
+
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
@@ -237,8 +239,10 @@ struct ATHLTHCoachRuleComposer: View {
         triggerAvailability: ATHLTHCoachTriggerAvailability = .global,
         onClose: @escaping () -> Void,
         restoreCheckpoint: ATHLTHCoachComposerCheckpoint? = nil,
-        onCheckpoint: ((ATHLTHCoachComposerCheckpoint) -> Void)? = nil
+        onCheckpoint: ((ATHLTHCoachComposerCheckpoint) -> Void)? = nil,
+        onOpenCountdown: (() -> Void)? = nil
     ) {
+        self.onOpenCountdown = onOpenCountdown
         _draft = draft
         self.target = target
         self.supportsStructured = supportsStructured
@@ -360,7 +364,8 @@ struct ATHLTHCoachRuleComposer: View {
         case .currentZone: return 3
         case .timedUpdates, .elapsedTime, .clockTime, .heartRate:
             return max(15, draft.timeIntervalSeconds)
-        default: return 1
+        default:
+            return legacyTrigger(option) == .time ? max(15, draft.timeIntervalSeconds) : 1
         }
     }
 
@@ -453,6 +458,9 @@ struct ATHLTHCoachRuleComposer: View {
                     case .trigger:
                         if target.isGroup { groupNameRow }
                         if !isEditing { aiRequestSection }
+                        if !isEditing, !target.isGroup, supportsStructured, let onOpenCountdown {
+                            countdownLink(onOpenCountdown)
+                        }
                         ATHLTHCoachSimpleTriggerEditor(
                             trigger: $trigger,
                             interval: $interval,
@@ -580,6 +588,30 @@ struct ATHLTHCoachRuleComposer: View {
                 )
             }
         }
+    }
+
+    private func countdownLink(_ open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Image(systemName: "timer")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Count down the last seconds", "Tell ned de siste sekundene"))
+                        .font(.subheadline.weight(.semibold))
+                    Text(tr("For example 5, 4, 3, 2, 1 before an interval ends",
+                            "Feks 5, 4, 3, 2, 1 før draget er ferdig"))
+                        .font(.caption)
+                        .foregroundStyle(muted)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+            }
+            .foregroundStyle(ink)
+            .padding(12)
+            .background(.white, in: RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-coach-composer-countdown")
     }
 
     private var groupNameRow: some View {

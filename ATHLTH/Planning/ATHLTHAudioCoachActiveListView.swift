@@ -46,6 +46,8 @@ struct ATHLTHAudioCoachActiveListView: View {
     var outputPreference: Binding<ATHLTHAudioCoachOutputPreference>? = nil
 
     @State private var composerTarget: ATHLTHCoachEditorTarget?
+    @State private var countdownRequest: ATHLTHCoachCountdownRequest?
+    @State private var countdownAfterComposer = false
     @State private var interruptedComposerTarget: ATHLTHCoachEditorTarget?
     @State private var composerCheckpoint = ATHLTHCoachCheckpointStorage()
     @State private var showingCoachSettings = false
@@ -206,7 +208,13 @@ struct ATHLTHAudioCoachActiveListView: View {
                         }
                     },
                     onEditOption: { option in
-                        composerTarget = .legacy(option)
+                        if option == .scopedCountdowns || option == .intervalRecoveryCountdown {
+                            countdownRequest = ATHLTHCoachCountdownRequest(
+                                addsFirst: option == .scopedCountdowns
+                            )
+                        } else {
+                            composerTarget = .legacy(option)
+                        }
                     },
                     onShowProfiles: { showingProfiles = true },
                     onCreateTemplate: { requestTemplateChange(.new) },
@@ -285,7 +293,14 @@ struct ATHLTHAudioCoachActiveListView: View {
                 }
             }
         }
-        .sheet(item: stableComposerBinding) { target in
+        .sheet(item: $countdownRequest) { request in
+            ATHLTHCoachCountdownEditor(draft: $draft, addsFirst: request.addsFirst)
+        }
+        .sheet(item: stableComposerBinding, onDismiss: {
+            guard countdownAfterComposer else { return }
+            countdownAfterComposer = false
+            countdownRequest = ATHLTHCoachCountdownRequest()
+        }) { target in
             ATHLTHCoachRuleComposer(
                 draft: $draft,
                 target: target,
@@ -301,7 +316,13 @@ struct ATHLTHAudioCoachActiveListView: View {
                     composerTarget = nil
                 },
                 restoreCheckpoint: composerCheckpoint.value,
-                onCheckpoint: { composerCheckpoint.value = $0 }
+                onCheckpoint: { composerCheckpoint.value = $0 },
+                onOpenCountdown: {
+                    countdownAfterComposer = true
+                    interruptedComposerTarget = nil
+                    composerCheckpoint.value = nil
+                    composerTarget = nil
+                }
             )
             .interactiveDismissDisabled()
         }
