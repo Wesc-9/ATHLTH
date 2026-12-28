@@ -279,7 +279,8 @@ do $$ begin
  then raise exception 'Friend cannot see habits'; end if;
 end $$;
 reset role;
-update public.train_together_posts set scheduled_start = now() - interval '1 hour'
+update public.train_together_posts
+set created_at = now() - interval '2 hours', scheduled_start = now() - interval '1 hour'
 where id='16600000-0000-0000-0000-000000000015';
 set local role authenticated;
 set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000005';
