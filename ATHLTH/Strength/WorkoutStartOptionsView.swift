@@ -775,7 +775,10 @@ struct WorkoutStartOptionsView: View {
                     norwegian: "uten haptikk"
                 )
 
-        return "\(restCues.defaultRestSeconds) s · \(hapticText)"
+        let autoText = restCues.autoContinue == true
+            ? " · " + ATHLTHLocalization.choose(english: "automatic", norwegian: "automatisk")
+            : ""
+        return "\(restCues.defaultRestSeconds) s · \(hapticText)\(autoText)"
     }
 
     private var displayControlSummary: String {
@@ -2038,6 +2041,21 @@ private struct StrengthRestCueSettingsView: View {
                             .foregroundStyle(.secondary)
                         }
                     }
+                    .disabled(
+                        !configuration
+                            .automaticRestTimer
+                    )
+
+                    Toggle(
+                        ATHLTHLocalization.choose(
+                            english: "Start the next set automatically",
+                            norwegian: "Start neste sett automatisk"
+                        ),
+                        isOn: Binding(
+                            get: { configuration.autoContinue ?? false },
+                            set: { configuration.autoContinue = $0 }
+                        )
+                    )
                     .disabled(
                         !configuration
                             .automaticRestTimer

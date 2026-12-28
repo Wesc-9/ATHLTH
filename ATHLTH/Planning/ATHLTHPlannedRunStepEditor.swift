@@ -322,6 +322,15 @@ struct ATHLTHPlannedRunStepEditor: View {
 /// pauses and other timed steps.
 struct ATHLTHStepAdvancePicker: View {
     @Binding var block: WorkoutTemplateBlock
+    /// Pauses in strength and mixed workouts wait for a tap unless the
+    /// athlete turns automatic on.
+    var defaultsToManual = false
+
+    private var advancesAutomatically: Bool {
+        if let manual = block.manuallyAdvance { return !manual }
+        guard defaultsToManual else { return true }
+        return StrengthAdvancedConfiguration.savedDefaults().restCues.autoContinue ?? false
+    }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private func tr(_ english: String, _ norwegian: String) -> String {
@@ -329,7 +338,7 @@ struct ATHLTHStepAdvancePicker: View {
     }
 
     private var advanceDetail: String {
-        if block.manuallyAdvance == true {
+        if !advancesAutomatically {
             return tr("You choose when to continue.", "Du bestemmer når du vil gå videre.")
         }
         if block.routeID != nil {
@@ -342,9 +351,10 @@ struct ATHLTHStepAdvancePicker: View {
     }
 
     private func advanceOption(manual: Bool, title: String) -> some View {
-        let selected = (block.manuallyAdvance == true) == manual
+        let selected = advancesAutomatically != manual
         return Button {
-            block.manuallyAdvance = manual ? true : nil
+            // False records that automatic was chosen, not merely left alone.
+            block.manuallyAdvance = manual ? true : (defaultsToManual ? false : nil)
         } label: {
             HStack(spacing: 6) {
                 Text(title)

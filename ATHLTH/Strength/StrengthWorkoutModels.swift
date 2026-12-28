@@ -314,6 +314,9 @@ struct StrengthRestCueConfiguration:
     var automaticRestTimer = true
     var defaultRestSeconds = 90
     var hapticsEnabled = true
+    /// Start the next set by itself when the pause ends. Optional keeps
+    /// settings saved by earlier builds decodable; nil waits for a tap.
+    var autoContinue: Bool? = nil
 }
 
 struct StrengthAdvancedConfiguration:
@@ -483,6 +486,8 @@ struct StrengthSetLog: Identifiable, Codable, Hashable {
     var rpe: Double?
     var completedAt: Date?
     var restSeconds: Int?
+    /// Chosen on this pause in the workout builder. Nil follows the session.
+    var autoContinueAfterRest: Bool? = nil
     /// A missed/skipped EMOM station is resolved but never completed.
     /// It does not contribute repetitions, volume or records.
     var skippedAt: Date? = nil
@@ -907,6 +912,18 @@ struct StrengthLiveQueueEntry: Identifiable, Codable, Hashable {
     // nil means all remaining sets of the exercise, or the complete group.
     let setID: UUID?
     var groupID: UUID? = nil
+}
+
+extension StrengthWorkoutLog {
+    /// Whether the pause after the latest completed set starts the next one.
+    var continuesAfterRestByItself: Bool {
+        let latest = exercises.flatMap(\.sets)
+            .filter { $0.completedAt != nil }
+            .max { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) }
+        return latest?.autoContinueAfterRest
+            ?? advancedConfiguration?.restCues.autoContinue
+            ?? false
+    }
 }
 
 struct StrengthWorkoutLog: Identifiable, Codable, Hashable {

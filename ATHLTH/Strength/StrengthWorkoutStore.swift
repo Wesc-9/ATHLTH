@@ -296,7 +296,16 @@ final class StrengthWorkoutStore: ObservableObject {
         }
     }
     @Published private(set) var currentSetIndex = 0 { didSet { scheduleCheckpointPersist() } }
-    @Published private(set) var restEndsAt: Date? { didSet { scheduleCheckpointPersist() } }
+    @Published private(set) var restEndsAt: Date? {
+        didSet {
+            scheduleCheckpointPersist()
+            scheduleAutoContinue()
+        }
+    }
+    private var autoContinueTask: Task<Void, Never>?
+    private var autoContinueStoppedFor: Date?
+    /// Set while a coach question waits for a spoken answer.
+    var autoContinueHold: UUID?
     @Published private(set) var restStartedAt: Date? { didSet { scheduleCheckpointPersist() } }
     @Published private(set) var isFreeTrainingBetweenExercises = false {
         didSet { scheduleCheckpointPersist() }
@@ -1653,10 +1662,78 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     var isResting: Bool {
-        // Rest is a manual gate, not just a countdown. Once a rest period
-        // starts it stays active until the athlete explicitly continues,
-        // even after the planned duration has elapsed.
+        // Rest is a manual gate, not just a countdown, unless automatic
+        // pauses are chosen. Otherwise it stays active until the athlete
+        // explicitly continues, even after the planned duration has elapsed.
         restEndsAt != nil
+    }
+
+    var restContinuesAutomatically: Bool {
+        activeWorkout?.continuesAfterRestByItself ?? false
+    }
+
+    /// The live choice replaces the choice saved on individual pauses.
+    func setRestContinuesAutomatically(_ enabled: Bool) {
+        guard var workout = activeWorkout else { return }
+        workout.advancedConfiguration?.restCues.autoContinue = enabled
+        for exercise in workout.exercises.indices {
+            for set in workout.exercises[exercise].sets.indices {
+                workout.exercises[exercise].sets[set].autoContinueAfterRest = enabled
+            }
+        }
+        activeWorkout = workout
+        var saved = StrengthAdvancedConfiguration.savedDefaults()
+        saved.restCues.autoContinue = enabled
+        saved.saveAsDefaults()
+        autoContinueStoppedFor = nil
+        // A pause that has already run out waits for the tap it asked for.
+        if let end = restEndsAt, end > Date() { scheduleAutoContinue() }
+        persistCheckpointNow()
+    }
+
+    /// The athlete answered that they are not ready for this one.
+    func stopAutoContinueForThisRest() {
+        autoContinueStoppedFor = restEndsAt
+    }
+
+    /// Waits a moment after the end so rest cues and coach questions run first.
+    private func scheduleAutoContinue() {
+        autoContinueTask?.cancel()
+        autoContinueTask = nil
+        guard let end = restEndsAt else { return }
+        autoContinueTask = Task { @MainActor [weak self] in
+            let delay = end.timeIntervalSinceNow + 1.5
+            if delay > 0 {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            }
+            // After a long suspension, leave the pause for the athlete.
+            guard Date().timeIntervalSince(end) <= 12 else { return }
+            while let store = self, store.autoContinueHold != nil {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            self?.continueAutomatically(after: end)
+        }
+    }
+
+    private func continueAutomatically(after end: Date) {
+        guard restEndsAt == end, autoContinueStoppedFor != end,
+              !isManuallyPaused, recoveredCheckpointSavedAt == nil,
+              let workout = activeWorkout,
+              // A Watch-controlled session is moved on by the Watch.
+              workout.captureDevice == .iPhone ||
+                workout.advancedConfiguration?.inputMode == .iPhone,
+              workout.continuesAfterRestByItself else { return }
+        if currentExerciseAllSetsCompleted {
+            guard hasNextExercise else { return }
+            moveToNextExercise()
+        }
+        if isResting { guard skipRest() else { return } }
+        if currentSet?.resolvedTargetKind == .time {
+            startOrResumeTimedSet()
+        } else {
+            startCurrentSetEffort()
+        }
     }
 
     var currentExerciseAllSetsCompleted: Bool {
@@ -3041,6 +3118,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 (exercise?.exercise.isTimeOnlyBodyweightStrength == true ||
                  set?.hybridTargetDistanceMeters != nil || set?.hybridPhaseKind == "free")
         )
+        snapshot.restContinuesAutomatically = restContinuesAutomatically
         snapshot.isUnilateral = exercise?.isPerSide
         if let exercise, let id = exercise.groupID {
             let siblings = workout.exercises.filter { $0.groupID == id }
@@ -4031,6 +4109,8 @@ final class StrengthWorkoutStore: ObservableObject {
                         for setIndex in queue[last].sets.indices {
                             queue[last].sets[setIndex].restSeconds =
                                 setIndex + 1 < queue[last].sets.count ? capped : 0
+                            queue[last].sets[setIndex].autoContinueAfterRest =
+                                block.manuallyAdvance.map { !$0 }
                         }
                     } else if block.groupID == nil, queue[last].groupID == nil,
                               let finalSet = queue[last].sets.indices.last {
@@ -4038,10 +4118,14 @@ final class StrengthWorkoutStore: ObservableObject {
                         // belongs to its final set, not every working set.
                         queue[last].restSecondsOverride = nil
                         queue[last].sets[finalSet].restSeconds = capped
+                        queue[last].sets[finalSet].autoContinueAfterRest =
+                            block.manuallyAdvance.map { !$0 }
                     } else {
                         queue[last].restSecondsOverride = capped
                         for setIndex in queue[last].sets.indices {
                             queue[last].sets[setIndex].restSeconds = capped
+                            queue[last].sets[setIndex].autoContinueAfterRest =
+                                block.manuallyAdvance.map { !$0 }
                         }
                     }
                 }
@@ -4271,6 +4355,8 @@ final class StrengthWorkoutStore: ObservableObject {
                        let seconds = block.durationSeconds, seconds.isFinite, seconds > 0 {
                         additions[lastExercise].sets[lastSet].restSeconds =
                             Int(min(seconds.rounded(), 3_600))
+                        additions[lastExercise].sets[lastSet].autoContinueAfterRest =
+                            block.manuallyAdvance.map { !$0 }
                     }
                     continue
                 }

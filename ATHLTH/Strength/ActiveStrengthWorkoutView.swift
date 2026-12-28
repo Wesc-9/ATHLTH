@@ -2430,7 +2430,10 @@ struct ActiveStrengthWorkoutView: View {
                   strength.currentExerciseIndex == exerciseIndex else { return false }
             return restEndsAt == nil || strength.restEndsAt == restEndsAt
         }
+        let hold = UUID()
+        strength.autoContinueHold = hold
         coachQuestionTask = Task { @MainActor in
+            defer { if strength.autoContinueHold == hold { strength.autoContinueHold = nil } }
             for stage in moments {
                 if stage == .restHalfway, all.contains(where: { $0.moment == .restHalfway }) {
                     let delay = halfway?.timeIntervalSinceNow ?? 0
@@ -2457,6 +2460,10 @@ struct ActiveStrengthWorkoutView: View {
                               window: calibration.responseWindow(), valid: valid),
                           valid() else { continue }
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    // "No" to "ready?" keeps the pause until the athlete taps.
+                    if answer == .no, question.yes.action == .startNext {
+                        strength.stopAutoContinueForThisRest()
+                    }
                     react(answer == .yes ? question.yes : question.no, coach: coach)
                     if !valid() { return }
                 }
@@ -7035,6 +7042,25 @@ struct ActiveStrengthWorkoutView: View {
     /// The one date-anchored rest countdown is read from StrengthWorkoutStore.
     /// Rest is a manual gate: zero does not auto-complete or start a new set.
     private var strengthRestTimeDetail: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            strengthRestClock
+            Toggle(isOn: Binding(
+                get: { strength.restContinuesAutomatically },
+                set: { strength.setRestContinuesAutomatically($0) }
+            )) {
+                Text(ATHLTHLocalization.choose(
+                    english: "Start next automatically", norwegian: "Start neste automatisk"
+                ))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .tint(ATHLTHTheme.premiumGold)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("athlth-rest-auto-continue")
+        }
+    }
+
+    private var strengthRestClock: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tick in
             let remaining = (strength.restEndsAt ?? tick.date)
                 .timeIntervalSince(tick.date)

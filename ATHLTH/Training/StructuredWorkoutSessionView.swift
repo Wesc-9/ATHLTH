@@ -276,6 +276,8 @@ struct StructuredWorkoutSessionView: View {
     @State private var results: [String: StructuredWorkoutStepResult] = [:]
     @State private var modeStarts: [UUID: Date] = [:]
     @State private var stepEnteredAt = Date()
+    /// Set by the switch on a pause card; replaces the saved choices.
+    @State private var pauseAutoChoice: Bool?
     @State private var pausedAt: Date?
     @State private var completedPauseSeconds: TimeInterval = 0
     @State private var emomWaitingForMinute = false
@@ -1386,8 +1388,40 @@ struct StructuredWorkoutSessionView: View {
         }
     }
 
+    private func isTimedPause(_ block: WorkoutTemplateBlock) -> Bool {
+        block.isRestOrActiveRecovery && block.wellnessKind == nil &&
+            block.executionGroupKind != .amrap && block.executionGroupKind != .emom &&
+            (block.durationSeconds ?? 0) > 0
+    }
+
+    /// Automatic only when chosen: on the switch, on the pause in the
+    /// builder, or as the athlete's standing choice.
+    private func advancesByItself(_ block: WorkoutTemplateBlock) -> Bool {
+        pauseAutoChoice
+            ?? block.manuallyAdvance.map { !$0 }
+            ?? StrengthAdvancedConfiguration.savedDefaults().restCues.autoContinue
+            ?? false
+    }
+
+    private func setPauseAdvance(_ enabled: Bool) {
+        pauseAutoChoice = enabled
+        var saved = StrengthAdvancedConfiguration.savedDefaults()
+        saved.restCues.autoContinue = enabled
+        saved.saveAsDefaults()
+    }
+
     private func checkTimedMode(at date: Date) {
         checkRecoverySideCue(at: date)
+        if hasStarted, !savedCompletion, pausedAt == nil,
+           !showingFinishConfirmation, let block = currentBlock,
+           isTimedPause(block), !completedBlockIDs.contains(block.id),
+           let seconds = block.durationSeconds,
+           date.timeIntervalSince(stepEnteredAt) >= seconds,
+           advancesByItself(block) {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            completeCurrentAndAdvance()
+            return
+        }
         // Timed wellness uses the existing step clock and completion journal.
         // Never advance while paused, while reviewing completion or before start.
         if hasStarted, !savedCompletion, pausedAt == nil,
@@ -1496,6 +1530,34 @@ struct StructuredWorkoutSessionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onChange(of: context.date) { _, date in checkTimedMode(at: date) }
                 }
+            } else if isTimedPause(block), let seconds = block.durationSeconds {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let effective = ATHLTHStructuredWorkoutClock.at(context.date, pause: pausedAt) ?? context.date
+                    let elapsed = hasStarted ? max(0, effective.timeIntervalSince(stepEnteredAt)) : 0
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(Self.clockText(max(0, seconds - elapsed)))
+                            .font(.system(size: 46, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                        ProgressView(value: min(1, elapsed / seconds))
+                            .tint(.white)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: context.date) { _, date in checkTimedMode(at: date) }
+                }
+                Toggle(isOn: Binding(
+                    get: { advancesByItself(block) },
+                    set: { setPauseAdvance($0) }
+                )) {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Continue automatically", norwegian: "Gå videre automatisk"
+                    ))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                }
+                .tint(ATHLTHTheme.premiumGold)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("athlth-pause-auto-advance")
             }
             HStack {
                 Label(block.isActiveRecovery

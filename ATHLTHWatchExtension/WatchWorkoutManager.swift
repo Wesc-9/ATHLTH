@@ -327,6 +327,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var strengthRestHapticTask: Task<Void, Never>?
     private var strengthRestHapticScheduleKey: String?
     private var strengthRestHapticDeliveredKey: String?
+    private var strengthAutoContinueTask: Task<Void, Never>?
+    private var strengthAutoContinueKey: String?
+    private var strengthAutoContinueStoppedKey: String?
+    /// Set while a coach question waits for a head answer.
+    private var coachQuestionHold: UUID?
     private var strengthStatusCoachTask:
         Task<Void, Never>?
     /// Independent of Audio Coach: time-goal haptics still work when speech
@@ -2474,6 +2479,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private func scheduleStrengthRestHaptic(
         _ snapshot: WatchStrengthSessionSnapshot
     ) {
+        scheduleStrengthAutoContinue(snapshot)
         guard snapshot.isResting,
               let end = snapshot.restEndsAt,
               audioCoachConfiguration.shouldUseStrengthHaptics
@@ -2506,6 +2512,44 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             self.strengthRestHapticDeliveredKey = key
             self.strengthRestHapticScheduleKey = nil
             WKInterfaceDevice.current().play(.notification)
+        }
+    }
+
+    /// A pause chosen as automatic starts the next set from the wrist.
+    private func scheduleStrengthAutoContinue(
+        _ snapshot: WatchStrengthSessionSnapshot
+    ) {
+        guard snapshot.isResting, snapshot.restContinuesAutomatically == true,
+              snapshot.inputMode != .iPhone, let end = snapshot.restEndsAt else {
+            strengthAutoContinueTask?.cancel()
+            strengthAutoContinueTask = nil
+            strengthAutoContinueKey = nil
+            return
+        }
+        let key = "\(snapshot.workoutID.uuidString):\(end.timeIntervalSince1970)"
+        guard strengthAutoContinueKey != key else { return }
+        strengthAutoContinueTask?.cancel()
+        strengthAutoContinueKey = key
+        strengthAutoContinueTask = Task { @MainActor [weak self] in
+            // Lets the rest cue and any coach question come first.
+            let delay = end.timeIntervalSinceNow + 1.5
+            if delay > 0 {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            }
+            // Never move on for a rest that ended while the app was asleep.
+            guard Date().timeIntervalSince(end) <= 12 else { return }
+            while let manager = self, manager.coachQuestionHold != nil {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            guard !Task.isCancelled, let self,
+                  self.state == .running,
+                  self.strengthAutoContinueStoppedKey != key,
+                  let current = self.strengthSession,
+                  current.workoutID == snapshot.workoutID,
+                  current.isResting, current.restEndsAt == end,
+                  current.restContinuesAutomatically == true
+            else { return }
+            self.startNextStrengthSetAfterRest()
         }
     }
 
@@ -9615,8 +9659,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         let moments: [ATHLTHCoachQuestion.Moment] = moment == .restStart ? [.restStart, .restHalfway] : [moment]
         guard all.contains(where: { moments.contains($0.moment) }) else { return }
         let halfway = restEndsAt.map { Date().addingTimeInterval($0.timeIntervalSinceNow / 2) }
+        let hold = UUID()
+        coachQuestionHold = hold
         coachQuestionTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer { if self.coachQuestionHold == hold { self.coachQuestionHold = nil } }
             func valid() -> Bool {
                 guard !Task.isCancelled, !self.coachSpeechPaused,
                       let current = self.strengthSession,
@@ -9657,6 +9704,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     self.cancelMotionHeadQuestion(prompt)
                     guard let gesture, valid() else { continue }
                     WKInterfaceDevice.current().play(.success)
+                    // "No" to "ready?" keeps the pause until the athlete taps.
+                    if gesture.answer == .no, question.yes.action == .startNext,
+                       let end = self.strengthSession?.restEndsAt {
+                        self.strengthAutoContinueStoppedKey =
+                            "\(snapshot.workoutID.uuidString):\(end.timeIntervalSince1970)"
+                    }
                     self.react(to: gesture.answer == .yes ? question.yes : question.no)
                     if !valid() { return }
                 }

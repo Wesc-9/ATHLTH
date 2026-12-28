@@ -2008,6 +2008,8 @@ struct WatchStrengthSessionSnapshot: Codable, Hashable {
     var embeddedRunningTargetDistanceMeters: Double? = nil
     var isResting: Bool
     var restEndsAt: Date?
+    /// The athlete chose that this pause starts the next set by itself.
+    var restContinuesAutomatically: Bool? = nil
     var currentExerciseComplete: Bool
     var hasNextExercise: Bool
     var allExercisesComplete: Bool

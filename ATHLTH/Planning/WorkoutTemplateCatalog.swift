@@ -12497,7 +12497,11 @@ struct WorkoutTemplateBuilderView: View {
             // Pauses and other timed steps. Run and walk have it in their own
             // editor; strength sets follow the strength workout instead.
             if block.kind != .run && block.setCount == nil && (block.durationSeconds ?? 0) > 0 {
-                ATHLTHStepAdvancePicker(block: $blocks[index])
+                ATHLTHStepAdvancePicker(
+                    block: $blocks[index],
+                    defaultsToManual: blocks[index].isRestOrActiveRecovery &&
+                        blocks.contains { $0.kind == .exercise }
+                )
                     .padding(14)
                     .athlthPlanCard(radius: 18)
             }
