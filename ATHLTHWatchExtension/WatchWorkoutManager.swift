@@ -2165,10 +2165,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 snapshot
             )
 
+        let isLast = snapshot.setCount > 1 && number >= snapshot.setCount
         var english =
-            "Next set. Set \(number) of \(snapshot.setCount)."
+            "\(isLast ? "Last set" : "Next set"). Set \(number) of \(snapshot.setCount)."
         var norwegian =
-            "Neste sett. Sett \(number) av \(snapshot.setCount)."
+            "\(isLast ? "Siste sett" : "Neste sett"). Sett \(number) av \(snapshot.setCount)."
 
         if !target.english.isEmpty {
             english +=
@@ -2619,7 +2620,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     if self.audioCoachConfiguration.shouldUseStrengthHaptics {
                         WKInterfaceDevice.current().play(.click)
                     }
-                    if self.audioCoachConfiguration.shouldAnnounceStrengthRestCountdown {
+                    // A rest shorter than the warning gets no spoken warning.
+                    if countdownDelay > 0 && self.audioCoachConfiguration.shouldAnnounceStrengthRestCountdown {
                         self.speak(self.coachPhrase(
                             english: "\(countdownSeconds) seconds left.",
                             norwegian: "\(countdownSeconds) sekunder igjen."
@@ -10525,11 +10527,17 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     averageHeartRateBPM: savedResult.averageHeartRate,
                     activity: savedResult.kind.rawValue
                 )
+                var english = recap.english
+                var norwegian = recap.norwegian
+                if savedResult.kind == .strength, let sets = strengthSession?.completedSets, sets > 0 {
+                    english += " \(sets) \(sets == 1 ? "set" : "sets")."
+                    norwegian += " \(sets) sett."
+                }
                 guidancePriorityGate.reset()
                 speak(
                     coachPhrase(
-                        english: recap.english,
-                        norwegian: recap.norwegian
+                        english: english,
+                        norwegian: norwegian
                     ),
                     priority: .structuredStep,
                     forceLocal: true,

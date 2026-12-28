@@ -8,6 +8,9 @@ final class StrengthAudioCoachSpeaker:
     ObservableObject,
     AVSpeechSynthesizerDelegate
 {
+    /// Outlives the workout screen, for what is said after finishing.
+    static let afterWorkout = StrengthAudioCoachSpeaker()
+
     private let synthesizer =
         AVSpeechSynthesizer()
     private let audioOwner = "strength-\(UUID().uuidString)"

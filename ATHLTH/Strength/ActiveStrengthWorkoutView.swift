@@ -1585,10 +1585,11 @@ struct ActiveStrengthWorkoutView: View {
                         .draftResistanceLevel
             )
 
+        let isLast = exercise.sets.count > 1 && set.setNumber >= exercise.sets.count
         var english =
-            "Next set. Set \(set.setNumber) of \(exercise.sets.count)."
+            "\(isLast ? "Last set" : "Next set"). Set \(set.setNumber) of \(exercise.sets.count)."
         var norwegian =
-            "Neste sett. Sett \(set.setNumber) av \(exercise.sets.count)."
+            "\(isLast ? "Siste sett" : "Neste sett"). Sett \(set.setNumber) av \(exercise.sets.count)."
 
         if !target.english.isEmpty {
             english +=
@@ -2078,7 +2079,8 @@ struct ActiveStrengthWorkoutView: View {
                         catch { return }
                     }
                     guard !Task.isCancelled, strength.restEndsAt == restEndsAt else { return }
-                    if coachConfiguration.enabled && coachConfiguration.announceRestCountdown {
+                    // A rest shorter than the warning gets no warning.
+                    if countdownDelay > 0 && coachConfiguration.enabled && coachConfiguration.announceRestCountdown {
                         strengthCoach.speak(
                             english: "\(countdownSeconds) seconds left.",
                             norwegian: "\(countdownSeconds) sekunder igjen.",
@@ -2376,6 +2378,7 @@ struct ActiveStrengthWorkoutView: View {
                 return
             }
 
+            speakFinishSummary(for: workout, endedAt: endDate)
             appSession.endTrainingStatus()
             finishInProgress = false
             dismiss()
@@ -2384,6 +2387,25 @@ struct ActiveStrengthWorkoutView: View {
             // HealthKit workout and backfills its UUID after durable save.
             // This view deliberately does not start another HKWorkoutBuilder.
         }
+    }
+
+    @MainActor
+    private func speakFinishSummary(for workout: StrengthWorkoutLog, endedAt: Date) {
+        guard let coach = workout.advancedConfiguration?.audioCoach,
+              coach.enabled, coach.announceFinishSummary ?? true,
+              !strengthCoach.speechPaused else { return }
+        let sets = workout.totalCompletedSets
+        let minutes = max(1, Int(strength.elapsedSessionSeconds(for: workout, at: endedAt) / 60))
+        var english = "Workout complete."
+        var norwegian = "Økten er ferdig."
+        if sets > 0 {
+            english += " \(sets) \(sets == 1 ? "set" : "sets") in \(minutes) \(minutes == 1 ? "minute" : "minutes")."
+            norwegian += " \(sets) sett på \(minutes) \(minutes == 1 ? "minutt" : "minutter")."
+        }
+        // This screen closes at once and stops its own speaker.
+        StrengthAudioCoachSpeaker.afterWorkout.speak(
+            english: english, norwegian: norwegian, configuration: coach
+        )
     }
 
     @MainActor
