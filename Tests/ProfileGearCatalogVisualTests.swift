@@ -54,6 +54,9 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         XCTAssertEqual(ProfileGearShoeColor.resolve("svart med rødt"), .black)
         XCTAssertEqual(ProfileGearShoeColor.resolve(""), .navy)
         XCTAssertEqual(ProfileGearShoeColor.resolve("Volt"), .navy)
+        XCTAssertEqual(ProfileGearShoeColor.secondary("Black/White"), .white)
+        XCTAssertEqual(ProfileGearShoeColor.secondary("svart med rødt"), .red)
+        XCTAssertNil(ProfileGearShoeColor.secondary("White"))
     }
 
     func testEveryDrawingIsInTheApp() {

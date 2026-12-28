@@ -173,8 +173,8 @@ enum ProfileGearStatus: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .active: return ATHLTHLocalization.string( "Active")
-        case .retired: return ATHLTHLocalization.string( "Retired")
+        case .active: return ATHLTHLocalization.choose(english: "Active", norwegian: "Aktiv")
+        case .retired: return ATHLTHLocalization.choose(english: "Retired", norwegian: "Ute av bruk")
         }
     }
 }
@@ -191,12 +191,12 @@ enum ShoeUseType: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .daily: return ATHLTHLocalization.string( "Daily")
-        case .tempo: return ATHLTHLocalization.string( "Tempo")
-        case .race: return ATHLTHLocalization.string( "Race")
-        case .trail: return ATHLTHLocalization.string( "Trail")
-        case .treadmill: return ATHLTHLocalization.string( "Treadmill")
-        case .other: return ATHLTHLocalization.string( "Other")
+        case .daily: return ATHLTHLocalization.choose(english: "Daily", norwegian: "Daglig")
+        case .tempo: return ATHLTHLocalization.choose(english: "Tempo", norwegian: "Tempo")
+        case .race: return ATHLTHLocalization.choose(english: "Race", norwegian: "Konkurranse")
+        case .trail: return ATHLTHLocalization.choose(english: "Trail", norwegian: "Terreng")
+        case .treadmill: return ATHLTHLocalization.choose(english: "Treadmill", norwegian: "Tredemølle")
+        case .other: return ATHLTHLocalization.choose(english: "Other", norwegian: "Annet")
         }
     }
 
@@ -1649,15 +1649,17 @@ struct ProfileGearManagerView: View {
             }
         } else if stats.workoutCount > 0 {
             parts.append(
-                "\(stats.workoutCount) workout\(stats.workoutCount == 1 ? "" : "s")"
+                ATHLTHLocalization.choose(
+                    english: "\(stats.workoutCount) workout\(stats.workoutCount == 1 ? "" : "s")",
+                    norwegian: "\(stats.workoutCount) økt\(stats.workoutCount == 1 ? "" : "er")")
             )
         }
 
         if parts.isEmpty {
             parts.append(
                 item.isFeatured
-                    ? "Shown on profile"
-                    : "Saved gear"
+                    ? ATHLTHLocalization.choose(english: "Shown on profile", norwegian: "Vises på profilen")
+                    : ATHLTHLocalization.choose(english: "Saved gear", norwegian: "Lagret utstyr")
             )
         }
 
@@ -1811,9 +1813,10 @@ struct ProfileGearEditorView: View {
                 norwegian: "Velg"
             )
         }
+        let first = colorParts.first ?? detailDraft.colorName
         return Self.colorChoices.first {
-            $0.matches(detailDraft.colorName)
-        }?.title ?? detailDraft.colorName
+            $0.matches(first)
+        }?.title ?? first
     }
 
     init(
@@ -1887,13 +1890,13 @@ struct ProfileGearEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") {
+                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")) {
                     dismiss()
                 }
             }
 
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
                     Task { await save() }
                 }
                 .disabled(
@@ -1974,10 +1977,10 @@ struct ProfileGearEditorView: View {
                 }
 
                 reconcileCatalogSelection()
-                manualColor = !detailDraft.colorName.isEmpty &&
-                    !Self.colorChoices.contains {
-                        $0.matches(detailDraft.colorName)
-                    }
+                // Typed text, unless every colour in it is one of the choices.
+                manualColor = !colorParts.allSatisfy { part in
+                    Self.colorChoices.contains { $0.matches(part) }
+                }
             }
         }
     }
@@ -2646,7 +2649,8 @@ struct ProfileGearEditorView: View {
                     Divider()
                     ForEach(Self.colorChoices) { color in
                         Button(color.title) {
-                            detailDraft.colorName = color.english
+                            // Keep the second colour when the first changes.
+                            detailDraft.colorName = ([color.english] + colorParts.dropFirst()).joined(separator: "/")
                         }
                     }
                     Divider()
@@ -2660,6 +2664,34 @@ struct ProfileGearEditorView: View {
                 }
             }
         }
+        if category == .shoes && !manualColor && !detailDraft.colorName.isEmpty {
+            Divider()
+            fieldRow(tr("Second color", "Farge nummer to")) {
+                Menu {
+                    Button(tr("None", "Ingen")) { setSecondColor(nil) }
+                    Divider()
+                    ForEach(Self.colorChoices) { color in
+                        Button(color.title) { setSecondColor(color.english) }
+                    }
+                } label: {
+                    pickerValue(secondColorTitle, model: nil)
+                }
+            }
+        }
+    }
+
+    /// Two colours are stored as "Black/White" in the one colour field.
+    private var colorParts: [String] {
+        detailDraft.colorName.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    private var secondColorTitle: String {
+        colorParts.count > 1 ? ProfileGearShoeColor.localizedName(colorParts[1]) : ""
+    }
+
+    private func setSecondColor(_ name: String?) {
+        guard let first = colorParts.first else { return }
+        detailDraft.colorName = name.map { first + "/" + $0 } ?? first
     }
 
     private func selectCatalogBrand(

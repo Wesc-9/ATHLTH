@@ -13,6 +13,11 @@ struct ATHLTHGearSheet: View {
     @State private var saving: UUID?
     @State private var removing = false
     @State private var changes = 0
+    /// Set after "Swap": the list of other gear replaces the three choices.
+    @State private var swapping = false
+
+    /// Something is on the profile and the athlete has not asked to swap it.
+    private var choosingAction: Bool { shown != nil && !swapping }
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -32,7 +37,9 @@ struct ATHLTHGearSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let shown { current(shown) }
 
-                    if !others.isEmpty {
+                    if let shown, choosingAction {
+                        choices(shown)
+                    } else if !others.isEmpty {
                         Text(shown == nil ? tr("Choose for your profile", "Velg til profilen") : tr("Swap for another", "Bytt mot en annen"))
                             .font(.athlthProfileCardTitle)
                             .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -58,10 +65,17 @@ struct ATHLTHGearSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !choosingAction { actions }
+            }
             .navigationTitle(category.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if swapping {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("Back", "Tilbake")) { swapping = false }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Done", "Ferdig")) { dismiss() }
                 }
@@ -78,30 +92,81 @@ struct ATHLTHGearSheet: View {
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
     }
 
+    /// The gear on the profile, large.
     private func current(_ item: ProfileGearItem) -> some View {
-        NavigationLink { ProfileGearDetailView(item: item) } label: {
-            HStack(spacing: 14) {
-                thumb(item)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.name).font(.headline).multilineTextAlignment(.leading)
-                    Text(tr("On your profile · See details", "Vises på profilen · Se detaljer"))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .accessibilityHidden(true)
+        VStack(spacing: 8) {
+            ProfileGearThumbnail(item: item, color: gear.details(for: item)?.colorName)
+                .frame(maxWidth: .infinity)
+                .frame(height: 118)
+            Text(item.name)
+                .font(.system(.title3, design: .serif, weight: .semibold))
+                .multilineTextAlignment(.center)
+            Text(tr("On your profile", "Vises på profilen"))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .athlthTrainPaper()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func choices(_ item: ProfileGearItem) -> some View {
+        VStack(spacing: 0) {
+            Button { swapping = true } label: {
+                choiceRow(tr("Swap", "Bytt ut"),
+                          tr("Choose other gear or add new", "Velg annet utstyr eller legg til nytt"),
+                          icon: "arrow.left.arrow.right")
             }
-            .foregroundStyle(ATHLTHPlanDesign.ink)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .athlthTrainPaper()
-            .contentShape(Rectangle())
+            .accessibilityIdentifier("athlth-gear-swap")
+            Divider().padding(.leading, 52)
+            NavigationLink { ProfileGearDetailView(item: item) } label: {
+                choiceRow(tr("Open", "Gå inn på"),
+                          tr("Usage, details and editing", "Bruk, detaljer og redigering"),
+                          icon: "arrow.up.right")
+            }
+            .accessibilityIdentifier("athlth-gear-open")
+            Divider().padding(.leading, 52)
+            Button { hide() } label: {
+                choiceRow(tr("Remove", "Fjern"),
+                          tr("From your profile. History is kept.", "Fra profilen. Historikken beholdes."),
+                          icon: "minus.circle", destructive: true)
+            }
+            .accessibilityIdentifier("athlth-gear-remove")
         }
         .buttonStyle(.plain)
         .disabled(busy)
+        .athlthTrainPaper()
+    }
+
+    private func choiceRow(_ title: String, _ detail: String, icon: String,
+                           destructive: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(destructive ? Color.red : ATHLTHPlanDesign.accentInk)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(destructive ? Color.red : ATHLTHPlanDesign.ink)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func row(_ item: ProfileGearItem) -> some View {
@@ -145,12 +210,6 @@ struct ATHLTHGearSheet: View {
                     .background(ATHLTHPlanDesign.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .accessibilityIdentifier("athlth-gear-add")
-            if shown != nil {
-                Button(tr("Remove from profile", "Fjern fra profilen")) { hide() }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .frame(minHeight: 32)
-            }
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -166,7 +225,10 @@ struct ATHLTHGearSheet: View {
         Task { @MainActor in
             await gear.setFeatured(item)
             saving = nil
-            if shown?.id == item.id { changes += 1 }
+            if shown?.id == item.id {
+                changes += 1
+                swapping = false
+            }
         }
     }
 
@@ -195,9 +257,9 @@ struct ATHLTHGearEmptyTile: View {
         }
         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: 56)
+        .frame(maxWidth: .infinity, minHeight: 116, maxHeight: .infinity)
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(ATHLTHPlanDesign.outline, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .contentShape(Rectangle())

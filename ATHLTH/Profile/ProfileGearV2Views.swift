@@ -151,10 +151,34 @@ enum ProfileGearShoeColor: CaseIterable {
         }
     }
 
-    /// The first colour mentioned wins, so "Black/White" is a black shoe.
-    /// Navy, the drawing's own colour, stands in for an unknown name.
+    /// The first colour mentioned is the shoe's own, so "Black/White" is a
+    /// black shoe. Navy, the drawing's own colour, stands in for an unknown
+    /// name.
     static func resolve(_ value: String) -> Self {
+        mentioned(in: value).first ?? .navy
+    }
+
+    /// The second colour of a two-coloured shoe: the sole and the overlays.
+    static func secondary(_ value: String) -> Self? {
+        let found = mentioned(in: value)
+        return found.dropFirst().first { $0 != found.first }
+    }
+
+    /// Stored colour names are English or typed; show them in the app's
+    /// language. Unknown text is left as the athlete wrote it.
+    static func localizedName(_ value: String) -> String {
+        value.split(separator: "/").map { part -> String in
+            let name = part.trimmingCharacters(in: .whitespaces)
+            guard let color = allCases.first(where: { $0.names.contains(name.lowercased()) }),
+                  let english = color.names.first, let norwegian = color.names.dropFirst().first
+            else { return name }
+            return ATHLTHLocalization.choose(english: english, norwegian: norwegian).capitalized
+        }.joined(separator: " / ")
+    }
+
+    private static func mentioned(in value: String) -> [Self] {
         let words = value.lowercased().split { !$0.isLetter }
+        var found: [Self] = []
         for word in words {
             var best: (color: Self, start: Int, length: Int)?
             for color in allCases {
@@ -167,9 +191,9 @@ enum ProfileGearShoeColor: CaseIterable {
                     }
                 }
             }
-            if let best { return best.color }
+            if let best { found.append(best.color) }
         }
-        return .navy
+        return found
     }
 
     private var components: (Double, Double, Double) {
@@ -200,16 +224,21 @@ enum ProfileGearShoeColor: CaseIterable {
     }
 }
 
-/// The running shoe in one colour: a shaded grey drawing tinted with the
-/// shoe's colour, and a few highlights on top.
+/// The running shoe in one or two colours: a shaded grey drawing tinted with
+/// the shoe's colour, the sole and overlays in the second colour when there is
+/// one, and a few highlights on top.
 struct ProfileGearShoeArtwork: View {
-    static let layerNames = ["GearShoeBody", "GearShoeShine"]
+    static let layerNames = ["GearShoeBody", "GearShoeShine", "GearShoeAccent"]
 
     let color: ProfileGearShoeColor
+    var secondColor: ProfileGearShoeColor? = nil
 
     var body: some View {
         ZStack {
             layer(Self.layerNames[0]).colorMultiply(color.tint)
+            if let secondColor {
+                layer(Self.layerNames[2]).colorMultiply(secondColor.tint)
+            }
             layer(Self.layerNames[1])
         }
     }
@@ -233,7 +262,7 @@ struct ProfileGearArtwork: View {
 
     var body: some View {
         if category == .shoes {
-            ProfileGearShoeArtwork(color: .resolve(color))
+            ProfileGearShoeArtwork(color: .resolve(color), secondColor: ProfileGearShoeColor.secondary(color))
                 .accessibilityHidden(true)
         } else if let imageName = ProfileGearCatalogVisualKind.resolve(
             category: category, brand: brand, model: model
@@ -495,8 +524,9 @@ struct ProfileGearThumbnail: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(ATHLTHGearStage.pearl.opacity(0.7))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(LinearGradient(colors: [ATHLTHGearStage.pearl.opacity(0.35), ATHLTHGearStage.pearl],
+                                     startPoint: .top, endPoint: .bottom))
             if let imageURL = item.imageURL, let url = URL(string: imageURL) {
                 ATHLTHStorageImage(url: url, maxPixelSize: 160) { phase in
                     switch phase {
@@ -524,37 +554,39 @@ struct ProfileGearTile: View {
     var color: String? = nil
 
     var body: some View {
-        HStack(spacing: 5) {
+        VStack(spacing: 7) {
             ProfileGearThumbnail(item: item, color: color)
-                .frame(width: 34, height: 36)
+                .frame(maxWidth: .infinity)
+                .frame(height: 62)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.90)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
-                Text(item.category.shortTitle)
-                    .font(.system(size: 10, weight: .medium))
+            VStack(spacing: 2) {
+                Text(item.category.shortTitle.uppercased())
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .tracking(0.9)
                     .foregroundStyle(ATHLTHTheme.mutedText)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.92)
+                    .minimumScaleFactor(0.8)
+                Text(item.name)
+                    .font(.system(size: 12, weight: .semibold, design: .serif))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
+                    .minimumScaleFactor(0.85)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .background(
-            Color.white.opacity(0.72),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
+        .padding(6)
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.04), lineWidth: 0.7)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [ATHLTHGearStage.gold.opacity(0.45), Color.black.opacity(0.06)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.8)
         }
+        .shadow(color: ATHLTHGearStage.midnight.opacity(0.07), radius: 8, y: 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.name), \(item.category.shortTitle)")
     }
@@ -726,7 +758,7 @@ struct ProfileGearDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") {
+                Button(ATHLTHLocalization.choose(english: "Edit", norwegian: "Rediger")) {
                     showingEdit = true
                 }
             }
@@ -804,7 +836,7 @@ struct ProfileGearDetailView: View {
 
                         if detail?.status == .retired {
                             statusBadge(
-                                "RETIRED",
+                                ATHLTHLocalization.choose(english: "RETIRED", norwegian: "UTE AV BRUK"),
                                 tint: .secondary
                             )
                         } else if detail?.isDefaultForRunning == true {
@@ -823,7 +855,7 @@ struct ProfileGearDetailView: View {
 
                     if currentItem.isFeatured {
                         Label(
-                            "Shown on profile",
+                            ATHLTHLocalization.choose(english: "Shown on profile", norwegian: "Vises på profilen"),
                             systemImage: "star.fill"
                         )
                         .font(.caption.weight(.semibold))
@@ -848,8 +880,8 @@ struct ProfileGearDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(
                         currentItem.category == .shoes
-                            ? "Shoe Usage"
-                            : "Usage"
+                            ? ATHLTHLocalization.choose(english: "Shoe Usage", norwegian: "Bruk av skoen")
+                            : ATHLTHLocalization.choose(english: "Usage", norwegian: "Bruk")
                     )
                     .font(.title3.weight(.bold))
 
@@ -903,7 +935,7 @@ struct ProfileGearDetailView: View {
 
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        Text("Replacement target")
+                        Text(ATHLTHLocalization.choose(english: "Replacement target", norwegian: "Grense for bytte"))
                             .font(.caption.weight(.semibold))
 
                         Spacer()
@@ -952,7 +984,7 @@ struct ProfileGearDetailView: View {
             if let lastUsed = stats.lastUsedAt {
                 HStack {
                     Label(
-                        "Last used",
+                        ATHLTHLocalization.choose(english: "Last used", norwegian: "Sist brukt"),
                         systemImage: "clock.arrow.circlepath"
                     )
                     .font(.caption)
@@ -999,10 +1031,10 @@ struct ProfileGearDetailView: View {
         return ATHLTHUnifiedCard {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Shoe Insights")
+                    Text(ATHLTHLocalization.choose(english: "Shoe Insights", norwegian: "Sko-innsikt"))
                         .font(.title3.weight(.bold))
                     Text(
-                        "Based only on workouts linked to this pair."
+                        ATHLTHLocalization.choose(english: "Based only on workouts linked to this pair.", norwegian: "Basert kun på økter som er koblet til dette paret.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1018,7 +1050,7 @@ struct ProfileGearDetailView: View {
 
             HStack(spacing: 8) {
                 usageMetric(
-                    title: "Longest",
+                    title: ATHLTHLocalization.choose(english: "Longest", norwegian: "Lengste"),
                     value: String(
                         format: "%.1f km",
                         longest / 1_000
@@ -1052,7 +1084,7 @@ struct ProfileGearDetailView: View {
 
     private var detailsCard: some View {
         ATHLTHUnifiedCard {
-            Text("Details")
+            Text(ATHLTHLocalization.choose(english: "Details", norwegian: "Detaljer"))
                 .font(.title3.weight(.bold))
 
             VStack(spacing: 10) {
@@ -1065,7 +1097,7 @@ struct ProfileGearDetailView: View {
                 }
 
                 if let color = detail?.colorName {
-                    detailRow("Color", color)
+                    detailRow(ATHLTHLocalization.choose(english: "Color", norwegian: "Farge"), ProfileGearShoeColor.localizedName(color))
                 }
 
                 if currentItem.category == .shoes {
@@ -1099,11 +1131,11 @@ struct ProfileGearDetailView: View {
                         )
                     }
                 } else if let type = detail?.gearTypeLabel {
-                    detailRow("Type", type)
+                    detailRow(ATHLTHLocalization.choose(english: "Type", norwegian: "Type"), type)
                 }
 
                 detailRow(
-                    "Status",
+                    ATHLTHLocalization.choose(english: "Status", norwegian: "Status"),
                     detail?.status.title ?? ATHLTHLocalization.choose(english: "Active", norwegian: "Aktiv")
                 )
 
@@ -1120,7 +1152,7 @@ struct ProfileGearDetailView: View {
 
                 if detail == nil {
                     Text(
-                        "Edit this item to add brand, color and more details."
+                        ATHLTHLocalization.choose(english: "Edit this item to add brand, color and more details.", norwegian: "Rediger for å legge til merke, farge og flere detaljer.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1143,10 +1175,10 @@ struct ProfileGearDetailView: View {
         ATHLTHUnifiedCard {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Workout History")
+                    Text(ATHLTHLocalization.choose(english: "Workout History", norwegian: "Økthistorikk"))
                         .font(.title3.weight(.bold))
                     Text(
-                        "Usage is linked to the actual completed workout."
+                        ATHLTHLocalization.choose(english: "Usage is linked to the actual completed workout.", norwegian: "Bruk knyttes til den faktiske fullførte økten.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1164,7 +1196,7 @@ struct ProfileGearDetailView: View {
                         .foregroundStyle(ATHLTHTheme.accent)
 
                     Text(
-                        "No workouts are linked to this gear yet."
+                        ATHLTHLocalization.choose(english: "No workouts are linked to this gear yet.", norwegian: "Ingen økter er koblet til dette utstyret ennå.")
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1389,9 +1421,10 @@ struct ProfileGearDetailView: View {
         if minutes >= 60 {
             let hours = minutes / 60
             let remainder = minutes % 60
+            let hour = ATHLTHLocalization.choose(english: "h", norwegian: "t")
             return remainder == 0
-                ? "\(hours)h"
-                : "\(hours)h \(remainder)m"
+                ? "\(hours)\(hour)"
+                : "\(hours)\(hour) \(remainder)m"
         }
 
         return "\(minutes)m"
