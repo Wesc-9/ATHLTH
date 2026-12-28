@@ -905,6 +905,10 @@ struct ATHLTHStrengthMirroredCoachCue: Codable, Hashable {
     var text: String
     var priority: ATHLTHGuidancePriority
 
+    /// A place being passed: said immediately or not at all. Optional so
+    /// older builds still decode the cue.
+    var onlyNow: Bool? = nil
+
     func isValid(for workoutStart: Date?, now: Date = Date()) -> Bool {
         guard let workoutStart,
               abs(workoutStart.timeIntervalSince(workoutStartedAt)) <= 1,

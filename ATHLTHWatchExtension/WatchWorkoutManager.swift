@@ -353,6 +353,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         isActive &&
         coachReplayMemory.replayableText() != nil
     }
+    private let passedPlaceProvider = ATHLTHPassedPlaceProvider()
+    private var passedPlaceTracker = ATHLTHPassedPlaceTracker()
+    private var passedPlaceWorkoutStart: Date?
     private var nextDistanceAnnouncementMeters: Double?
     private var nextTimeAnnouncementSeconds: TimeInterval?
     private var customAudioCoachLastSlots: [UUID: Int] = [:]
@@ -12331,12 +12334,87 @@ private extension WatchWorkoutManager {
         }
 
         updateOutdoorMetrics(using: latest)
+        announcePassedPlace(at: latest)
 
         for location in orderedLocations {
             appendRenderedRoutePointIfNeeded(
                 location
             )
         }
+    }
+
+    /// Said now or not at all, so a place is never read out after it is passed.
+    /// The Watch finds the place; whichever device owns the voice says it.
+    func announcePassedPlace(at location: CLLocation) {
+        guard audioCoachConfiguration.enabled, !coachSpeechPaused, state == .running,
+              audioCoachConfiguration.smartPrompts?.announcePassedPlaces == true,
+              let startedAt else { return }
+        if passedPlaceWorkoutStart != startedAt {
+            passedPlaceWorkoutStart = startedAt
+            passedPlaceTracker = ATHLTHPassedPlaceTracker()
+            passedPlaceProvider.reset()
+        }
+        passedPlaceProvider.refresh(around: location)
+
+        let preferred = audioCoachConfiguration.smartPrompts?.passedPlacesHighPriority == true
+        guard !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil,
+              countdownPriorityEndsAt.map({ Date() >= $0 }) ?? true,
+              preferred || (coachCueQueue.heldRoutine.isEmpty &&
+                            guidancePriorityGate.allowsRoutine(isSpeaking: false) &&
+                            !readoutIsImminent)
+        else { return }
+        guard let found = passedPlaceTracker.candidate(
+            among: passedPlaceProvider.places,
+            latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+            courseDegrees: location.course, speedMetersPerSecond: location.speed,
+            accuracyMeters: location.horizontalAccuracy
+        ) else { return }
+        let norwegian: Bool
+        switch audioCoachConfiguration.language {
+        case .norwegian: norwegian = true
+        case .english: norwegian = false
+        case .system:
+            norwegian = ["no", "nb", "nn"].contains(
+                Locale.autoupdatingCurrent.language.languageCode?.identifier.lowercased() ?? ""
+            )
+        }
+        let text = found.side.phrase(name: found.place.name, norwegian: norwegian)
+
+        if shouldSpeakLocally(priority: .routineCoach) {
+            speak(
+                text, priority: .routineCoach,
+                event: ATHLTHCoachEvent(
+                    kind: .routineMilestone, key: "passed-place:\(found.place.id)",
+                    priority: .routineCoach, validFor: 5, preferred: preferred
+                ),
+                rememberForReplay: false
+            )
+            if speechSynthesizer.isSpeaking || audioCoachActivationTask != nil {
+                passedPlaceTracker.markMentioned(found.place)
+            }
+        } else if mirroringActive, let session = workoutSession {
+            let cue = ATHLTHStrengthMirroredCoachCue(
+                id: UUID(), workoutStartedAt: startedAt, sentAt: Date(),
+                text: text, priority: .routineCoach, onlyNow: true
+            )
+            guard cue.isValid(for: startedAt),
+                  let payload = try? JSONEncoder().encode(cue) else { return }
+            passedPlaceTracker.markMentioned(found.place)
+            Task { try? await session.sendToRemoteWorkoutSession(data: payload) }
+        }
+    }
+
+    /// Leaves room for a distance or time readout that is just about due.
+    private var readoutIsImminent: Bool {
+        if audioCoachConfiguration.distanceIntervalMeters != nil,
+           let next = nextDistanceAnnouncementMeters, next - distanceMeters < 25 {
+            return true
+        }
+        if audioCoachConfiguration.timeIntervalSeconds != nil,
+           let next = nextTimeAnnouncementSeconds, next - elapsedTime < 7 {
+            return true
+        }
+        return false
     }
 
     func compactCapturedRouteIfNeeded() {

@@ -357,6 +357,11 @@ final class MirroredWorkoutAudioCoach:
         }
         receivedStrengthCueIDs.insert(cue.id)
         workoutStartedAt = verifiedWorkoutStart
+        if cue.onlyNow == true {
+            // Never held: a passed place is wrong a moment later.
+            guard !synthesizer.isSpeaking, guidanceGate.allowsRoutine(isSpeaking: false),
+                  priorityCountdownUntil.map({ Date() >= $0 }) ?? true else { return }
+        }
         let event = ATHLTHCoachEvent(
             kind: .strengthSet,
             key: cue.id.uuidString,
