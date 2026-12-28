@@ -584,8 +584,18 @@ enum ATHLTHShareMusclePreview {
         return cache
     }()
 
+    private static func recipe(_ groups: [String]) -> [String] {
+        Array(Set(groups.filter { !$0.isEmpty }).sorted().prefix(8))
+    }
+
+    /// The figure if it has been drawn already. Never draws.
+    static func cached(groups: [String]) -> UIImage? {
+        let normalized = recipe(groups)
+        return normalized.isEmpty ? nil : cache.object(forKey: normalized.joined(separator: "|") as NSString)
+    }
+
     static func image(groups: [String]) -> UIImage? {
-        let normalized = Set(groups.filter { !$0.isEmpty }).sorted().prefix(8)
+        let normalized = recipe(groups)
         guard !normalized.isEmpty else { return nil }
         let key = normalized.joined(separator: "|") as NSString
         if let cached = cache.object(forKey: key) { return cached }

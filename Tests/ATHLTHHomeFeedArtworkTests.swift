@@ -62,6 +62,13 @@ final class ATHLTHHomeFeedArtworkTests: XCTestCase {
         XCTAssertFalse(HomeTreadmillRecentArtwork.usesTreadmillPhoto(for: .strength, isIndoor: true))
     }
 
+    @MainActor
+    func testMuscleFigureIsReadyOnceDrawnWhateverTheOrder() {
+        XCTAssertNotNil(ATHLTHShareMusclePreview.image(groups: ["triceps", "chest"]))
+        XCTAssertNotNil(ATHLTHShareMusclePreview.cached(groups: ["chest", "triceps", ""]))
+        XCTAssertNil(ATHLTHShareMusclePreview.cached(groups: []))
+    }
+
     func testEveryFeedCardSharesOneArtworkHeight() {
         XCTAssertEqual(ATHLTHRecentActivityLayoutPolicy.homeFeedArtworkHeight,
                        ATHLTHRecentActivityLayoutPolicy.historyArtworkHeight)

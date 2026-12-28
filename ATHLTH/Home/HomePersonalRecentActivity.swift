@@ -1426,6 +1426,8 @@ struct HomePersonalRecentActivitySection: View {
         let currentEnvironments: [UUID: Bool] = accountID == nil
             ? [:] : ATHLTHHomeRunningFeedPolicy.environments(ownWorkoutSummaries)
         let ownEnvironments = rememberedEnvironments.merging(currentEnvironments) { _, new in new }
+        let figuresToPrepare = isActive
+            ? authorized.prefix(visibleLimit).compactMap { $0.activity.metadata?["muscle_groups"] } : []
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Activity feed", "Aktivitetsfeed"))
@@ -1493,6 +1495,9 @@ struct HomePersonalRecentActivitySection: View {
                 // new identity; no text field is inside it.
                 .id("feed-end-\(visibleLimit)")
             }
+        }
+        .task(id: figuresToPrepare) {
+            await HomeCachedMuscleThumbnail.prepare(figuresToPrepare)
         }
         .task(id: "\(isActive)|\(accountID?.uuidString ?? "")") {
             guard isActive, !parentOwnsInitialRefresh, !session.previewModeEnabled, accountID != nil else { return }
@@ -4725,35 +4730,59 @@ private struct HomeCachedMuscleThumbnail: View {
     @State private var rendered: UIImage?
     @State private var renderedKey: String?
 
-    private var key: String {
-        (groups ?? "").split(separator: "|").prefix(8).map(String.init).sorted().joined(separator: "|")
+    private static func muscles(_ groups: String?) -> [String] {
+        (groups ?? "").split(separator: "|").prefix(8).map(String.init).sorted()
+    }
+
+    private var key: String { Self.muscles(groups).joined(separator: "|") }
+
+    /// Draws the figures of cards that are already loaded, before they scroll
+    /// in. One at a time and never while the feed moves, since drawing needs
+    /// the main thread. Nothing is fetched.
+    static func prepare(_ groupLists: [String]) async {
+        for raw in groupLists {
+            let list = muscles(raw)
+            guard !list.isEmpty, ATHLTHShareMusclePreview.cached(groups: list) == nil else { continue }
+            repeat {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            } while ATHLTHOptionalScrollWork.isScrolling
+            _ = ATHLTHShareMusclePreview.image(groups: list)
+        }
     }
 
     var body: some View {
-        Group {
-            if renderedKey == key, let rendered {
-                Image(uiImage: rendered).resizable().scaledToFit()
+        // A figure drawn earlier is there with the card. Color.clear gives the
+        // task a view to run on while there is no figure yet.
+        Color.clear
+            .overlay {
+                if let image = (renderedKey == key ? rendered : nil)
+                    ?? ATHLTHShareMusclePreview.cached(groups: Self.muscles(groups)) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                }
             }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-        .task(id: key) {
-            let requested = key
-            rendered = nil
-            renderedKey = nil
-            guard !requested.isEmpty else { return }
-            // No rasterization while the scroll surface is interactive.
-            // The task cancels on disappearing or a changed recipe.
-            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-            while ATHLTHOptionalScrollWork.isScrolling {
-                guard !Task.isCancelled else { return }
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .task(id: key) {
+                let requested = key
+                if let ready = ATHLTHShareMusclePreview.cached(groups: Self.muscles(groups)) {
+                    rendered = ready; renderedKey = requested
+                    return
+                }
+                rendered = nil
+                renderedKey = nil
+                guard !requested.isEmpty else { return }
+                // No rasterization while the scroll surface is interactive.
+                // The task cancels on disappearing or a changed recipe.
+                do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+                while ATHLTHOptionalScrollWork.isScrolling {
+                    guard !Task.isCancelled else { return }
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                }
+                guard !Task.isCancelled, key == requested else { return }
+                let image = ATHLTHShareMusclePreview.image(groups: Self.muscles(groups))
+                guard !Task.isCancelled, key == requested else { return }
+                rendered = image; renderedKey = requested
             }
-            guard !Task.isCancelled, key == requested else { return }
-            let image = ATHLTHShareMusclePreview.image(groups: requested.split(separator: "|").map(String.init))
-            guard !Task.isCancelled, key == requested else { return }
-            rendered = image; renderedKey = requested
-        }
     }
 }
 
