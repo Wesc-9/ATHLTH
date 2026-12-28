@@ -153,57 +153,53 @@ struct TrainingLibraryHomeView: View {
 
     @State private var showingRecoveryRestPlanner = false
     @State private var query = ""
-    @State private var searchExpanded = false
-    @State private var hubWidth: CGFloat = 390
+    @FocusState private var searchFocused: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var pageTitleSize: CGFloat = 42
 
     private let ink = ATHLTHPlanDesign.ink
     private let muted = ATHLTHPlanDesign.secondaryInk
     private let gold = ATHLTHPlanDesign.accentInk
     private var cleanQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var categoryLayout: [GridItem] {
-        dynamicTypeSize.isAccessibilitySize
-            ? [GridItem(.flexible())]
-            : ATHLTHLibraryResponsiveLayout.hubColumns(for: hubWidth)
-    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if searchExpanded || !query.isEmpty {
-                    hubSearch
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tr("Library", "Bibliotek"))
+                    .font(.system(size: pageTitleSize, weight: .semibold, design: .serif))
+                    .foregroundStyle(ink)
+                    .accessibilityAddTraits(.isHeader)
+                searchLine
+                    .padding(.top, 8)
                 if cleanQuery.isEmpty {
-                    featuredPlan
-                    exploreSection
+                    catalogIndex
+                        .padding(.top, 8)
                     personalSection
+                        .padding(.top, 14)
                 } else {
                     ATHLTHLibraryHubSearchResults(query: cleanQuery, onStartRunning: onStartRunning)
+                        .padding(.top, 18)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { hubWidth = $0 }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.horizontal, 22)
+            .padding(.top, 4)
             // Preserve room for the floating Train tab bar.
             .padding(.bottom, 118)
-            .frame(maxWidth: 900)
+            // The index reads as one column; search results may use more of an iPad.
+            .frame(maxWidth: cleanQuery.isEmpty ? 680 : 900)
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.always)
+        .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        // Match the existing library catalog pull-down search gesture.
-        // Observe a threshold rather than every scroll offset.
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top < -28
-        } action: { _, isPulling in
-            if isPulling { searchExpanded = true }
-        }
-        .accessibilityAction(named: Text(tr("Show search", "Vis søk"))) {
-            searchExpanded = true
-        }
         .buttonStyle(.plain)
         .toolbar {
+            // The page shows its own large title, so the bar's middle stays empty.
+            ToolbarItem(placement: .principal) {
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityHidden(true)
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 NavigationLink {
                     LibraryFavoritesView(onStartRunning: onStartRunning)
@@ -233,124 +229,114 @@ struct TrainingLibraryHomeView: View {
         }
     }
 
-    private var hubSearch: some View {
-        HStack(spacing: 10) {
-            ATHLTHLibrarySearchField(text: $query, englishPlaceholder: "Search the library",
-                                    norwegianPlaceholder: "Søk i treningsbiblioteket")
-                .accessibilityIdentifier("athlth-library-hub-search")
-            Button {
-                query = ""
-                searchExpanded = false
-            } label: {
-                Text(tr("Cancel", "Avbryt"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(gold)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-library-hub-search-cancel")
-        }
-    }
-
-    private var featuredPlan: some View {
-        let navy = Color(red: 0.06, green: 0.10, blue: 0.16)
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        // A low banner, so the rest of the library stays on the first screen.
-        let height: CGFloat = hubWidth > 600 ? 230 : 168
-        return NavigationLink {
-            destination(.plan)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(tr("Train with purpose.", "Tren med et mål."))
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: 6) {
-                    Text(tr("Explore training plans", "Utforsk treningsplaner"))
-                    Image(systemName: "arrow.right")
-                        .accessibilityHidden(true)
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ATHLTHTheme.onDarkAccent)
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
-            .background {
-                ZStack {
-                    navy
-                    LibraryHubArtwork(name: "GoalMountain", height: height,
-                                      focus: 0.65, maxPixelWidth: 1_864)
-                    // Dark where the words are, clear around the hiker.
-                    LinearGradient(stops: [
-                        .init(color: navy.opacity(0.9), location: 0),
-                        .init(color: navy.opacity(0.55), location: 0.45),
-                        .init(color: .clear, location: 0.75)
-                    ], startPoint: .leading, endPoint: .trailing)
-                    LinearGradient(colors: [.clear, navy.opacity(0.55)],
-                                   startPoint: .center, endPoint: .bottom)
-                }
+    private var searchLine: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(muted)
                 .accessibilityHidden(true)
-            }
-            .clipShape(shape)
-            .contentShape(shape)
-            .overlay {
-                shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.8)
-                    .allowsHitTesting(false)
+            TextField(tr("Search the library", "Søk i biblioteket"), text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+                .foregroundStyle(ink)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("athlth-library-hub-search")
+            if searchFocused || !query.isEmpty {
+                Button(action: cancelSearch) {
+                    Text(tr("Cancel", "Avbryt"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(gold)
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("athlth-library-hub-search-cancel")
             }
         }
-        .accessibilityIdentifier("athlth-library-hub-featured-plans")
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(ATHLTHPlanDesign.outline)
+                .frame(height: 1)
+                .allowsHitTesting(false)
+        }
     }
 
-    private var exploreSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(tr("Explore the library", "Utforsk biblioteket"))
-            LazyVGrid(columns: categoryLayout, alignment: .leading, spacing: 14) {
-                NavigationLink { destination(.workout) } label: {
-                    LibraryHubCategoryTile(title: tr("Workouts", "Treningsøkter"),
-                        detail: tr("Find your next workout", "Finn din neste økt"),
-                        artwork: "ATHLTHStrengthTeam")
-                }
-                NavigationLink { destination(.exercise) } label: {
-                    LibraryHubCategoryTile(title: tr("Exercises", "Øvelser"),
-                        detail: tr("Technique and movement", "Teknikk og bevegelse"),
-                        artwork: "StrengthQuickHero")
-                }
-                NavigationLink { destination(.route) } label: {
-                    LibraryHubCategoryTile(title: tr("Routes", "Ruter"),
-                        detail: tr("Discover new places", "Oppdag nye områder"),
-                        artwork: "GoalAdventureThumbnail")
-                }
-                Button { showingRecoveryRestPlanner = true } label: {
-                    LibraryHubCategoryTile(title: tr("Recovery", "Restitusjon"),
-                        detail: tr("Restore your balance", "Finn tilbake balansen"),
-                        artwork: "GoalRecoveryThumbnail")
-                }
-                .accessibilityIdentifier("athlth-library-hub-recovery")
+    private func cancelSearch() {
+        query = ""
+        searchFocused = false
+    }
+
+    private var catalogIndex: some View {
+        VStack(spacing: 0) {
+            NavigationLink { destination(.plan) } label: {
+                LibraryIndexRow(number: "01", title: tr("Training plans", "Treningsplaner"),
+                    detail: tr("Train with a goal", "Tren med et mål"),
+                    artwork: "GoalMountain", focus: UnitPoint(x: 0.76, y: 0.5),
+                    maxPixelWidth: 800)
             }
+            .accessibilityIdentifier("athlth-library-hub-featured-plans")
+            NavigationLink { destination(.workout) } label: {
+                LibraryIndexRow(number: "02", title: tr("Workouts", "Treningsøkter"),
+                    detail: tr("Find your next workout", "Finn din neste økt"),
+                    artwork: "ATHLTHStrengthTeam", focus: UnitPoint(x: 0.3, y: 0.15),
+                    maxPixelWidth: 260)
+            }
+            NavigationLink { destination(.exercise) } label: {
+                LibraryIndexRow(number: "03", title: tr("Exercises", "Øvelser"),
+                    detail: tr("Technique and movement", "Teknikk og bevegelse"),
+                    artwork: "StrengthQuickHero", focus: UnitPoint(x: 0.5, y: 0.3))
+            }
+            NavigationLink { destination(.route) } label: {
+                LibraryIndexRow(number: "04", title: tr("Routes", "Ruter"),
+                    detail: tr("Discover new places", "Oppdag nye områder"),
+                    artwork: "GoalAdventureThumbnail", focus: UnitPoint(x: 0.78, y: 0.4))
+            }
+            Button { showingRecoveryRestPlanner = true } label: {
+                LibraryIndexRow(number: "05", title: tr("Recovery", "Restitusjon"),
+                    detail: tr("Restore your balance", "Finn tilbake balansen"),
+                    artwork: "GoalRecovery", focus: UnitPoint(x: 0.6, y: 0.5),
+                    maxPixelWidth: 820, showsDivider: false)
+            }
+            .accessibilityIdentifier("athlth-library-hub-recovery")
         }
     }
 
     private var personalSection: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             NavigationLink {
                 collectionPage(title: tr("My content", "Mitt innhold"), scope: .mine, search: "")
             } label: {
-                shortcut(tr("My content", "Mitt innhold"), icon: "folder")
-                    .padding(.horizontal, 12)
-                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                outlinedLabel(tr("My content", "Mitt innhold"), icon: "folder")
             }
             .accessibilityIdentifier("athlth-library-hub-my-content")
             NavigationLink {
                 ATHLTHUnifiedMarketplaceView()
             } label: {
-                shortcut(tr("Marketplace", "Markedsplass"), icon: "storefront")
-                    .padding(.horizontal, 12)
-                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
+                outlinedLabel(tr("Marketplace", "Markedsplass"), icon: "storefront")
             }
             .accessibilityIdentifier("athlth-library-hub-marketplace")
         }
+    }
+
+    private func outlinedLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.85)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(gold)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .overlay {
+            Capsule()
+                .strokeBorder(gold, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .contentShape(Capsule())
     }
 
     private func collectionPage(title: String, scope: ATHLTHUnifiedLibraryScope, search: String) -> some View {
@@ -389,13 +375,6 @@ struct TrainingLibraryHomeView: View {
                 RouteLibraryListView(source: scope == .mine ? .mine : .database, initialQuery: search)
             }
         }
-    }
-
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.system(.title2, design: .serif).weight(.semibold))
-            .foregroundStyle(ink)
-            .accessibilityAddTraits(.isHeader)
     }
 
     private func shortcut(_ title: String, icon: String, detail: String? = nil) -> some View {
@@ -2403,8 +2382,8 @@ private final class LibraryHubArtworkCache {
 
     private init() {
         images.countLimit = 8
-        // Room for the four tiles and the larger hero, so none is prepared again.
-        images.totalCostLimit = 24 * 1024 * 1024
+        // Room for the five index pictures, so none is prepared again.
+        images.totalCostLimit = 8 * 1024 * 1024
     }
 
     func image(named name: String, maxPixelWidth: CGFloat) -> UIImage? {
@@ -2420,57 +2399,86 @@ private final class LibraryHubArtworkCache {
     }
 }
 
+/// A bundled picture that fills a fixed frame, keeping the chosen part of it.
 private struct LibraryHubArtwork: View {
     let name: String
-    let height: CGFloat
-    /// Which part stays when the picture is wider than the frame: 0 left, 1 right.
-    var focus: CGFloat = 0.5
-    var maxPixelWidth: CGFloat = 1_200
+    let size: CGSize
+    /// Which part stays when the picture overflows: 0 is left or top, 1 right or bottom.
+    var focus: UnitPoint = .center
+    var maxPixelWidth: CGFloat = 480
 
     var body: some View {
         let image = LibraryHubArtworkCache.shared.image(named: name, maxPixelWidth: maxPixelWidth)
-        let aspect = image.map { $0.size.width / max(1, $0.size.height) } ?? 1
-        return GeometryReader { geometry in
-            let overflow = max(0, height * aspect - geometry.size.width)
-            (image.map { Image(uiImage: $0) } ?? Image(name))
-                .resizable()
-                .scaledToFill()
-                .offset(x: (0.5 - focus) * overflow)
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
+        let source = image?.size ?? size
+        let scale = max(size.width / max(1, source.width), size.height / max(1, source.height))
+        let filled = CGSize(width: source.width * scale, height: source.height * scale)
+        return (image.map { Image(uiImage: $0) } ?? Image(name))
+            .resizable()
+            .frame(width: filled.width, height: filled.height)
+            .offset(x: (0.5 - focus.x) * (filled.width - size.width),
+                    y: (0.5 - focus.y) * (filled.height - size.height))
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .accessibilityHidden(true)
     }
 }
 
-private struct LibraryHubCategoryTile: View {
+/// One numbered entry in the library index: a name, a short line and an arched picture.
+private struct LibraryIndexRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 24
+    @ScaledMetric(relativeTo: .callout) private var numberWidth: CGFloat = 28
+
+    let number: String
     let title: String
     let detail: String
     let artwork: String
+    var focus: UnitPoint = .center
+    var maxPixelWidth: CGFloat = 480
+    var showsDivider = true
+
+    private static let pictureSize = CGSize(width: 72, height: 76)
+    private static let spacing: CGFloat = 12
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            LibraryHubArtwork(name: artwork, height: 100)
-                .clipShape(RoundedRectangle(cornerRadius: 15))
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .accessibilityHidden(true)
-            }
-            Text(detail)
-                .font(.caption)
+        HStack(spacing: Self.spacing) {
+            Text(number)
+                .font(.system(.callout, design: .serif).italic())
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: numberWidth, alignment: .leading)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: titleSize, weight: .semibold, design: .serif))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            // The largest text sizes need the whole width for the words.
+            if !dynamicTypeSize.isAccessibilitySize {
+                LibraryHubArtwork(name: artwork, size: Self.pictureSize,
+                                  focus: focus, maxPixelWidth: maxPixelWidth)
+                    .clipShape(UnevenRoundedRectangle(
+                        topLeadingRadius: 36, bottomLeadingRadius: 8,
+                        bottomTrailingRadius: 8, topTrailingRadius: 36, style: .circular))
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle()
+                    .fill(ATHLTHPlanDesign.outline)
+                    .frame(height: 1)
+                    .padding(.leading, numberWidth + Self.spacing)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 }
