@@ -3018,17 +3018,6 @@ struct ATHLTHNotificationSettingsView: View {
                     }
                 }
 
-                notificationSection(tr("Training", "Trening")) {
-                    PremiumSettingsCard {
-                        notificationToggle(
-                            icon: "figure.run",
-                            title: tr("Workout updates", "Øktoppdateringer"),
-                            subtitle: tr("Notifications related to your workouts", "Varsler knyttet til treningsøktene dine"),
-                            isOn: $settings.workoutRemindersEnabled
-                        )
-                    }
-                }
-
                 notificationSection(tr("Community", "Fellesskap")) {
                     PremiumSettingsCard {
                         notificationToggle(
@@ -3173,7 +3162,6 @@ struct ATHLTHNotificationSettingsView: View {
 
     private var hasEnabledAlerts: Bool {
         settings.dailyCheckInRemindersEnabled ||
-        settings.workoutRemindersEnabled ||
         settings.friendActivityNotificationsEnabled ||
         settings.challengeNotificationsEnabled ||
         settings.messageNotificationsEnabled ||

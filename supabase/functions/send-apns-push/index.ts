@@ -24,6 +24,7 @@ type UserPreferences = {
   friend_activity_notifications_enabled: boolean;
   challenge_notifications_enabled: boolean;
   message_notifications_enabled: boolean;
+  mention_notifications_enabled: boolean;
 };
 
 const encoder = new TextEncoder();
@@ -120,6 +121,11 @@ function preferenceAllows(
   if (!preferences) return true;
 
   const normalized = kind.toLowerCase();
+
+  // Mentions have their own switch; muting friend activity must not hide them.
+  if (normalized === "mention") {
+    return preferences.mention_notifications_enabled;
+  }
 
   if (normalized.startsWith("arena_")) {
     return normalized === "arena_chat"
@@ -693,7 +699,7 @@ Deno.serve(async (req: Request) => {
   const { data: preferences } = await admin
     .from("user_preferences")
     .select(
-      "friend_activity_notifications_enabled,challenge_notifications_enabled,message_notifications_enabled",
+      "friend_activity_notifications_enabled,challenge_notifications_enabled,message_notifications_enabled,mention_notifications_enabled",
     )
     .eq("user_id", event.recipient_id)
     .maybeSingle<UserPreferences>();
