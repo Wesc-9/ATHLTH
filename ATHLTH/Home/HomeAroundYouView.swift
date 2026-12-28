@@ -5828,7 +5828,7 @@ private struct ExplorePersonalWorkoutMap: View {
                         }
                     }
                 }
-                Text(heatmap ? ATHLTHLocalization.choose(english: "Overlapping GPS tracks show stronger color. Private view on this device only, up to 50 workouts.", norwegian: "Overlappende GPS-spor gir sterkere farge. Kun privat visning på enheten, maksimalt 50 økter.") : ATHLTHLocalization.choose(english: "Private map of up to 50 GPS workouts recorded on iPhone. The routes are not shared with other users.", norwegian: "Privat kart over opptil 50 GPS-økter registrert på iPhone. Rutene deles ikke med andre brukere."))
+                Text(heatmap ? ATHLTHLocalization.choose(english: "Overlapping GPS tracks show stronger color. Private view on this device only, up to 50 workouts.", norwegian: "Overlappende GPS-spor gir sterkere farge. Kun privat visning på enheten, maksimalt 50 økter.") : ATHLTHLocalization.choose(english: "Private map of up to 50 GPS workouts recorded on iPhone. This map is not shared with other users.", norwegian: "Privat kart over opptil 50 GPS-økter registrert på iPhone. Dette kartet deles ikke med andre brukere."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding()

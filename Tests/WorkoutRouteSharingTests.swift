@@ -47,3 +47,14 @@ final class WorkoutRouteSharingTests: XCTestCase {
         CLLocation(latitude: latitude, longitude: 10)
     }
 }
+
+extension WorkoutRouteSharingTests {
+    func testSharedRouteKeepsRealStartAndFinish() throws {
+        let route = (0..<3_600).map { CLLocation(latitude: Double($0) * 0.00001, longitude: 10) }
+        let result = WorkoutRouteSharing.preview(route, hideStartAndEnd: false)
+        XCTAssertLessThanOrEqual(result.count, 300)
+        XCTAssertEqual(result.first?.latitude, route.first?.coordinate.latitude)
+        XCTAssertEqual(result.last?.latitude, route.last?.coordinate.latitude)
+        XCTAssertNotNil(WorkoutRouteSharing.encode(result))
+    }
+}

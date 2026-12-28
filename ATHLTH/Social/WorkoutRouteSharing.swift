@@ -29,8 +29,13 @@ enum WorkoutRouteSharing {
             visible = longest
         }
         guard visible.count >= 2 else { return [] }
-        let step = max(1, Int(ceil(Double(visible.count) / 300)))
-        let sampled = stride(from: 0, to: visible.count, by: step).map { visible[$0] }
+        // 299 leaves room for the finish point within the limit of 300.
+        let step = max(1, Int(ceil(Double(visible.count) / 299)))
+        var sampled = stride(from: 0, to: visible.count, by: step).map { visible[$0] }
+        // Thinning out the points must not cut off the end of the route.
+        if !hideStartAndEnd, (visible.count - 1) % step != 0 {
+            sampled.append(visible[visible.count - 1])
+        }
         guard sampled.count >= 2 else { return [] }
         // Simplification must not introduce a line through either private area.
         if hideStartAndEnd {

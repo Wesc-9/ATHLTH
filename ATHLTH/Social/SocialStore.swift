@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Supabase
 
@@ -2952,7 +2953,8 @@ final class SocialStore: ObservableObject {
         creatorUsername: String?,
         includeHealthData: Bool = false,
         pulseSamples: [ATHLTHRunningHeartRatePoint] = [],
-        maximumHeartRateBPM: Double? = nil
+        maximumHeartRateBPM: Double? = nil,
+        route: [CLLocation] = []
     ) async -> Bool {
         guard let currentUserID else { return false }
 
@@ -3028,6 +3030,14 @@ final class SocialStore: ObservableObject {
                 metadata["activity_subtype"] = ghost.metadataValue
             }
             metadata["share_health_data"] = "false"
+
+            // A shared run or walk carries the whole route, start and finish included.
+            if visibility != .privateOnly, !workout.isSports, workout.isIndoor != true,
+               let preview = WorkoutRouteSharing.encode(
+                WorkoutRouteSharing.preview(route, hideStartAndEnd: false)
+               ) {
+                metadata["route_preview"] = preview
+            }
 
             let cleanDescription = description
                 .trimmingCharacters(in: .whitespacesAndNewlines)

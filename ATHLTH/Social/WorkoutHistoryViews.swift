@@ -4864,6 +4864,10 @@ struct PostWorkoutReviewView: View {
             ATHLTHGhostFeedResultStore.save(ATHLTHGhostFeedResult(ghost), workoutID: workout.id,
                                             userID: session.profile.userID)
         }
+        // Saving can be quicker than loading the GPS points for the map.
+        if visibility != .privateOnly, completionRoute.isEmpty, workout.isIndoor != true {
+            await loadCompletionRoute()
+        }
         let reviewSaved = await social.saveWorkoutReview(
             reviewWorkout,
             visibility: visibility,
@@ -4874,7 +4878,8 @@ struct PostWorkoutReviewView: View {
             creatorUsername: session.profile.username,
             includeHealthData: false,
             pulseSamples: completionMeasuredPulse,
-            maximumHeartRateBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init)
+            maximumHeartRateBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init),
+            route: completionRoute
         )
 
         let mediaSaved =

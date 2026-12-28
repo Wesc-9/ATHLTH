@@ -550,7 +550,7 @@ extension SupabaseSocialService {
             throw SocialServiceError.notAuthenticated
         }
 
-        let safeMetadata = WorkoutFeedSafety.sanitizedMetadata(metadata)
+        var safeMetadata = WorkoutFeedSafety.sanitizedMetadata(metadata)
 
         // Older strength posts used a separate key. Update that existing
         // record too, so switching a workout to Private cannot leave a public duplicate.
@@ -563,6 +563,13 @@ extension SupabaseSocialService {
             .in("event_key", values: activityKeys)
             .execute()
             .value
+
+        // Saving a post again, for example on a device without the GPS
+        // recording, must not remove the map it already has.
+        if safeMetadata["route_preview"] == nil,
+           let route = existing.compactMap({ $0.metadata?["route_preview"] }).first {
+            safeMetadata["route_preview"] = route
+        }
 
         if !existing.isEmpty {
             try await client
