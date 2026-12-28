@@ -174,8 +174,8 @@ struct TrainingLibraryHomeView: View {
                 }
                 if cleanQuery.isEmpty {
                     featuredPlan
-                    personalSection
                     exploreSection
+                    personalSection
                 } else {
                     ATHLTHLibraryHubSearchResults(query: cleanQuery, onStartRunning: onStartRunning)
                 }
