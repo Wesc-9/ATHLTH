@@ -703,7 +703,7 @@ struct RunningWorkoutDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             Button { showingPrivateSpotify = true } label: {
-                Label("Spotify og sang per drag", systemImage: "music.note")
+                Label(ATHLTHLocalization.choose(english: "Spotify and a song per interval", norwegian: "Spotify og sang per drag"), systemImage: "music.note")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
 
@@ -770,7 +770,7 @@ struct RunningWorkoutDetailView: View {
                                            alignment: .leading)
                             }
                             Button { showingOneTimeSpotify = true } label: {
-                                Label("Spotify og sang per drag", systemImage: "music.note")
+                                Label(ATHLTHLocalization.choose(english: "Spotify and a song per interval", norwegian: "Spotify og sang per drag"), systemImage: "music.note")
                                     .frame(maxWidth: .infinity, minHeight: 44,
                                            alignment: .leading)
                             }

@@ -966,7 +966,7 @@ struct AroundYouExploreView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(
-                                        "\(cluster.count) ruter. Trykk for å zoome inn."
+                                        ATHLTHLocalization.choose(english: "\(cluster.count) routes. Tap to zoom in.", norwegian: "\(cluster.count) ruter. Trykk for å zoome inn.")
                                     )
                                 }
                                 .annotationTitles(.hidden)
@@ -4438,7 +4438,7 @@ private struct ExploreRouteConditionsView: View {
                 let _ = configure(formatter, zone: zone)
                 Text(ATHLTHLocalization.choose(english: "Sunset: ", norwegian: "Solnedgang: ") + formatter.string(from: date)).font(.caption)
                 if date > Date(), value.current?.is_day == 1 {
-                    Text("Ca. \(max(0, Int(date.timeIntervalSinceNow / 60))) min til solnedgang")
+                    Text(ATHLTHLocalization.choose(english: "About \(max(0, Int(date.timeIntervalSinceNow / 60))) min until sunset", norwegian: "Ca. \(max(0, Int(date.timeIntervalSinceNow / 60))) min til solnedgang"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } else {
@@ -5051,7 +5051,7 @@ private struct ExploreFacilityDetailView: View {
                 ExploreFacilityOpeningHoursView(facility: facility)
                 if let placeID = facility.item.identifier?.rawValue {
                     let count = workoutPlaces.visitCount(placeID: placeID)
-                    Label("\(count) økter registrert med dette stedet", systemImage: "clock.arrow.circlepath")
+                    Label(ATHLTHLocalization.choose(english: count == 1 ? "1 workout recorded at this place" : "\(count) workouts recorded at this place", norwegian: count == 1 ? "1 økt registrert med dette stedet" : "\(count) økter registrert med dette stedet"), systemImage: "clock.arrow.circlepath")
                         .font(.subheadline)
                     Text("Privat økthistorikk. Registrert sted er ikke bekreftet fysisk oppmøte.")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -5800,7 +5800,7 @@ private struct ExplorePersonalWorkoutMap: View {
         NavigationStack {
             VStack(spacing: 12) {
                 HStack {
-                    Label("\(items.count) økter", systemImage: "figure.run")
+                    Label(ATHLTHLocalization.choose(english: items.count == 1 ? "1 workout" : "\(items.count) workouts", norwegian: items.count == 1 ? "1 økt" : "\(items.count) økter"), systemImage: "figure.run")
                     Spacer()
                     Text(ATHLTHMetricText.kilometers(items.reduce(0.0) { $0 + $1.distanceMeters } / 1000))
                 }.font(.subheadline.weight(.semibold))

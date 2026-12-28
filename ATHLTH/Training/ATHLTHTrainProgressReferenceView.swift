@@ -1,4 +1,18 @@
 import SwiftUI
+
+// Plain String constants keep the chart expressions quick to type-check.
+private var chartExerciseLabel: String {
+    ATHLTHLocalization.choose(english: "Exercise", norwegian: "Øvelse")
+}
+private var chartMonthLabel: String {
+    ATHLTHLocalization.choose(english: "Month", norwegian: "Måned")
+}
+private var chartRelativeWorkoutsLabel: String {
+    ATHLTHLocalization.choose(english: "Workouts, relative", norwegian: "Økter relativt")
+}
+private var chartDateLabel: String {
+    ATHLTHLocalization.choose(english: "Date", norwegian: "Dato")
+}
 import Charts
 
 /// Recorded history with explicit source boundaries. Planning estimates are
@@ -970,21 +984,21 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                     Chart {
                         ForEach(runningTrendWeeks) { bucket in
                             BarMark(
-                                x: .value("Dato", bucket.date),
+                                x: .value(chartDateLabel, bucket.date),
                                 y: .value("Relativ distanse", bucket.distanceKM / maximumDistance)
                             )
                             .foregroundStyle(ATHLTHTrainDesign.paleGold)
                             .cornerRadius(2)
                             if let pace = bucket.paceSeconds {
                                 LineMark(
-                                    x: .value("Dato", bucket.date),
+                                    x: .value(chartDateLabel, bucket.date),
                                     y: .value("Relativ fart", (1_200 - pace) / 1_080)
                                 )
                                 .foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .lineStyle(StrokeStyle(lineWidth: 2.2))
                                 .interpolationMethod(.catmullRom)
                                 PointMark(
-                                    x: .value("Dato", bucket.date),
+                                    x: .value(chartDateLabel, bucket.date),
                                     y: .value("Relativ fart", (1_200 - pace) / 1_080)
                                 )
                                 .foregroundStyle(ATHLTHTrainDesign.gold)
@@ -1046,7 +1060,7 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 } else {
                     Chart {
                         ForEach(grouped.keys.sorted(), id: \.self) { date in
-                            BarMark(x: .value("Dato", date),
+                            BarMark(x: .value(chartDateLabel, date),
                                     y: .value("Kg", grouped[date, default: []].reduce(0.0) { $0 + $1.totalVolumeKilograms }))
                                 .foregroundStyle(ATHLTHTrainDesign.gold).cornerRadius(2)
                         }
@@ -1057,15 +1071,15 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 let maxHours = max(snapshot.buckets.map { $0.trainingDuration / 3_600 }.max() ?? 0, 1)
                 let maxCount = max(snapshot.buckets.map { Double($0.workoutCount) }.max() ?? 0, 1)
                 Chart(snapshot.buckets) { bucket in
-                    BarMark(x: .value("Dato", bucket.startDate),
-                            y: .value("Økter relativt", Double(bucket.workoutCount) / maxCount))
+                    BarMark(x: .value(chartDateLabel, bucket.startDate),
+                            y: .value(chartRelativeWorkoutsLabel, Double(bucket.workoutCount) / maxCount))
                         .foregroundStyle(ATHLTHTrainDesign.paleGold).cornerRadius(2)
-                    LineMark(x: .value("Dato", bucket.startDate),
+                    LineMark(x: .value(chartDateLabel, bucket.startDate),
                              y: .value("Timer relativt", bucket.trainingDuration / 3_600 / maxHours))
                         .foregroundStyle(ATHLTHTrainDesign.bronze)
                         .lineStyle(StrokeStyle(lineWidth: 2))
                         .interpolationMethod(.catmullRom)
-                    PointMark(x: .value("Dato", bucket.startDate),
+                    PointMark(x: .value(chartDateLabel, bucket.startDate),
                               y: .value("Timer relativt", bucket.trainingDuration / 3_600 / maxHours))
                         .foregroundStyle(ATHLTHTrainDesign.gold)
                         .symbolSize(16)
@@ -1313,11 +1327,11 @@ struct ATHLTHTrainProgressReferenceView<Header: View>: View {
                 } else {
                     Chart(liftPoints) { point in
                         BarMark(
-                            x: .value("Øvelse", point.name),
+                            x: .value(chartExerciseLabel, point.name),
                             y: .value("kg", point.kg)
                         )
-                        .position(by: .value("Måned", point.month))
-                        .foregroundStyle(by: .value("Måned", point.month))
+                        .position(by: .value(chartMonthLabel, point.month))
+                        .foregroundStyle(by: .value(chartMonthLabel, point.month))
                         .cornerRadius(2)
                     }
                     .chartYAxis { AxisMarks(position: .leading) }
