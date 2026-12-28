@@ -571,7 +571,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
         HStack(spacing: 4) {
             Button { onEditRule(rule.id) } label: {
                 rowLabel(metric.title, symbol: symbol,
-                         detail: ATHLTHAudioCoachSchedulePhrase.rule(rule, subject: metric.title))
+                         detail: ATHLTHAudioCoachSchedulePhrase.rule(rule))
             }
             .buttonStyle(.plain)
             .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")

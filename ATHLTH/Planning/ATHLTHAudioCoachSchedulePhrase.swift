@@ -12,10 +12,15 @@ enum ATHLTHAudioCoachSchedulePhrase {
     }
 
     static func distance(meters: Double) -> String {
-        let value = meters < 1_000
-            ? String(Int(meters.rounded())) + " m"
-            : (meters / 1_000).formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + " km"
-        return tr("every ", "hver ") + value
+        if meters == 1_000 { return tr("every kilometre", "hver kilometer") }
+        if meters < 1_000 {
+            let value = Int(meters.rounded())
+            return tr("every \(value) m", "hver \(value). meter")
+        }
+        let value = (meters / 1_000).formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+        return meters.truncatingRemainder(dividingBy: 1_000) == 0
+            ? tr("every \(value) km", "hver \(value). kilometer")
+            : tr("every \(value) km", "hver \(value) km")
     }
 
     static func time(seconds: Int) -> String {
@@ -28,8 +33,8 @@ enum ATHLTHAudioCoachSchedulePhrase {
         return tr("every \(seconds / 60) min \(seconds % 60) s", "hver \(seconds / 60) min \(seconds % 60) s")
     }
 
-    static func sentence(_ subject: String, _ when: String) -> String {
-        tr("Reads ", "Opplest ") + subject.prefix(1).lowercased() + subject.dropFirst() + " " + when
+    private static func capitalized(_ text: String) -> String {
+        text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// Amount of time, without "every": "10 sekunder", "5 minutter".
@@ -53,22 +58,22 @@ enum ATHLTHAudioCoachSchedulePhrase {
         case .randomMotivation: return tr("about ", "omtrent ") + time(seconds: value)
         case .nearFinishTime: return tr("with \(duration(value)) left", "når det er \(duration(value)) igjen")
         case .nearFinishDistance: return tr("with \(meters) left", "når det er \(meters) igjen")
-        case .workoutTimeProgress: return tr("at \(value) % of the workout time", "ved \(value) % av øktens tid")
-        case .workoutDistanceProgress: return tr("at \(value) % of the workout distance", "ved \(value) % av øktens distanse")
-        case .stepTimeProgress: return tr("at \(value) % of each step", "ved \(value) % av hver deløkt")
+        case .workoutTimeProgress: return tr("at \(value) % of the workout time", "når \(value) % av tiden er gått")
+        case .workoutDistanceProgress: return tr("at \(value) % of the workout distance", "når \(value) % av distansen er unnagjort")
+        case .stepTimeProgress: return tr("at \(value) % of each step", "når du er \(value) % inn i hver deløkt")
         case .ghostAhead: return tr("when you move ahead of Ghost", "når du kommer foran Ghost")
         case .ghostBehind: return tr("when you fall behind Ghost", "når du faller bak Ghost")
-        case .lastStrengthSet: return tr("before the last set of the workout", "ved siste sett i økten")
-        case .lastExerciseSet: return tr("before the last set of an exercise", "ved siste sett i øvelsen")
+        case .lastStrengthSet: return tr("before the last set of the workout", "før øktens siste sett")
+        case .lastExerciseSet: return tr("before the last set of an exercise", "før siste sett i øvelsen")
         case .cadenceBelow: return tr("when cadence is below \(value)", "når stegfrekvensen er under \(value)")
         case .cadenceAbove: return tr("when cadence is above \(value)", "når stegfrekvensen er over \(value)")
         case .strengthSetCompleted:
             return value == 1 ? tr("after every set", "etter hvert sett")
-                : tr("after every \(value) sets", "etter hvert \(value). sett")
+                : tr("after every \(value) sets", value == 2 ? "etter annethvert sett" : "etter hvert \(value). sett")
         case .strengthRestEnding: return tr("\(duration(value)) before rest ends", "\(duration(value)) før pausen er ferdig")
         case .strengthProgressConfirmed: return tr("when strength progress is confirmed", "når styrkefremgang er bekreftet")
-        case .slowerThanPreviousWorkout: return tr("if you are slower than a previous run", "hvis du er saktere enn en tidligere økt")
-        case .elevationGain: return tr("every \(value) m of climbing", "for hver \(value) høydemeter")
+        case .slowerThanPreviousWorkout: return tr("if you are slower than a previous run", "når du ligger bak en tidligere økt")
+        case .elevationGain: return tr("every \(value) m of climbing", "hver \(value). høydemeter")
         case .uphillDetected: return tr("when you run uphill", "når du løper oppover")
         case .heartRateAbove: return tr("when heart rate is above \(value)", "når pulsen er over \(value)")
         case .heartRateBelow: return tr("when heart rate is below \(value)", "når pulsen er under \(value)")
@@ -106,48 +111,48 @@ enum ATHLTHAudioCoachSchedulePhrase {
         }
     }
 
-    static func rule(_ rule: ATHLTHAudioCoachRule, subject: String) -> String {
+    static func rule(_ rule: ATHLTHAudioCoachRule) -> String {
         if let before = rule.beforeEndSeconds {
-            return sentence(subject, tr("with \(duration(before)) left", "når det er \(duration(before)) igjen"))
+            return tr("With \(duration(before)) left", "Når det er \(duration(before)) igjen")
         }
-        return sentence(subject, when(rule.trigger, interval: rule.interval))
+        return preview(rule.trigger, interval: rule.interval)
     }
 
     static func preview(_ trigger: ATHLTHAudioCoachRule.Trigger, interval: Int) -> String {
-        tr("Read out ", "Leses opp ") + when(trigger, interval: interval)
+        capitalized(when(trigger, interval: interval))
     }
 
     static func option(_ option: ATHLTHAudioCoachOption, in draft: AudioCoachDraft) -> String {
         let everyDistance = distance(meters: draft.distanceIntervalKilometers * 1_000)
         let everyTime = time(seconds: draft.timeIntervalSeconds)
         switch option {
-        case .distanceUpdates: return sentence(tr("distance", "distanse"), everyDistance)
-        case .timedUpdates: return sentence(tr("time", "tid"), everyTime)
+        case .distanceUpdates: return capitalized(everyDistance)
+        case .timedUpdates: return capitalized(everyTime)
         case .distance, .elapsedTime, .averagePace, .clockTime, .heartRate, .remainingStepTime,
              .remainingStepDistance, .routeRemaining, .routeETA:
             var when: [String] = []
             if draft.distanceTriggerEnabled { when.append(everyDistance) }
             if draft.timeTriggerEnabled { when.append(everyTime) }
             guard !when.isEmpty else { return option.detail(in: draft) }
-            return sentence(option.title, when.joined(separator: tr(" and ", " og ")))
+            return capitalized(when.joined(separator: tr(" and ", " og ")))
         case .currentZone:
-            return sentence(option.title, time(seconds: draft.smartPrompts.measuredZoneAnnouncementIntervalSeconds ?? 180))
-        case .workoutStart: return tr("Read out when the workout starts", "Opplest når økten starter")
-        case .pauseResume: return tr("Read out when you pause and resume", "Opplest ved pause og fortsett")
-        case .workoutFinish: return tr("Read out when the workout is done", "Opplest når økten er fullført")
-        case .currentStep: return tr("Read out when a new interval starts", "Opplest når et nytt intervall starter")
+            return capitalized(time(seconds: draft.smartPrompts.measuredZoneAnnouncementIntervalSeconds ?? 180))
+        case .workoutStart: return tr("When the workout starts", "Når økten starter")
+        case .pauseResume: return tr("When you pause and resume", "Når du pauser og fortsetter")
+        case .workoutFinish: return tr("When you finish the workout", "Når økten er fullført")
+        case .currentStep: return tr("When a new interval starts", "Når et nytt intervall starter")
         case .motivation:
-            return tr("Read out about ", "Opplest omtrent ") + time(seconds: draft.smartPrompts.motivationIntervalSeconds)
+            return tr("About ", "Omtrent ") + time(seconds: draft.smartPrompts.motivationIntervalSeconds)
         case .randomEncouragement:
-            return tr("Read out about ", "Opplest omtrent ") + time(seconds: draft.smartPrompts.randomIntervalSeconds)
-        case .targetZoneCoach: return tr("Read out when you leave the target zone", "Opplest når du går ut av målsonen")
-        case .adaptiveMotivation: return tr("Read out based on effort and targets", "Opplest ut fra innsats og mål")
-        case .contextual: return tr("Read out on hills and the final stretch", "Opplest i bakker og på siste etappe")
+            return tr("About ", "Omtrent ") + time(seconds: draft.smartPrompts.randomIntervalSeconds)
+        case .targetZoneCoach: return tr("When you leave the target zone", "Når du går ut av målsonen")
+        case .adaptiveMotivation: return tr("Adapted to your effort and goals", "Tilpasset innsats og mål")
+        case .contextual: return tr("On hills and the final stretch", "I bakker og på siste etappe")
         case .intervalRecoveryCountdown:
-            return tr("Counts down before and during interval rest", "Teller ned før og under intervallpause")
-        case .scopedCountdowns: return tr("Counts down between workout parts", "Teller ned mellom delene av økten")
-        case .landmarks: return tr("Read out when you pass a chosen place", "Opplest når du passerer et valgt sted")
-        case .customPhrases: return tr("Read out as surprise encouragement", "Opplest som tilfeldig oppmuntring")
+            return tr("Countdown before and during interval rest", "Nedtelling før og under intervallpausen")
+        case .scopedCountdowns: return tr("Countdown between workout parts", "Nedtelling mellom delene av økten")
+        case .landmarks: return tr("When you pass a chosen place", "Når du passerer et valgt sted")
+        case .customPhrases: return tr("Surprise encouragement along the way", "Tilfeldig oppmuntring underveis")
         default: return option.detail(in: draft)
         }
     }
