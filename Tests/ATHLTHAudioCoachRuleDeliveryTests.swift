@@ -268,12 +268,30 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
         let expected = Set(ATHLTHMotivationPhrases.pool(ticked).map(\.norwegian))
         var spoken: [String] = []
         for _ in 0..<12 {
-            spoken.append(ATHLTHMotivationPhrases.next(selected: ticked, norwegian: true, defaults: defaults))
+            let phrase = ATHLTHMotivationPhrases.next(selected: ticked, norwegian: true, defaults: defaults)
+            ATHLTHMotivationPhrases.markHeard(in: "Tid 10 minutter. " + phrase, defaults: defaults)
+            spoken.append(phrase)
         }
         XCTAssertEqual(Set(spoken.prefix(4)), expected)
         for start in 0...(spoken.count - 4) {
             XCTAssertEqual(Set(spoken[start..<(start + 4)]), expected)
         }
+    }
+
+    func testDroppedMotivationPhraseIsNotUsedUp() throws {
+        let suite = "athlth.tests.motivation.dropped"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let ticked = ["m01", "m02"]
+        let dropped = ATHLTHMotivationPhrases.next(selected: ticked, norwegian: true, defaults: defaults)
+        let heard = ATHLTHMotivationPhrases.next(selected: ticked, norwegian: true, defaults: defaults)
+        XCTAssertNotEqual(dropped, heard)
+        ATHLTHMotivationPhrases.markHeard(in: heard, defaults: defaults)
+        XCTAssertEqual(
+            ATHLTHMotivationPhrases.next(selected: ticked, norwegian: true, defaults: defaults),
+            dropped
+        )
     }
 
     func testPersonalMotivationTextIsSpokenWithGroupMetrics() {

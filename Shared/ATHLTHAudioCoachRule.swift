@@ -2433,12 +2433,18 @@ enum ATHLTHMotivationPhrases {
     ]
 
     private static let historyKey = "athlth.audioCoach.motivationHistory"
+    private static let lastPickKey = "athlth.audioCoach.motivationLastPick"
 
     /// Ids in the library's order. Nil or an empty selection means every phrase.
     static func pool(_ selected: [String]?) -> [Phrase] {
         let ids = Set(selected ?? [])
         let chosen = all.filter { ids.contains($0.id) }
         return chosen.isEmpty ? all : chosen
+    }
+
+    /// True when the text already carries one of the library's phrases.
+    static func isPresent(in text: String) -> Bool {
+        all.contains { text.contains($0.norwegian) || text.contains($0.english) }
     }
 
     /// A random phrase that was not heard recently. The history survives the
@@ -2448,16 +2454,30 @@ enum ATHLTHMotivationPhrases {
         defaults: UserDefaults = .standard
     ) -> String {
         let choices = pool(selected)
-        var history = defaults.stringArray(forKey: historyKey) ?? []
+        let history = defaults.stringArray(forKey: historyKey) ?? []
         // Each chosen phrase is heard before one of them comes back.
         var recent = Set<String>()
         for id in history.reversed() where recent.count < choices.count - 1 {
             if choices.contains(where: { $0.id == id }) { recent.insert(id) }
         }
-        let fresh = choices.filter { !recent.contains($0.id) }
+        var fresh = choices.filter { !recent.contains($0.id) }
+        // A phrase that is still waiting to be spoken is not offered twice.
+        if fresh.count > 1, let last = defaults.string(forKey: lastPickKey) {
+            fresh.removeAll { $0.id == last }
+        }
         guard let phrase = (fresh.isEmpty ? choices : fresh).randomElement() else { return "" }
-        history.append(phrase.id)
-        defaults.set(Array(history.suffix(all.count * 2)), forKey: historyKey)
+        defaults.set(phrase.id, forKey: lastPickKey)
         return phrase.text(norwegian: norwegian)
+    }
+
+    /// Call when speech has actually started, so a dropped cue is not used up.
+    static func markHeard(in text: String, defaults: UserDefaults = .standard) {
+        let heard = all.filter { text.contains($0.norwegian) || text.contains($0.english) }
+        guard !heard.isEmpty else { return }
+        var history = defaults.stringArray(forKey: historyKey) ?? []
+        for phrase in heard where history.last != phrase.id {
+            history.append(phrase.id)
+        }
+        defaults.set(Array(history.suffix(all.count * 2)), forKey: historyKey)
     }
 }

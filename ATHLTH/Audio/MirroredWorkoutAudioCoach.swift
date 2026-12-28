@@ -51,6 +51,7 @@ final class MirroredWorkoutAudioCoach:
         ATHLTHGuidancePriorityGate()
     private var eventLedger = ATHLTHCoachEventLedger()
     private var cueQueue = ATHLTHCoachCueQueue()
+    private var heldCueTask: Task<Void, Never>?
     private var recentCueText = ATHLTHCoachCueRepeatPolicy()
     private var receivedStrengthCueIDs = Set<UUID>()
     private var localSpeechWatchdog: Task<Void, Never>?
@@ -538,7 +539,7 @@ final class MirroredWorkoutAudioCoach:
             lastScopedCountdownStepIndex = index
         }
         priorityCountdownUntil = Date().addingTimeInterval(remaining)
-        cueQueue.reset()
+        cueQueue.discardInstructions()
         // The countdown is an immediate, deadline-anchored replacement. Any
         // old local cue callbacks must lose their generation.
         playbackGeneration = UUID()
@@ -1320,7 +1321,10 @@ final class MirroredWorkoutAudioCoach:
         rememberForReplay: Bool = true
     ) {
         if let priorityCountdownUntil, Date() < priorityCountdownUntil,
-           priority < .targetCritical { return }
+           priority < .targetCritical {
+            holdRoutineCue(text, priority: priority, event: event, remember: rememberForReplay)
+            return
+        }
         guard !text.isEmpty,
               configuration.enabled,
               !finished
@@ -1354,6 +1358,8 @@ final class MirroredWorkoutAudioCoach:
                         text: text
                     )
                 )
+            } else {
+                holdRoutineCue(text, priority: priority, event: event, remember: rememberForReplay)
             }
             return
         case .interruptAndDeliver:
@@ -1426,6 +1432,7 @@ final class MirroredWorkoutAudioCoach:
         remember: Bool
     ) {
         guard remember else { return }
+        ATHLTHMotivationPhrases.markHeard(in: rawText)
         recentCueText.didSpeak(rawText)
         guard ATHLTHCoachReplayMemory.mayRemember(priority: priority)
         else { return }
@@ -1480,14 +1487,43 @@ final class MirroredWorkoutAudioCoach:
     private func deliverNextQueuedCue() {
         let currentIndex = currentRunningStepIndex
         cueQueue.discardObsoleteRunningSteps(currentIndex: currentIndex)
-        guard !finished, !synthesizer.isSpeaking,
-              let next = cueQueue.popNext()
-        else { return }
+        guard !finished, !synthesizer.isSpeaking else { return }
+        var queued = cueQueue.popNext()
+        if queued == nil,
+           priorityCountdownUntil.map({ Date() >= $0 }) ?? true,
+           guidanceGate.allowsRoutine(isSpeaking: false) {
+            queued = cueQueue.popNextRoutine()
+        }
+        guard let next = queued else { return }
         speak(
             next.text,
             priority: next.event.priority,
             event: next.event
         )
+    }
+
+    /// Replays are not worth saying late; everything else routine waits briefly.
+    private func holdRoutineCue(
+        _ text: String, priority: ATHLTHGuidancePriority,
+        event: ATHLTHCoachEvent?, remember: Bool
+    ) {
+        guard priority == .routineCoach, remember, let event,
+              cueQueue.holdRoutine(ATHLTHCoachQueuedCue(event: event, text: text)),
+              heldCueTask == nil
+        else { return }
+        // The quiet period ends without a speech callback, so look again.
+        heldCueTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self else { return }
+                self.cueQueue.purgeExpired()
+                self.deliverNextQueuedCue()
+                if self.cueQueue.heldRoutine.isEmpty {
+                    self.heldCueTask = nil
+                    return
+                }
+            }
+        }
     }
 
     nonisolated func speechSynthesizer(

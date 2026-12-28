@@ -974,6 +974,7 @@ private struct ATHLTHCoachSettingsSheet: View {
     }
 
     private var testBar: some View {
+        VStack(spacing: 6) {
         Button(action: testCoach) {
             Label(preview.isPlaying ? tr("Stop preview", "Stopp lydtest") : tr("Test Audio Coach", "Test Audio Coach"),
                   systemImage: preview.isPlaying ? "stop.fill" : "speaker.wave.2")
@@ -983,12 +984,18 @@ private struct ATHLTHCoachSettingsSheet: View {
                 .background(ATHLTHPlanDesign.outgoingMessage, in: RoundedRectangle(cornerRadius: 15))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-coach-test-settings")
+        Text(tr("This test plays on iPhone. Apple Watch uses its own voices and may sound different.",
+                "Testen spilles på iPhone. Apple Watch bruker sine egne stemmer og kan høres annerledes ut."))
+            .font(.caption2)
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            .multilineTextAlignment(.center)
+        }
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
         .frame(maxWidth: 650)
         .frame(maxWidth: .infinity)
         .background(ATHLTHPlanDesign.canvas)
-        .accessibilityIdentifier("athlth-coach-test-settings")
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

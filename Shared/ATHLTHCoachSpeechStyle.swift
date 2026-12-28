@@ -92,7 +92,8 @@ enum ATHLTHCoachSpeechStyle: String, Codable, CaseIterable, Identifiable, Hashab
         case .motivating:
             guard isNeutralProgress else { return phrase }
             if phrase.contains("Du holder målfarten") ||
-               phrase.contains("You're on your target pace") {
+               phrase.contains("You're on your target pace") ||
+               ATHLTHMotivationPhrases.isPresent(in: phrase) {
                 return phrase
             }
             let encouragement = norwegian ? " Bra jobbet!" : " Nice work!"
@@ -153,7 +154,14 @@ enum ATHLTHCoachPreferredSystemVoice {
         let natural = available.filter {
             !ATHLTHCoachVoiceCatalog.isNovelty(name: $0.name)
         }
+        // A Watch often has the chosen speaker under another identifier.
+        let wanted = speakerName(fromIdentifier: selectedIdentifier)
         let best = natural.sorted { lhs, rhs in
+            if let wanted {
+                let leftSame = lhs.name.lowercased().hasPrefix(wanted)
+                let rightSame = rhs.name.lowercased().hasPrefix(wanted)
+                if leftSame != rightSame { return leftSame }
+            }
             if lhs.quality.rawValue != rhs.quality.rawValue {
                 return lhs.quality.rawValue > rhs.quality.rawValue
             }
@@ -163,6 +171,14 @@ enum ATHLTHCoachPreferredSystemVoice {
             return lhs.identifier < rhs.identifier
         }.first
         return best ?? AVSpeechSynthesisVoice(language: norwegian ? "nb-NO" : "en-US")
+    }
+
+    /// "com.apple.voice.enhanced.nb-NO.Henrik" and "...Henrik-compact" are both "henrik".
+    static func speakerName(fromIdentifier identifier: String?) -> String? {
+        guard let last = identifier?.split(separator: ".").last,
+              let name = last.split(separator: "-").first, name.count >= 3
+        else { return nil }
+        return name.lowercased()
     }
 
     static func languageCode(_ language: WatchAudioCoachLanguage) -> String {

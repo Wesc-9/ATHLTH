@@ -12,6 +12,7 @@ final class StrengthAudioCoachSpeaker:
         AVSpeechSynthesizer()
     private let audioOwner = "strength-\(UUID().uuidString)"
     private var cueQueue = ATHLTHCoachCueQueue()
+    private var heldCueTask: Task<Void, Never>?
     private var localSpeechWatchdog: Task<Void, Never>?
     private var activeLocalUtterance: AVSpeechUtterance?
     private var eventLedger = ATHLTHCoachEventLedger()
@@ -123,7 +124,10 @@ final class StrengthAudioCoachSpeaker:
         latestConfiguration = configuration
         guard !speechPaused else { return }
         // Routine coaching cannot delay a live, deadline-anchored countdown.
-        if let until = priorityCountdownUntil, Date() < until { return }
+        if let until = priorityCountdownUntil, Date() < until {
+            if rememberForReplay, let event { holdRoutineCue(text, event: event) }
+            return
+        }
 
         let resolvedEvent = event ?? ATHLTHCoachEvent(
             kind: cueKind,
@@ -136,12 +140,16 @@ final class StrengthAudioCoachSpeaker:
         }
 
         if synthesizer.isSpeaking {
-            cueQueue.enqueue(
-                ATHLTHCoachQueuedCue(
-                    event: resolvedEvent,
-                    text: text
+            if resolvedEvent.priority == .routineCoach {
+                if rememberForReplay { holdRoutineCue(text, event: resolvedEvent) }
+            } else {
+                cueQueue.enqueue(
+                    ATHLTHCoachQueuedCue(
+                        event: resolvedEvent,
+                        text: text
+                    )
                 )
-            )
+            }
             return
         }
 
@@ -233,6 +241,7 @@ final class StrengthAudioCoachSpeaker:
         else { return }
         eventLedger.didDeliver(event)
         if shouldRemember {
+            ATHLTHMotivationPhrases.markHeard(in: text)
             replayMemory.remember(text, priority: .structuredStep)
             lastCoachMessage = replayMemory.text
         }
@@ -252,7 +261,7 @@ final class StrengthAudioCoachSpeaker:
         // Critical local countdown supersedes queued speech.
         playbackGeneration = UUID()
         pendingLocalSpokenEvent = nil
-        cueQueue.reset()
+        cueQueue.discardInstructions()
 
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = ATHLTHCoachPreferredSystemVoice.utterance(
@@ -267,9 +276,13 @@ final class StrengthAudioCoachSpeaker:
     private func deliverNextQueuedCue() {
         guard !synthesizer.isSpeaking,
               let configuration = latestConfiguration,
-              configuration.enabled,
-              let next = cueQueue.popNext()
+              configuration.enabled
         else { return }
+        var queued = cueQueue.popNext()
+        if queued == nil, priorityCountdownUntil.map({ Date() >= $0 }) ?? true {
+            queued = cueQueue.popNextRoutine()
+        }
+        guard let next = queued else { return }
 
         speak(
             english: next.text,
@@ -278,6 +291,25 @@ final class StrengthAudioCoachSpeaker:
             cueKind: next.event.kind,
             event: next.event
         )
+    }
+
+    private func holdRoutineCue(_ text: String, event: ATHLTHCoachEvent) {
+        guard cueQueue.holdRoutine(ATHLTHCoachQueuedCue(event: event, text: text)),
+              heldCueTask == nil
+        else { return }
+        // A countdown can end without a speech callback, so look again.
+        heldCueTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self else { return }
+                self.cueQueue.purgeExpired()
+                self.deliverNextQueuedCue()
+                if self.cueQueue.heldRoutine.isEmpty {
+                    self.heldCueTask = nil
+                    return
+                }
+            }
+        }
     }
 
     func stop() {

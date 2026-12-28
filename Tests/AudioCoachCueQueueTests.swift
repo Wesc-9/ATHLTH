@@ -313,4 +313,49 @@ extension AudioCoachCueQueueTests {
         queue.discardWorkoutMotionCues()
         XCTAssertEqual(queue.pending.map(\.event.kind), [.workoutPause])
     }
+
+    func testHeldRoutineReadoutWaitsBehindInstructionsAndExpires() {
+        var queue = ATHLTHCoachCueQueue()
+        let split = cue(.routineMilestone, key: "1km", priority: .routineCoach, validFor: 10)
+        XCTAssertTrue(queue.holdRoutine(split, now: origin))
+        XCTAssertFalse(queue.holdRoutine(split, now: origin))
+        XCTAssertNil(queue.popNext(now: origin))
+        XCTAssertEqual(queue.popNextRoutine(now: origin.addingTimeInterval(25))?.event.key, "1km")
+        XCTAssertTrue(queue.holdRoutine(split, now: origin.addingTimeInterval(25)))
+        XCTAssertNil(queue.popNextRoutine(now: origin.addingTimeInterval(31)))
+    }
+
+    func testOnlyRoutineReadoutsAreHeldAndTheOldestMakesRoom() {
+        var queue = ATHLTHCoachCueQueue()
+        XCTAssertFalse(queue.holdRoutine(
+            cue(.runningStep, key: "step", priority: .structuredStep), now: origin))
+        for key in ["1", "2", "3", "4"] {
+            XCTAssertTrue(queue.holdRoutine(
+                cue(.routineMilestone, key: key, priority: .routineCoach), now: origin))
+        }
+        XCTAssertEqual(queue.heldRoutine.map(\.event.key), ["2", "3", "4"])
+    }
+
+    func testCountdownKeepsHeldReadoutButPauseAndResetDropIt() {
+        var queue = ATHLTHCoachCueQueue()
+        let split = cue(.routineMilestone, key: "1km", priority: .routineCoach)
+        XCTAssertTrue(queue.holdRoutine(split, now: origin))
+        queue.discardInstructions()
+        XCTAssertEqual(queue.heldRoutine.count, 1)
+        queue.discardWorkoutMotionCues()
+        XCTAssertTrue(queue.heldRoutine.isEmpty)
+        XCTAssertTrue(queue.holdRoutine(split, now: origin))
+        queue.reset()
+        XCTAssertTrue(queue.heldRoutine.isEmpty)
+    }
+
+    func testQuietPeriodHoldsRoutineReadoutsBack() {
+        var gate = ATHLTHGuidancePriorityGate()
+        XCTAssertTrue(gate.allowsRoutine(isSpeaking: false, now: origin))
+        XCTAssertFalse(gate.allowsRoutine(isSpeaking: true, now: origin))
+        _ = gate.voiceDecision(for: .structuredStep, isSpeaking: false,
+                               quietPeriodSeconds: 10, now: origin)
+        XCTAssertFalse(gate.allowsRoutine(isSpeaking: false, now: origin.addingTimeInterval(9)))
+        XCTAssertTrue(gate.allowsRoutine(isSpeaking: false, now: origin.addingTimeInterval(10)))
+    }
 }

@@ -170,4 +170,23 @@ final class AudioCoachSpeechStyleTests: XCTestCase {
         XCTAssertNil(decoded.speechStyle)
         XCTAssertEqual(decoded.speechRate, original.speechRate)
     }
+
+    func testMotivatingDoesNotPraiseTwiceAfterAMotivationPhrase() {
+        let phrase = "Godt jobbet, stå på videre!"
+        XCTAssertEqual(
+            ATHLTHCoachSpeechStyle.motivating.render(
+                phrase, language: .norwegian,
+                priority: .routineCoach, eventKind: .routineMilestone
+            ),
+            phrase
+        )
+    }
+
+    func testSpeakerNameIsSharedBetweenVoiceQualities() {
+        XCTAssertEqual(ATHLTHCoachPreferredSystemVoice.speakerName(
+            fromIdentifier: "com.apple.voice.enhanced.nb-NO.Henrik"), "henrik")
+        XCTAssertEqual(ATHLTHCoachPreferredSystemVoice.speakerName(
+            fromIdentifier: "com.apple.ttsbundle.Nora-compact"), "nora")
+        XCTAssertNil(ATHLTHCoachPreferredSystemVoice.speakerName(fromIdentifier: nil))
+    }
 }

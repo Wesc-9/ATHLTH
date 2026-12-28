@@ -1070,6 +1070,11 @@ struct ATHLTHGuidancePriorityGate:
         return .deliver
     }
 
+    /// Side-effect free check before releasing a held routine readout.
+    func allowsRoutine(isSpeaking: Bool, now: Date = Date()) -> Bool {
+        !isSpeaking && !(suppressRoutineUntil.map { now < $0 } ?? false)
+    }
+
     mutating func allowsHaptic(
         for priority: ATHLTHGuidancePriority,
         now: Date = Date()

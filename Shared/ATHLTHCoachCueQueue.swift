@@ -10,7 +10,8 @@ struct ATHLTHCoachQueuedCue: Hashable {
 /// Priority-aware fallback when a relevant cue cannot interrupt current
 /// speech. Critical cues go first, equal priorities are FIFO, stale cues
 /// expire and repeated status changes coalesce instead of building a backlog.
-/// Routine commentary is never queued.
+/// Routine commentary never enters `pending`: a readout that could not be spoken
+/// waits briefly in `heldRoutine`, after every instruction.
 struct ATHLTHCoachCueQueue {
     static let maximumPending = 6
 
@@ -36,6 +37,45 @@ struct ATHLTHCoachCueQueue {
     }
 
     private(set) var pending: [ATHLTHCoachQueuedCue] = []
+
+    /// Splits, time updates and the athlete's own commands that arrived while
+    /// the coach was busy. Kept apart so they never delay an instruction.
+    static let maximumHeldRoutine = 3
+    static let heldRoutineValidity: TimeInterval = 30
+    private(set) var heldRoutine: [ATHLTHCoachQueuedCue] = []
+
+    /// Age counts from when the readout was first due, so holding it again
+    /// cannot keep it alive forever.
+    @discardableResult
+    mutating func holdRoutine(
+        _ cue: ATHLTHCoachQueuedCue,
+        now: Date = Date()
+    ) -> Bool {
+        purgeExpired(now: now)
+        guard cue.event.priority == .routineCoach, !cue.text.isEmpty else { return false }
+        let event = ATHLTHCoachEvent(
+            kind: cue.event.kind, key: cue.event.key, priority: .routineCoach,
+            createdAt: cue.event.createdAt, validFor: Self.heldRoutineValidity
+        )
+        guard event.isFresh(at: now),
+              !heldRoutine.contains(where: { $0.event.deliveryID == event.deliveryID })
+        else { return false }
+        if heldRoutine.count >= Self.maximumHeldRoutine { heldRoutine.removeFirst() }
+        heldRoutine.append(ATHLTHCoachQueuedCue(event: event, text: cue.text))
+        return true
+    }
+
+    mutating func popNextRoutine(now: Date = Date()) -> ATHLTHCoachQueuedCue? {
+        purgeExpired(now: now)
+        return heldRoutine.isEmpty ? nil : heldRoutine.removeFirst()
+    }
+
+    /// A countdown replaces waiting instructions, but a split or a motivating
+    /// phrase is still worth hearing right after it.
+    mutating func discardInstructions() {
+        period = UUID()
+        pending.removeAll(keepingCapacity: true)
+    }
 
     @discardableResult
     mutating func enqueue(
@@ -119,6 +159,9 @@ struct ATHLTHCoachCueQueue {
         pending.removeAll {
             !$0.event.isFresh(at: now)
         }
+        heldRoutine.removeAll {
+            !$0.event.isFresh(at: now)
+        }
     }
 
     mutating func discardObsoleteRunningSteps(currentIndex: Int?) {
@@ -133,6 +176,7 @@ struct ATHLTHCoachCueQueue {
     /// cues must not be read as if the athlete were still exercising.
     mutating func discardWorkoutMotionCues() {
         period = UUID()
+        heldRoutine.removeAll()
         pending.removeAll { cue in
             switch cue.event.kind {
             case .runningStep, .routineMilestone, .targetAlert,
@@ -165,6 +209,7 @@ struct ATHLTHCoachCueQueue {
     mutating func reset() {
         period = UUID()
         pending.removeAll(keepingCapacity: true)
+        heldRoutine.removeAll(keepingCapacity: true)
     }
 }
 

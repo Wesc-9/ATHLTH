@@ -336,6 +336,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         ATHLTHGuidancePriorityGate()
     private var coachEventLedger = ATHLTHCoachEventLedger()
     private var coachCueQueue = ATHLTHCoachCueQueue()
+    private var heldCoachCueTask: Task<Void, Never>?
     /// Temporary voice mute; HealthKit capture and safety haptics continue.
     @Published private(set) var coachSpeechPaused = false
     private var aiConversationVoiceSuppressed = false
@@ -9612,7 +9613,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         let key = "\(identity):\(number)"
         guard countdownNumberKey != key else { return }
         countdownNumberKey = key
-        coachCueQueue.reset()
+        coachCueQueue.discardInstructions()
         audioCoachSpeechWatchdog?.cancel()
         audioCoachSpeechWatchdog = nil
         audioCoachActivationTask?.cancel()
@@ -9641,7 +9642,12 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         deadline: Date? = nil
     ) {
         if let countdownPriorityEndsAt, Date() < countdownPriorityEndsAt,
-           priority < .targetCritical { return }
+           priority < .targetCritical {
+            if deadline == nil {
+                holdRoutineCoachCue(text, priority: priority, event: event, remember: rememberForReplay)
+            }
+            return
+        }
         guard ATHLTHCoachCountdownSpeechDeadline.permitsPlayback(
                   deadline: deadline
               ),
@@ -9687,6 +9693,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         }
                         do {
                             try await session.sendToRemoteWorkoutSession(data: payload)
+                            // The phone says it, so this Watch must not pick it again.
+                            if rememberForReplay { ATHLTHMotivationPhrases.markHeard(in: text) }
                         } catch {
                             // The original Watch retains fail-safe voice on a
                             // failed mirrored send, never a second workout.
@@ -9740,6 +9748,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         text: text
                     )
                 )
+            } else if deadline == nil {
+                holdRoutineCoachCue(text, priority: priority, event: event, remember: rememberForReplay)
             }
             return
 
@@ -9866,6 +9876,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         priority: ATHLTHGuidancePriority,
         remember: Bool
     ) {
+        if remember { ATHLTHMotivationPhrases.markHeard(in: text) }
         guard remember,
               ATHLTHCoachReplayMemory.mayRemember(priority: priority)
         else { return }
@@ -9933,9 +9944,15 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         coachCueQueue.discardObsoleteRunningSteps(currentIndex: currentCoachRunningStepIndex)
         guard isActive,
               !speechSynthesizer.isSpeaking,
-              audioCoachActivationTask == nil,
-              let next = coachCueQueue.popNext()
+              audioCoachActivationTask == nil
         else { return }
+        var queued = coachCueQueue.popNext()
+        if queued == nil,
+           countdownPriorityEndsAt.map({ Date() >= $0 }) ?? true,
+           guidancePriorityGate.allowsRoutine(isSpeaking: false) {
+            queued = coachCueQueue.popNextRoutine()
+        }
+        guard let next = queued else { return }
 
         // speak() rechecks the iPhone voice lease and existing priority gate.
         speak(
@@ -9943,6 +9960,30 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             priority: next.event.priority,
             event: next.event
         )
+    }
+
+    /// Replays are not worth saying late; everything else routine waits briefly.
+    private func holdRoutineCoachCue(
+        _ text: String, priority: ATHLTHGuidancePriority,
+        event: ATHLTHCoachEvent?, remember: Bool
+    ) {
+        guard priority == .routineCoach, remember, !coachSpeechPaused, let event,
+              coachCueQueue.holdRoutine(ATHLTHCoachQueuedCue(event: event, text: text)),
+              heldCoachCueTask == nil
+        else { return }
+        // The quiet period ends without a speech callback, so look again.
+        heldCoachCueTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self else { return }
+                self.coachCueQueue.purgeExpired()
+                self.deliverNextQueuedCoachCue()
+                if self.coachCueQueue.heldRoutine.isEmpty {
+                    self.heldCoachCueTask = nil
+                    return
+                }
+            }
+        }
     }
 
     /// watchOS can miss AVSpeechSynthesizer's completion callback during a

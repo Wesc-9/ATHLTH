@@ -827,6 +827,7 @@ final class IPhoneWorkoutStore:
         generation: UUID
     )?
     private var coachCueQueue = ATHLTHCoachCueQueue()
+    private var heldCoachCueTask: Task<Void, Never>?
     private var criticalCountdownEndsAt: Date?
     private var criticalCountdownKey: String?
     private var nextDistanceAnnouncementMeters: Double?
@@ -5122,7 +5123,7 @@ final class IPhoneWorkoutStore:
         guard criticalCountdownKey != key else { return }
         criticalCountdownKey = key
         criticalCountdownEndsAt = deadline
-        coachCueQueue.reset()
+        coachCueQueue.discardInstructions()
         // A second-accurate countdown supersedes any previous local cue;
         // stale callbacks must not create a
         // false spoken receipt or consume the next interval's voice gate.
@@ -6008,7 +6009,10 @@ final class IPhoneWorkoutStore:
         rememberForReplay: Bool = true
     ) {
         if let criticalCountdownEndsAt, Date() < criticalCountdownEndsAt,
-           priority < .targetCritical { return }
+           priority < .targetCritical {
+            holdRoutineCoachCue(phrase, priority: priority, event: event, remember: rememberForReplay)
+            return
+        }
         guard !phrase.isEmpty,
               ATHLTHCoachVoicePausePolicy.allowsSpeech(
                   coachEnabled:
@@ -6049,6 +6053,8 @@ final class IPhoneWorkoutStore:
                         text: phrase
                     )
                 )
+            } else {
+                holdRoutineCoachCue(phrase, priority: priority, event: event, remember: rememberForReplay)
             }
             return
         case .interruptAndDeliver:
@@ -6108,6 +6114,7 @@ final class IPhoneWorkoutStore:
         priority: ATHLTHGuidancePriority,
         remember: Bool
     ) {
+        if remember { ATHLTHMotivationPhrases.markHeard(in: spokenText) }
         guard remember,
               ATHLTHCoachReplayMemory.mayRemember(priority: priority)
         else { return }
@@ -6129,15 +6136,44 @@ final class IPhoneWorkoutStore:
 
     private func deliverNextQueuedCoachCue() {
         coachCueQueue.discardObsoleteRunningSteps(currentIndex: currentCoachRunningStepIndex)
-        guard !speechSynthesizer.isSpeaking,
-              let next = coachCueQueue.popNext()
-        else { return }
+        guard !speechSynthesizer.isSpeaking else { return }
+        var queued = coachCueQueue.popNext()
+        if queued == nil,
+           criticalCountdownEndsAt.map({ Date() >= $0 }) ?? true,
+           guidancePriorityGate.allowsRoutine(isSpeaking: false) {
+            queued = coachCueQueue.popNextRoutine()
+        }
+        guard let next = queued else { return }
         speak(
             next.text,
             configuration: active?.audioCoachConfiguration,
             priority: next.event.priority,
             event: next.event
         )
+    }
+
+    /// Replays are not worth saying late; everything else routine waits briefly.
+    private func holdRoutineCoachCue(
+        _ text: String, priority: ATHLTHGuidancePriority,
+        event: ATHLTHCoachEvent?, remember: Bool
+    ) {
+        guard priority == .routineCoach, remember, !coachSpeechPaused, let event,
+              coachCueQueue.holdRoutine(ATHLTHCoachQueuedCue(event: event, text: text)),
+              heldCoachCueTask == nil
+        else { return }
+        // The quiet period ends without a speech callback, so look again.
+        heldCoachCueTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self else { return }
+                self.coachCueQueue.purgeExpired()
+                self.deliverNextQueuedCoachCue()
+                if self.coachCueQueue.heldRoutine.isEmpty {
+                    self.heldCoachCueTask = nil
+                    return
+                }
+            }
+        }
     }
 
     private func activatePhoneCoachSpeech(_ configuration: WatchAudioCoachConfiguration) -> Bool {
