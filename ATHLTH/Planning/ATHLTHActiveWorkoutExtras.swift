@@ -32,8 +32,8 @@ struct ATHLTHActiveWorkoutExtra: Identifiable, Equatable {
 }
 
 enum ATHLTHActiveWorkoutExtraPolicy {
-    /// A quick start runs only what was chosen for it. A planned workout
-    /// without its own choice follows Settings, and is then listed as such.
+    /// A choice made for this workout wins. Otherwise an add-on that follows
+    /// Settings is listed, and marked as coming from there.
     static func isActive(chosen: Bool, enabled: Bool, followsSettings: Bool, settingsEnabled: Bool) -> Bool {
         chosen ? enabled : followsSettings && settingsEnabled
     }

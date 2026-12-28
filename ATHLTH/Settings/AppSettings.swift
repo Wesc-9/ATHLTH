@@ -1010,7 +1010,7 @@ final class AppSettingsStore: ObservableObject {
         audioCoachEnabledByDefault =
             defaults.object(
                 forKey: "settings.audioCoach.enabledByDefault"
-            ) as? Bool ?? false
+            ) as? Bool ?? true
         audioCoachLanguage =
             WatchAudioCoachLanguage(
                 rawValue: defaults.string(

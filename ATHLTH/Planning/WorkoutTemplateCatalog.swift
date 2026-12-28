@@ -6299,7 +6299,9 @@ struct WorkoutTemplateBuilderView: View {
         let fromSettings = tr("From Settings", "Fra Innstillinger")
         var extras: [ATHLTHActiveWorkoutExtra] = []
         if session.canAccess(.audioCoach), ATHLTHActiveWorkoutExtraPolicy.isActive(
-            chosen: coachIsCustomized, enabled: audioCoachDraft.enabled, followsSettings: followsSettings,
+            // Standard Audio Coach is on unless turned off, also in a quick start.
+            chosen: coachIsCustomized, enabled: audioCoachDraft.enabled,
+            followsSettings: !editorDestination.isShared,
             settingsEnabled: coachStandardActivity.map { settings.activityStandard($0).enabled }
                 ?? settings.audioCoachEnabledByDefault) {
             extras.append(.init(kind: .audioCoach, detail: coachIsCustomized ? nil : fromSettings))

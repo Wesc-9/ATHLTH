@@ -3193,7 +3193,7 @@ struct RunQuickStartSheet: View {
                             .treadmillInclinePercent ?? 0
                         : nil,
                 audioCoach: session.canAccess(.audioCoach)
-                    ? (direct != nil ? direct?.audioCoachConfiguration ?? .disabled :
+                    ? (direct?.audioCoachConfiguration ??
                         (audioCoachDraft.enabled ? audioCoachConfiguration : .disabled))
                     : .disabled,
                 routeAlerts:
@@ -4029,7 +4029,7 @@ struct WalkQuickStartSheet: View {
                 captureDevice: device,
                 audioCoach:
                     session.canAccess(.audioCoach)
-                        ? (snapshot != nil ? snapshot?.audioCoachConfiguration ?? .disabled : (audioCoachDraft.enabled ? audioCoachDraft.configuration() : .disabled))
+                        ? (snapshot?.audioCoachConfiguration ?? (audioCoachDraft.enabled ? audioCoachDraft.configuration() : .disabled))
                         : .disabled,
                 autoPauseEnabled:
                     launchEnvironment == .outdoor && settings.autoPauseOutdoorWorkouts,

@@ -190,8 +190,6 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                     preserve(local, name: "audioCoachPreviousAccountBackup", userID: previousOwner!)
                     var standard = AudioCoachDraft()
                     standard.applySimpleAudioCoach()
-                    // Audio Coach is opt-in, also for the next account.
-                    standard.enabled = false
                     local = ATHLTHAudioCoachAccountSnapshot(settings: settings)
                     local.configuration = standard.configuration()
                     local.profiles = []
