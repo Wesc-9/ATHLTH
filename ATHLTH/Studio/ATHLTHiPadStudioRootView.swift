@@ -1156,7 +1156,7 @@ struct ATHLTHiPadStudioRootView: View {
 
             sidebarAction(
                 ATHLTHLocalization.choose(english: "Club", norwegian: "Klubb"),
-                symbol: "person.3",
+                symbol: "shield.lefthalf.filled",
                 selected: sidebarPage == .clubs
             ) { openSidebarPage(.clubs) }
             .contextMenu {

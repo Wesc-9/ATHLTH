@@ -27,7 +27,7 @@ enum ATHLTHSideMenuDestination: String, Identifiable {
     // Only these shortcuts are displayed in the iPhone drawer. Other
     // destinations remain valid for legacy links and iPad navigation.
     static let phoneUtilityRows: [Self] = [.search, .notifications, .inbox]
-    static let phonePrimaryRows: [Self] = [.trainNow, .trainingLibrary, .trainTogether, .community, .clubs, .arena, .ghostRace]
+    static let phonePrimaryRows: [Self] = [.trainingLibrary, .trainTogether, .community, .clubs, .arena, .ghostRace]
     /// Rows inside the collapsible "My content" entry.
     static let phonePersonalRows: [Self] = [.myWorkouts, .myTrainingPlans, .myRoutes, .myExercises]
 }
