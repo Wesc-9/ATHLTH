@@ -716,8 +716,10 @@ final class ProfileGearStore: ObservableObject {
         return ProfileGearUsageStats(
             workoutCount: rows.count,
             totalDuration: rows.reduce(0) { $0 + $1.durationSeconds },
+            // A ride does not wear a shoe, so it adds no kilometres to one.
             totalDistanceMeters: rows.reduce(0) {
-                $0 + ($1.distanceMeters ?? 0)
+                item.category == .shoes && $1.activityType == WorkoutActivity.cycling.rawValue
+                    ? $0 : $0 + ($1.distanceMeters ?? 0)
             },
             firstUsedAt: rows.map(\.startedAt).min(),
             lastUsedAt: rows.map(\.startedAt).max()
