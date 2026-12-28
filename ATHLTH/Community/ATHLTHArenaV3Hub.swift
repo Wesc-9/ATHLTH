@@ -497,6 +497,8 @@ struct ATHLTHArenaV3HomeView: View {
     @State private var tournamentError: String?
     @State private var selectedFilter: ATHLTHArenaV3Filter = .active
     @State private var showingCompetitionCreation = false
+    @State private var showingGhost = false
+    @State private var closeAfterGhost = false
     @State private var refreshing = false
     @State private var loadError: String?
     @State private var loadedID: UUID?
@@ -583,6 +585,7 @@ struct ATHLTHArenaV3HomeView: View {
             VStack(alignment: .leading, spacing: 23) {
                 header
                 createEntry
+                ghostEntry
                 competitionsList
                 if selectedFilter == .active {
                     NavigationLink {
@@ -655,6 +658,49 @@ struct ATHLTHArenaV3HomeView: View {
                 initialActivity: .running, advanced: true,
                 choosesActivityInRules: true
             )
+        }
+    }
+
+    private var ghostEntry: some View {
+        Button { showingGhost = true } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "flag.checkered")
+                    .foregroundStyle(ATHLTHArenaV3Style.gold)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ghost Race")
+                        .font(.system(.headline, design: .serif))
+                    Text(ATHLTHLocalization.choose(
+                        english: "Race a route, time or previous run.",
+                        norwegian: "Løp mot en rute, måltid eller tidligere økt."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(ATHLTHArenaV3Style.ink)
+            .padding(16)
+            .background(ATHLTHArenaV3Style.panel())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-competition-ghost")
+        .fullScreenCover(isPresented: $showingGhost, onDismiss: {
+            if closeAfterGhost {
+                closeAfterGhost = false
+                onClose?()
+            }
+        }) {
+            NavigationStack {
+                ATHLTHSoloGhostSetupView(onStarted: {
+                    closeAfterGhost = true
+                    showingGhost = false
+                })
+            }
         }
     }
 

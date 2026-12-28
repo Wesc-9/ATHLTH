@@ -4662,7 +4662,9 @@ struct ATHLTHTrainView: View {
         }
         .athlthStudioEditor(isPresented: $showingCompetitionHub.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) {
             // The same competition page as from the side menu.
-            AnyView(ATHLTHCompetitionEntryView(usesStudioHubLayout: true))
+            AnyView(NavigationStack {
+                ATHLTHArenaV3HomeView(onClose: { showingCompetitionHub = false })
+            })
         }
         .athlthStablePresentationBoundary()
         .athlthStudioEditor(item: $selectedTrainCompetitionActivity.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { activity in
