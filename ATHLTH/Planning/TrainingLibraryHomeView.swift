@@ -253,56 +253,68 @@ struct TrainingLibraryHomeView: View {
     }
 
     private var featuredPlan: some View {
-        let navy = Color(red: 0.09, green: 0.15, blue: 0.22)
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let navy = Color(red: 0.05, green: 0.08, blue: 0.13)
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        // A portrait cover on a phone; the panorama where the card is wide.
+        let isWide = hubWidth > 600
+        let height: CGFloat = isWide ? 380 : 440
         return NavigationLink {
             destination(.plan)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                // The full panorama, framed on the hiker. It dissolves into
-                // the panel so the card reads as one surface.
-                LibraryHubArtwork(name: "GoalMountain", height: hubWidth > 600 ? 260 : 196,
-                                  focus: 0.7, maxPixelWidth: 1_864)
-                    .overlay {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0.55),
-                            .init(color: navy.opacity(0.55), location: 0.82),
-                            .init(color: navy, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(tr("Train with purpose.", "Tren med et mål."))
-                            .font(.system(.title, design: .serif).weight(.semibold))
-                            .foregroundStyle(.white)
-                        Text(tr("Explore training plans", "Utforsk treningsplaner"))
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.72))
-                    }
+                Text(tr("Train with\npurpose.", "Tren med\net mål."))
+                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                Capsule().fill(ATHLTHTheme.onDarkAccent)
+                    .frame(width: 36, height: 2)
+                    .padding(.top, 12)
+                    .accessibilityHidden(true)
+                HStack(spacing: 12) {
+                    Text(tr("Explore training plans", "Utforsk treningsplaner"))
+                        .font(.headline)
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right")
-                        .font(.subheadline.weight(.semibold))
+                    Image(systemName: "arrow.right")
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.08), in: Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.8) }
+                        .frame(width: 38, height: 38)
+                        .background(navy, in: Circle())
                         .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
-                .padding(.top, -18)
+                .foregroundStyle(navy)
+                .padding(.leading, 20)
+                .padding(.trailing, 7)
+                .padding(.vertical, 7)
+                .frame(maxWidth: isWide ? 360 : .infinity)
+                .background(.white, in: Capsule())
+                .padding(.top, 20)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(navy)
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
+            .background {
+                ZStack {
+                    navy
+                    LibraryHubArtwork(name: isWide ? "GoalMountain" : "GhostHeaderFreeRun",
+                                      height: height, focus: isWide ? 0.7 : 0.5,
+                                      maxPixelWidth: isWide ? 1_864 : 1_200)
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0.42),
+                        .init(color: navy.opacity(0.65), location: 0.68),
+                        .init(color: navy.opacity(0.96), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .accessibilityHidden(true)
+            }
             .clipShape(shape)
+            .contentShape(shape)
             .overlay {
                 shape.strokeBorder(LinearGradient(
-                    colors: [.white.opacity(0.45), ATHLTHTheme.onDarkAccent.opacity(0.22)],
+                    colors: [.white.opacity(0.4), ATHLTHTheme.onDarkAccent.opacity(0.18)],
                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
                     .allowsHitTesting(false)
             }
             // The shadow is cast by a plain shape, not by the clipped picture.
-            .background { shape.fill(navy).shadow(color: navy.opacity(0.24), radius: 16, y: 9) }
+            .background { shape.fill(navy).shadow(color: navy.opacity(0.3), radius: 20, y: 12) }
         }
         .accessibilityIdentifier("athlth-library-hub-featured-plans")
     }
