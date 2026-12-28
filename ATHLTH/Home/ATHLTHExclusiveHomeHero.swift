@@ -126,7 +126,7 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
                 content
             }
             .frame(maxWidth: .infinity)
-            .background { ATHLTHHomeBounceControl().frame(width: 0, height: 0) }
+            .background { ATHLTHScrollBounceLock().frame(width: 0, height: 0) }
         }
         .scrollIndicators(.hidden)
         #if targetEnvironment(simulator)
@@ -140,8 +140,9 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
     }
 }
 
-/// Disable rubber-banding only on the dashboard scroll view, not on other tabs.
-private struct ATHLTHHomeBounceControl: UIViewRepresentable {
+/// Disable rubber-banding only on the enclosing scroll view, so a page stops
+/// where its content ends. Not for pages with pull-to-refresh.
+struct ATHLTHScrollBounceLock: UIViewRepresentable {
     final class Probe: UIView {
         override func didMoveToSuperview() {
             super.didMoveToSuperview()

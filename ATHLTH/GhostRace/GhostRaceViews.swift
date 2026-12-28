@@ -4080,6 +4080,7 @@ struct ATHLTHSoloGhostSetupView: View {
             showsWholeArtwork: true
         ) {
             choices
+                .background { ATHLTHScrollBounceLock().frame(width: 0, height: 0) }
         }
         .onAppear { reloadTemplates() }
         .onChange(of: session.profile.userID) { _, _ in reloadTemplates() }
