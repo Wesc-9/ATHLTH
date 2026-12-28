@@ -137,10 +137,9 @@ struct ATHLTHOverviewGearCard: View {
 
     var body: some View {
         WorkoutGearSelectionCard(selectedGearIDs: $selectedGearIDs, activity: activity)
-            .onChange(of: gear.items, initial: true) { _, _ in
-                guard fillsInDefault, selectedGearIDs.isEmpty else { return }
-                let initial = gear.initialGearSelection(for: activity)
-                if !initial.isEmpty { selectedGearIDs = initial }
+            .onChange(of: gear.initialGearSelection(for: activity), initial: true) { _, initial in
+                guard fillsInDefault, selectedGearIDs.isEmpty, !initial.isEmpty else { return }
+                selectedGearIDs = initial
             }
     }
 }
