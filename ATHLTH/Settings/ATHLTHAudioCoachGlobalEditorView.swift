@@ -92,6 +92,7 @@ struct ATHLTHAudioCoachGlobalEditorView: View {
                 .padding(.bottom, 110)
             }
         }
+        .athlthCoachAddBar()
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .scrollIndicators(.hidden)
         .navigationBarBackButtonHidden(true)

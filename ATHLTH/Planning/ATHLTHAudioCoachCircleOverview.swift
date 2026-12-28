@@ -23,6 +23,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
     let onMoveCommand: (String, UUID?) -> Bool
     let onAddGroup: () -> Void
     let onAddGeneralCommand: () -> Void
+    @Environment(\.athlthCoachAddBarIsPinned) private var addBarIsPinned
 
     @State private var expandedGroups: Set<UUID> = []
     @State private var showingGroupNameEditor = false
@@ -96,6 +97,14 @@ struct ATHLTHAudioCoachCircleOverview: View {
             $0.isVisible(route: showRouteOptions, structured: showStructuredOptions) &&
             $0.isActive(in: draft)
         }
+    }
+
+    private var addBarActions: ATHLTHCoachAddBarActions {
+        ATHLTHCoachAddBarActions(
+            id: "coach-add",
+            addGroup: { onAddGroup() },
+            addCommand: { onAddGeneralCommand() }
+        )
     }
 
     var body: some View {
@@ -222,28 +231,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Button(action: onAddGroup) {
-                    Label(tr("Add group", "Legg til gruppe"),
-                          systemImage: "plus.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(ATHLTHTheme.onPremiumAccent)
-                .background(highlightGold, in: RoundedRectangle(cornerRadius: 18))
-                .accessibilityIdentifier("athlth-coach-add-group")
-
-                Button(action: onAddGeneralCommand) {
-                    Label(tr("Add command", "Legg til kommando"),
-                          systemImage: "waveform.badge.plus")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(ink)
-                .background(ATHLTHTheme.planPaleGold, in: RoundedRectangle(cornerRadius: 18))
-                .accessibilityIdentifier("athlth-coach-add-general-command")
+            if !addBarIsPinned {
+                ATHLTHCoachAddButtons(addGroup: onAddGroup, addCommand: onAddGeneralCommand)
             }
 
             if selectedProfileName == nil {
@@ -283,6 +272,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
             Text(tr("All independent commands shown here will be removed from this draft. Named groups and other templates are not deleted.",
                     "Alle enkeltkommandoene som vises her fjernes fra dette utkastet. Navngitte grupper og andre maler slettes ikke."))
         }
+        .preference(key: ATHLTHCoachAddBarKey.self, value: addBarActions)
         .accessibilityIdentifier("athlth-audio-coach-circle-overview")
     }
 

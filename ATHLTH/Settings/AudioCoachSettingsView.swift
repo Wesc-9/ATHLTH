@@ -239,17 +239,25 @@ struct ATHLTHCoachVoiceChoices: View {
         )
     }
 
-    private var missingNorwegianVoices: [String] {
-        let norwegian: Bool
+    private var usesNorwegianVoices: Bool {
         switch language {
-        case .norwegian: norwegian = true
-        case .english: norwegian = false
+        case .norwegian: return true
+        case .english: return false
         case .system:
-            norwegian = ["nb", "nn", "no"].contains(
+            return ["nb", "nn", "no"].contains(
                 Locale.autoupdatingCurrent.language.languageCode?.identifier.lowercased() ?? ""
             )
         }
-        guard norwegian else { return [] }
+    }
+
+    /// iOS does not list downloadable voices, so this is only known for
+    /// Norwegian, where the voices are Henrik and Nora.
+    private var allKnownVoicesInstalled: Bool {
+        usesNorwegianVoices && missingNorwegianVoices.isEmpty
+    }
+
+    private var missingNorwegianVoices: [String] {
+        guard usesNorwegianVoices else { return [] }
         return ["Henrik", "Nora"].filter { name in
             !voices.contains { $0.name.localizedCaseInsensitiveContains(name) }
         }
@@ -366,35 +374,37 @@ struct ATHLTHCoachVoiceChoices: View {
                 ))
             }
 
-            Button {
-                showingVoiceDownloadHelp = true
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.down.circle")
-                        .font(.title3)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHLocalization.choose(
-                            english: "Download more Apple voices",
-                            norwegian: "Last ned flere Apple-stemmer"
-                        ))
-                        .font(.subheadline.weight(.semibold))
-                        Text(ATHLTHLocalization.choose(
-                            english: "Install in system Settings · Free",
-                            norwegian: "Installer i telefoninnstillingene · Gratis"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            if !allKnownVoicesInstalled {
+                Button {
+                    showingVoiceDownloadHelp = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.title3)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ATHLTHLocalization.choose(
+                                english: "Download more Apple voices",
+                                norwegian: "Last ned flere Apple-stemmer"
+                            ))
+                            .font(.subheadline.weight(.semibold))
+                            Text(ATHLTHLocalization.choose(
+                                english: "Install in system Settings · Free",
+                                norwegian: "Installer i telefoninnstillingene · Gratis"
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-coach-download-apple-voices")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-coach-download-apple-voices")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alert(

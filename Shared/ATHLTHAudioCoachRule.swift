@@ -453,6 +453,8 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
     var customPhrase: String? = nil
     /// Optional newline-independent messages; legacy single phrases remain readable.
     var ownMessages: [String]? = nil
+    /// Ticked ids from ATHLTHMotivationPhrases. Nil means no explicit choice.
+    var motivationPool: [String]? = nil
     /// Nil on legacy profiles means all supported workout types.
     var activityFilter: ATHLTHCoachActivityFilter? = nil
     /// A user-selected, recorded workout with a VERIFIED 1-km split.
@@ -466,6 +468,16 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
     var announceCommandName: Bool? = nil
 
     var isEnabled: Bool { enabled ?? true }
+
+    /// Authored text always wins. Without a ticked list, only the plain
+    /// recurring triggers use random phrases; event triggers keep the sentence
+    /// that says what happened.
+    var usesMotivationPhrases: Bool {
+        guard (customPhrase ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if motivationPool != nil { return true }
+        return beforeEndSeconds == nil && (encouragementStyle ?? .encouragement) == .encouragement &&
+            (trigger == .randomMotivation || trigger == .time || trigger == .distance)
+    }
 
     func matchesEventSelection(_ context: ATHLTHCoachReadoutContext) -> Bool {
         let selection = eventSelection ?? .every
@@ -570,6 +582,13 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
             }
             if item == .motivation, let personal, !personal.isEmpty {
                 return naming(personal, metric: item, norwegian: norwegian)
+            }
+            if item == .motivation, motivationPool != nil {
+                // Previews show one of the ticked phrases; live delivery picks
+                // at random and passes it in as customPhrase.
+                let choices = ATHLTHMotivationPhrases.pool(motivationPool)
+                let phrase = choices[motivationSlot % choices.count]
+                return naming(phrase.text(norwegian: norwegian), metric: item, norwegian: norwegian)
             }
             return component(
                 item, distanceMeters: distanceMeters,
@@ -1346,8 +1365,14 @@ enum ATHLTHAudioCoachRuleDelivery {
                 }
             }
             let effective = available.filter { !(spokenByScope[scope] ?? []).contains($0) }
-            guard !effective.isEmpty,
-                  let message = rule.phrase(
+            guard !effective.isEmpty else { continue }
+            var speaking = rule
+            if effective.contains(.motivation), rule.usesMotivationPhrases {
+                speaking.customPhrase = ATHLTHMotivationPhrases.next(
+                    selected: rule.motivationPool, norwegian: norwegian
+                )
+            }
+            guard let message = speaking.phrase(
                     distanceMeters: distance,
                     elapsedSeconds: elapsed,
                     paceSecondsPerKilometer: paceSecondsPerKilometer,
@@ -2343,5 +2368,96 @@ enum ATHLTHAudioCoachSportPolicy {
                 }
             }
         }
+    }
+}
+
+/// Motivating one-liners the coach can tick off. Rules store the ids, so the
+/// same choice reads correctly in both app languages.
+enum ATHLTHMotivationPhrases {
+    struct Phrase: Identifiable, Hashable {
+        let id: String
+        let norwegian: String
+        let english: String
+        func text(norwegian useNorwegian: Bool) -> String { useNorwegian ? norwegian : english }
+    }
+
+    static let all: [Phrase] = [
+        Phrase(id: "m01", norwegian: "Godt jobbet, stå på videre!", english: "Great work, keep it up!"),
+        Phrase(id: "m02", norwegian: "Dette går kjempebra!", english: "This is going really well!"),
+        Phrase(id: "m03", norwegian: "Sterkt levert!", english: "Strong effort!"),
+        Phrase(id: "m04", norwegian: "Fortsett sånn!", english: "Keep going just like that!"),
+        Phrase(id: "m05", norwegian: "Du er i god flyt nå.", english: "You're in a great flow now."),
+        Phrase(id: "m06", norwegian: "Hold fokus, du klarer det!", english: "Stay focused, you've got this!"),
+        Phrase(id: "m07", norwegian: "Ett steg av gangen.", english: "One step at a time."),
+        Phrase(id: "m08", norwegian: "Se så bra du får det til!", english: "Look how well you're doing!"),
+        Phrase(id: "m09", norwegian: "Du er sterkere enn du tror.", english: "You're stronger than you think."),
+        Phrase(id: "m10", norwegian: "Nå jobber du godt.", english: "You're working well now."),
+        Phrase(id: "m11", norwegian: "Herlig innsats!", english: "Brilliant effort!"),
+        Phrase(id: "m12", norwegian: "Senk skuldrene og finn rytmen.", english: "Drop your shoulders and find your rhythm."),
+        Phrase(id: "m13", norwegian: "Pust rolig. Du har kontroll.", english: "Breathe calmly. You're in control."),
+        Phrase(id: "m14", norwegian: "Ikke gi deg nå!", english: "Don't give up now!"),
+        Phrase(id: "m15", norwegian: "Kom igjen, dette har du inne!", english: "Come on, you have this in you!"),
+        Phrase(id: "m16", norwegian: "Imponerende jobbing!", english: "Impressive work!"),
+        Phrase(id: "m17", norwegian: "Du bygger form akkurat nå.", english: "You're building fitness right now."),
+        Phrase(id: "m18", norwegian: "Stolt av innsatsen din!", english: "Proud of your effort!"),
+        Phrase(id: "m19", norwegian: "Hodet høyt, blikket frem.", english: "Head high, eyes forward."),
+        Phrase(id: "m20", norwegian: "Du gjør det du sa du skulle. Bra!", english: "You're doing what you set out to do. Great!"),
+        Phrase(id: "m21", norwegian: "Jevnt og fint. Akkurat slik.", english: "Nice and steady. Just like that."),
+        Phrase(id: "m22", norwegian: "Hver økt teller, også denne.", english: "Every session counts, including this one."),
+        Phrase(id: "m23", norwegian: "Du har kommet langt. Fortsett!", english: "You've come a long way. Keep going!"),
+        Phrase(id: "m24", norwegian: "Vis deg selv hva du kan.", english: "Show yourself what you can do."),
+        Phrase(id: "m25", norwegian: "Lette steg og sterk vilje.", english: "Light steps and a strong will."),
+        Phrase(id: "m26", norwegian: "Bra trøkk! Behold kontrollen.", english: "Great drive! Stay in control."),
+        Phrase(id: "m27", norwegian: "Du møtte opp. Nå fullfører vi.", english: "You showed up. Now let's finish."),
+        Phrase(id: "m28", norwegian: "Kjenn at kroppen jobber med deg.", english: "Feel your body working with you."),
+        Phrase(id: "m29", norwegian: "Nydelig løpt!", english: "Beautifully done!"),
+        Phrase(id: "m30", norwegian: "Hold ut, du fikser dette.", english: "Hang in there, you can do this."),
+        Phrase(id: "m31", norwegian: "Det er lov å smile underveis.", english: "It's fine to smile along the way."),
+        Phrase(id: "m32", norwegian: "Du er på rett vei.", english: "You're on the right track."),
+        Phrase(id: "m33", norwegian: "Gi deg selv en klapp på skulderen.", english: "Give yourself a pat on the back."),
+        Phrase(id: "m34", norwegian: "Seigt og sterkt!", english: "Tough and strong!"),
+        Phrase(id: "m35", norwegian: "Tenk på hvor godt det blir etterpå.", english: "Think how good you'll feel afterwards."),
+        Phrase(id: "m36", norwegian: "Du leverer i dag!", english: "You're delivering today!"),
+        Phrase(id: "m37", norwegian: "Rolig hode, sterke bein.", english: "Calm mind, strong legs."),
+        Phrase(id: "m38", norwegian: "Neste lille etappe er din.", english: "The next short stretch is yours."),
+        Phrase(id: "m39", norwegian: "Så bra! Stå på!", english: "So good! Keep pushing!"),
+        Phrase(id: "m40", norwegian: "Du blir bedre for hver gang.", english: "You get better every time."),
+        Phrase(id: "m41", norwegian: "Fint driv, hold det gående!", english: "Nice momentum, keep it going!"),
+        Phrase(id: "m42", norwegian: "Dette kan du være fornøyd med.", english: "You can be happy with this."),
+        Phrase(id: "m43", norwegian: "Full innsats, godt gjort!", english: "Full effort, well done!"),
+        Phrase(id: "m44", norwegian: "Finn kraften og fortsett.", english: "Find your strength and carry on."),
+        Phrase(id: "m45", norwegian: "Du tåler litt motstand.", english: "You can handle a bit of resistance."),
+        Phrase(id: "m46", norwegian: "Kjør på i ditt eget tempo.", english: "Go for it at your own pace."),
+        Phrase(id: "m47", norwegian: "Kjempebra, ikke stopp nå!", english: "Fantastic, don't stop now!"),
+        Phrase(id: "m48", norwegian: "Heia deg!", english: "Go you!")
+    ]
+
+    private static let historyKey = "athlth.audioCoach.motivationHistory"
+
+    /// Ids in the library's order. Nil or an empty selection means every phrase.
+    static func pool(_ selected: [String]?) -> [Phrase] {
+        let ids = Set(selected ?? [])
+        let chosen = all.filter { ids.contains($0.id) }
+        return chosen.isEmpty ? all : chosen
+    }
+
+    /// A random phrase that was not heard recently. The history survives the
+    /// app being closed, so a new workout does not open with the same words.
+    static func next(
+        selected: [String]?, norwegian: Bool,
+        defaults: UserDefaults = .standard
+    ) -> String {
+        let choices = pool(selected)
+        var history = defaults.stringArray(forKey: historyKey) ?? []
+        // Each chosen phrase is heard before one of them comes back.
+        var recent = Set<String>()
+        for id in history.reversed() where recent.count < choices.count - 1 {
+            if choices.contains(where: { $0.id == id }) { recent.insert(id) }
+        }
+        let fresh = choices.filter { !recent.contains($0.id) }
+        guard let phrase = (fresh.isEmpty ? choices : fresh).randomElement() else { return "" }
+        history.append(phrase.id)
+        defaults.set(Array(history.suffix(all.count * 2)), forKey: historyKey)
+        return phrase.text(norwegian: norwegian)
     }
 }

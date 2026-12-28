@@ -504,6 +504,7 @@ struct WorkoutStartOptionsView: View {
                         }
                         .padding(16)
                     }
+                    .athlthCoachAddBar()
                     .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
                     .navigationTitle("Audio Coach")
                     .navigationBarTitleDisplayMode(.inline)

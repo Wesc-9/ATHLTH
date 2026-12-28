@@ -436,6 +436,7 @@ struct CustomQuickStartSheet: View {
                 .padding(20)
                 .padding(.bottom, 110)
             }
+            .athlthCoachAddBar()
             .background(ATHLTHTheme.canvasTop.ignoresSafeArea())
             .navigationTitle(simpleFreeTraining
                 ? (activity == .sports ? activity.localizedTitle : tr("Free training", "Fri trening"))

@@ -259,6 +259,23 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
         XCTAssertTrue(draft.announceWorkoutStart)
     }
 
+    func testMotivationPhrasesStayInTheTickedListAndAllPlayBeforeRepeating() throws {
+        let suite = "athlth.tests.motivation"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let ticked = ["m01", "m02", "m03", "m04"]
+        let expected = Set(ATHLTHMotivationPhrases.pool(ticked).map(\.norwegian))
+        var spoken: [String] = []
+        for _ in 0..<12 {
+            spoken.append(ATHLTHMotivationPhrases.next(selected: ticked, norwegian: true, defaults: defaults))
+        }
+        XCTAssertEqual(Set(spoken.prefix(4)), expected)
+        for start in 0...(spoken.count - 4) {
+            XCTAssertEqual(Set(spoken[start..<(start + 4)]), expected)
+        }
+    }
+
     func testPersonalMotivationTextIsSpokenWithGroupMetrics() {
         var rule = ATHLTHAudioCoachRule(
             trigger: .time,

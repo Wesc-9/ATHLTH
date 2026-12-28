@@ -8350,6 +8350,7 @@ private struct PlannedAudioCoachEditorView: View {
                 .padding(16)
                 .padding(.bottom, 18)
             }
+            .athlthCoachAddBar()
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .navigationTitle("Audio Coach")
             .navigationBarTitleDisplayMode(.inline)

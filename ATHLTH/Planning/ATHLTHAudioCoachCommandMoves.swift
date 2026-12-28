@@ -119,6 +119,9 @@ enum ATHLTHAudioCoachCommandMoves {
                 let existing = draft.customRules[index].ownMessages ?? []
                 draft.customRules[index].ownMessages = Array((existing + (source.ownMessages ?? [])).prefix(20))
             }
+            if metric == .motivation {
+                draft.customRules[index].motivationPool = source.motivationPool
+            }
             // Preserve an authored motivation sentence when that individual
             // command is dragged into another group's shared spoken cue.
             if metric == .motivation,
@@ -140,6 +143,7 @@ enum ATHLTHAudioCoachCommandMoves {
             newRule.additionalMetrics = nil
             if metric != .motivation { newRule.customPhrase = nil }
             if metric != .ownMessage { newRule.ownMessages = nil }
+            if metric != .motivation { newRule.motivationPool = nil }
             draft.customRules.append(newRule)
             if let targetIndex {
                 draft.coachGroups[targetIndex].ruleIDs.append(newRule.id)

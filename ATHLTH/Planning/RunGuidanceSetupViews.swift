@@ -285,6 +285,7 @@ struct PerWorkoutAudioCoachView: View {
             .frame(maxWidth: .infinity)
             .padding(16)
         }
+        .athlthCoachAddBar()
         .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
         .tint(ATHLTHPlanDesign.accentInk)
         .navigationTitle("Audio Coach")

@@ -52,6 +52,7 @@ struct ATHLTHCoachComposerCheckpoint: Equatable {
     var hasSelectedTrigger: Bool = true
     var scope: ATHLTHAudioCoachRule.Scope? = nil
     var announceCommandName: Bool = false
+    var motivationPool: [String]? = nil
 }
 
 /// Presentation policy only. Keep the persisted rule and its speech formatter
@@ -189,6 +190,8 @@ struct ATHLTHCoachRuleComposer: View {
     @State private var motivationStyle: ATHLTHCoachEncouragementStyle
     @State private var ownMessageText: String
     @State private var showingOwnMessages = false
+    @State private var motivationPool: [String]?
+    @State private var showingMotivationPhrases = false
     @State private var aiPhraseStyle: ATHLTHCoachEncouragementStyle = .encouragement
     @State private var aiPhraseSuggestions: [String] = []
     @State private var aiPhraseSourceLocal = false
@@ -213,7 +216,8 @@ struct ATHLTHCoachRuleComposer: View {
             ownMessageText: ownMessageText,
             triggerConditions: triggerConditions,
             hasSelectedTrigger: hasSelectedTrigger, scope: scope,
-            announceCommandName: announceCommandName
+            announceCommandName: announceCommandName,
+            motivationPool: motivationPool
         )
     }
 
@@ -310,6 +314,8 @@ struct ATHLTHCoachRuleComposer: View {
                 : restoredMetrics).prefix(1))))
         _ownMessageText = State(initialValue: checkpoint?.ownMessageText ??
             (originalOwn?.ownMessages ?? (legacyPhrase.isEmpty ? [] : [legacyPhrase])).joined(separator: "\n"))
+        _motivationPool = State(initialValue: checkpoint != nil
+            ? checkpoint?.motivationPool : originalMotivation?.motivationPool)
         _motivationPhrase = State(initialValue:
             checkpoint?.motivationPhrase ?? original?.customPhrase ?? "")
         _motivationStyle = State(initialValue:
@@ -494,6 +500,9 @@ struct ATHLTHCoachRuleComposer: View {
         }
         .presentationDetents([.large])
         .sheet(isPresented: $showingOwnMessages) { ownMessagesEditor }
+        .sheet(isPresented: $showingMotivationPhrases) {
+            ATHLTHMotivationPhrasePicker(selection: $motivationPool, norwegian: previewNorwegian)
+        }
         .task(id: session.profile.userID) {
             historicalReferences = ATHLTHCoachHistoricalRunEvidence.available(
                 userID: session.profile.userID
@@ -667,6 +676,7 @@ struct ATHLTHCoachRuleComposer: View {
         rule.encouragementStyle = .encouragement
         rule.announceCommandName = announceCommandName ? true : nil
         rule.ownMessages = metrics.contains(.ownMessage) ? ownMessageLines : nil
+        rule.motivationPool = metrics.contains(.motivation) ? motivationPool : nil
         if let reference = selectedHistory {
             rule.historicalWorkoutFirstKilometerSeconds = reference.firstKilometerSeconds
         }
@@ -834,8 +844,11 @@ struct ATHLTHCoachRuleComposer: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(bronze)
-            if metric == .ownMessage {
-                Button { showingOwnMessages = true } label: {
+            if metric == .ownMessage || metric == .motivation {
+                Button {
+                    if metric == .motivation { showingMotivationPhrases = true }
+                    else { showingOwnMessages = true }
+                } label: {
                     HStack {
                         Label(metric.title, systemImage: commandSymbol(metric))
                         Spacer(minLength: 0)
@@ -906,6 +919,7 @@ struct ATHLTHCoachRuleComposer: View {
         Button {
             metrics = ATHLTHCoachCommandSelection.adding(metric, to: metrics, multiple: target.isGroup)
             if metric == .ownMessage { showingOwnMessages = true }
+            if metric == .motivation { showingMotivationPhrases = true }
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: commandSymbol(metric))
@@ -1243,6 +1257,7 @@ struct ATHLTHCoachRuleComposer: View {
         }
         if metrics.contains(.motivation) { rule.encouragementStyle = .encouragement }
         if metrics.contains(.ownMessage) { rule.ownMessages = ownMessageLines }
+        if metrics.contains(.motivation) { rule.motivationPool = motivationPool }
 
         // Old standard commands are replaced, not layered on top of the
         // newly authored rule; this prevents duplicate speech.
