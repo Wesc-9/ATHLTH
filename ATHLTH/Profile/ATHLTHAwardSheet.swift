@@ -295,8 +295,13 @@ struct ATHLTHAwardSheet: View {
                     ATHLTHRecordMark(kind: kind, size: 218, value: values[kind] ?? "—")
                         .shadow(color: .black.opacity(0.28), radius: 14, y: 9)
                         .padding(.bottom, 8)
-                    if let text = recordDetail(kind) { secondary(text) }
-                    recordStory(kind)
+                    if isAvailable(item) {
+                        if let text = recordDetail(kind) { secondary(text) }
+                        recordStory(kind)
+                    } else {
+                        secondary(tr("Not set yet. It appears here after a workout that records it.",
+                                     "Ikke satt ennå. Den kommer her etter en økt som registrerer den."))
+                    }
                 case .award(let id):
                     if let trophy = trophies.trophies.first(where: { $0.id == id }) {
                         ATHLTHTrophyCoreView(trophy: trophy, size: 168)

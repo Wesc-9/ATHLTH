@@ -358,13 +358,16 @@ struct TrophyCollectionView: View {
     }
 
     private func recordTile(_ kind: ProfileFeaturedRecordKind) -> some View {
-        Button { opened = .item(.record(kind)) } label: {
+        let isSet = available(recordValues[kind])
+        return Button { opened = .item(.record(kind)) } label: {
             ATHLTHAwardTile(
-                title: recordValues[kind] ?? "—",
+                title: isSet ? (recordValues[kind] ?? "—") : "—",
                 detail: kind.showcaseTitle,
                 isShown: selection.contains(.record(kind)),
-                progress: nil,
-                footer: ATHLTHLocalization.choose(english: "Personal record", norwegian: "Personlig rekord")
+                progress: isSet ? nil : 0,
+                footer: isSet
+                    ? ATHLTHLocalization.choose(english: "Personal record", norwegian: "Personlig rekord")
+                    : ATHLTHLocalization.choose(english: "Not set yet", norwegian: "Ikke satt ennå")
             ) {
                 ATHLTHRecordMark(kind: kind, size: 62)
             }
@@ -372,23 +375,20 @@ struct TrophyCollectionView: View {
         .buttonStyle(.plain)
     }
 
+    /// Every record has a card; the ones not yet set are shown locked.
     private var recordsContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            let recorded = ProfileFeaturedRecordKind.allCases.filter { available(recordValues[$0]) }
-            if recorded.isEmpty {
-                ContentUnavailableView(
-                    ATHLTHLocalization.choose(english: "No recorded results yet", norwegian: "Ingen registrerte rekorder ennå"),
-                    systemImage: "rosette"
-                )
-            } else {
-                countLine(ATHLTHLocalization.choose(
-                    english: "\(recorded.count) recorded",
-                    norwegian: "\(recorded.count) registrert"))
-            }
+            let all = ProfileFeaturedRecordKind.allCases
+            let recorded = all.filter { available(recordValues[$0]) }
+            countLine(ATHLTHLocalization.choose(
+                english: "\(recorded.count) of \(all.count) set",
+                norwegian: "\(recorded.count) av \(all.count) satt"))
             ForEach(ProfileRecordGroup.allCases) { group in
-                let inGroup = recorded.filter { $0.group == group }
-                let kinds = inGroup.filter { selection.contains(.record($0)) }
-                    + inGroup.filter { !selection.contains(.record($0)) }
+                let inGroup = all.filter { $0.group == group }
+                let chosen = inGroup.filter { selection.contains(.record($0)) }
+                let others = inGroup.filter { !selection.contains(.record($0)) }
+                let kinds = chosen + others.filter { available(recordValues[$0]) }
+                    + others.filter { !available(recordValues[$0]) }
                 if !kinds.isEmpty {
                     Text(group.title)
                         .font(.system(.headline, design: .serif))
@@ -570,6 +570,7 @@ struct TrophyDetailView: View {
         TrophyInscription?
     @State private var shelfFeedback =
         0
+    @State private var choosingReplacement = false
 
     private var trophy: TrophyProgressItem? {
         trophies.trophies.first { $0.id == trophyID }
@@ -744,18 +745,6 @@ struct TrophyDetailView: View {
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity)
                             }
-
-                            if !trophy.isPrivateGoalAward && !profileRecords.showcaseSelection(legacyAwards: trophies.showcaseIDs).contains(.award(trophy.id)) &&
-                               profileRecords.showcaseSelection(legacyAwards: trophies.showcaseIDs).count >= ATHLTHShowcaseItem.limit {
-                                Text(
-                                    ATHLTHLocalization.choose(
-                                        english: "Your showcase can display up to four awards.",
-                                        norwegian: "Utstillingen kan vise opptil fire utmerkelser."
-                                    )
-                                )
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     }
                     .padding()
@@ -846,23 +835,57 @@ struct TrophyDetailView: View {
             let selected = items.contains(item)
             let full = items.count >= ATHLTHShowcaseItem.limit
             Button {
-                let next = ATHLTHShowcaseItem.toggled(item, in: items)
-                profileRecords.setShowcase(next)
-                trophies.setShowcaseAwards(next.compactMap { if case .award(let id) = $0 { return id }; return nil }, owner: session.profile.userID)
-                shelfFeedback += 1
+                if !selected && full {
+                    choosingReplacement = true
+                } else {
+                    saveShowcase(ATHLTHShowcaseItem.toggled(item, in: items))
+                }
             } label: {
                 Label(selected ? ATHLTHLocalization.choose(english: "Remove from showcase", norwegian: "Fjern fra utstilling") :
-                      full ? ATHLTHLocalization.choose(english: "Showcase is full", norwegian: "Utstillingen er full") :
+                      full ? ATHLTHLocalization.choose(english: "Swap onto profile", norwegian: "Bytt inn på profilen") :
                       ATHLTHLocalization.choose(english: "Show on profile", norwegian: "Vis på profil"),
-                      systemImage: selected ? "minus.circle" : "plus.circle")
+                      systemImage: selected ? "minus.circle" : full ? "arrow.left.arrow.right" : "plus.circle")
                     .frame(maxWidth: .infinity, minHeight: 48)
             }
             .buttonStyle(.borderedProminent)
             .tint(ATHLTHTheme.accent)
-            .disabled(!selected && full)
+            .confirmationDialog(
+                ATHLTHLocalization.choose(english: "Replace which?", norwegian: "Hvilken skal ut?"),
+                isPresented: $choosingReplacement,
+                titleVisibility: .visible
+            ) {
+                ForEach(items) { old in
+                    Button(showcaseName(old)) {
+                        saveShowcase(ATHLTHShowcaseItem.replacing(old, with: item, in: items))
+                    }
+                }
+            }
             .sensoryFeedback(.success, trigger: shelfFeedback)
             .padding(16)
             .background(.ultraThinMaterial)
+        }
+    }
+
+    private func showcaseName(_ item: ATHLTHShowcaseItem) -> String {
+        switch item {
+        case .record(let kind):
+            let value = profileRecords.value(for: kind, local: "—")
+            return value == "—" ? kind.showcaseTitle : kind.showcaseTitle + " · " + value
+        case .award(let id):
+            return trophies.trophies.first { $0.id == id }?.title
+                ?? ATHLTHLocalization.choose(english: "Achievement", norwegian: "Utmerkelse")
+        }
+    }
+
+    private func saveShowcase(_ next: [ATHLTHShowcaseItem]) {
+        let owner = session.profile.userID
+        profileRecords.setShowcase(next)
+        trophies.setShowcaseAwards(next.compactMap { if case .award(let id) = $0 { return id }; return nil }, owner: owner)
+        shelfFeedback += 1
+        // Friends see the new choice at once, as from the award card.
+        if social.privacy?.userID == owner, social.privacy?.shareTrophyCabinet == true {
+            let shown = trophies.showcaseTrophies
+            Task { await social.syncOwnTrophies(shown) }
         }
     }
 
