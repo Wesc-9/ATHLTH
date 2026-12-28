@@ -42,6 +42,15 @@ struct TrainTogetherParticipationSection: View {
                 .disabled(hub.isWorking || marketplace.isWorking)
             }
 
+            if !isHost && !joined && post.status == .full && post.scheduledStart > Date() {
+                TrainTogetherWaitlistCard(
+                    waiting: hub.waitlistPostIDs.contains(post.id),
+                    count: hub.waitlistCounts[post.id] ?? 0,
+                    working: hub.isWorking,
+                    onToggle: toggleWaitlist
+                )
+            }
+
             if !post.paceGroupItems.isEmpty {
                 TrainTogetherPaceGroupCard(
                     groups: post.paceGroupItems,
@@ -79,6 +88,9 @@ struct TrainTogetherParticipationSection: View {
                            role: .destructive, action: cannot)
                 }
             }
+            if post.isUpcomingAndListed {
+                TrainTogetherShareRow(post: post, canAddToCalendar: isHost || joined)
+            }
         }
         .task(id: post.id) { await reload() }
         .onChange(of: request?.state) { Task { await reload() } }
@@ -99,6 +111,15 @@ struct TrainTogetherParticipationSection: View {
     private func reload() async {
         await hub.refresh()
         await hub.loadRosters(for: [post.id])
+        await hub.loadWaitlistCount(postID: post.id)
+    }
+
+    private func toggleWaitlist() {
+        let waiting = !hub.waitlistPostIDs.contains(post.id)
+        Task {
+            guard await hub.setWaitlist(postID: post.id, waiting: waiting) else { return }
+            await marketplace.refresh()
+        }
     }
 
     private func coming() {

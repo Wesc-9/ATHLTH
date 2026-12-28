@@ -4,6 +4,7 @@ import SwiftUI
 /// Who can discover a Train Together workout or a "ready" athlete.
 enum TrainTogetherVisibility: String, CaseIterable, Identifiable, Hashable {
     case friends
+    case extended
     case club
     case everyone = "public"
 
@@ -12,10 +13,14 @@ enum TrainTogetherVisibility: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .friends: return ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
+        case .extended: return ATHLTHLocalization.choose(english: "Friends of friends", norwegian: "Venner av venner")
         case .club: return ATHLTHLocalization.choose(english: "My club", norwegian: "Klubben")
         case .everyone: return ATHLTHLocalization.choose(english: "Everyone", norwegian: "Alle")
         }
     }
+
+    /// Reaches people the host does not know, so only adults may choose it.
+    var requiresAdult: Bool { self == .everyone || self == .extended }
 }
 
 enum TrainTogetherFormat: String, CaseIterable, Identifiable, Hashable {
@@ -376,5 +381,122 @@ enum TrainTogetherDayLabel {
             return date.formatted(.dateTime.weekday(.wide))
         }
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+}
+
+struct TrainTogetherWaitlistCount: Decodable {
+    let postID: UUID
+    let waiting: Int
+
+    enum CodingKeys: String, CodingKey {
+        case postID = "post_id"
+        case waiting
+    }
+}
+
+/// The signed-in athlete's own usual training times. Opt-in.
+struct TrainTogetherMyHabit: Codable, Equatable {
+    var userID: UUID
+    var sports: [String]
+    var days: [Int]
+    var dayparts: [String]
+    var area: String
+    var audience: String
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case sports, days, dayparts, area, audience
+    }
+}
+
+struct TrainTogetherHabit: Decodable, Identifiable, Hashable {
+    let userID: UUID
+    let displayName: String
+    let username: String?
+    let avatarURL: String?
+    let relation: String
+    let sports: [String]
+    let days: [Int]
+    let dayparts: [String]
+    let area: String
+
+    var id: UUID { userID }
+
+    var card: SocialProfileCard {
+        TrainTogetherProfileCard.make(userID: userID, username: username, name: displayName, avatarURL: avatarURL)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case displayName = "display_name"
+        case username
+        case avatarURL = "avatar_url"
+        case relation, sports, days, dayparts, area
+    }
+}
+
+enum TrainTogetherDaypart: String, CaseIterable, Identifiable {
+    case morning
+    case day
+    case evening
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .morning: return ATHLTHLocalization.choose(english: "Morning", norwegian: "Morgen")
+        case .day: return ATHLTHLocalization.choose(english: "Daytime", norwegian: "Dagtid")
+        case .evening: return ATHLTHLocalization.choose(english: "Evening", norwegian: "Kveld")
+        }
+    }
+}
+
+enum TrainTogetherWeekday {
+    /// ISO numbering: 1 is Monday.
+    static func title(_ day: Int) -> String {
+        let english = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let norwegian = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"]
+        guard (1...7).contains(day) else { return "" }
+        return ATHLTHLocalization.choose(english: english[day - 1], norwegian: norwegian[day - 1])
+    }
+}
+
+/// Someone the signed-in athlete has signed up for workouts with.
+struct TrainTogetherPartner: Decodable, Identifiable, Hashable {
+    let userID: UUID
+    let displayName: String
+    let avatarURL: String?
+    let workouts: Int
+    let weekStreak: Int
+
+    var id: UUID { userID }
+
+    var card: SocialProfileCard {
+        TrainTogetherProfileCard.make(userID: userID, username: nil, name: displayName, avatarURL: avatarURL)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case displayName = "display_name"
+        case avatarURL = "avatar_url"
+        case workouts
+        case weekStreak = "week_streak"
+    }
+}
+
+/// `athlth://session/<id>`, used by the QR code. The database still decides
+/// whether the person scanning it may see the workout.
+struct ATHLTHTrainTogetherLink: Identifiable, Equatable {
+    let id: UUID
+
+    var appURL: URL { URL(string: "athlth://session/\(id.uuidString.lowercased())")! }
+
+    static func parse(_ url: URL) -> Self? {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "athlth", parts.host?.lowercased() == "session",
+              parts.query == nil, parts.fragment == nil, parts.user == nil, parts.password == nil,
+              parts.port == nil, parts.path.first == "/",
+              let id = UUID(uuidString: String(parts.path.dropFirst())) else { return nil }
+        return .init(id: id)
     }
 }

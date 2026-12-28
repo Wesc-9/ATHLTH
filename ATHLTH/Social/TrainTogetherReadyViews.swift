@@ -11,10 +11,14 @@ struct TrainTogetherReadyList: View {
     let onCreate: (TrainTogetherInvitee) -> Void
 
     @State private var expandedID: UUID?
+    @State private var editingHabit = false
 
     var body: some View {
         let people = filtered
         VStack(alignment: .leading, spacing: 12) {
+            if !hub.partners.isEmpty && searchText.isEmpty {
+                TrainTogetherPartnersStrip(partners: hub.partners, onCreate: onCreate)
+            }
             HStack(alignment: .firstTextBaseline) {
                 Text(ATHLTHLocalization.choose(english: "READY NOW", norwegian: "KLARE NÅ"))
                     .font(.caption.weight(.bold))
@@ -69,6 +73,28 @@ struct TrainTogetherReadyList: View {
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
+
+            TrainTogetherHabitsSection(
+                habits: filteredHabits,
+                mine: hub.myHabit,
+                onEdit: { editingHabit = true },
+                onCreate: onCreate
+            )
+            .padding(.top, 8)
+        }
+        .sheet(isPresented: $editingHabit) {
+            TrainTogetherHabitSheet()
+                .environmentObject(hub)
+        }
+    }
+
+    private var filteredHabits: [TrainTogetherHabit] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return hub.habits.filter { habit in
+            audience.includes(TrainTogetherRelation(serverValue: habit.relation)) &&
+                (query.isEmpty ||
+                 habit.displayName.localizedCaseInsensitiveContains(query) ||
+                 habit.area.localizedCaseInsensitiveContains(query))
         }
     }
 
@@ -526,7 +552,7 @@ struct TrainTogetherReadySheet: View {
     }
 
     private var audiences: [TrainTogetherVisibility] {
-        TrainTogetherVisibility.allCases.filter { $0 != .club || !hub.clubs.isEmpty }
+        TrainTogetherVisibility.allCases.filter { $0 != .extended && ($0 != .club || !hub.clubs.isEmpty) }
     }
 
     private var availableParts: [TrainTogetherReadyPart] {

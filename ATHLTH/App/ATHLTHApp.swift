@@ -1493,6 +1493,7 @@ struct AppRootView: View {
     @State private var authCallbackError: String?
     @State private var incomingProfileLink: ATHLTHProfileLink?
     @State private var incomingClubLink: ATHLTHClubLink?
+    @State private var incomingTrainingLink: ATHLTHTrainTogetherLink?
     @State private var profileLinkViewer: UUID?
     @State private var startupAuthenticationResolved = false
     @State private var offlineAccountRecoveryNeeded = false
@@ -3737,6 +3738,7 @@ struct AppRootView: View {
             }
             incomingProfileLink = nil
             incomingClubLink = nil
+            incomingTrainingLink = nil
             profileLinkViewer = nil
             lastFullLifecycleRefreshAt = nil
             if newOwner == nil {
@@ -3748,6 +3750,12 @@ struct AppRootView: View {
             postTrialOfferWindow = nil
         }
         .onOpenURL { url in
+            if let link = ATHLTHTrainTogetherLink.parse(url) {
+                guard let owner = signedInUserID, accountService.currentUserID == owner else { return }
+                profileLinkViewer = owner
+                incomingTrainingLink = link
+                return
+            }
             if let link = ATHLTHClubLink.parse(url) {
                 guard let owner = signedInUserID, accountService.currentUserID == owner else { return }
                 profileLinkViewer = owner
@@ -3771,6 +3779,20 @@ struct AppRootView: View {
                     }
                 } catch {
                     authCallbackError = error.localizedDescription
+                }
+            }
+        }
+        .sheet(item: $incomingTrainingLink) { link in
+            if let owner = signedInUserID, owner == profileLinkViewer {
+                NavigationStack {
+                    TrainTogetherLinkedWorkoutView(postID: link.id)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                                    incomingTrainingLink = nil
+                                }
+                            }
+                        }
                 }
             }
         }

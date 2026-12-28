@@ -11,6 +11,7 @@ struct TrainTogetherAudienceCard: View {
     @Binding var paceGroups: [TrainTogetherPaceGroup]
 
     @State private var askingAdult = false
+    @State private var pendingAudience = TrainTogetherVisibility.everyone
 
     var body: some View {
         ATHLTHTrainTogetherSurface(spacing: 14) {
@@ -60,7 +61,7 @@ struct TrainTogetherAudienceCard: View {
         }
         .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
         .alert(
-            ATHLTHLocalization.choose(english: "Open to everyone", norwegian: "Åpen for alle"),
+            ATHLTHLocalization.choose(english: "Beyond your friends", norwegian: "Utenfor vennene dine"),
             isPresented: $askingAdult
         ) {
             Button(ATHLTHLocalization.choose(english: "I am 18 or older", norwegian: "Jeg er 18 år eller eldre"),
@@ -82,6 +83,9 @@ struct TrainTogetherAudienceCard: View {
         case .friends:
             return ATHLTHLocalization.choose(english: "Friends and the people you invite can see it.",
                                              norwegian: "Venner og de du inviterer kan se den.")
+        case .extended:
+            return ATHLTHLocalization.choose(english: "Friends, their friends and the people you invite can see it.",
+                                             norwegian: "Venner, vennene deres og de du inviterer kan se den.")
         case .club:
             return ATHLTHLocalization.choose(english: "Members of the club and the people you invite can see it.",
                                              norwegian: "Medlemmene i klubben og de du inviterer kan se den.")
@@ -93,7 +97,8 @@ struct TrainTogetherAudienceCard: View {
     }
 
     private func choose(_ value: TrainTogetherVisibility) {
-        if value == .everyone && !hub.adultConfirmed {
+        if value.requiresAdult && !hub.adultConfirmed {
+            pendingAudience = value
             askingAdult = true
             return
         }
@@ -104,7 +109,7 @@ struct TrainTogetherAudienceCard: View {
     }
 
     private func confirmAdult() {
-        visibility = .everyone
+        visibility = pendingAudience
         Task { await hub.confirmAdult() }
     }
 }

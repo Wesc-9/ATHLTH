@@ -2075,6 +2075,8 @@ struct ATHLTHNotificationCenterView: View {
             return "bubble.left.and.bubble.right.fill"
         case "train_together_invite":
             return "envelope.badge.fill"
+        case "train_together_spot":
+            return "person.badge.plus"
         case "train_together_recap":
             return "photo.on.rectangle.angled"
         case "friend_request",

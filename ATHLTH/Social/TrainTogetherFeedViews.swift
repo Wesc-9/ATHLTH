@@ -159,6 +159,7 @@ struct TrainTogetherFeaturedCard: View {
         case .everyone: audience = ATHLTHLocalization.choose(english: "Open to everyone", norwegian: "Åpen for alle")
         case .friends: audience = ATHLTHLocalization.choose(english: "Friends", norwegian: "For venner")
         case .club: audience = ATHLTHLocalization.choose(english: "Club", norwegian: "For klubben")
+        case .extended: audience = ATHLTHLocalization.choose(english: "Friends of friends", norwegian: "Venner av venner")
         }
         return "\(audience) · \(TrainTogetherDayLabel.title(for: item.post.scheduledStart))"
     }

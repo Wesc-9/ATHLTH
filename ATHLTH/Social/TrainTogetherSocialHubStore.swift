@@ -13,6 +13,11 @@ final class TrainTogetherSocialHubStore: ObservableObject {
     @Published private(set) var adultConfirmed = false
     @Published private(set) var maybePostIDs: Set<UUID> = []
     @Published private(set) var isWorking = false
+    @Published private(set) var waitlistPostIDs: Set<UUID> = []
+    @Published private(set) var waitlistCounts: [UUID: Int] = [:]
+    @Published private(set) var habits: [TrainTogetherHabit] = []
+    @Published private(set) var myHabit: TrainTogetherMyHabit?
+    @Published private(set) var partners: [TrainTogetherPartner] = []
     @Published var errorMessage: String?
     /// The server hides a declined invitation from its sender, so remember
     /// what was sent from this screen.
@@ -29,7 +34,10 @@ final class TrainTogetherSocialHubStore: ObservableObject {
         async let memberships: Void = loadClubs(owner: owner)
         async let confirmation: Void = loadAdultConfirmation(owner: owner)
         async let interest: Void = loadInterest(owner: owner)
-        _ = await (ready, invitations, memberships, confirmation, interest)
+        async let waiting: Void = loadWaitlist(owner: owner)
+        async let routines: Void = loadHabits(owner: owner)
+        async let companions: Void = loadPartners(owner: owner)
+        _ = await (ready, invitations, memberships, confirmation, interest, waiting, routines, companions)
     }
 
     func loadRosters(for postIDs: [UUID]) async {
@@ -169,6 +177,107 @@ final class TrainTogetherSocialHubStore: ObservableObject {
             maybePostIDs = Set(rows.map(\.postID))
         } catch {
             // Optional decoration only.
+        }
+    }
+
+    // MARK: - Waitlist, usual training times and partners
+
+    private func loadWaitlist(owner: UUID) async {
+        do {
+            let rows: [InterestRow] = try await client
+                .from("train_together_waitlist")
+                .select("post_id")
+                .eq("user_id", value: owner)
+                .limit(200)
+                .execute()
+                .value
+            guard userID == owner else { return }
+            waitlistPostIDs = Set(rows.map(\.postID))
+        } catch {
+            // Keep the last known values.
+        }
+    }
+
+    func loadWaitlistCount(postID: UUID) async {
+        do {
+            let rows: [TrainTogetherWaitlistCount] = try await client
+                .rpc("train_together_waitlist_counts", params: TrainTogetherRosterParams(postIDs: [postID]))
+                .execute()
+                .value
+            waitlistCounts[postID] = rows.first?.waiting ?? 0
+        } catch {
+            // Optional decoration only.
+        }
+    }
+
+    func setWaitlist(postID: UUID, waiting: Bool) async -> Bool {
+        await perform {
+            try await self.client
+                .rpc("set_train_together_waitlist",
+                     params: TrainTogetherWaitlistParams(postID: postID, waiting: waiting))
+                .execute()
+            if waiting {
+                self.waitlistPostIDs.insert(postID)
+            } else {
+                self.waitlistPostIDs.remove(postID)
+            }
+            await self.loadWaitlistCount(postID: postID)
+        }
+    }
+
+    private func loadHabits(owner: UUID) async {
+        do {
+            let mine: [TrainTogetherMyHabit] = try await client
+                .from("train_together_habits")
+                .select("user_id,sports,days,dayparts,area,audience")
+                .eq("user_id", value: owner)
+                .limit(1)
+                .execute()
+                .value
+            let others: [TrainTogetherHabit] = try await client
+                .rpc("list_train_together_habits")
+                .execute()
+                .value
+            guard userID == owner else { return }
+            myHabit = mine.first
+            habits = others
+        } catch {
+            // Keep the last known values.
+        }
+    }
+
+    func saveHabit(_ habit: TrainTogetherMyHabit) async -> Bool {
+        await perform {
+            try await self.client
+                .from("train_together_habits")
+                .upsert(habit)
+                .execute()
+            self.myHabit = habit
+        }
+    }
+
+    func clearHabit() async -> Bool {
+        guard let owner = userID else { return false }
+        return await perform {
+            try await self.client
+                .from("train_together_habits")
+                .delete()
+                .eq("user_id", value: owner)
+                .execute()
+            self.myHabit = nil
+        }
+    }
+
+    private func loadPartners(owner: UUID) async {
+        do {
+            let rows: [TrainTogetherPartner] = try await client
+                .rpc("list_train_together_partners")
+                .execute()
+                .value
+            guard userID == owner else { return }
+            partners = rows
+        } catch {
+            // Keep the last known values.
         }
     }
 
@@ -361,5 +470,15 @@ private struct TrainTogetherRosterParams: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case postIDs = "p_post_ids"
+    }
+}
+
+private struct TrainTogetherWaitlistParams: Encodable {
+    let postID: UUID
+    let waiting: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case postID = "p_post_id"
+        case waiting = "p_waiting"
     }
 }
