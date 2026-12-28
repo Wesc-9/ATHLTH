@@ -1064,110 +1064,6 @@ struct CommunityImageCropEditor:
 }
 
 
-enum CommunityClubTheme:
-    String,
-    CaseIterable,
-    Identifiable,
-    Codable
-{
-    case emerald
-    case ocean
-    case cobalt
-    case violet
-    case sunset
-    case ruby
-    case graphite
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .emerald:
-            return ATHLTHLocalization.choose(english: "Emerald", norwegian: "Smaragd")
-        case .ocean:
-            return ATHLTHLocalization.choose(english: "Ocean", norwegian: "Hav")
-        case .cobalt:
-            return ATHLTHLocalization.choose(english: "Cobalt", norwegian: "Kobolt")
-        case .violet:
-            return ATHLTHLocalization.choose(english: "Violet", norwegian: "Fiolett")
-        case .sunset:
-            return ATHLTHLocalization.choose(english: "Sunset", norwegian: "Solnedgang")
-        case .ruby:
-            return ATHLTHLocalization.choose(english: "Ruby", norwegian: "Rubin")
-        case .graphite:
-            return ATHLTHLocalization.choose(english: "Graphite", norwegian: "Grafitt")
-        }
-    }
-
-    var forest: Color {
-        switch self {
-        case .emerald: return Color(red: 0.025, green: 0.30, blue: 0.21)
-        case .ocean: return Color(red: 0.02, green: 0.28, blue: 0.43)
-        case .cobalt: return Color(red: 0.08, green: 0.18, blue: 0.48)
-        case .violet: return Color(red: 0.24, green: 0.12, blue: 0.46)
-        case .sunset: return Color(red: 0.48, green: 0.20, blue: 0.05)
-        case .ruby: return Color(red: 0.46, green: 0.07, blue: 0.15)
-        case .graphite: return Color(red: 0.12, green: 0.14, blue: 0.16)
-        }
-    }
-
-    var emerald: Color {
-        switch self {
-        case .emerald: return Color(red: 0.055, green: 0.49, blue: 0.32)
-        case .ocean: return Color(red: 0.02, green: 0.48, blue: 0.64)
-        case .cobalt: return Color(red: 0.13, green: 0.38, blue: 0.78)
-        case .violet: return Color(red: 0.44, green: 0.27, blue: 0.72)
-        case .sunset: return Color(red: 0.86, green: 0.39, blue: 0.08)
-        case .ruby: return Color(red: 0.78, green: 0.12, blue: 0.28)
-        case .graphite: return Color(red: 0.28, green: 0.31, blue: 0.34)
-        }
-    }
-
-    var leaf: Color {
-        switch self {
-        case .emerald: return Color(red: 0.18, green: 0.62, blue: 0.35)
-        case .ocean: return Color(red: 0.16, green: 0.68, blue: 0.76)
-        case .cobalt: return Color(red: 0.22, green: 0.52, blue: 0.94)
-        case .violet: return Color(red: 0.63, green: 0.40, blue: 0.86)
-        case .sunset: return Color(red: 0.96, green: 0.58, blue: 0.18)
-        case .ruby: return Color(red: 0.91, green: 0.30, blue: 0.45)
-        case .graphite: return Color(red: 0.44, green: 0.48, blue: 0.52)
-        }
-    }
-
-    var mint: Color {
-        switch self {
-        case .emerald: return Color(red: 0.90, green: 0.96, blue: 0.92)
-        case .ocean: return Color(red: 0.90, green: 0.97, blue: 0.98)
-        case .cobalt: return Color(red: 0.91, green: 0.94, blue: 0.99)
-        case .violet: return Color(red: 0.95, green: 0.92, blue: 0.99)
-        case .sunset: return Color(red: 0.99, green: 0.94, blue: 0.88)
-        case .ruby: return Color(red: 0.99, green: 0.91, blue: 0.93)
-        case .graphite: return Color(red: 0.94, green: 0.95, blue: 0.96)
-        }
-    }
-
-    var sage: Color {
-        switch self {
-        case .emerald: return Color(red: 0.77, green: 0.88, blue: 0.81)
-        case .ocean: return Color(red: 0.74, green: 0.88, blue: 0.91)
-        case .cobalt: return Color(red: 0.77, green: 0.83, blue: 0.94)
-        case .violet: return Color(red: 0.84, green: 0.78, blue: 0.93)
-        case .sunset: return Color(red: 0.94, green: 0.82, blue: 0.70)
-        case .ruby: return Color(red: 0.93, green: 0.75, blue: 0.80)
-        case .graphite: return Color(red: 0.82, green: 0.84, blue: 0.86)
-        }
-    }
-
-    var gradient: LinearGradient {
-        LinearGradient(
-            colors: [forest, emerald, leaf],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-}
-
 struct CommunityGroupRecord: Codable, Identifiable, Hashable {
     let id: UUID
     let creatorID: UUID
@@ -1204,7 +1100,7 @@ struct CommunityGroupRecord: Codable, Identifiable, Hashable {
 
 extension CommunityGroupRecord {
     var clubTheme: CommunityClubTheme {
-        CommunityClubTheme(rawValue: themeKey ?? "") ?? .emerald
+        CommunityClubTheme.resolve(themeKey)
     }
 }
 
@@ -1815,6 +1711,36 @@ private struct CommunityGroupWorkoutActivityParams: Encodable {
     enum CodingKeys: String, CodingKey {
         case workoutID = "p_workout_id"
         case completedAt = "p_completed_at"
+    }
+}
+
+private struct CommunityGroupWorkoutDetailParams: Encodable {
+    let workoutID: UUID
+    let completedAt: Date
+    let activity: String
+    let distanceMeters: Double?
+    let durationSeconds: Int?
+    let volumeKilograms: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case workoutID = "p_workout_id"
+        case completedAt = "p_completed_at"
+        case activity = "p_activity"
+        case distanceMeters = "p_distance_meters"
+        case durationSeconds = "p_duration_seconds"
+        case volumeKilograms = "p_volume_kg"
+    }
+
+    // PostgREST picks the function by its argument names, so empty values
+    // are sent as null rather than left out.
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(workoutID, forKey: .workoutID)
+        try values.encode(completedAt, forKey: .completedAt)
+        try values.encode(activity, forKey: .activity)
+        try values.encode(distanceMeters, forKey: .distanceMeters)
+        try values.encode(durationSeconds, forKey: .durationSeconds)
+        try values.encode(volumeKilograms, forKey: .volumeKilograms)
     }
 }
 
@@ -2911,7 +2837,8 @@ final class CommunityGroupStore: ObservableObject {
         _ groupID: UUID
     ) {
         let refreshedGroupActivity =
-            activityByGroup[groupID] ?? []
+            (activityByGroup[groupID] ?? [])
+                .filter { $0.kind != "announcement" }
 
         let unaffected =
             communityActivity.filter {
@@ -3406,7 +3333,6 @@ final class CommunityGroupStore: ObservableObject {
             challengesByGroup[groupID] = loadedChallenges
             announcementsByGroup[groupID] = loadedAnnouncements
             activityByGroup[groupID] = loadedActivity
-                .filter { $0.kind != "announcement" }
             joinRequestsByGroup[groupID] = loadedJoinRequests
             eventRSVPsByGroup[groupID] = loadedEventRSVPs
             await syncClubEventReminders(groupID)
@@ -3728,17 +3654,7 @@ final class CommunityGroupStore: ObservableObject {
                 themeKey:
                     group.themeKey == nil
                         ? nil
-                        : (
-                            CommunityClubTheme(
-                                rawValue:
-                                    themeKey ??
-                                    group.themeKey ??
-                                    ""
-                            )?.rawValue ??
-                            CommunityClubTheme
-                                .emerald
-                                .rawValue
-                        ),
+                        : CommunityClubTheme.resolve(themeKey ?? group.themeKey).rawValue,
                 updatedAt: Date()
             )
 
@@ -5202,6 +5118,26 @@ final class CommunityGroupStore: ObservableObject {
                 // block existing challenge workout processing.
             }
 
+            do {
+                // Distance, duration and volume feed the club records. Only
+                // members who opted in are ever shown.
+                try await client
+                    .rpc(
+                        "record_community_group_workout_details",
+                        params: CommunityGroupWorkoutDetailParams(
+                            workoutID: workout.id,
+                            completedAt: workout.endDate,
+                            activity: workout.activity.rawValue.lowercased(),
+                            distanceMeters: workout.distanceMeters,
+                            durationSeconds: Int(exactly: workout.duration.rounded()),
+                            volumeKilograms: workout.strengthTotalVolumeKilograms
+                        )
+                    )
+                    .execute()
+            } catch {
+                // Records are optional and must never block challenges either.
+            }
+
             let activeChallenges: [CommunityGroupChallengeRecord] =
                 try await client
                     .from("community_group_challenges")
@@ -5498,8 +5434,8 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
             )
         case .members:
             return ATHLTHLocalization.choose(
-                english: "Information",
-                norwegian: "Informasjon"
+                english: "About",
+                norwegian: "Om klubben"
             )
         }
     }
@@ -5554,19 +5490,20 @@ struct CommunityGroupDetailView: View {
     @State private var showingNotificationSettings = false
     @State private var updateDraft = ""
     @State private var postingUpdate = false
-    @State private var showAllClubPosts = false
     @State private var expandedPostComments: Set<UUID> = []
     @State private var announcementCommentDrafts: [UUID: String] = [:]
     @State private var postingAnnouncementCommentID: UUID?
     @FocusState private var updateComposerFocused: Bool
+    @StateObject private var hub = ATHLTHClubHubModel()
+    @State private var contentLoaded = false
+    @State private var attendanceSaving = false
+    @State private var showingClubMatch = false
+    @State private var openFeedPosts: Set<UUID> = []
 
     // The Club's own colour, chosen in Club settings, replaces the app accent.
     private var clubForest: Color { currentGroup.clubTheme.forest }
     private var clubEmerald: Color { currentGroup.clubTheme.emerald }
-    private var clubLeaf: Color { currentGroup.clubTheme.leaf }
     private var clubMint: Color { currentGroup.clubTheme.emerald.opacity(0.12) }
-    private var clubSage: Color { currentGroup.clubTheme.sage }
-
     private var currentGroup: CommunityGroupRecord {
         groups.groups.first {
             $0.id == group.id
@@ -5590,56 +5527,33 @@ struct CommunityGroupDetailView: View {
 
                 if isMember && selectedTab == .chat {
                     VStack(spacing: 0) {
-                        groupHeader(
-                            topInset:
-                                geometry.safeAreaInsets.top,
-                            availableWidth:
-                                geometry.size.width
+                        clubHeader(
+                            topInset: geometry.safeAreaInsets.top,
+                            availableWidth: geometry.size.width
                         )
 
-                        groupAreaPicker
-                            .frame(
-                                width: max(
-                                    0,
-                                    min(
-                                        geometry.size.width - 28,
-                                        760
-                                    )
-                                )
-                            )
-                            .padding(.vertical, 11)
+                        clubTabs
+                            .frame(width: max(0, min(geometry.size.width - 28, 760)))
+                            .padding(.top, 4)
                             .frame(maxWidth: .infinity)
-                            .background(
-                                ATHLTHTheme.canvasTop
-                                    .opacity(0.96)
-                            )
-
-                        Divider()
-                            .opacity(0.55)
 
                         chat
                             .frame(maxHeight: .infinity)
                     }
                     .ignoresSafeArea(edges: .top)
-                    .frame(
-                        width: geometry.size.width
-                    )
-                    .frame(
-                        maxHeight: .infinity
-                    )
+                    .frame(width: geometry.size.width)
+                    .frame(maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            groupHeader(
-                                topInset:
-                                    geometry.safeAreaInsets.top,
-                                availableWidth:
-                                    geometry.size.width
+                            clubHeader(
+                                topInset: geometry.safeAreaInsets.top,
+                                availableWidth: geometry.size.width
                             )
 
-                            VStack(spacing: 12) {
+                            VStack(spacing: 14) {
                                 if isMember {
-                                    groupAreaPicker
+                                    clubTabs
 
                                     switch selectedTab {
                                     case .overview:
@@ -5652,11 +5566,18 @@ struct CommunityGroupDetailView: View {
                                         clubInformation
                                     }
                                 } else {
+                                    if !currentGroup.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        Text(currentGroup.summary)
+                                            .font(.subheadline)
+                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, 4)
+                                    }
                                     membershipAccessCard
                                 }
                             }
                             .padding(.horizontal, 14)
-                            .padding(.top, 10)
+                            .padding(.top, 6)
                             .padding(.bottom, 30)
                             .frame(maxWidth: 760)
                             .frame(maxWidth: .infinity)
@@ -5697,6 +5618,21 @@ struct CommunityGroupDetailView: View {
                 group: currentGroup,
                 isWeeklyChallenge: true
             )
+        }
+        .navigationDestination(isPresented: $showingClubMatch) {
+            ATHLTHClubMatchHubView(initialClubID: group.id, createOnAppear: true)
+        }
+        .fullScreenCover(isPresented: $showingCreateCompetition) {
+            ATHLTHTournamentCreator(
+                preset: .league, fixedClubID: currentGroup.id,
+                singleEventMode: true,
+                onPublished: { _ in }
+            ) { draft in
+                var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
+                all.removeAll { $0.id == draft.id }
+                all.insert(draft, at: 0)
+                ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
+            }
         }
         .sheet(isPresented: $showingHubInvite) {
             CommunityGroupInviteMemberView(group: currentGroup)
@@ -5783,6 +5719,8 @@ struct CommunityGroupDetailView: View {
                 await groups.loadGroupContent(
                     group.id
                 )
+                contentLoaded = true
+                await hub.load(groupID: group.id, userID: session.profile.userID)
             }
         }
         .onChange(
@@ -5804,8 +5742,10 @@ struct CommunityGroupDetailView: View {
         _ tab: CommunityGroupsTab
     ) {
         let resolved = tab.primaryTab
-        if tab == .activities || tab == .challenges || (tab == .events && selectedTab != .events) {
+        if tab == .activities || tab == .challenges {
             activitySection = tab.activitySection
+        } else if tab == .events && selectedTab != .events {
+            activitySection = .log
         }
 
         if selectedTab != resolved {
@@ -5830,31 +5770,172 @@ struct CommunityGroupDetailView: View {
         }
     }
 
+    private func activityLines(limit: Int) -> [ATHLTHClubActivityLine] {
+        let posts = groups.announcements(in: group.id)
+        let postsByID = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Only the newest posts are loaded. A missing post inside that window was
+        // deleted (or is from a blocked member) and must not be shown.
+        let oldestLoaded = posts.count >= 30 ? posts.map(\.createdAt).min() : nil
+        let eventsByID = Dictionary(groups.events(in: group.id).map { ($0.id, $0) },
+                                    uniquingKeysWith: { first, _ in first })
+        let weeklyIDs = Set(groups.challenges(in: group.id)
+            .filter { $0.challengeKind == "weekly" }.map(\.id))
+        let items = (groups.activityByGroup[group.id] ?? []).sorted { $0.createdAt > $1.createdAt }
+        var lines: [ATHLTHClubActivityLine] = []
+        for item in items {
+            if lines.count >= limit { break }
+            let post = item.entityID.flatMap { postsByID[$0] }
+            if item.kind == "announcement", post == nil,
+               oldestLoaded.map({ item.createdAt >= $0 }) ?? true {
+                continue
+            }
+            lines.append(.make(
+                item,
+                profile: item.actorID.flatMap { groups.profileCard(for: $0) },
+                announcement: post,
+                event: item.entityID.flatMap { eventsByID[$0] },
+                weeklyChallenge: item.entityID.map(weeklyIDs.contains) ?? false
+            ))
+        }
+        return lines
+    }
+
     private var clubActivityFeed: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
-            let activity = (groups.activityByGroup[group.id] ?? []).sorted { $0.createdAt > $1.createdAt }
-            if activity.isEmpty {
+        let sections = ATHLTHClubLogSection.make(activityLines(limit: 50))
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            if sections.isEmpty {
                 ContentUnavailableView(ATHLTHLocalization.choose(english: "No club activity yet", norwegian: "Ingen klubbaktivitet ennå"), systemImage: "clock")
                     .padding(.vertical, 12)
-            } else {
-                Text(ATHLTHLocalization.choose(english: "Club activity", norwegian: "Klubbaktivitet"))
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                ForEach(activity.prefix(20)) { item in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(ATHLTHClubActivityPresentation.localizedHeadline(item.headline)).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        if let detail = item.detail, !detail.isEmpty {
-                            Text(detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            ForEach(sections) { section in
+                ATHLTHClubKicker(text: section.title)
+                    .padding(.leading, 6)
+                    .padding(.top, 4)
+                ForEach(section.runs) { run in
+                    if let result = run.result {
+                        ATHLTHClubResultCard(
+                            matchID: result.item.entityID ?? result.item.id,
+                            fallbackTitle: result.item.headline,
+                            theme: currentGroup.clubTheme
+                        )
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(run.lines) { line in
+                                timelineEntry(line, time: section.time(line.item.createdAt),
+                                              isLast: line.id == run.lines.last?.id)
+                            }
                         }
-                        Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .padding(16)
+                        .athlthPlanCard(radius: 24)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14).athlthPlanCard()
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func timelineEntry(_ line: ATHLTHClubActivityLine, time: String, isLast: Bool) -> some View {
+        let post = line.item.kind == "announcement"
+            ? groups.announcements(in: group.id).first(where: { $0.id == line.item.entityID })
+            : nil
+        let canCheer = post == nil && line.item.actorID != session.profile.userID
+        let cheers = hub.cheers[line.item.id] ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            ATHLTHClubTimelineRow(
+                line: line, time: time, theme: currentGroup.clubTheme,
+                showsConnector: !isLast && post == nil,
+                cheerCount: cheers.count,
+                cheered: cheers.contains(session.profile.userID),
+                onCheer: canCheer ? {
+                    Task {
+                        await hub.toggleCheer(activityID: line.item.id, groupID: group.id,
+                                              userID: session.profile.userID)
+                    }
+                } : nil
+            )
+            if let post {
+                postDisclosure(post)
+                    .padding(.leading, 52)
+                    .padding(.bottom, isLast ? 0 : 10)
+            }
+        }
+    }
+
+    /// Posts keep their likes and comments, opened in place.
+    @ViewBuilder
+    private func postDisclosure(_ post: CommunityGroupAnnouncementRecord) -> some View {
+        let open = openFeedPosts.contains(post.id)
+        let likes = groups.announcementLikeCount(post.id, in: group.id)
+        let comments = groups.announcementComments(for: post.id, in: group.id).count
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    if open { openFeedPosts.remove(post.id) } else { openFeedPosts.insert(post.id) }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Label("\(likes)", systemImage: "heart")
+                    Label("\(comments)", systemImage: "bubble.left")
+                    Text(open
+                         ? ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")
+                         : ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .frame(minHeight: 36)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if open {
+                referenceGroupPostCard(post, isPinned: post.pinnedAt != nil)
+            }
+        }
+    }
+
+    private var clubFeedCard: some View {
+        let pinned = groups.pinnedAnnouncement(in: group.id)
+        let lines = Array(activityLines(limit: 8)
+            .filter { !($0.item.kind == "announcement" && $0.item.entityID == pinned?.id) }
+            .prefix(4))
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Latest from the club", norwegian: "Siste fra klubben"))
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                Button { selectTab(.activities) } label: {
+                    ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alt"))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            if let pinned {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(ATHLTHLocalization.choose(english: "Pinned", norwegian: "Festet"), systemImage: "pin.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(clubForest)
+                    referenceGroupPostCard(pinned, isPinned: true)
+                }
+            }
+            if lines.isEmpty && pinned == nil {
+                Text(ATHLTHLocalization.choose(
+                    english: "Posts, new members and sessions appear here.",
+                    norwegian: "Innlegg, nye medlemmer og økter dukker opp her."))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            VStack(spacing: 0) {
+                ForEach(lines) { line in
+                    timelineEntry(line, time: ATHLTHClubLogSection.relative(line.item.createdAt),
+                                  isLast: line.id == lines.last?.id)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 24)
     }
 
     private var clubMatches: some View {
@@ -5870,7 +5951,7 @@ struct CommunityGroupDetailView: View {
         LazyVStack(alignment: .leading, spacing: 14) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(CommunityClubActivitySection.allCases) { section in
+                    ForEach([CommunityClubActivitySection.log, .calendar, .events, .challenges]) { section in
                         Button { activitySection = section } label: {
                             Label(section.title, systemImage: section.symbol)
                                 .font(.caption.weight(.semibold))
@@ -5958,10 +6039,6 @@ struct CommunityGroupDetailView: View {
 
     private var clubInformation: some View {
         let members = groups.members(in: group.id)
-        let leaders = members.sorted {
-            let ranks = ["owner": 0, "admin": 1, "contributor": 2, "member": 3]
-            return (ranks[$0.role] ?? 4, $0.joinedAt) < (ranks[$1.role] ?? 4, $1.joinedAt)
-        }
         return VStack(alignment: .leading, spacing: 15) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"))
@@ -5997,48 +6074,35 @@ struct CommunityGroupDetailView: View {
             .foregroundStyle(ATHLTHPlanDesign.ink)
             .padding(15).athlthPlanCard()
 
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Text(ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"))
-                        .font(.system(.title2, design: .serif).weight(.semibold))
-                    Spacer()
-                    NavigationLink {
-                        CommunityGroupMembersView(group: currentGroup)
-                    } label: {
-                        ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(clubForest)
-                            .frame(minHeight: 44)
-                    }.buttonStyle(.plain)
-                }
-                VStack(spacing: 0) {
-                    ForEach(Array(leaders.prefix(5)), id: \.userID) { member in
-                        HStack(spacing: 10) {
-                            if let profile = groups.profileCard(for: member.userID) {
-                                CommunityGroupProfileAvatar(profile: profile, size: 38)
-                                Text(profile.resolvedName).font(.subheadline.weight(.medium))
-                            } else {
-                                Image(systemName: "person.crop.circle.fill").font(.system(size: 32))
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                Text(member.userID == session.profile.userID ? session.profile.displayName :
-                                    ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem"))
-                                    .font(.subheadline.weight(.medium))
-                            }
-                            Spacer(minLength: 4)
-                            Text(clubRoleTitle(member.role))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }.padding(.vertical, 8)
-                        if member.userID != leaders.prefix(5).last?.userID { Divider() }
-                    }
-                    if groups.canManage(currentGroup) {
-                        Button { showingHubInvite = true } label: {
-                            clubResourceRow("person.badge.plus", title: ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"), subtitle: nil)
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 14).padding(.vertical, 4).athlthPlanCard()
-            }
             VStack(spacing: 0) {
+                NavigationLink {
+                    CommunityGroupMembersView(group: currentGroup, managementMode: groups.canManage(currentGroup))
+                } label: {
+                    clubResourceRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"),
+                        subtitle: memberCountText)
+                }.buttonStyle(.plain)
+                Divider()
+                NavigationLink { ATHLTHClubLibraryView(group: currentGroup) } label: {
+                    clubResourceRow("books.vertical", title: ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"),
+                        subtitle: ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
+                }.buttonStyle(.plain)
+                Divider()
+                NavigationLink {
+                    ScrollView {
+                        clubMatches
+                            .padding(14)
+                            .frame(maxWidth: 760)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .background(ATHLTHPremiumCanvas())
+                    .navigationTitle(ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                } label: {
+                    clubResourceRow("shield.lefthalf.filled", title: ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"),
+                        subtitle: ATHLTHLocalization.choose(english: "Fixtures, tournaments and statistics", norwegian: "Oppgjør, turneringer og statistikk"))
+                }.buttonStyle(.plain)
+                Divider()
                 NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
                     clubResourceRow("clipboard", title: ATHLTHLocalization.choose(english: "Coaches and captains", norwegian: "Trenere og kapteiner"),
                         subtitle: ATHLTHLocalization.choose(english: "Roles and assignments", norwegian: "Roller og ansvarsområder"))
@@ -6071,35 +6135,12 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var groupAreaPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(CommunityGroupsTab.visibleTabs) { tab in
-                    Button { selectTab(tab) } label: {
-                        HStack(spacing: 5) {
-                            Text(tab.displayTitle)
-                            if tab == .chat && groups.unreadClubGroupIDs.contains(group.id) {
-                                Circle()
-                                    .fill(tabIndicator == tab ? Color.white : clubEmerald)
-                                    .frame(width: 6, height: 6)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                            .font(.subheadline.weight(tabIndicator == tab ? .semibold : .medium))
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .foregroundStyle(tabIndicator == tab ? Color.white : ATHLTHPlanDesign.ink)
-                            .background(tabIndicator == tab ? clubForest : ATHLTHPlanDesign.surface,
-                                        in: Capsule())
-                    }.buttonStyle(.plain)
-                    .accessibilityAddTraits(tabIndicator == tab ? .isSelected : [])
-                    .accessibilityValue(tab == .chat && groups.unreadClubGroupIDs.contains(group.id)
-                        ? ATHLTHLocalization.choose(english: "Unread messages", norwegian: "Uleste meldinger") : "")
-                }
-            }.padding(.horizontal, 2)
-        }
-        .defaultScrollAnchor(.leading)
+    private var clubTabs: some View {
+        ATHLTHClubTabBar(
+            selected: tabIndicator,
+            unreadChat: groups.unreadClubGroupIDs.contains(group.id),
+            onSelect: selectTab
+        )
     }
 
     private var membershipAccessCard: some View {
@@ -6198,226 +6239,107 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private func groupHeader(
-        topInset: CGFloat,
-        availableWidth: CGFloat
-    ) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            if isMember && selectedTab == .chat {
-                Image(ATHLTHConversationArtwork.sharedHeader)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
-                    .athlthBoundedFill()
-                    .accessibilityHidden(true)
-            } else {
-                groupHeroBackground
-            }
-
-            ATHLTHClubHeroShade()
-            LinearGradient(colors: [.clear, .clear, clubForest.opacity(0.62)],
-                           startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            VStack {
-                HStack(spacing: 10) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        headerCircleButton(
-                            icon: "chevron.left"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        ATHLTHLocalization.choose(
-                            english: "Back",
-                            norwegian: "Tilbake"
-                        )
-                    )
-
-                    Spacer()
-
-                    if isMember || groups.canManage(currentGroup) {
-                        Menu {
-                            if currentGroup.visibility == "public" {
-                                Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
-                                       systemImage: "qrcode") { showingShareClub = true }
-                            }
-                            if groups.canManage(currentGroup) {
-                                Button(ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"),
-                                       systemImage: "person.badge.plus") { showingHubInvite = true }
-                                Button(ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"),
-                                       systemImage: "gearshape") { showingGroupSettings = true }
-                            }
-                            if groups.canCreateGroupContent(currentGroup) {
-                                Button(ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"),
-                                       systemImage: "calendar.badge.plus") { showingCreateEvent = true }
-                                Button(ATHLTHLocalization.choose(english: "Create challenge", norwegian: "Opprett utfordring"),
-                                       systemImage: "flag.checkered") { showingCreateChallenge = true }
-                            }
-                            Button(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"),
-                                   systemImage: "bell") { showingNotificationSettings = true }
-                            if !groups.isOwner(of: currentGroup) {
-                                Button(ATHLTHLocalization.choose(english: "Report club", norwegian: "Rapporter klubben"),
-                                       systemImage: "flag") {
-                                    reportTarget = .init(groupID: group.id, kind: .club, contentID: group.id)
-                                }
-                            }
-                            Divider()
-                            Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
-                                   systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                                clubExit = .init(club: currentGroup, mode: .leave)
-                            }
-                            if groups.isOwner(of: currentGroup) {
-                                Button(ATHLTHLocalization.choose(english: "Delete club", norwegian: "Slett klubben"),
-                                       systemImage: "trash", role: .destructive) {
-                                    clubExit = .init(club: currentGroup, mode: .delete)
-                                }
-                            }
-                        } label: { headerCircleButton(icon: "ellipsis") }
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
-                    } else if currentGroup.visibility == "public" {
-                        Menu {
-                            Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
-                                   systemImage: "qrcode") { showingShareClub = true }
-                            Button(ATHLTHLocalization.choose(english: "Report club", norwegian: "Rapporter klubben"),
-                                   systemImage: "flag") {
-                                reportTarget = .init(groupID: group.id, kind: .club, contentID: group.id)
-                            }
-                        } label: { headerCircleButton(icon: "ellipsis") }
-                        .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(
-                    .top,
-                    max(topInset + 8, 18)
-                )
-
-                Spacer()
-            }
-
-            ATHLTHClubHeroIdentity(
-                name: currentGroup.name,
-                summary: currentGroup.summary,
-                chips: detailHeroChips
-            ) {
-                detailGroupImage
-            }
-            // Constrain the identity row to the physical viewport. Without an
-            // explicit width, long Club copy/chips can give the HStack a wider
-            // ideal size inside ScrollView, which centers the row and pushes
-            // the Club profile image partly off the left edge.
-            .frame(
-                width: max(
-                    availableWidth - 36,
-                    0
-                ),
-                alignment: .leading
-            )
-            .padding(.horizontal, 18)
-            .padding(.bottom, 18)
+    private func clubHeader(topInset: CGFloat, availableWidth: CGFloat) -> some View {
+        let showsMembers = isMember && selectedTab == .overview
+        let height: CGFloat = isMember && selectedTab == .chat ? 150 : showsMembers ? 276 : 190
+        return ATHLTHClubHeaderView(
+            club: currentGroup,
+            height: height,
+            topInset: topInset,
+            width: availableWidth,
+            showsMembers: showsMembers,
+            onBack: { dismiss() }
+        ) {
+            clubActionsMenu
+        } members: {
+            clubHeaderMembers
         }
-        // A ScrollView proposes an unbounded horizontal ideal size to some
-        // descendants. Pin the hero to the physical viewport so the identity
-        // row (including the Club profile image) cannot be centered in an
-        // oversized header and disappear beyond the left/right edge.
-        .frame(
-            width: max(availableWidth, 0),
-            height: (selectedTab == .chat || selectedTab == .members ? 150 : 205) + max(topInset, 0)
-        )
-        .clipShape(
-            UnevenRoundedRectangle(
-                topLeadingRadius: 0,
-                bottomLeadingRadius: 28,
-                bottomTrailingRadius: 28,
-                topTrailingRadius: 0,
-                style: .continuous
-            )
-        )
-        .shadow(
-            color:
-                clubForest
-                    .opacity(0.10),
-            radius: 18,
-            y: 7
-        )
-    }
-
-    private func headerCircleButton(
-        icon: String
-    ) -> some View {
-        Image(systemName: icon)
-            .font(
-                .system(
-                    size: 15,
-                    weight: .semibold
-                )
-            )
-            .foregroundStyle(.white)
-            .frame(width: 40, height: 40)
-            .background(
-                Color.black.opacity(0.28),
-                in: Circle()
-            )
-            .overlay {
-                Circle()
-                    .stroke(
-                        Color.white.opacity(0.28),
-                        lineWidth: 0.8
-                    )
-            }
-    }
-
-    private var detailHeroChips: [ATHLTHClubHeroChip] {
-        var chips = [ATHLTHClubHeroChip.visibility(isPrivate: currentGroup.visibility == "private")]
-        if groups.membersByGroup[group.id] != nil {
-            chips.append(.init(title: memberCountText, icon: "person.2.fill"))
-        }
-        if !currentGroup.locationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            chips.append(.init(title: currentGroup.locationName, icon: "location.fill"))
-        }
-        return chips
+        .shadow(color: clubForest.opacity(0.10), radius: 18, y: 7)
     }
 
     @ViewBuilder
-    private var groupHeroBackground: some View {
-        if let value =
-                currentGroup.headerImageURL {
-            ATHLTHArtworkImage(
-                reference: value,
-                fallbackAssetName:
-                    "CommunityHero",
-                maxPixelSize: 1200
-            )
-            .athlthBoundedFill()
-            .frame(
-                maxWidth: .infinity,
-                maxHeight: .infinity
-            )
-            .clipped()
-        } else {
-            groupHeroFallback
+    private var clubActionsMenu: some View {
+        if isMember || groups.canManage(currentGroup) {
+            Menu {
+                if currentGroup.visibility == "public" {
+                    Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
+                           systemImage: "qrcode") { showingShareClub = true }
+                }
+                if groups.canManage(currentGroup) {
+                    Button(ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"),
+                           systemImage: "person.badge.plus") { showingHubInvite = true }
+                    Button(ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"),
+                           systemImage: "gearshape") { showingGroupSettings = true }
+                }
+                if groups.canCreateGroupContent(currentGroup) {
+                    Button(ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"),
+                           systemImage: "calendar.badge.plus") { showingCreateEvent = true }
+                    Button(ATHLTHLocalization.choose(english: "Create challenge", norwegian: "Opprett utfordring"),
+                           systemImage: "flag.checkered") { showingCreateChallenge = true }
+                }
+                Button(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"),
+                       systemImage: "bell") { showingNotificationSettings = true }
+                if !groups.isOwner(of: currentGroup) {
+                    Button(ATHLTHLocalization.choose(english: "Report club", norwegian: "Rapporter klubben"),
+                           systemImage: "flag") {
+                        reportTarget = .init(groupID: group.id, kind: .club, contentID: group.id)
+                    }
+                }
+                Divider()
+                Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
+                       systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    clubExit = .init(club: currentGroup, mode: .leave)
+                }
+                if groups.isOwner(of: currentGroup) {
+                    Button(ATHLTHLocalization.choose(english: "Delete club", norwegian: "Slett klubben"),
+                           systemImage: "trash", role: .destructive) {
+                        clubExit = .init(club: currentGroup, mode: .delete)
+                    }
+                }
+            } label: { ATHLTHClubHeaderCircle(symbol: "ellipsis") }
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
+        } else if currentGroup.visibility == "public" {
+            Menu {
+                Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
+                       systemImage: "qrcode") { showingShareClub = true }
+                Button(ATHLTHLocalization.choose(english: "Report club", norwegian: "Rapporter klubben"),
+                       systemImage: "flag") {
+                    reportTarget = .init(groupID: group.id, kind: .club, contentID: group.id)
+                }
+            } label: { ATHLTHClubHeaderCircle(symbol: "ellipsis") }
+            .accessibilityLabel(ATHLTHLocalization.choose(english: "Club actions", norwegian: "Klubbhandlinger"))
         }
     }
 
-    private var groupHeroFallback: some View { ATHLTHClubHeroFallback(colors: [clubForest, clubEmerald]) }
-
-    private var detailGroupImage: some View {
-        ATHLTHClubHeroAvatar {
-            if let value = currentGroup.imageURL, let url = URL(string: value) {
-                ATHLTHStorageImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        ATHLTHClubHeroAvatarFallback()
+    private var clubHeaderMembers: some View {
+        let profiles = groups.members(in: group.id).compactMap { groups.profileCard(for: $0.userID) }
+        return HStack(spacing: 10) {
+            NavigationLink {
+                CommunityGroupMembersView(group: currentGroup, managementMode: groups.canManage(currentGroup))
+            } label: {
+                HStack(spacing: 10) {
+                    ATHLTHClubAvatarStack(profiles: profiles, size: 34, ring: currentGroup.clubTheme.forest)
+                    if groups.membersByGroup[group.id] != nil {
+                        Text(memberCountText)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
                     }
                 }
-            } else {
-                ATHLTHClubHeroAvatarFallback()
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 4)
+            if groups.canManage(currentGroup) {
+                Button { showingHubInvite = true } label: {
+                    Label(ATHLTHLocalization.choose(english: "Invite", norwegian: "Inviter"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(currentGroup.clubTheme.forest)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 40)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -6439,218 +6361,107 @@ struct CommunityGroupDetailView: View {
     }
 
     private var overview: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
+        LazyVStack(alignment: .leading, spacing: 14) {
             ATHLTHClubOwnershipCard(club: currentGroup)
-            if nextGroupEvent != nil || referenceSecondaryChallenge != nil {
-                referenceComingUpSection
-            }
-            clubPlanningRow
-            clubMembersStrip
+            clubAdminTiles
 
-            if let challenge = featuredClubChallenge {
-                referenceClubChallengeCard(challenge)
-            } else if groups.canPublishUpdates(currentGroup) && !dismissedEmptyWeeklyChallenge {
-                referenceEmptyChallengeCard
-            }
-
-            if groups.canPublishUpdates(currentGroup) {
-                referenceClubComposer
-            }
-            if !groups.announcements(in: group.id).isEmpty {
-                referenceClubPostsSection
-            }
-
-            clubResources
-
-            if groups.isMember(of: currentGroup) || groups.isOwner(of: currentGroup) {
-                let entries = groups.leaderboard(in: group.id)
-                if !entries.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(ATHLTHLocalization.choose(english: "Club training · last 7 days", norwegian: "Klubbtrening · siste 7 dager"))
-                            .font(.headline)
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(entries.reduce(0) { $0 + max(0, $1.workoutCount) }.formatted()).font(.title2.bold())
-                                Text(ATHLTHLocalization.choose(english: "Verified workouts", norwegian: "Verifiserte økter")).font(.caption)
-                            }
-                            Spacer()
-                            VStack(alignment: .leading) {
-                                Text(entries.filter { $0.workoutCount > 0 }.count.formatted()).font(.title2.bold())
-                                Text(ATHLTHLocalization.choose(english: "Members with workouts", norwegian: "Medlemmer med økter")).font(.caption)
-                            }
+            // Wait for the first load so cards don't pop in one by one.
+            if contentLoaded || groups.membersByGroup[group.id] != nil {
+                nextSessionCard
+                ATHLTHClubRankingCard(
+                    theme: currentGroup.clubTheme,
+                    rows: rankingRows,
+                    isViewer: { $0 == session.profile.userID }
+                )
+                if let challenge = featuredClubChallenge ?? nextGroupChallenge {
+                    ATHLTHClubChallengeProgressCard(
+                        group: currentGroup,
+                        challenge: challenge,
+                        progress: groups.challengeProgress(challenge)
+                    )
+                } else if groups.canPublishUpdates(currentGroup) && !dismissedEmptyWeeklyChallenge {
+                    referenceEmptyChallengeCard
+                }
+                clubFeedCard
+                if groups.canPublishUpdates(currentGroup) {
+                    referenceClubComposer
+                }
+                ATHLTHClubRecordsCard(
+                    hub: hub,
+                    theme: currentGroup.clubTheme,
+                    name: memberName,
+                    onSharing: { share in
+                        Task {
+                            _ = await hub.setRecordSharing(share, groupID: group.id,
+                                                           userID: session.profile.userID)
                         }
                     }
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .padding(14).athlthPlanCard()
-                }
-            }
-
-            let latest = (groups.activityByGroup[group.id] ?? []).sorted { $0.createdAt > $1.createdAt }.prefix(2)
-            if !latest.isEmpty {
-                VStack(alignment: .leading, spacing: 9) {
-                    referenceClubSectionHeader(
-                        icon: "bolt", title: ATHLTHLocalization.choose(english: "Club activity", norwegian: "Klubbaktivitet"),
-                        subtitle: ATHLTHLocalization.choose(english: "Latest from the community", norwegian: "Siste fra fellesskapet"),
-                        actionTitle: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"),
-                        action: { selectTab(.activities) })
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(latest)) { item in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(ATHLTHClubActivityPresentation.localizedHeadline(item.headline)).font(.subheadline.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.ink)
-                                Text(item.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                            if item.id != latest.last?.id { Divider() }
-                        }
-                    }.padding(14).athlthPlanCard()
-                }
-            }
-
-            if !groups.leaderboard(in: group.id).isEmpty {
-                clubLeaderboardCard
+                )
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 260)
             }
         }
         .task(id: group.id) { await groups.loadOwnerOffer(group.id) }
     }
 
     @ViewBuilder
-    private var clubMembersStrip: some View {
-        let members = groups.members(in: group.id)
-        if !members.isEmpty {
-            let profiles = members.compactMap { groups.profileCard(for: $0.userID) }
-            HStack(spacing: 12) {
-                NavigationLink {
-                    CommunityGroupMembersView(group: currentGroup)
-                } label: {
-                    HStack(spacing: 12) {
-                        HStack(spacing: -10) {
-                            ForEach(Array(profiles.prefix(5)), id: \.userID) { profile in
-                                CommunityGroupProfileAvatar(profile: profile, size: 34)
-                                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"))
-                                .font(.system(.headline, design: .serif))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(memberCountText)
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        Spacer(minLength: 4)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if groups.canManage(currentGroup) {
-                    Button { showingHubInvite = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "Invite", norwegian: "Inviter"), systemImage: "person.badge.plus")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 13)
-                            .frame(minHeight: 36)
-                            .background(clubForest, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(14)
-            .athlthPlanCard()
+    private var clubAdminTiles: some View {
+        let canPlanSession = groups.canCreateGroupContent(currentGroup)
+        let canManage = groups.canManage(currentGroup)
+        // Matches are between public clubs only.
+        let canChallenge = canManage && currentGroup.visibility == "public"
+        if canPlanSession || canManage {
+            ATHLTHClubAdminTiles(
+                theme: currentGroup.clubTheme,
+                onSession: canPlanSession ? { showingCreateEvent = true } : nil,
+                onCompetition: canManage ? { showingCreateCompetition = true } : nil,
+                onChallengeClub: canChallenge ? { showingClubMatch = true } : nil
+            )
         }
     }
 
     @ViewBuilder
-    private var clubPlanningRow: some View {
-        let canPlanSession = groups.canCreateGroupContent(currentGroup)
-        let canPlanCompetition = groups.canManage(currentGroup)
-        if canPlanSession || canPlanCompetition {
-            HStack(spacing: 10) {
-                if canPlanSession {
-                    clubPlanningButton(
-                        ATHLTHLocalization.choose(english: "Plan group session", norwegian: "Planlegg fellesøkt"),
-                        symbol: "calendar.badge.plus"
-                    ) { showingCreateEvent = true }
-                }
-                if canPlanCompetition {
-                    clubPlanningButton(
-                        ATHLTHLocalization.choose(english: "Plan club competition", norwegian: "Planlegg felleskonkurranse"),
-                        symbol: "trophy"
-                    ) { showingCreateCompetition = true }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .fullScreenCover(isPresented: $showingCreateCompetition) {
-                ATHLTHTournamentCreator(
-                    preset: .league, fixedClubID: currentGroup.id,
-                    singleEventMode: true,
-                    onPublished: { _ in }
-                ) { draft in
-                    var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
-                    all.removeAll { $0.id == draft.id }
-                    all.insert(draft, at: 0)
-                    ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
-                }
-            }
+    private var nextSessionCard: some View {
+        if let event = nextGroupEvent {
+            let going = (groups.eventRSVPsByGroup[group.id] ?? [])
+                .filter { $0.eventID == event.id && $0.status == "going" }
+            let isGoing = groups.eventRSVP(eventID: event.id)?.status == "going"
+            ATHLTHClubNextSessionCard(
+                group: currentGroup,
+                event: event,
+                start: event.nextOccurrenceStart() ?? event.startsAt,
+                going: going.compactMap { groups.profileCard(for: $0.userID) },
+                goingCount: going.count,
+                isGoing: isGoing,
+                saving: attendanceSaving,
+                onToggle: { toggleAttendance(event.id, isGoing: isGoing) }
+            )
         }
     }
 
-    private func clubPlanningButton(_ title: String, symbol: String,
-                                    action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(clubForest)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(clubMint, in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15)
-                .strokeBorder(clubEmerald.opacity(0.28), lineWidth: 0.8))
-            .contentShape(Rectangle())
+    private func toggleAttendance(_ eventID: UUID, isGoing: Bool) {
+        attendanceSaving = true
+        Task {
+            await hub.setAttendance(eventID: eventID, going: !isGoing)
+            await groups.loadGroupContent(group.id)
+            attendanceSaving = false
         }
-        .buttonStyle(.plain)
     }
 
-    private var clubResources: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(ATHLTHLocalization.choose(english: "Your club", norwegian: "Din klubb"))
-                .font(.system(.title2, design: .serif).weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-            VStack(spacing: 0) {
-                NavigationLink { ATHLTHClubLibraryView(group: currentGroup) } label: {
-                    clubResourceRow("books.vertical", title: ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"),
-                        subtitle: ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
-                }.buttonStyle(.plain)
-                Divider()
-                NavigationLink {
-                    ScrollView {
-                        clubMatches
-                            .padding(14)
-                            .frame(maxWidth: 760)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .background(ATHLTHPremiumCanvas())
-                    .navigationTitle(ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar(.visible, for: .navigationBar)
-                } label: {
-                    clubResourceRow("shield.lefthalf.filled", title: ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"),
-                        subtitle: ATHLTHLocalization.choose(english: "Fixtures, tournaments and statistics", norwegian: "Oppgjør, turneringer og statistikk"))
-                }.buttonStyle(.plain)
-                Divider()
-                NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
-                    clubResourceRow("clipboard", title: ATHLTHLocalization.choose(english: "Coaches", norwegian: "Trenere"),
-                        subtitle: ATHLTHLocalization.choose(english: "Coaching roles and assignments", norwegian: "Trenerroller og ansvarsområder"))
-                }.buttonStyle(.plain)
-            }.padding(.horizontal, 14).padding(.vertical, 4).athlthPlanCard()
-        }
+    private var rankingRows: [ATHLTHClubRankingCard.Row] {
+        groups.leaderboard(in: group.id)
+            .filter { $0.workoutCount > 0 }
+            .sorted { ($0.workoutCount, $0.score) > ($1.workoutCount, $1.score) }
+            .map {
+                .init(id: $0.userID, name: memberName($0.userID),
+                      profile: groups.profileCard(for: $0.userID), count: $0.workoutCount)
+            }
+    }
+
+    private func memberName(_ userID: UUID) -> String {
+        groups.profileCard(for: userID)?.resolvedName
+            ?? ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem")
     }
 
     private func clubResourceRow(_ symbol: String, title: String, subtitle: String?) -> some View {
@@ -6672,15 +6483,19 @@ struct CommunityGroupDetailView: View {
 
     private var referenceClubComposer: some View {
         HStack(alignment: .bottom, spacing: 10) {
+            if let me = groups.profileCard(for: session.profile.userID) {
+                CommunityGroupProfileAvatar(profile: me, size: 44)
+            }
             TextField(
-                ATHLTHLocalization.choose(english: "Write a club post…", norwegian: "Skriv et klubbinnlegg…"),
+                ATHLTHLocalization.choose(english: "Write something to the club…", norwegian: "Skriv noe til klubben…"),
                 text: $updateDraft, axis: .vertical
             )
             .focused($updateComposerFocused)
             .lineLimit(1...4)
             .font(.subheadline)
-            .padding(12)
-            .background(clubMint, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(clubMint, in: .rect(cornerRadius: 22))
             if postingUpdate || !updateDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button { postReferenceClubUpdate() } label: {
                     Group {
@@ -6688,14 +6503,16 @@ struct CommunityGroupDetailView: View {
                         else { Image(systemName: "arrow.up").font(.headline) }
                     }
                     .foregroundStyle(.white)
-                    .frame(width: 46, height: 46)
+                    .frame(width: 44, height: 44)
                     .background(clubForest, in: Circle())
                 }.buttonStyle(.plain)
                 .disabled(updateDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                           updateDraft.count > 1200 || postingUpdate)
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Publish post", norwegian: "Publiser innlegg"))
             }
-        }.padding(12).athlthPlanCard()
+        }
+        .padding(12)
+        .athlthPlanCard(radius: 24)
     }
 
     private func postReferenceClubUpdate() {
@@ -6776,814 +6593,6 @@ struct CommunityGroupDetailView: View {
         .padding(.trailing, 8)
         .padding(.vertical, 12)
         .athlthPlanCard()
-    }
-
-    private func referenceClubChallengeCard(
-        _ challenge:
-            CommunityGroupChallengeRecord
-    ) -> some View {
-        NavigationLink {
-            CommunityGroupChallengeDetailView(
-                group: currentGroup,
-                challenge: challenge
-            )
-        } label: {
-            ZStack(alignment: .bottomLeading) {
-                referenceChallengeArtwork(
-                    challenge
-                )
-
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0.04),
-                        Color.black.opacity(0.20),
-                        Color.black.opacity(0.72)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                LinearGradient(
-                    colors: [
-                        clubForest
-                            .opacity(0.58),
-                        Color.clear
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 6
-                ) {
-                    HStack {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "CLUB CHALLENGE",
-                                norwegian:
-                                    "UKENS CHALLENGE"
-                            ),
-                            systemImage:
-                                "trophy.fill"
-                        )
-                        .font(
-                            .system(
-                                size: 10,
-                                weight: .bold
-                            )
-                        ).minimumScaleFactor(0.8)
-                        .tracking(0.7)
-                        .foregroundStyle(
-                            .white.opacity(0.94)
-                        )
-                        .padding(
-                            .horizontal,
-                            10
-                        )
-                        .frame(height: 26)
-                        .background(
-                            Color.black
-                                .opacity(0.22),
-                            in: Capsule()
-                        )
-                        .overlay {
-                            Capsule()
-                                .stroke(
-                                    Color.white
-                                        .opacity(
-                                            0.22
-                                        ),
-                                    lineWidth:
-                                        0.7
-                                )
-                        }
-
-                        Spacer()
-
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english: "Join",
-                                norwegian: "Bli med"
-                            )
-                        )
-                        .font(
-                            .caption.weight(
-                                .bold
-                            )
-                        )
-                        .foregroundStyle(
-                            clubForest
-                        )
-                        .padding(
-                            .horizontal,
-                            13
-                        )
-                        .frame(height: 34)
-                        .background(
-                            .white,
-                            in: Capsule()
-                        )
-                    }
-
-                    Spacer(minLength: 0)
-
-                    Text(challenge.title)
-                        .font(
-                            .system(
-                                size: 21,
-                                weight: .bold
-                            )
-                        )
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-
-                    if !challenge.summary
-                        .isEmpty {
-                        Text(
-                            challenge.summary
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            .white.opacity(0.88)
-                        )
-                        .lineLimit(2)
-                    }
-
-                    HStack(spacing: 7) {
-                        Label(
-                            comingUpChallengeDetail(
-                                challenge
-                            ),
-                            systemImage:
-                                "clock"
-                        )
-                        .font(.caption2)
-                        .foregroundStyle(
-                            .white.opacity(0.86)
-                        )
-                        .lineLimit(1)
-
-                        Spacer()
-
-                        let contributors =
-                            Set(
-                                groups
-                                    .challengeWorkouts
-                                    .filter {
-                                        $0.challengeID ==
-                                            challenge.id
-                                    }
-                                    .map(\.userID)
-                            )
-                            .count
-
-                        if contributors > 0 {
-                            Label(
-                                "\(contributors)",
-                                systemImage:
-                                    "person.2.fill"
-                            )
-                            .font(
-                                .caption2
-                                    .weight(
-                                        .semibold
-                                    )
-                            )
-                            .foregroundStyle(
-                                .white
-                            )
-                        }
-                    }
-                }
-                .padding(14)
-            }
-            .frame(height: 156)
-            .frame(maxWidth: .infinity)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: 21,
-                    style: .continuous
-                )
-            )
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: 21,
-                    style: .continuous
-                )
-                .stroke(
-                    Color.white
-                        .opacity(0.16),
-                    lineWidth: 0.8
-                )
-            }
-            .shadow(
-                color:
-                    clubForest
-                        .opacity(0.12),
-                radius: 13,
-                y: 6
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func referenceChallengeArtwork(
-        _ challenge:
-            CommunityGroupChallengeRecord
-    ) -> some View {
-        if let reference =
-                challenge.imageURL,
-           !reference
-                .trimmingCharacters(
-                    in:
-                        .whitespacesAndNewlines
-                )
-                .isEmpty {
-            ATHLTHArtworkImage(
-                reference: reference,
-                fallbackAssetName:
-                    "CommunityHero"
-            )
-            .athlthBoundedFill()
-        } else {
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        clubForest,
-                        clubLeaf
-                            .opacity(0.82),
-                        clubEmerald
-                            .opacity(0.72)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                Image(
-                    systemName:
-                        "trophy.fill"
-                )
-                .font(
-                    .system(
-                        size: 66,
-                        weight: .semibold
-                    )
-                )
-                .foregroundStyle(
-                    .white.opacity(0.16)
-                )
-                .offset(
-                    x: 104,
-                    y: -18
-                )
-            }
-        }
-    }
-
-    private var referenceComingUpSection:
-        some View {
-        VStack(spacing: 10) {
-            referenceClubSectionHeader(
-                icon: "calendar",
-                title:
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "Coming up",
-                            norwegian:
-                                "Kommende"
-                        ),
-                subtitle:
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "The next event or challenge in the Club",
-                            norwegian:
-                                "Neste fellesøkt eller utfordring i klubben"
-                        ),
-                actionTitle:
-                    ATHLTHLocalization
-                        .choose(
-                            english: "See all",
-                            norwegian: "Se alle"
-                        ),
-                action: {
-                    selectTab(.events)
-                }
-            )
-
-            if let event =
-                nextGroupEvent {
-                NavigationLink {
-                    CommunityGroupEventDetailView(
-                        group: currentGroup,
-                        event: event
-                    )
-                } label: {
-                    referenceComingEventCard(
-                        event
-                    )
-                }
-                .buttonStyle(.plain)
-            } else if let challenge =
-                        referenceSecondaryChallenge {
-                NavigationLink {
-                    CommunityGroupChallengeDetailView(
-                        group: currentGroup,
-                        challenge: challenge
-                    )
-                } label: {
-                    referenceUpcomingChallengeRow(
-                        challenge
-                    )
-                }
-                .buttonStyle(.plain)
-            } else {
-                HStack(spacing: 10) {
-                    Image(
-                        systemName:
-                            "calendar.badge.plus"
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "No upcoming events or challenges yet.",
-                            norwegian:
-                                "Ingen kommende arrangementer eller utfordringer ennå."
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-
-                    Spacer()
-                }
-                .padding(.vertical, 8)
-            }
-        }
-        .padding(13)
-        .background(
-            ATHLTHPlanDesign.surface,
-            in:
-                RoundedRectangle(
-                    cornerRadius: 21,
-                    style: .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 21,
-                style: .continuous
-            )
-            .stroke(
-                Color.black.opacity(0.04),
-                lineWidth: 0.7
-            )
-        }
-    }
-
-    private var referenceSecondaryChallenge:
-        CommunityGroupChallengeRecord? {
-        guard let challenge =
-            nextGroupChallenge
-        else {
-            return nil
-        }
-
-        if challenge.id ==
-            featuredClubChallenge?.id {
-            return nil
-        }
-
-        return challenge
-    }
-
-    private func referenceComingEventCard(
-        _ event:
-            CommunityGroupEventRecord
-    ) -> some View {
-        let displayStart =
-            event.nextOccurrenceStart() ??
-            event.startsAt
-
-        return HStack(spacing: 10) {
-            referenceEventArtwork(event)
-                .frame(
-                    width: 118,
-                    height: 72
-                )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: 13,
-                        style: .continuous
-                    )
-                )
-
-            VStack(
-                alignment: .leading,
-                spacing: 4
-            ) {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "EVENT",
-                        norwegian: "EVENT"
-                    )
-                )
-                .font(
-                    .system(
-                        size: 10,
-                        weight: .bold
-                    )
-                ).minimumScaleFactor(0.8)
-                .foregroundStyle(
-                    clubForest
-                )
-                .padding(
-                    .horizontal,
-                    8
-                )
-                .padding(.vertical, 3)
-                .background(
-                    clubMint,
-                    in: Capsule()
-                )
-
-                Text(event.title)
-                    .font(
-                        .subheadline
-                            .weight(
-                                .bold
-                            )
-                    )
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                    .lineLimit(1)
-
-                Label(
-                    displayStart.formatted(
-                        date: .abbreviated,
-                        time: .shortened
-                    ),
-                    systemImage:
-                        "calendar"
-                )
-                .font(.caption2)
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .mutedText
-                )
-
-                if !event.meetingName
-                    .isEmpty {
-                    Label(
-                        event.meetingName,
-                        systemImage:
-                            "location.fill"
-                    )
-                    .font(.caption2)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                    .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 4)
-
-            Image(
-                systemName:
-                    "chevron.right"
-            )
-            .font(.caption.bold())
-            .foregroundStyle(
-                clubForest
-            )
-            .frame(
-                width: 34,
-                height: 34
-            )
-            .background(
-                clubMint,
-                in: Circle()
-            )
-        }
-        .padding(8)
-        .background(
-            Color.white.opacity(0.86),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 16,
-                    style: .continuous
-                )
-        )
-    }
-
-    @ViewBuilder
-    private func referenceEventArtwork(
-        _ event:
-            CommunityGroupEventRecord
-    ) -> some View {
-        ATHLTHArtworkImage(
-            reference:
-                event.imageURL,
-            fallbackAssetName:
-                "CommunityHero"
-        )
-        .athlthBoundedFill()
-    }
-
-    private func referenceUpcomingChallengeRow(
-        _ challenge:
-            CommunityGroupChallengeRecord
-    ) -> some View {
-        HStack(spacing: 11) {
-            Image(
-                systemName:
-                    "trophy.fill"
-            )
-            .font(.title3)
-            .foregroundStyle(clubLeaf)
-            .frame(
-                width: 46,
-                height: 46
-            )
-            .background(
-                clubLeaf
-                    .opacity(0.10),
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 13,
-                        style: .continuous
-                    )
-            )
-
-            VStack(
-                alignment: .leading,
-                spacing: 3
-            ) {
-                Text(challenge.title)
-                    .font(
-                        .subheadline
-                            .weight(
-                                .semibold
-                            )
-                    )
-                    .lineLimit(1)
-
-                Text(
-                    comingUpChallengeDetail(
-                        challenge
-                    )
-                )
-                .font(.caption)
-                .foregroundStyle(
-                    ATHLTHTheme.mutedText
-                )
-                .lineLimit(1)
-            }
-
-            Spacer()
-
-            Image(
-                systemName:
-                    "chevron.right"
-            )
-            .font(.caption.bold())
-            .foregroundStyle(
-                .tertiary
-            )
-        }
-        .padding(.vertical, 6)
-    }
-
-    private var referenceClubPostsSection:
-        some View {
-        let pinned =
-            groups.pinnedAnnouncement(
-                in: group.id
-            )
-
-        let remaining =
-            groups.announcements(
-                in: group.id
-            )
-            .filter {
-                $0.id != pinned?.id
-            }
-
-        let ordered = remaining
-        let visiblePosts = showAllClubPosts ? ordered : Array(ordered.prefix(2))
-
-        return VStack(spacing: 9) {
-            if let pinned {
-                HStack {
-                    Label(ATHLTHLocalization.choose(english: "Pinned post", norwegian: "Festet innlegg"), systemImage: "pin.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(clubForest)
-                    Spacer()
-                }
-                referenceGroupPostCard(pinned, isPinned: true)
-                if !visiblePosts.isEmpty { Divider() }
-            }
-            if !visiblePosts.isEmpty || pinned == nil {
-            referenceClubSectionHeader(
-                icon:
-                    "rectangle.and.pencil.and.ellipsis",
-                title:
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "Recent posts",
-                            norwegian:
-                                "Nylige innlegg"
-                        ),
-                subtitle:
-                    ATHLTHLocalization.choose(
-                        english:
-                            "See what is happening in \(currentGroup.name)",
-                        norwegian:
-                            "Se hva som skjer i \(currentGroup.name)"
-                    ),
-                actionTitle:
-                    ordered.count > 2
-                        ? (
-                            showAllClubPosts
-                                ? ATHLTHLocalization.choose(
-                                    english:
-                                        "Show less",
-                                    norwegian:
-                                        "Vis færre"
-                                )
-                                : ATHLTHLocalization.choose(
-                                    english:
-                                        "See all",
-                                    norwegian:
-                                        "Se alle"
-                                )
-                        )
-                        : nil,
-                action: {
-                    withAnimation(
-                        .easeInOut(
-                            duration: 0.18
-                        )
-                    ) {
-                        showAllClubPosts.toggle()
-                    }
-                }
-            )
-
-            if visiblePosts.isEmpty {
-                HStack(spacing: 10) {
-                    Image(
-                        systemName:
-                            "text.bubble"
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "No Club posts yet.",
-                            norwegian:
-                                "Ingen klubbinnlegg ennå."
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-
-                    Spacer()
-                }
-                .padding(.vertical, 8)
-            } else {
-                ForEach(visiblePosts) {
-                    update in
-                    referenceGroupPostCard(
-                        update,
-                        isPinned:
-                            update.id ==
-                            pinned?.id
-                    )
-                }
-            }
-            }
-        }
-        .padding(13)
-        .background(
-            ATHLTHPlanDesign.surface,
-            in:
-                RoundedRectangle(
-                    cornerRadius: 21,
-                    style: .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 21,
-                style: .continuous
-            )
-            .stroke(
-                Color.black.opacity(0.04),
-                lineWidth: 0.7
-            )
-        }
-    }
-
-    private func referenceClubSectionHeader(
-        icon: String,
-        title: String,
-        subtitle: String,
-        actionTitle: String?,
-        action: @escaping () -> Void
-    ) -> some View {
-        HStack(
-            alignment: .center,
-            spacing: 10
-        ) {
-            Image(systemName: icon)
-                .font(
-                    .system(
-                        size: 14,
-                        weight: .semibold
-                    )
-                )
-                .foregroundStyle(
-                    clubForest
-                )
-                .frame(
-                    width: 36,
-                    height: 36
-                )
-                .background(
-                    clubMint,
-                    in:
-                        RoundedRectangle(
-                            cornerRadius: 11,
-                            style: .continuous
-                        )
-                )
-
-            VStack(
-                alignment: .leading,
-                spacing: 1
-            ) {
-                Text(title)
-                    .font(
-                        .headline.weight(
-                            .bold
-                        )
-                    )
-
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 4)
-
-            if let actionTitle {
-                Button(action: action) {
-                    HStack(spacing: 4) {
-                        Text(actionTitle)
-                        Image(
-                            systemName:
-                                "chevron.right"
-                        )
-                    }
-                    .font(
-                        .caption.weight(
-                            .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 
     private func referenceGroupPostCard(
@@ -8381,220 +7390,6 @@ struct CommunityGroupDetailView: View {
     }
 
 
-    private var clubLeaderboardCard: some View {
-        let entries = groups.leaderboard(
-            in: group.id
-        )
-
-        return ATHLTHUnifiedCard {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english: "Training activity · 7 days",
-                            norwegian: "Treningsaktivitet · 7 dager"
-                        )
-                    )
-                    .font(.title3.weight(.bold))
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Last 7 days · training, participation and Club activity.",
-                            norwegian:
-                                "Trening, deltakelse og klubbaktivitet – ikke konkurransepoeng."
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-            }
-
-            if entries.isEmpty {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Leaderboard activity will appear as members train and take part in the Club.",
-                        norwegian:
-                            "Aktiviteten vises når medlemmer trener og deltar i klubben."
-                    )
-                )
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.top, 12)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(
-                        Array(
-                            entries
-                                .prefix(5)
-                                .enumerated()
-                        ),
-                        id: \.element.id
-                    ) { index, entry in
-                        HStack(spacing: 11) {
-                            Text("\(index + 1)")
-                                .font(
-                                    .caption
-                                        .weight(.bold)
-                                )
-                                .frame(
-                                    width: 30,
-                                    height: 30
-                                )
-                                .background(
-                                    index < 3
-                                        ? clubEmerald
-                                            .opacity(0.14)
-                                        : Color.secondary
-                                            .opacity(0.08),
-                                    in: Circle()
-                                )
-
-                            VStack(
-                                alignment: .leading,
-                                spacing: 3
-                            ) {
-                                HStack(spacing: 6) {
-                                    Text(
-                                        leaderboardDisplayName(
-                                            for: entry.userID
-                                        )
-                                    )
-                                    .font(
-                                        .subheadline
-                                            .weight(.semibold)
-                                    )
-
-                                    if entry.userID ==
-                                        session.profile.userID {
-                                        Text("You")
-                                            .font(
-                                                .caption2
-                                                    .weight(.bold)
-                                            )
-                                            .foregroundStyle(
-                                                clubForest
-                                            )
-                                    }
-                                }
-
-                                Text(
-                                    leaderboardActivitySummary(
-                                        entry
-                                    )
-                                )
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                            }
-
-                            Spacer(minLength: 8)
-
-                            Text(
-                                ATHLTHLocalization.format(
-                            english: "%d pts",
-                            norwegian: "%d poeng",
-                            entry.score
-                        )
-                            )
-                            .font(
-                                .subheadline
-                                    .weight(.bold)
-                            )
-                            .foregroundStyle(
-                                clubForest
-                            )
-                        }
-                        .padding(.vertical, 9)
-
-                        if entry.id !=
-                            entries.prefix(5).last?.id {
-                            Divider()
-                                .padding(.leading, 41)
-                        }
-                    }
-                }
-                .padding(.top, 8)
-            }
-
-            Text(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Scoring: workouts, events and challenges +5. Chat and likes +1, capped at 5 per day each.",
-                    norwegian:
-                        "Poeng: økter, arrangementer og utfordringer +5. Chat og likes +1, maks 5 per dag hver."
-                )
-            )
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-            .padding(.top, 10)
-        }
-    }
-
-    private func leaderboardDisplayName(
-        for userID: UUID
-    ) -> String {
-        guard let profile = groups.profileCard(
-            for: userID
-        ) else {
-            return ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem")
-        }
-
-        return profile.usernameLabel.isEmpty
-            ? profile.resolvedName
-            : profile.usernameLabel
-    }
-
-    private func leaderboardActivitySummary(
-        _ entry: CommunityGroupEngagementLeaderboardEntry
-    ) -> String {
-        var parts: [String] = []
-
-        if entry.workoutCount > 0 {
-            parts.append(
-                "\(entry.workoutCount) workout" +
-                (entry.workoutCount == 1 ? "" : "s")
-            )
-        }
-
-        if entry.messageCount > 0 {
-            parts.append(
-                "\(entry.messageCount) chat"
-            )
-        }
-
-        if entry.likesGiven > 0 {
-            parts.append(
-                "\(entry.likesGiven) like" +
-                (entry.likesGiven == 1 ? "" : "s")
-            )
-        }
-
-        if entry.eventsJoined > 0 {
-            parts.append(
-                "\(entry.eventsJoined) event" +
-                (entry.eventsJoined == 1 ? "" : "s")
-            )
-        }
-
-        if entry.challengesJoined > 0 {
-            parts.append(
-                "\(entry.challengesJoined) challenge" +
-                (entry.challengesJoined == 1
-                    ? ""
-                    : "s")
-            )
-        }
-
-        return parts.isEmpty
-            ? ATHLTHLocalization.choose(english: "No activity yet", norwegian: "Ingen aktivitet ennå")
-            : parts.joined(separator: " · ")
-    }
-
-
     private var nextGroupEvent: CommunityGroupEventRecord? {
         let now = Date()
 
@@ -8640,46 +7435,6 @@ struct CommunityGroupDetailView: View {
                 return lhs.startsAt < rhs.startsAt
             }
             .first
-    }
-
-
-    private func comingUpChallengeDetail(
-        _ challenge: CommunityGroupChallengeRecord
-    ) -> String {
-        let timing =
-            challenge.startsAt <= Date()
-                ? ATHLTHLocalization.choose(english: "Active now · ends ", norwegian: "Aktiv nå · slutter ") +
-                    challenge.endsAt.formatted(
-                        date: .abbreviated,
-                        time: .omitted
-                    )
-                : ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ") +
-                    challenge.startsAt.formatted(
-                        date: .abbreviated,
-                        time: .shortened
-                    )
-
-        guard challenge.targetValue > 0 else {
-            return timing
-        }
-
-        let progress = groups.challengeProgress(
-            challenge
-        )
-        let fraction = min(
-            max(
-                progress / challenge.targetValue,
-                0
-            ),
-            1
-        )
-
-        return timing +
-            " · " +
-            String(
-                format: ATHLTHLocalization.choose(english: "%.0f%% complete", norwegian: "%.0f %% fullført"),
-                fraction * 100
-            )
     }
 
 
@@ -10394,1839 +9149,28 @@ struct CommunityGroupDetailView: View {
     }
 }
 
-/// Two clearly separated Club management areas. This sheet is only
-/// reachable by owners/admins, while server-side membership policies
-/// remain authoritative for changes to roles and membership.
+/// Club settings for owners and admins. Members are managed from the club page;
+/// server-side membership policies remain authoritative.
 private struct CommunityGroupManagementView: View {
     @EnvironmentObject private var groups: CommunityGroupStore
     let group: CommunityGroupRecord
 
-    @State private var section: Section = .club
-
-    private enum Section: String, CaseIterable {
-        case club
-        case members
-
-        var title: String {
-            switch self {
-            case .club:
-                return ATHLTHLocalization.choose(
-                    english: "Club", norwegian: "Klubb"
-                )
-            case .members:
-                return ATHLTHLocalization.choose(
-                    english: "Members", norwegian: "Medlemmer"
-                )
-            }
-        }
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            if groups.canManage(groups.group(for: group.id) ?? group) {
-                Picker(
-                    ATHLTHLocalization.choose(
-                        english: "Manage", norwegian: "Administrer"
-                    ),
-                    selection: $section
-                ) {
-                    ForEach(Section.allCases, id: \.self) { item in
-                        Text(item.title).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-
-                if section == .club {
-                    CommunityGroupSettingsView(group: group)
-                } else {
-                    NavigationStack {
-                        CommunityGroupMembersView(
-                            group: group,
-                            managementMode: true
-                        )
-                    }
-                }
-            } else {
-                ContentUnavailableView(
-                    ATHLTHLocalization.choose(
-                        english: "Admin access required",
-                        norwegian: "Krever administratorrettigheter"
-                    ),
-                    systemImage: "lock.shield"
-                )
-            }
-        }
-        .background(ATHLTHTheme.canvasTop)
-    }
-}
-
-struct CommunityGroupSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var groups: CommunityGroupStore
-
-    let group: CommunityGroupRecord
-
-    @State private var name: String
-    @State private var summary: String
-    @State private var locationName: String
-    @State private var visibility: String
-    @State private var joinMode: String
-    @State private var membersCanCreateContent: Bool
-    @State private var selectedPhoto: PhotosPickerItem?
-    @State private var selectedImageData: Data?
-    @State private var cropRequest:
-        CommunityImageCropRequest?
-    @State private var saveError: String?
-    @State private var selectedHeaderPhoto: PhotosPickerItem?
-    @State private var selectedHeaderImageData: Data?
-    @State private var selectedHeaderArtwork:
-        ATHLTHStandardArtwork?
-    @State private var selectedFeaturedChallengeID: UUID?
-    @State private var selectedThemeKey: String
-    @State private var saving = false
-    @State private var clubExit: ATHLTHClubExit.Request?
-
-    init(group: CommunityGroupRecord) {
-        self.group = group
-        _name = State(initialValue: group.name)
-        _summary = State(initialValue: group.summary)
-        _locationName = State(
-            initialValue: group.locationName
-        )
-        _visibility = State(initialValue: group.visibility)
-        _joinMode = State(initialValue: group.joinMode)
-        _membersCanCreateContent = State(
-            initialValue: group.membersCanCreateContent
-        )
-        _selectedHeaderArtwork = State(
-            initialValue:
-                ATHLTHStandardArtwork(
-                    reference:
-                        group.headerImageURL
-                )
-        )
-        _selectedFeaturedChallengeID = State(
-            initialValue: group.featuredChallengeID
-        )
-        _selectedThemeKey = State(
-            initialValue:
-                group.clubTheme.rawValue
-        )
-    }
-
-    private var currentGroup: CommunityGroupRecord {
-        groups.group(for: group.id) ?? group
-    }
-
-    private var selectedClubTheme:
-        CommunityClubTheme {
-        CommunityClubTheme(
-            rawValue: selectedThemeKey
-        ) ?? .emerald
-    }
-
-    private var clubForest: Color {
-        selectedClubTheme.forest
-    }
-
-    private var clubEmerald: Color {
-        selectedClubTheme.emerald
-    }
-
-    private var clubMint: Color {
-        selectedClubTheme.mint
-    }
-
-    private var clubSage: Color {
-        selectedClubTheme.sage
-    }
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                ATHLTHPremiumCanvas(
-                    accent:
-                        clubEmerald.opacity(
-                            0.14
-                        )
-                )
-                .ignoresSafeArea()
-
-                ScrollView {
-                    VStack(
-                        alignment: .leading,
-                        spacing: 14
-                    ) {
-                        compactMediaCard
-                        clubThemeCard
-                        clubIdentityCard
-                        clubSetupCard
-                        permissionsCard
-
-                        if groups.isOwner(
-                            of: currentGroup
-                        ) {
-                            dangerCard
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
-                    .frame(maxWidth: 760)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.hidden)
-            }
-            .navigationTitle(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Club Settings",
-                    norwegian:
-                        "Klubbinnstillinger"
-                )
-            )
-            .navigationBarTitleDisplayMode(
-                .inline
-            )
-            .toolbar {
-                ToolbarItem(
-                    placement:
-                        .cancellationAction
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Cancel",
-                            norwegian:
-                                "Avbryt"
-                        )
-                    ) {
-                        dismiss()
-                    }
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                }
-
-                ToolbarItem(
-                    placement:
-                        .confirmationAction
-                ) {
-                    Button {
-                        Task {
-                            await saveChanges()
-                        }
-                    } label: {
-                        Text(
-                            saving
-                                ? ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "Saving…",
-                                        norwegian:
-                                            "Lagrer…"
-                                    )
-                                : ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "Save",
-                                        norwegian:
-                                            "Lagre"
-                                    )
-                        )
-                        .font(
-                            .subheadline
-                                .weight(
-                                    .semibold
-                                )
-                        )
-                        .foregroundStyle(
-                            .white
-                        )
-                        .padding(
-                            .horizontal,
-                            17
-                        )
-                        .frame(height: 38)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    clubForest,
-                                    clubEmerald
-                                ],
-                                startPoint:
-                                    .leading,
-                                endPoint:
-                                    .trailing
-                            ),
-                            in: Capsule()
-                        )
-                        .opacity(
-                            canSave
-                                ? 1
-                                : 0.35
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSave)
-                }
-            }
-            .onChange(
-                of: visibility
-            ) { _, value in
-                if value == "private" &&
-                    joinMode == "open" {
-                    joinMode =
-                        "invite_only"
-                }
-            }
-            .onChange(
-                of: selectedPhoto
-            ) { _, item in
-                guard let item else {
-                    return
-                }
-
-                Task {
-                    do {
-                        guard let data =
-                                try await item
-                                    .loadTransferable(
-                                        type:
-                                            Data.self
-                                    )
-                        else {
-                            saveError =
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "ATHLTH could not prepare that Club image. Try another photo.",
-                                    norwegian:
-                                        "ATHLTH klarte ikke å klargjøre klubbildet. Prøv et annet bilde."
-                                )
-                            selectedPhoto = nil
-                            return
-                        }
-
-                        guard let prepared =
-                                await CommunityImageProcessor
-                                    .prepareJPEG(
-                                        data,
-                                        maxPixelSize:
-                                            2_400,
-                                        quality: 0.92
-                                    ),
-                              let image =
-                                UIImage(
-                                    data:
-                                        prepared
-                                )
-                        else {
-                            saveError =
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "ATHLTH could not prepare that Club image. Try another photo.",
-                                    norwegian:
-                                        "ATHLTH klarte ikke å klargjøre klubbildet. Prøv et annet bilde."
-                                )
-                            selectedPhoto = nil
-                            return
-                        }
-
-                        selectedPhoto = nil
-                        cropRequest =
-                            CommunityImageCropRequest(
-                                image: image,
-                                target:
-                                    .clubImage
-                            )
-                    } catch {
-                        selectedPhoto = nil
-                        saveError =
-                            error.localizedDescription
-                    }
-                }
-            }
-            .onChange(
-                of: selectedHeaderPhoto
-            ) { _, item in
-                guard let item else {
-                    return
-                }
-
-                Task {
-                    do {
-                        guard let data =
-                                try await item
-                                    .loadTransferable(
-                                        type:
-                                            Data.self
-                                    )
-                        else {
-                            saveError =
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "ATHLTH could not prepare that header image. Try another photo.",
-                                    norwegian:
-                                        "ATHLTH klarte ikke å klargjøre headerbildet. Prøv et annet bilde."
-                                )
-                            selectedHeaderPhoto =
-                                nil
-                            return
-                        }
-
-                        guard let prepared =
-                                await CommunityImageProcessor
-                                    .prepareJPEG(
-                                        data,
-                                        maxPixelSize:
-                                            2_400,
-                                        quality: 0.92
-                                    ),
-                              let image =
-                                UIImage(
-                                    data:
-                                        prepared
-                                )
-                        else {
-                            saveError =
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "ATHLTH could not prepare that header image. Try another photo.",
-                                    norwegian:
-                                        "ATHLTH klarte ikke å klargjøre headerbildet. Prøv et annet bilde."
-                                )
-                            selectedHeaderPhoto =
-                                nil
-                            return
-                        }
-
-                        selectedHeaderPhoto = nil
-                        cropRequest =
-                            CommunityImageCropRequest(
-                                image: image,
-                                target:
-                                    .wideCover
-                            )
-                    } catch {
-                        selectedHeaderPhoto = nil
-                        saveError =
-                            error.localizedDescription
-                    }
-                }
-            }
-            .fullScreenCover(
-                item: $cropRequest
-            ) { request in
-                CommunityImageCropEditor(
-                    request: request
-                ) { croppedData in
-                    switch request.target {
-                    case .clubImage:
-                        selectedImageData =
-                            croppedData
-                    case .wideCover:
-                        selectedHeaderImageData =
-                            croppedData
-                        selectedHeaderArtwork =
-                            nil
-                    }
-                }
-            }
-            .alert(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Could not save Club image",
-                    norwegian:
-                        "Kunne ikke lagre klubbildet"
-                ),
-                isPresented: Binding(
-                    get: {
-                        saveError != nil
-                    },
-                    set: {
-                        if !$0 {
-                            saveError = nil
-                        }
-                    }
-                )
-            ) {
-                Button(
-                    "OK",
-                    role: .cancel
-                ) {}
-            } message: {
-                Text(saveError ?? "")
-            }
-            .athlthClubExitSheet($clubExit)
-        }
-        .athlthClosesWhenClubExits(group.id)
-    }
-
-    private var canSave: Bool {
-        name.trimmingCharacters(
-            in:
-                .whitespacesAndNewlines
-        ).count >= 2 &&
-        !saving
-    }
-
-    private var compactMediaCard:
-        some View {
-        VStack(
-            alignment: .leading,
-            spacing: 10
-        ) {
-            sectionTitle(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Club identity",
-                    norwegian:
-                        "Klubbidentitet"
-                ),
-                systemImage:
-                    "photo.on.rectangle.angled"
-            )
-
-            groupHeaderImagePreview
-                .frame(height: 112)
-
-            HStack(spacing: 8) {
-                PhotosPicker(
-                    selection:
-                        $selectedHeaderPhoto,
-                    matching: .images
-                ) {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english:
-                                selectedHeaderImageData == nil
-                                    ? "Upload your own image"
-                                    : "Change uploaded image",
-                            norwegian:
-                                selectedHeaderImageData == nil
-                                    ? "Last opp eget bilde"
-                                    : "Bytt eget bilde"
-                        ),
-                        systemImage:
-                            "square.and.arrow.up"
-                    )
-                    .font(
-                        .subheadline
-                            .weight(
-                                .semibold
-                            )
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
-                    .frame(
-                        maxWidth: .infinity,
-                        minHeight: 42
-                    )
-                    .background(
-                        clubMint,
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 14,
-                                style:
-                                    .continuous
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Menu {
-                    if let selectedHeaderImageData,
-                       let image =
-                        UIImage(
-                            data:
-                                selectedHeaderImageData
-                        ) {
-                        Button {
-                            cropRequest =
-                                CommunityImageCropRequest(
-                                    image: image,
-                                    target:
-                                        .wideCover
-                                )
-                        } label: {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Adjust header",
-                                    norwegian:
-                                        "Juster header"
-                                ),
-                                systemImage:
-                                    "crop"
-                            )
-                        }
-                    }
-
-                    if selectedHeaderImageData != nil ||
-                        (
-                            selectedHeaderArtwork !=
-                                nil &&
-                            currentGroup
-                                .headerImageURL !=
-                                selectedHeaderArtwork?
-                                    .reference
-                        ) {
-                        Button(
-                            role: .destructive
-                        ) {
-                            selectedHeaderImageData =
-                                nil
-                            selectedHeaderPhoto = nil
-                            selectedHeaderArtwork =
-                                ATHLTHStandardArtwork(
-                                    reference:
-                                        currentGroup
-                                            .headerImageURL
-                                )
-                        } label: {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Reset header changes",
-                                    norwegian:
-                                        "Tilbakestill header"
-                                ),
-                                systemImage:
-                                    "arrow.counterclockwise"
-                            )
-                        }
-                    } else if currentGroup
-                        .headerImageURL != nil {
-                        Button(
-                            role: .destructive
-                        ) {
-                            Task {
-                                saving = true
-                                let removed =
-                                    await groups
-                                        .removeGroupHeaderImage(
-                                            currentGroup
-                                        )
-                                if removed {
-                                    selectedHeaderArtwork =
-                                        nil
-                                    selectedHeaderImageData =
-                                        nil
-                                } else {
-                                    saveError =
-                                        groups
-                                            .errorMessage
-                                }
-                                saving = false
-                            }
-                        } label: {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Remove header",
-                                    norwegian:
-                                        "Fjern header"
-                                ),
-                                systemImage:
-                                    "trash"
-                            )
-                        }
-                    }
-                } label: {
-                    Image(
-                        systemName:
-                            "ellipsis"
-                    )
-                    .font(
-                        .system(
-                            size: 14,
-                            weight:
-                                .semibold
-                        )
-                    )
-                    .foregroundStyle(
-                        clubForest
-                    )
-                    .frame(
-                        width: 42,
-                        height: 42
-                    )
-                    .background(
-                        clubMint,
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 14,
-                                style:
-                                    .continuous
-                            )
-                    )
-                }
-                .disabled(saving)
-            }
-
-            Text(
-                "ATHLTH images"
-            )
-            .font(
-                .caption
-                    .weight(
-                        .semibold
-                    )
-            )
-            .foregroundStyle(
-                clubForest
-            )
-            .padding(.top, 2)
-
-            ATHLTHStandardArtworkPicker(
-                selection:
-                    Binding(
-                        get: {
-                            selectedHeaderArtwork
-                        },
-                        set: {
-                            artwork in
-
-                            selectedHeaderArtwork =
-                                artwork
-                            if artwork != nil {
-                                selectedHeaderPhoto =
-                                    nil
-                                selectedHeaderImageData =
-                                    nil
-                            }
-                        }
-                    )
-            )
-        }
-        .padding(14)
-        .background(
-            Color.white
-                .opacity(0.95),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style:
-                        .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                clubSage.opacity(
-                    0.46
-                ),
-                lineWidth: 0.8
-            )
-        }
-        .shadow(
-            color:
-                clubForest.opacity(
-                    0.05
-                ),
-            radius: 12,
-            y: 5
-        )
-    }
-
-    private var clubThemeCard:
-        some View {
-        VStack(
-            alignment: .leading,
-            spacing: 11
-        ) {
-            sectionTitle(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Club colors",
-                    norwegian:
-                        "Klubbfarger"
-                ),
-                systemImage:
-                    "paintpalette.fill"
-            )
-
-            Text(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Choose the color identity used across the Club.",
-                    norwegian:
-                        "Velg fargeprofilen som brukes i hele klubben."
-                )
-            )
-            .font(.caption)
-            .foregroundStyle(
-                ATHLTHTheme.mutedText
-            )
-
-            ScrollView(
-                .horizontal,
-                showsIndicators: false
-            ) {
-                HStack(spacing: 10) {
-                    ForEach(
-                        CommunityClubTheme
-                            .allCases
-                    ) { theme in
-                        Button {
-                            withAnimation(
-                                .easeOut(
-                                    duration: 0.14
-                                )
-                            ) {
-                                selectedThemeKey =
-                                    theme.rawValue
-                            }
-                        } label: {
-                            VStack(spacing: 7) {
-                                ZStack {
-                                    Circle()
-                                        .fill(
-                                            theme.gradient
-                                        )
-                                        .frame(
-                                            width: 46,
-                                            height: 46
-                                        )
-
-                                    if selectedThemeKey ==
-                                        theme.rawValue {
-                                        Image(
-                                            systemName:
-                                                "checkmark"
-                                        )
-                                        .font(
-                                            .caption
-                                                .bold()
-                                        )
-                                        .foregroundStyle(
-                                            .white
-                                        )
-                                        .frame(
-                                            width: 23,
-                                            height: 23
-                                        )
-                                        .background(
-                                            Color.black
-                                                .opacity(
-                                                    0.26
-                                                ),
-                                            in: Circle()
-                                        )
-                                    }
-                                }
-
-                                Text(theme.title)
-                                    .font(
-                                        .caption2
-                                            .weight(
-                                                selectedThemeKey ==
-                                                    theme.rawValue
-                                                    ? .bold
-                                                    : .medium
-                                            )
-                                    )
-                                    .foregroundStyle(
-                                        ATHLTHTheme
-                                            .primaryText
-                                    )
-                                    .lineLimit(1)
-                            }
-                            .frame(width: 68)
-                            .padding(
-                                .vertical,
-                                7
-                            )
-                            .background(
-                                selectedThemeKey ==
-                                    theme.rawValue
-                                    ? theme.mint
-                                        .opacity(
-                                            0.82
-                                        )
-                                    : Color.clear,
-                                in:
-                                    RoundedRectangle(
-                                        cornerRadius:
-                                            15,
-                                        style:
-                                            .continuous
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-        .padding(14)
-        .background(
-            Color.white.opacity(0.95),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style: .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                clubSage.opacity(0.42),
-                lineWidth: 0.8
-            )
-        }
-    }
-
-    private var clubIdentityCard:
-        some View {
-        VStack(
-            alignment: .leading,
-            spacing: 0
-        ) {
-            HStack(
-                alignment: .center,
-                spacing: 12
-            ) {
-                sectionTitle(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Club details",
-                        norwegian:
-                            "Klubbdetaljer"
-                    ),
-                    systemImage:
-                        "pencil.line"
-                )
-
-                Spacer()
-
-                PhotosPicker(
-                    selection:
-                        $selectedPhoto,
-                    matching: .images
-                ) {
-                    ZStack(
-                        alignment:
-                            .bottomTrailing
-                    ) {
-                        groupImagePreview
-                            .frame(
-                                width: 58,
-                                height: 58
-                            )
-                            .clipShape(
-                                Circle()
-                            )
-                            .overlay {
-                                Circle()
-                                    .stroke(
-                                        Color.white,
-                                        lineWidth: 2
-                                    )
-                            }
-                            .shadow(
-                                color:
-                                    Color.black
-                                        .opacity(
-                                            0.10
-                                        ),
-                                radius: 7,
-                                y: 3
-                            )
-
-                        Image(
-                            systemName:
-                                "camera.fill"
-                        )
-                        .font(
-                            .system(
-                                size: 10,
-                                weight:
-                                    .bold
-                            )
-                        )
-                        .foregroundStyle(
-                            .white
-                        )
-                        .frame(
-                            width: 22,
-                            height: 22
-                        )
-                        .background(
-                            clubEmerald,
-                            in: Circle()
-                        )
-                        .overlay {
-                            Circle()
-                                .stroke(
-                                    Color.white,
-                                    lineWidth: 2
-                                )
-                        }
-                        .offset(
-                            x: 2,
-                            y: 2
-                        )
-                    }
-                    .contentShape(
-                        Circle()
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Change Club image",
-                        norwegian:
-                            "Endre klubbilde"
-                    )
-                )
-            }
-            .padding(
-                .bottom,
-                8
-            )
-
-            compactTextFieldRow(
-                title:
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "Name",
-                            norwegian:
-                                "Navn"
-                        ),
-                text: $name,
-                icon:
-                    "textformat"
-            )
-
-            Divider()
-                .opacity(0.55)
-
-            compactTextFieldRow(
-                title:
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "Location",
-                            norwegian:
-                                "Sted"
-                        ),
-                text:
-                    $locationName,
-                icon:
-                    "location.fill"
-            )
-            .textContentType(
-                .location
-            )
-
-            Divider()
-                .opacity(0.55)
-
-            VStack(
-                alignment: .leading,
-                spacing: 6
-            ) {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Bio",
-                        norwegian:
-                            "Bio"
-                    ),
-                    systemImage:
-                        "quote.bubble.fill"
-                )
-                .font(
-                    .caption
-                        .weight(
-                            .semibold
-                        )
-                )
-                .foregroundStyle(
-                    clubForest
-                )
-
-                TextField(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Describe your Club",
-                        norwegian:
-                            "Beskriv klubben"
-                    ),
-                    text: $summary,
-                    axis: .vertical
-                )
-                .lineLimit(1...3)
-                .font(.subheadline)
-            }
-            .padding(
-                .vertical,
-                11
-            )
-        }
-        .padding(
-            .horizontal,
-            14
-        )
-        .padding(
-            .vertical,
-            10
-        )
-        .background(
-            Color.white
-                .opacity(0.95),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style:
-                        .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                clubSage.opacity(
-                    0.40
-                ),
-                lineWidth: 0.8
-            )
-        }
-    }
-
-    private var clubSetupCard:
-        some View {
-        VStack(
-            alignment: .leading,
-            spacing: 0
-        ) {
-            sectionTitle(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Club setup",
-                    norwegian:
-                        "Klubboppsett"
-                ),
-                systemImage:
-                    "slider.horizontal.3"
-            )
-            .padding(
-                .bottom,
-                8
-            )
-
-            Picker(
-                selection:
-                    $selectedFeaturedChallengeID
-            ) {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "None",
-                        norwegian:
-                            "Ingen"
-                    )
-                )
-                .tag(nil as UUID?)
-
-                ForEach(
-                    availableFeaturedChallenges
-                ) {
-                    challenge in
-
-                    Text(
-                        challenge.title
-                    )
-                    .tag(
-                        challenge.id
-                            as UUID?
-                    )
-                }
-            } label: {
-                compactSettingLabel(
-                    icon:
-                        "trophy.fill",
-                    title:
-                        ATHLTHLocalization
-                            .choose(
-                                english:
-                                    "Featured challenge",
-                                norwegian:
-                                    "Fremhevet challenge"
-                            )
-                )
-            }
-            .pickerStyle(.menu)
-            .tint(
-                ATHLTHTheme
-                    .primaryText
-            )
-            .frame(
-                minHeight: 52
-            )
-
-            Divider()
-                .opacity(0.55)
-
-            Picker(
-                selection:
-                    $joinMode
-            ) {
-                if visibility ==
-                    "public" {
-                    Text(
-                        ATHLTHLocalization
-                            .choose(
-                                english:
-                                    "Open",
-                                norwegian:
-                                    "Åpen"
-                            )
-                    )
-                    .tag("open")
-                }
-
-                Text(
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "Approval required",
-                            norwegian:
-                                "Godkjenning"
-                        )
-                )
-                .tag("approval")
-
-                Text(
-                    ATHLTHLocalization
-                        .choose(
-                            english:
-                                "Invite only",
-                            norwegian:
-                                "Kun invitasjon"
-                        )
-                )
-                .tag(
-                    "invite_only"
-                )
-            } label: {
-                compactSettingLabel(
-                    icon:
-                        "person.2.fill",
-                    title:
-                        ATHLTHLocalization
-                            .choose(
-                                english:
-                                    "Membership",
-                                norwegian:
-                                    "Medlemskap"
-                            )
-                )
-            }
-            .pickerStyle(.menu)
-            .tint(
-                ATHLTHTheme
-                    .primaryText
-            )
-            .frame(
-                minHeight: 52
-            )
-
-            Divider()
-                .opacity(0.55)
-
-            VStack(
-                alignment: .leading,
-                spacing: 8
-            ) {
-                compactSettingLabel(
-                    icon:
-                        "globe",
-                    title:
-                        ATHLTHLocalization
-                            .choose(
-                                english:
-                                    "Visibility",
-                                norwegian:
-                                    "Synlighet"
-                            )
-                )
-
-                Picker(
-                    "",
-                    selection:
-                        $visibility
-                ) {
-                    Text(
-                        ATHLTHLocalization
-                            .choose(
-                                english:
-                                    "Public",
-                                norwegian:
-                                    "Offentlig"
-                            )
-                    )
-                    .tag("public")
-
-                    Text(
-                        ATHLTHLocalization
-                            .choose(
-                                english:
-                                    "Private",
-                                norwegian:
-                                    "Privat"
-                            )
-                    )
-                    .tag("private")
-                }
-                .pickerStyle(
-                    .segmented
-                )
-                .labelsHidden()
-            }
-            .padding(
-                .vertical,
-                10
-            )
-        }
-        .padding(
-            .horizontal,
-            14
-        )
-        .padding(
-            .vertical,
-            10
-        )
-        .background(
-            Color.white
-                .opacity(0.95),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style:
-                        .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                clubSage.opacity(
-                    0.40
-                ),
-                lineWidth: 0.8
-            )
-        }
-    }
-
-    private var permissionsCard:
-        some View {
-        VStack(
-            alignment: .leading,
-            spacing: 0
-        ) {
-            sectionTitle(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Permissions",
-                    norwegian:
-                        "Tillatelser"
-                ),
-                systemImage:
-                    "person.badge.key.fill"
-            )
-            .padding(
-                .bottom,
-                6
-            )
-
-            Toggle(
-                isOn:
-                    $membersCanCreateContent
-            ) {
-                VStack(
-                    alignment: .leading,
-                    spacing: 2
-                ) {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Members can create content",
-                            norwegian:
-                                "Medlemmer kan opprette innhold"
-                        )
-                    )
-                    .font(
-                        .subheadline
-                            .weight(
-                                .semibold
-                            )
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Events and challenges",
-                            norwegian:
-                                "Events og utfordringer"
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(
-                        ATHLTHTheme
-                            .mutedText
-                    )
-                }
-            }
-            .tint(
-                clubEmerald
-            )
-            .padding(
-                .vertical,
-                8
-            )
-        }
-        .padding(
-            .horizontal,
-            14
-        )
-        .padding(
-            .vertical,
-            10
-        )
-        .background(
-            Color.white
-                .opacity(0.95),
-            in:
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style:
-                        .continuous
-                )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            )
-            .stroke(
-                clubSage.opacity(
-                    0.40
-                ),
-                lineWidth: 0.8
-            )
-        }
-    }
-
-    private var dangerCard:
-        some View {
-        Button(
-            role: .destructive
-        ) {
-            clubExit = .init(club: currentGroup, mode: .delete)
-        } label: {
-            HStack(spacing: 10) {
-                Image(
-                    systemName:
-                        "trash"
-                )
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Delete Club",
-                        norwegian:
-                            "Slett klubben"
-                    )
-                )
-                .font(
-                    .subheadline
-                        .weight(
-                            .semibold
-                        )
-                )
-
-                Spacer()
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .background(
-                Color.red
-                    .opacity(0.06),
-                in:
-                    RoundedRectangle(
-                        cornerRadius: 18,
-                        style:
-                            .continuous
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(
-            saving
-        )
-    }
-
-    private func sectionTitle(
-        _ title: String,
-        systemImage: String
-    ) -> some View {
-        HStack(spacing: 8) {
-            Image(
-                systemName:
-                    systemImage
-            )
-            .font(
-                .system(
-                    size: 12,
-                    weight:
-                        .semibold
-                )
-            )
-            .foregroundStyle(
-                clubForest
-            )
-            .frame(
-                width: 28,
-                height: 28
-            )
-            .background(
-                clubMint,
-                in: Circle()
-            )
-
-            Text(title)
-                .font(
-                    .headline
-                        .weight(.bold)
-                )
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .primaryText
-                )
-        }
-    }
-
-    private func compactTextFieldRow(
-        title: String,
-        text: Binding<String>,
-        icon: String
-    ) -> some View {
-        HStack(spacing: 10) {
-            Image(
-                systemName: icon
-            )
-            .font(
-                .system(
-                    size: 12,
-                    weight:
-                        .semibold
-                )
-            )
-            .foregroundStyle(
-                clubForest
-            )
-            .frame(width: 18)
-
-            TextField(
-                title,
-                text: text
-            )
-            .font(.subheadline)
-        }
-        .frame(
-            minHeight: 48
-        )
-    }
-
-    private func compactSettingLabel(
-        icon: String,
-        title: String
-    ) -> some View {
-        HStack(spacing: 10) {
-            Image(
-                systemName: icon
-            )
-            .font(
-                .system(
-                    size: 12,
-                    weight:
-                        .semibold
-                )
-            )
-            .foregroundStyle(
-                clubForest
-            )
-            .frame(width: 18)
-
-            Text(title)
-                .font(
-                    .subheadline
-                        .weight(
-                            .semibold
-                        )
-                )
-                .foregroundStyle(
-                    ATHLTHTheme
-                        .primaryText
-                )
-        }
-    }
-
-    private var availableFeaturedChallenges:
-        [CommunityGroupChallengeRecord] {
-        let now = Date()
-
-        return groups.challenges(in: currentGroup.id)
-            .filter {
-                $0.challengeKind == "weekly" &&
-                $0.status != "draft" &&
-                $0.status != "cancelled" &&
-                $0.endsAt >= now
-            }
-            .sorted { lhs, rhs in
-                let lhsActive =
-                    lhs.startsAt <= now &&
-                    lhs.endsAt >= now
-                let rhsActive =
-                    rhs.startsAt <= now &&
-                    rhs.endsAt >= now
-
-                if lhsActive != rhsActive {
-                    return lhsActive
-                }
-
-                return lhs.startsAt < rhs.startsAt
-            }
-    }
-
-    private func saveChanges() async {
-        saving = true
-
-        var saved = await groups.updateGroup(
-            currentGroup,
-            name: name,
-            locationName: locationName,
-            summary: summary,
-            visibility: visibility,
-            joinMode: joinMode,
-            membersCanCreateContent:
-                membersCanCreateContent,
-            themeKey:
-                selectedThemeKey
-        )
-
-        if saved,
-           let selectedImageData {
-            saved = await groups.uploadGroupImage(
-                currentGroup,
-                jpegData: selectedImageData
-            )
-        }
-
-        if saved,
-           let selectedHeaderImageData {
-            saved = await groups.uploadGroupHeaderImage(
-                currentGroup,
-                jpegData: selectedHeaderImageData
-            )
-        } else if saved,
-                  let selectedHeaderArtwork,
-                  currentGroup.headerImageURL !=
-                    selectedHeaderArtwork.reference {
-            saved = await groups.setGroupHeaderArtwork(
-                currentGroup,
-                artwork:
-                    selectedHeaderArtwork
-            )
-        }
-
-        if saved,
-           selectedFeaturedChallengeID !=
-            currentGroup.featuredChallengeID {
-            saved = await groups.setFeaturedChallenge(
-                selectedFeaturedChallengeID,
-                in: currentGroup
-            )
-        }
-
-        saving = false
-
-        if saved {
-            dismiss()
+        if groups.canManage(groups.group(for: group.id) ?? group) {
+            CommunityGroupSettingsView(group: group)
         } else {
-            saveError =
-                groups.errorMessage ??
+            ContentUnavailableView(
                 ATHLTHLocalization.choose(
-                    english:
-                        "ATHLTH could not save the Club changes.",
-                    norwegian:
-                        "ATHLTH klarte ikke å lagre klubbendringene."
-                )
-        }
-    }
-
-    @ViewBuilder
-    private var groupImagePreview: some View {
-        Group {
-            if let selectedImageData,
-               let image = UIImage(data: selectedImageData) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if let value = currentGroup.imageURL,
-                      let url = URL(string: value) {
-                ATHLTHStorageImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        groupImagePlaceholder
-                    }
-                }
-            } else {
-                groupImagePlaceholder
-            }
-        }
-        .frame(
-            maxWidth: .infinity,
-            maxHeight: .infinity
-        )
-        .clipped()
-        .overlay {
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.66),
-                        ATHLTHTheme.cardWarm.opacity(0.34),
-                        Color.clear
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-
-                RoundedRectangle(
-                    cornerRadius: 22,
-                    style: .continuous
-                )
-                .stroke(
-                    ATHLTHTheme.border,
-                    lineWidth: 1
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var groupHeaderImagePreview: some View {
-        Group {
-            if let selectedHeaderImageData,
-               let image =
-                    UIImage(
-                        data:
-                            selectedHeaderImageData
-                    ) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .athlthBoundedFill()
-            } else if let selectedHeaderArtwork,
-                      let image =
-                        selectedHeaderArtwork
-                            .resolvedUIImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .athlthBoundedFill()
-            } else if currentGroup.headerImageURL != nil {
-                ATHLTHArtworkImage(
-                    reference:
-                        currentGroup
-                            .headerImageURL,
-                    fallbackAssetName:
-                        "CommunityHero"
-                )
-            } else {
-                groupHeaderImagePlaceholder
-            }
-        }
-        .athlthBoundedFill()
-        .frame(
-            maxWidth: .infinity,
-            maxHeight: .infinity
-        )
-        .clipped()
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: 18,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 18,
-                style: .continuous
-            )
-            .stroke(
-                ATHLTHTheme.border,
-                lineWidth: 1
+                    english: "Admin access required",
+                    norwegian: "Krever administratorrettigheter"
+                ),
+                systemImage: "lock.shield"
             )
         }
     }
-
-    private var groupHeaderImagePlaceholder: some View {
-        LinearGradient(
-            colors: [
-                ATHLTHTheme.accentDeep,
-                ATHLTHTheme.accent,
-                ATHLTHTheme.vitality.opacity(0.78)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay {
-            Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.86))
-        }
-    }
-
-    private var groupImagePlaceholder: some View {
-        RoundedRectangle(
-            cornerRadius: 22,
-            style: .continuous
-        )
-        .fill(ATHLTHTheme.accentSoft)
-        .overlay {
-            Image(systemName: "person.3.fill")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(ATHLTHTheme.accentDeep)
-        }
-    }
-
 }
 
-private struct CommunityGroupProfileAvatar: View {
+struct CommunityGroupProfileAvatar: View {
     let profile: SocialProfileCard
     let size: CGFloat
 
@@ -12234,7 +9178,7 @@ private struct CommunityGroupProfileAvatar: View {
         Group {
             if let value = profile.avatarURL,
                let url = URL(string: value) {
-                ATHLTHStorageImage(url: url) { phase in
+                ATHLTHStorageImage(url: url, maxPixelSize: Int(size * 3)) { phase in
                     switch phase {
                     case .success(let image):
                         image

@@ -81,6 +81,29 @@ struct ATHLTHTournamentPushRoute: Identifiable, Equatable {
     }
 }
 
+/// A new club match opens its lobby, where the athlete can sign up.
+struct ATHLTHClubMatchPushRoute: Identifiable, Equatable {
+    let matchID: UUID
+    let recipientID: UUID?
+    var id: UUID { matchID }
+
+    func isForAccount(_ accountID: UUID) -> Bool {
+        recipientID == nil || recipientID == accountID
+    }
+
+    static func resolve(userInfo: [AnyHashable: Any]) -> Self? {
+        guard (userInfo["athlth_entity_type"] as? String)?.lowercased() == "arena_club_match",
+              let raw = userInfo["athlth_entity_id"] as? String,
+              let id = UUID(uuidString: raw)
+        else { return nil }
+        return Self(
+            matchID: id,
+            recipientID: (userInfo["athlth_recipient_id"] as? String)
+                .flatMap(UUID.init(uuidString:))
+        )
+    }
+}
+
 struct ATHLTHSharedWorkoutRoomRoute: Identifiable, Equatable {
     let sourceID: UUID
     let recipientID: UUID
@@ -141,6 +164,7 @@ final class APNsPushManager: ObservableObject {
     @Published private(set) var pendingWorkoutInviteNotification:
         ATHLTHWorkoutInviteNotificationRoute?
     @Published private(set) var pendingSharedWorkoutRoom: ATHLTHSharedWorkoutRoomRoute?
+    @Published private(set) var pendingClubMatch: ATHLTHClubMatchPushRoute?
     @Published private(set) var pendingDailyCheckInAccountID: UUID?
     @Published private(set) var pendingBodyGoalCheckIn:
         ATHLTHBodyGoalNotificationRoute?
@@ -204,6 +228,11 @@ final class APNsPushManager: ObservableObject {
 
         if let room = ATHLTHSharedWorkoutRoomRoute.resolve(userInfo: userInfo) {
             pendingSharedWorkoutRoom = room
+            return
+        }
+
+        if let match = ATHLTHClubMatchPushRoute.resolve(userInfo: userInfo) {
+            pendingClubMatch = match
             return
         }
 
@@ -271,6 +300,8 @@ final class APNsPushManager: ObservableObject {
     }
 
     func clearPendingSharedWorkoutRoom() { pendingSharedWorkoutRoom = nil }
+
+    func clearPendingClubMatch() { pendingClubMatch = nil }
 
     func clearPendingNavigationTarget() {
         pendingNavigationTarget = nil

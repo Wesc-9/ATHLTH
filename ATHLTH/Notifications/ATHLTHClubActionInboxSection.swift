@@ -41,7 +41,7 @@ struct ATHLTHClubActionInboxSection: View {
                     ForEach(rows) { row in
                         if let round = row.round {
                             NavigationLink {
-                                ATHLTHClubRosterView(proposal: round)
+                                ATHLTHClubMatchLobbyView(proposal: round)
                             } label: { actionRow(row) }
                                 .buttonStyle(.plain)
                         } else if let event = row.event, let club = row.club {

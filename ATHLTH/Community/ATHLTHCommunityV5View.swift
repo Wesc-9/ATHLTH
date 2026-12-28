@@ -1450,6 +1450,7 @@ struct ATHLTHClubsHubView: View {
     @State private var distances: [UUID: Double] = [:]
     @State private var locating = false
     @State private var locationNotice: String?
+    @State private var matchRevision = 0
 
     private var preferenceKey: String { "athlth.clubs.hub." + session.profile.userID.uuidString }
 
@@ -1551,7 +1552,10 @@ struct ATHLTHClubsHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if !showsNavigationBack || !adminRequests.isEmpty { hubActions }
-                personalPage
+                VStack(alignment: .leading, spacing: 0) {
+                    ATHLTHClubMatchSpotlight(clubIDs: memberships.map(\.id), revision: matchRevision)
+                    personalPage
+                }
                 if let error = groups.errorMessage, !error.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.circle")
@@ -1703,6 +1707,7 @@ struct ATHLTHClubsHubView: View {
             await groups.refreshRecentChatActivity(force: true)
             await groups.refreshHomeUpcomingEvents(force: true)
             await reloadAdminRequests()
+            matchRevision += 1
         }
         .task(id: "\(session.profile.userID)-\(discovery)-\(searchTerm)") {
             guard discovery, searchTerm.count >= 2 else {
@@ -2700,6 +2705,9 @@ private struct ATHLTHClubMatchResponseParams: Encodable {
 
 struct ATHLTHClubMatchHubView: View {
     let initialClubID: UUID?
+    /// Set when an administrator arrives from «Challenge another club».
+    var createOnAppear = false
+    @State private var didOpenCreate = false
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
     @State private var proposals: [ATHLTHClubMatchProposal] = []
@@ -2749,6 +2757,20 @@ struct ATHLTHClubMatchHubView: View {
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    private func startNewProposal() {
+        source = manageable.first(where: { $0.id == initialClubID })?.id ?? manageable.first?.id
+        opponent = nil; search = ""; title = ""; creationError = nil
+        aggregation = "average"; metric = "repetitions"; teamSize = 3; exerciseID = nil
+        registrationDeadline = Date().addingTimeInterval(86400)
+        lineupDeadline = Date().addingTimeInterval(2 * 86400)
+        startsAt = Date().addingTimeInterval(3 * 86400)
+        endsAt = Date().addingTimeInterval(10 * 86400)
+        selectionMode = "manual"; shortTeamPolicy = "cancel"; minimumTeamSize = 2
+        yellowCards = false; captainDouble = false; absencePercent = 0; mvpPoints = 0
+        firstRoundTitle = ""; extraRounds = []; arenaTemplateID = nil; weightReps = 1; weightBasis = "totalKilograms"
+        showingCreate = true
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
@@ -2764,17 +2786,7 @@ struct ATHLTHClubMatchHubView: View {
                         .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     if !manageable.isEmpty {
                         Button {
-                            source = manageable.first(where: { $0.id == initialClubID })?.id ?? manageable.first?.id
-                            opponent = nil; search = ""; title = ""; creationError = nil
-                            aggregation = "average"; metric = "repetitions"; teamSize = 3; exerciseID = nil
-                            registrationDeadline = Date().addingTimeInterval(86400)
-                            lineupDeadline = Date().addingTimeInterval(2 * 86400)
-                            startsAt = Date().addingTimeInterval(3 * 86400)
-                            endsAt = Date().addingTimeInterval(10 * 86400)
-                            selectionMode = "manual"; shortTeamPolicy = "cancel"; minimumTeamSize = 2
-                            yellowCards = false; captainDouble = false; absencePercent = 0; mvpPoints = 0
-                            firstRoundTitle = ""; extraRounds = []; arenaTemplateID = nil; weightReps = 1; weightBasis = "totalKilograms"
-                            showingCreate = true
+                            startNewProposal()
                         } label: {
                             Label(tr("Challenge a club", "Utfordre en klubb"), systemImage: "plus")
                                 .font(.headline).foregroundStyle(.white)
@@ -2836,7 +2848,13 @@ struct ATHLTHClubMatchHubView: View {
         .navigationTitle(tr("Club vs club", "Klubb mot klubb"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .task(id: session.profile.userID) { await reload() }
+        .task(id: session.profile.userID) {
+            if createOnAppear && !didOpenCreate && !manageable.isEmpty {
+                didOpenCreate = true
+                startNewProposal()
+            }
+            await reload()
+        }
         .onChange(of: session.profile.userID) { _, _ in
             proposals = []; showingCreate = false; source = nil; opponent = nil
             search = ""; title = ""; error = nil; creationError = nil
@@ -2910,9 +2928,10 @@ struct ATHLTHClubMatchHubView: View {
                         if (round.mvpPoints ?? 0) > 0 { Text(ATHLTHLocalization.choose(english: "Round MVP +\(round.mvpPoints ?? 0) pts", norwegian: "Rundens beste +\(round.mvpPoints ?? 0) p")).font(.caption) }
                         if round.status == "accepted" {
                             NavigationLink {
-                                ATHLTHClubRosterView(proposal: round)
+                                ATHLTHClubMatchLobbyView(proposal: round)
                             } label: {
-                                Label("Lagformasjon", systemImage: "person.3").frame(minHeight: 44)
+                                Label(ATHLTHLocalization.choose(english: "Lobby and teams", norwegian: "Lobby og lag"),
+                                      systemImage: "person.3").frame(minHeight: 44)
                             }
                             NavigationLink {
                                 ATHLTHClubSpectatorView(proposal: round)
@@ -3001,9 +3020,9 @@ struct ATHLTHClubMatchHubView: View {
             }
             if proposal.status == "accepted" {
                 NavigationLink {
-                    ATHLTHClubRosterView(proposal: proposal)
+                    ATHLTHClubMatchLobbyView(proposal: proposal)
                 } label: {
-                    Label(tr("Teams and rules", "Lag og regler"), systemImage: "person.3")
+                    Label(tr("Lobby and teams", "Lobby og lag"), systemImage: "person.3")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -5605,7 +5624,7 @@ enum ClubAgreementRules {
 }
 
 // Realtime only invalidates a view. Never consume a player's score from a broadcast.
-private struct ClubSignalObserver: ViewModifier {
+struct ClubSignalObserver: ViewModifier {
     let scope: UUID
     let owner: UUID?
     @Binding var revision: UUID

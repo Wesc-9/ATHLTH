@@ -116,6 +116,25 @@ struct ATHLTHRootNotificationSheetHost<Content: View>: View {
                     }
             }
         }
+        .sheet(item: Binding<ATHLTHClubMatchPushRoute?>(
+            get: {
+                guard session.signedIn, let route = pushManager.pendingClubMatch,
+                      route.isForAccount(session.profile.userID) else { return nil }
+                return route
+            },
+            set: { route in if route == nil { pushManager.clearPendingClubMatch() } }
+        )) { route in
+            NavigationStack {
+                ATHLTHClubMatchLobbyLoader(matchID: route.matchID)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
+                                pushManager.clearPendingClubMatch()
+                            }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showingDailyCheckIn) {
             NavigationStack {
                 RecoverySorenessLogView(store: RecoverySorenessStore())

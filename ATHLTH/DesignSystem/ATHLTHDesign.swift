@@ -1431,6 +1431,12 @@ private struct ATHLTHRemoteArtworkImage: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+            } else if let cached = ATHLTHRemoteArtworkCache.shared.image(for: cacheKey) {
+                // Already downloaded: show it in the first frame instead of
+                // flashing the fallback. Private photos are never cached.
+                Image(uiImage: cached)
+                    .resizable()
+                    .scaledToFill()
             } else {
                 Image(fallbackAssetName)
                     .resizable()

@@ -217,6 +217,11 @@ struct ProductRootTabView: View {
                 return
             }
 
+            // A new club match opens its lobby in a sheet above the current tab.
+            if ATHLTHClubMatchPushRoute.resolve(userInfo: info) != nil {
+                return
+            }
+
             if let destination = ATHLTHRootNotificationTabPolicy.destination(
                 for: info["athlth_kind"] as? String
             ) {

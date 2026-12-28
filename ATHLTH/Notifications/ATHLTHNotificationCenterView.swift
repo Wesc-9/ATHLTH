@@ -2186,6 +2186,11 @@ struct ATHLTHNotificationCenterView: View {
                 english: "Open Arena", norwegian: "Åpne Arena"
             )
         }
+        if item.socialEntityType?.lowercased() == "arena_club_match" {
+            return ATHLTHLocalization.choose(
+                english: "Open lobby", norwegian: "Åpne lobbyen"
+            )
+        }
         if item.challengeID != nil {
             return ATHLTHLocalization.choose(
                 english: "View challenge",
@@ -2306,6 +2311,10 @@ struct ATHLTHNotificationCenterView: View {
             item.socialEntityID != nil {
             return true
         }
+        if item.socialEntityType?.lowercased() == "arena_club_match" &&
+            item.socialEntityID != nil {
+            return true
+        }
         if item.challengeID != nil {
             return true
         }
@@ -2389,6 +2398,9 @@ struct ATHLTHNotificationCenterView: View {
         } else if item.socialEntityType?.lowercased() == "arena_series",
            let seriesID = item.socialEntityID {
             ATHLTHArenaNotificationDestination(seriesID: seriesID)
+        } else if item.socialEntityType?.lowercased() == "arena_club_match",
+           let matchID = item.socialEntityID {
+            ATHLTHClubMatchLobbyLoader(matchID: matchID)
         } else if let challengeID = item.challengeID {
             ChallengeDetailView(
                 challengeID: challengeID

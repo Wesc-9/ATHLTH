@@ -1,0 +1,171 @@
+import SwiftUI
+
+/// The club cover: picture fading into the club colour, the club's identity
+/// and, on the overview, the members.
+struct ATHLTHClubHeaderView<Actions: View, Members: View>: View {
+    let club: CommunityGroupRecord
+    let height: CGFloat
+    let topInset: CGFloat
+    let width: CGFloat
+    let showsMembers: Bool
+    let onBack: () -> Void
+    @ViewBuilder let actions: () -> Actions
+    @ViewBuilder let members: () -> Members
+
+    private var theme: CommunityClubTheme { club.clubTheme }
+
+    private var meta: String {
+        var parts = [club.visibility == "private"
+            ? ATHLTHLocalization.choose(english: "Private", norwegian: "Privat")
+            : ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")]
+        let place = club.locationName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !place.isEmpty { parts.append(place) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            cover
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.18), location: 0),
+                    .init(color: theme.forest.opacity(0.12), location: 0.34),
+                    .init(color: theme.forest.opacity(0.86), location: 0.70),
+                    .init(color: theme.forest, location: 0.94)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+
+            VStack(spacing: 14) {
+                identity
+                if showsMembers {
+                    Rectangle().fill(.white.opacity(0.16)).frame(height: 1)
+                    members()
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+        }
+        .frame(width: max(width, 0), height: height + max(topInset, 0))
+        .overlay(alignment: .top) {
+            HStack {
+                Button(action: onBack) { ATHLTHClubHeaderCircle(symbol: "chevron.left") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Back", norwegian: "Tilbake"))
+                Spacer()
+                actions()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, max(topInset + 8, 18))
+        }
+        .clipShape(.rect(bottomLeadingRadius: 30, bottomTrailingRadius: 30, style: .continuous))
+    }
+
+    private var cover: some View {
+        Color.clear
+            .overlay {
+                if let value = club.headerImageURL {
+                    ATHLTHArtworkImage(reference: value, fallbackAssetName: "CommunityHero", maxPixelSize: 1200)
+                } else {
+                    theme.gradient
+                }
+            }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+
+    private var identity: some View {
+        HStack(spacing: 14) {
+            Group {
+                if let value = club.imageURL, !value.isEmpty {
+                    ATHLTHArtworkImage(reference: value, fallbackAssetName: "CommunityHero", maxPixelSize: 260)
+                } else {
+                    Image(systemName: "person.3.fill")
+                        .font(.title2)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(theme.gradient)
+                }
+            }
+            .frame(width: 68, height: 68)
+            .clipShape(.rect(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.85), lineWidth: 1.5) }
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(club.name)
+                    .font(.system(size: 30, weight: .semibold, design: .serif))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityAddTraits(.isHeader)
+                Text(meta)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// The round glass button used on top of the cover.
+struct ATHLTHClubHeaderCircle: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 40, height: 40)
+            .background(.black.opacity(0.30), in: Circle())
+            .overlay { Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.8) }
+            .frame(width: 44, height: 44)
+            .contentShape(.circle)
+    }
+}
+
+/// Underlined text tabs under the cover.
+struct ATHLTHClubTabBar: View {
+    let selected: CommunityGroupsTab
+    let unreadChat: Bool
+    let onSelect: (CommunityGroupsTab) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(CommunityGroupsTab.visibleTabs) { tab in
+                let isSelected = selected == tab
+                Button { onSelect(tab) } label: {
+                    VStack(spacing: 9) {
+                        HStack(spacing: 5) {
+                            Text(tab.displayTitle)
+                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            if tab == .chat && unreadChat {
+                                Circle().fill(ATHLTHPlanDesign.ink).frame(width: 6, height: 6)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .foregroundStyle(isSelected ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
+                        Capsule()
+                            .fill(isSelected ? ATHLTHPlanDesign.ink : .clear)
+                            .frame(height: 2)
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottom)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityValue(tab == .chat && unreadChat
+                    ? ATHLTHLocalization.choose(english: "Unread messages", norwegian: "Uleste meldinger") : "")
+            }
+        }
+        .background(alignment: .bottom) {
+            Rectangle().fill(ATHLTHPlanDesign.ink.opacity(0.09)).frame(height: 1)
+        }
+    }
+}
