@@ -426,9 +426,9 @@ enum ATHLTHSimpleWorkoutOutline {
                 (work.block.kind == .run || work.block.kind == .rest)
                     ? (work.block.kind == .rest
                         ? ATHLTHLocalization.choose(
-                            english: "Until you continue", norwegian: "Til du går videre")
+                            english: "Manual next", norwegian: "Fortsett manuelt")
                         : ATHLTHLocalization.choose(
-                            english: "You decide how long", norwegian: "Du bestemmer lengden"))
+                            english: "No time or distance", norwegian: "Ingen tid eller distanse"))
                     : ""
             )
             let recoveryText = recovery?.block.durationSeconds.map {
@@ -443,9 +443,12 @@ enum ATHLTHSimpleWorkoutOutline {
             let compactWorkText = includePace && count > 1 ? "\(count) × \(workText)" : workText
             let detail: String
             if let recoveryText {
+                // "No time or distance work" would read as nonsense.
+                let openWork = work.block.durationSeconds == nil && work.block.targetText == nil
+                let workWord = openWork ? "" : ATHLTHLocalization.choose(english: " work", norwegian: " arbeid")
                 detail = ATHLTHLocalization.choose(
-                    english: "\(compactWorkText)\(workZone) work · \(recoveryText)\(recoveryZone) recovery",
-                    norwegian: "\(compactWorkText)\(workZone) arbeid · \(recoveryText)\(recoveryZone) pause"
+                    english: "\(compactWorkText)\(workZone)\(workWord) · \(recoveryText)\(recoveryZone) recovery",
+                    norwegian: "\(compactWorkText)\(workZone)\(workWord) · \(recoveryText)\(recoveryZone) pause"
                 )
             } else {
                 detail = compactWorkText + workZone

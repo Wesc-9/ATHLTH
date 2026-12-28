@@ -9701,6 +9701,15 @@ struct WorkoutTemplateBuilderView: View {
                 let portion = Array(blocks.dropFirst(item.id)
                     .prefix(item.representedSteps))
                 let metrics = overviewRowMetrics(portion)
+                // One exercise with its own pause is still that exercise:
+                // it keeps its artwork and menu.
+                let hasOwnPause = item.repetitions == 1 && portion.count == 2 &&
+                    portion[0].groupID == nil && !portion[0].isRestOrActiveRecovery &&
+                    (portion[0].kind == .run || portion[0].kind == .exercise) &&
+                    portion[1].isRestOrActiveRecovery
+                let single: WorkoutTemplateBlock? = portion.count == 1 || hasOwnPause ? portion.first : nil
+                let followedByPause = hasOwnPause ||
+                    (blocks.indices.contains(item.id + 1) && blocks[item.id + 1].isRestOrActiveRecovery)
                 let isFourByFour = metrics.isFourByFour
                 let displayName = isFourByFour
                     ? tr("4 × 4 intervals", "4 × 4 intervaller")
@@ -9714,7 +9723,7 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 overviewDraggable(reorderID) {
                 HStack(spacing: 5) {
-                    if let first = portion.first, portion.count == 1,
+                    if let first = single,
                        first.kind == .run || first.kind == .exercise {
                         VStack(spacing: 0) {
                             overviewEnvironmentIcon(first)
@@ -9731,7 +9740,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     } label: {
                         HStack(spacing: 8) {
-                            if let first = portion.first, portion.count == 1 {
+                            if let first = single {
                                 blockArtwork(first, size: ATHLTHWorkoutCompactRowMetrics.artworkSize).accessibilityHidden(true)
                             } else {
                                 Image(systemName: isFourByFour ? "figure.run" : item.symbol)
@@ -9788,7 +9797,7 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-basic-selected-exercise")
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
                     }
-                    if portion.count == 1, let first = portion.first {
+                    if let first = single {
                         VStack(spacing: 0) {
                         Menu {
                             if supportsCompatibleReplacement(first) {
@@ -9797,10 +9806,24 @@ struct WorkoutTemplateBuilderView: View {
                             if first.exerciseID != nil || first.exerciseSlug != nil {
                                 Button { overviewExerciseTargetIDs = [first.editorDragID]; selectedExerciseInfo = first } label: { Label(tr("About the exercise", "Om øvelsen"), systemImage: "info.circle") }
                             }
-                            if first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
+                            if !followedByPause && first.groupID == nil && !first.isRestOrActiveRecovery &&
+                                (first.kind == .run || first.kind == .exercise) {
+                                Button { studioActionAddPause(after: first.editorDragID, active: false) } label: {
+                                    Label(tr("Add pause", "Legg til pause"), systemImage: "pause.circle")
+                                }
+                                Button { studioActionAddPause(after: first.editorDragID, active: true) } label: {
+                                    Label(tr("Add active pause", "Legg til aktiv pause"), systemImage: "figure.walk")
+                                }
+                            }
+                            if hasOwnPause {
+                                Button { removeBasicContent(startingAt: item.id + 1, representedSteps: 1) } label: {
+                                    Label(tr("Remove pause", "Fjern pause"), systemImage: "pause.circle")
+                                }
+                            }
+                            if !hasOwnPause && first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
                                 Button { studioActionDuplicate(first.editorDragID) } label: { Label(tr("Duplicate", "Dupliser"), systemImage: "plus.square.on.square") }
                             }
-                            if first.groupID == nil {
+                            if !hasOwnPause && first.groupID == nil {
                                 Menu {
                                     ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
                                         Button { studioActionMove(first.editorDragID, phase, nil) } label: {
@@ -11211,6 +11234,29 @@ struct WorkoutTemplateBuilderView: View {
     private func studioActionMove(_ id: UUID, _ phase: WorkoutPhaseKind, _ targetID: UUID?) {
         moveStudioBlock(id, to: phase, before: targetID)
 
+    }
+
+    /// Puts a pause directly after one exercise, in the same section.
+    private func studioActionAddPause(after id: UUID, active: Bool) {
+        guard let index = blocks.firstIndex(where: { $0.editorDragID == id }) else { return }
+        let rest = WorkoutTemplateBlock(
+            sequence: 0, kind: .rest, title: tr("Rest", "Pause"),
+            exerciseSlug: nil, distanceMeters: nil,
+            repetitions: nil, durationSeconds: 60,
+            targetWeightKilograms: nil, loadNote: nil,
+            notes: nil, phase: blocks[index].resolvedPhase
+        )
+        var pause = rest
+        if active {
+            var recovery = ATHLTHActiveRecovery.convert(rest, active: true)
+            recovery.phase = blocks[index].resolvedPhase
+            pause = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                [recovery], entries: exerciseLibrary.selectableExercises).first ?? recovery
+        }
+        blocks.insert(pause, at: index + 1)
+        resequence()
+        savedToMyWorkouts = false
+        persistWorkoutDraft()
     }
 
     @inline(never)
