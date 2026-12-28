@@ -5701,6 +5701,7 @@ struct WorkoutTemplateBuilderView: View {
             resumeAuxiliarySheetAfterWake = ATHLTHPendingIntervalFormatDraft.presentationKey
         }
         collapsedGroupIDs = []
+        removeStackedPauses()
         draftRestored = true
         draftNotice = true
     }
@@ -9815,10 +9816,6 @@ struct WorkoutTemplateBuilderView: View {
                                     Label(tr("Add active pause", "Legg til aktiv pause"), systemImage: "figure.walk")
                                 }
                             }
-                            if followedByPause && !first.isRestOrActiveRecovery &&
-                                blocks.indices.contains(item.id + 1) {
-                                overviewPauseMenu(blocks[item.id + 1], index: item.id + 1)
-                            }
                             if !hasOwnPause && first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
                                 Button { studioActionDuplicate(first.editorDragID) } label: { Label(tr("Duplicate", "Dupliser"), systemImage: "plus.square.on.square") }
                             }
@@ -9832,10 +9829,19 @@ struct WorkoutTemplateBuilderView: View {
                                 } label: { Label(tr("Move to workout section", "Flytt til øktdel"), systemImage: "arrow.up.arrow.down") }
                             }
                             Button(role: .destructive) { removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps) } label: { Label(tr("Remove", "Fjern"), systemImage: "trash") }
+                            if followedByPause && !first.isRestOrActiveRecovery &&
+                                blocks.indices.contains(item.id + 1) {
+                                let pauseID = blocks[item.id + 1].editorDragID
+                                // Last in the menu: straight to the pause card.
+                                Button { openStudioStepEditor(blockID: pauseID) } label: {
+                                    Label(tr("Pause menu", "Pausemeny"), systemImage: "pause.circle")
+                                }
+                            }
                         } label: {
                             Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
                                 .frame(minWidth: 32, minHeight: 36)
                         }
+                        .menuOrder(.fixed)
                         }
                     }
 
@@ -10068,6 +10074,7 @@ struct WorkoutTemplateBuilderView: View {
                                 blocks = moved
                                 studioVisiblePhases.insert(phase)
                                 expandedBlockIndex = nil
+                                resequence()
                             }
                             persistWorkoutDraft()
                         } label: {
@@ -11235,53 +11242,6 @@ struct WorkoutTemplateBuilderView: View {
 
     }
 
-    /// The pause that follows an exercise, edited from the exercise's menu.
-    private func overviewPauseMenu(_ pause: WorkoutTemplateBlock, index: Int) -> some View {
-        Menu {
-            Button { openStudioStepEditor(blockID: pause.editorDragID) } label: {
-                Label(tr("Edit pause", "Rediger pause"), systemImage: "slider.horizontal.3")
-            }
-            Menu {
-                ForEach([30, 60, 90, 120, 180, 300], id: \.self) { seconds in
-                    Button {
-                        updateOverviewPause(pause.editorDragID) { $0.durationSeconds = TimeInterval(seconds) }
-                    } label: {
-                        let text = ATHLTHWorkoutStepCopy.duration(TimeInterval(seconds))
-                        if pause.durationSeconds == TimeInterval(seconds) {
-                            Label(text, systemImage: "checkmark")
-                        } else {
-                            Text(text)
-                        }
-                    }
-                }
-            } label: { Label(tr("Length", "Lengde"), systemImage: "timer") }
-            Button {
-                let active = !pause.isActiveRecovery
-                updateOverviewPause(pause.editorDragID) { block in
-                    let phase = block.phase
-                    let converted = ATHLTHActiveRecovery.convert(block, active: active)
-                    block = ATHLTHIntervalCardioExercise.bindingMissingReferences(
-                        [converted], entries: exerciseLibrary.selectableExercises).first ?? converted
-                    block.phase = phase
-                }
-            } label: {
-                Label(pause.isActiveRecovery ? tr("Change to full rest", "Bytt til vanlig pause")
-                      : tr("Change to active pause", "Bytt til aktiv pause"),
-                      systemImage: pause.isActiveRecovery ? "pause.circle" : "figure.walk")
-            }
-            Button(role: .destructive) {
-                removeBasicContent(startingAt: index, representedSteps: 1)
-            } label: { Label(tr("Remove pause", "Fjern pause"), systemImage: "trash") }
-        } label: { Label(tr("Pause", "Pause"), systemImage: "pause.circle") }
-    }
-
-    private func updateOverviewPause(_ id: UUID, _ change: (inout WorkoutTemplateBlock) -> Void) {
-        guard let index = blocks.firstIndex(where: { $0.editorDragID == id }) else { return }
-        change(&blocks[index])
-        savedToMyWorkouts = false
-        persistWorkoutDraft()
-    }
-
     /// Puts a pause directly after one exercise, in the same section.
     private func studioActionAddPause(after id: UUID, active: Bool) {
         guard let index = blocks.firstIndex(where: { $0.editorDragID == id }) else { return }
@@ -11614,6 +11574,7 @@ struct WorkoutTemplateBuilderView: View {
             studioVisiblePhases.insert(phase)
             blocks = moved
             expandedBlockIndex = nil
+            resequence()
         }
     }
 
@@ -13566,7 +13527,25 @@ struct WorkoutTemplateBuilderView: View {
         expandedBlockIndex = nil
     }
 
+    /// Two pauses can never follow each other; the first one is kept.
+    private func removeStackedPauses() {
+        var result: [WorkoutTemplateBlock] = []
+        for block in blocks {
+            if let previous = result.last, block.groupID == nil, previous.groupID == nil,
+               block.isRestOrActiveRecovery, previous.isRestOrActiveRecovery,
+               block.resolvedPhase == previous.resolvedPhase {
+                continue
+            }
+            result.append(block)
+        }
+        if result.count != blocks.count {
+            blocks = result
+            expandedBlockIndex = nil
+        }
+    }
+
     private func resequence() {
+        removeStackedPauses()
         blocks = blocks.enumerated().map { index, block in
             ATHLTHWorkoutPhasePlacement.renumbered(block, sequence: index + 1)
         }
