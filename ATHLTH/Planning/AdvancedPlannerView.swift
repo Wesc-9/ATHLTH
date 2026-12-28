@@ -6223,7 +6223,7 @@ struct SessionEditorView: View {
                     .refresh()
             }
 
-            applyDefaultRunningShoeIfNeeded()
+            applyStandardGearIfNeeded()
     }
 
     private var resolvedMaximumHeartRate: Double? {

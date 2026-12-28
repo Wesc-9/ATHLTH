@@ -114,7 +114,9 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
                 items: items, activity: activity, runningShoeID: shoe.id, isActive: { _ in true })
         }
         XCTAssertEqual(standard(.running), [airpods.id, shoe.id])
-        XCTAssertEqual(standard(.strength), [airpods.id], "Shown on profile is not a standard")
+        XCTAssertEqual(standard(.strength), [airpods.id, shoe.id], "The standard shoe follows every workout")
+        XCTAssertEqual(standard(.walking), [airpods.id, shoe.id])
+        XCTAssertEqual(standard(.swimming), [airpods.id], "No shoes in the water")
     }
 
     func testExclusiveGearReplacesOnlyItsOwnCategory() {
