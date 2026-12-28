@@ -6,26 +6,25 @@ import SwiftUI
 /// Never infer a zero capability from unavailable measurements.
 enum ATHLTHDigitalTrainingProfile {
     enum Axis: String, CaseIterable, Identifiable {
-        case endurance, speed, strength, recovery, continuity, balance
+        // Every axis works for any kind of training, not only running.
+        case continuity, volume, progress, variety, recovery
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .endurance: return tr("Endurance", "Utholdenhet")
-            case .speed: return tr("Speed", "Hurtighet")
-            case .strength: return tr("Strength", "Styrke")
-            case .recovery: return tr("Recovery", "Restitusjon")
             case .continuity: return tr("Consistency", "Kontinuitet")
-            case .balance: return tr("Training variety", "Treningsbalanse")
+            case .volume: return tr("Training time", "Treningsmengde")
+            case .progress: return tr("Progress", "Fremgang")
+            case .variety: return tr("Variety", "Variasjon")
+            case .recovery: return tr("Recovery", "Restitusjon")
             }
         }
         var compactTitle: String {
             switch self {
-            case .endurance: return tr("Endur.", "Uthold.")
-            case .speed: return tr("Speed", "Fart")
-            case .strength: return tr("Strength", "Styrke")
-            case .recovery: return tr("Recovery", "Restit.")
             case .continuity: return tr("Consist.", "Kontin.")
-            case .balance: return tr("Variety", "Balanse")
+            case .volume: return tr("Time", "Mengde")
+            case .progress: return tr("Progress", "Fremgang")
+            case .variety: return tr("Variety", "Variasjon")
+            case .recovery: return tr("Recovery", "Restit.")
             }
         }
     }
@@ -132,15 +131,11 @@ enum ATHLTHDigitalTrainingProfile {
         }
         let recent = recorded.filter { $0.endDate >= middle }
         let prior = recorded.filter { $0.endDate < middle }
-        func aerobic(_ workout: WorkoutSummary) -> Bool {
-            !workout.isSports && [.running, .walking, .cycling, .swimming, .hiking, .rowing, .elliptical, .stairClimbing].contains(workout.activity)
-        }
-        func minutes(_ workouts: [WorkoutSummary]) -> Double {
-            workouts.filter(aerobic).reduce(0) { $0 + $1.duration } / 60
-        }
         let unavailable = tr("Not enough data", "For lite data")
-        let recentMinutes = minutes(recent), priorMinutes = minutes(prior)
-        let endurance = recent.filter(aerobic).count >= 2 && prior.filter(aerobic).count >= 2
+        // Time spent, whatever the sport, against the athlete's own last period.
+        let recentMinutes = recent.reduce(0) { $0 + $1.duration } / 60
+        let priorMinutes = prior.reduce(0) { $0 + $1.duration } / 60
+        let volume = recent.count >= 2 && prior.count >= 2
             ? relativeIndex(current: recentMinutes, baseline: priorMinutes) : nil
 
         func speedGroups(_ workouts: [WorkoutSummary]) -> [String: [Double]] {
@@ -169,6 +164,7 @@ enum ATHLTHDigitalTrainingProfile {
         // Never count planned values, warm-ups or skipped sets as evidence.
         var strengthSeen = Set<UUID>()
         var recentStrength: [String: [Double]] = [:], priorStrength: [String: [Double]] = [:]
+        var recentExercises = Set<String>(), priorExercises = Set<String>()
         for log in strength {
             guard let date = log.endedAt, date >= beginning, date <= now,
                   strengthSeen.insert(log.id).inserted else { continue }
@@ -180,11 +176,19 @@ enum ATHLTHDigitalTrainingProfile {
                     .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                 guard !key.isEmpty else { continue }
                 for set in item.sets where set.isCompleted && set.skippedAt == nil && set.isWarmUp != true {
-                    guard set.recordsWeight != false, set.hybridPhaseKind == nil,
-                          let weight = set.completedWeightKilograms, weight.isFinite, weight > 0,
-                          let reps = set.completedReps, (1...10).contains(reps) else { continue }
-                    let estimate = reps == 1 ? weight : weight * (1 + Double(reps) / 30)
-                    best[key] = max(best[key] ?? 0, estimate)
+                    if date >= middle { recentExercises.insert(key) }
+                    else { priorExercises.insert(key) }
+                    guard set.hybridPhaseKind == nil, let reps = set.completedReps else { continue }
+                    if set.recordsWeight == false {
+                        // Bodyweight work progresses in repetitions.
+                        guard reps > 0 else { continue }
+                        best["reps|" + key] = max(best["reps|" + key] ?? 0, Double(reps))
+                    } else {
+                        guard let weight = set.completedWeightKilograms, weight.isFinite, weight > 0,
+                              (1...10).contains(reps) else { continue }
+                        let estimate = reps == 1 ? weight : weight * (1 + Double(reps) / 30)
+                        best[key] = max(best[key] ?? 0, estimate)
+                    }
                 }
             }
             for (key, estimate) in best {
@@ -197,7 +201,9 @@ enum ATHLTHDigitalTrainingProfile {
                   let current = median(values), let baseline = median(old) else { return nil }
             return current / baseline
         }
-        let strengthRatio = median(strengthRatios)
+        // Lifts, bodyweight exercises and comparable runs count alike.
+        let progressRatios = strengthRatios + speedRatios
+        let progressRatio = median(progressRatios)
         var weeks = Set<Int>()
         for date in recent.map(\.endDate) {
             let days = calendar.dateComponents([.day], from: middle, to: calendar.startOfDay(for: date)).day ?? 0
@@ -206,27 +212,23 @@ enum ATHLTHDigitalTrainingProfile {
         // Without any recorded history, lack of visibility is not a zero.
         let continuity = recorded.isEmpty ? nil : weeks.count * 25
 
-        let cardioCount = recent.filter(aerobic).count
-        let strengthCount = recent.filter { !$0.isSports && ($0.activity == .strength || $0.activity == .coreTraining) }.count
-        let sportCount = recent.filter { $0.isSports || $0.activity == .hiit }.count
-        let counts = [cardioCount, strengthCount, sportCount]
-        let total = counts.reduce(0, +)
-        let diversity: Int? = total >= 4 ? Int((counts.filter { $0 > 0 }.reduce(0.0) { value, count in
-            let p = Double(count) / Double(total)
-            return value - p * log(p)
-        } / log(3) * 100).rounded()) : nil
+        // Different activities and exercises, so a pure strength athlete can
+        // score as well as someone who mixes sports.
+        let recentKinds = Set(recent.map { "activity|\($0.activity)" }).union(recentExercises)
+        let priorKinds = Set(prior.map { "activity|\($0.activity)" }).union(priorExercises)
+        let variety = recent.count >= 2 && prior.count >= 2
+            ? relativeIndex(current: Double(recentKinds.count), baseline: Double(priorKinds.count)) : nil
 
         let validRecovery = recoveryScore.flatMap { (0...100).contains($0) ? $0 : nil }
         return Snapshot(metrics: [
-            .init(axis: .endurance, score: endurance,
-                  evidence: endurance == nil ? unavailable : "\(Int(recentMinutes.rounded())) / \(Int(priorMinutes.rounded())) min"),
-            .init(axis: .speed, score: speedRatio.flatMap { relativeIndex(current: $0, baseline: 1) },
-                  evidence: speedRatio.map { String(format: "%+.0f %% · %d", ($0 - 1) * 100, speedRatios.count) + tr(" groups", " grupper") } ?? unavailable),
-            .init(axis: .strength, score: strengthRatio.flatMap { relativeIndex(current: $0, baseline: 1) },
-                  evidence: strengthRatio.map { String(format: "%+.0f %% · %d", ($0 - 1) * 100, strengthRatios.count) + tr(" exercises", " øvelser") } ?? unavailable),
-            .init(axis: .recovery, score: validRecovery, evidence: validRecovery.map { "\($0)/100" } ?? unavailable),
             .init(axis: .continuity, score: continuity, evidence: continuity == nil ? unavailable : "\(weeks.count)/4" + tr(" active weeks", " aktive uker")),
-            .init(axis: .balance, score: diversity, evidence: diversity == nil ? unavailable : "\(cardioCount) / \(strengthCount) / \(sportCount) " + tr("sessions", "økter"))
+            .init(axis: .volume, score: volume,
+                  evidence: volume == nil ? unavailable : "\(Int(recentMinutes.rounded())) / \(Int(priorMinutes.rounded())) min"),
+            .init(axis: .progress, score: progressRatio.flatMap { relativeIndex(current: $0, baseline: 1) },
+                  evidence: progressRatio.map { String(format: "%+.0f %% · %d", ($0 - 1) * 100, progressRatios.count) + tr(" measures", " målinger") } ?? unavailable),
+            .init(axis: .variety, score: variety,
+                  evidence: variety == nil ? unavailable : "\(recentKinds.count) / \(priorKinds.count)"),
+            .init(axis: .recovery, score: validRecovery, evidence: validRecovery.map { "\($0)/100" } ?? unavailable)
         ], activityShares: activityShares(recent))
     }
 }
@@ -241,21 +243,22 @@ private struct ATHLTHTrainingRadar: View {
             let radius = max(1, min(size.width * (compact ? 0.29 : 0.31), size.height * (compact ? 0.35 : 0.34)))
             let accent = ATHLTHPlanDesign.accentInk
             let dim = ATHLTHPlanDesign.secondaryInk
+            let axisCount = ATHLTHDigitalTrainingProfile.Axis.allCases.count
             func point(_ index: Int, _ scale: CGFloat) -> CGPoint {
-                let angle = Double(index) * .pi / 3 - .pi / 2
+                let angle = Double(index) * 2 * .pi / Double(axisCount) - .pi / 2
                 return CGPoint(x: center.x + radius * scale * CGFloat(cos(angle)),
                                y: center.y + radius * scale * CGFloat(sin(angle)))
             }
             for level in [0.25, 0.5, 0.75, 1.0] {
                 var line = Path()
-                for index in 0..<6 {
+                for index in 0..<axisCount {
                     let p = point(index, CGFloat(level))
                     if index == 0 { line.move(to: p) } else { line.addLine(to: p) }
                 }
                 line.closeSubpath()
                 context.stroke(line, with: .color(dim.opacity(level == 0.5 ? 0.36 : 0.18)), lineWidth: 0.6)
             }
-            for index in 0..<6 {
+            for index in 0..<axisCount {
                 var axis = Path()
                 axis.move(to: center); axis.addLine(to: point(index, 1))
                 context.stroke(axis, with: .color(dim.opacity(0.22)), lineWidth: 0.6)
@@ -275,7 +278,7 @@ private struct ATHLTHTrainingRadar: View {
                 polygon.closeSubpath()
                 context.fill(polygon, with: .linearGradient(
                     Gradient(colors: [accent.opacity(0.23), accent.opacity(0.07)]),
-                    startPoint: point(0, 1), endPoint: point(3, 1)))
+                    startPoint: point(0, 1), endPoint: point(axisCount / 2, 1)))
                 context.stroke(polygon, with: .color(accent), style: outline)
             } else {
                 // Connect only neighbouring measured axes, including the wraparound.
@@ -313,8 +316,7 @@ struct ATHLTHDigitalTrainingProfileCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ATHLTHProfileColumnHeader(
-                title: ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil"),
-                icon: "hexagon.fill"
+                title: ATHLTHLocalization.choose(english: "Training profile", norwegian: "Treningsprofil")
             )
             .padding(.horizontal, 6)
             ATHLTHTrainingRadar(metrics: snapshot.metrics, compact: true)

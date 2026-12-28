@@ -92,12 +92,22 @@ struct ATHLTHProfileClubsCard: View {
         }
     }
 
+    /// Own list only: private clubs are never shown to others.
+    private func subtitle(_ row: ATHLTHProfileClubRow) -> String {
+        var parts = [row.roleLabel]
+        if !row.group.locationName.isEmpty { parts.append(row.group.locationName) }
+        if isOwn && row.group.visibility != "public" {
+            parts.append(ATHLTHLocalization.choose(english: "Private", norwegian: "Privat"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func line(_ row: ATHLTHProfileClubRow) -> some View {
         HStack(spacing: 12) {
             ATHLTHProfileClubArtwork(row: row, size: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.group.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                Text(row.group.locationName.isEmpty ? row.roleLabel : row.roleLabel + " · " + row.group.locationName)
+                Text(subtitle(row))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -110,8 +120,8 @@ struct ATHLTHProfileClubsCard: View {
     }
 }
 
-/// The clubs column. One club is shown large; several are listed by name, so
-/// the others are not reduced to a number.
+/// The clubs column. A club row opens that club; the heading opens the list
+/// of all of them.
 struct ATHLTHProfileCompactClubsCard: View {
     let rows: [ATHLTHProfileClubRow]
     var isOwn = true
@@ -120,76 +130,77 @@ struct ATHLTHProfileCompactClubsCard: View {
 
     var body: some View {
         let clubs = ATHLTHProfileClubRow.ordered(rows)
-        NavigationLink { destination(clubs) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                ATHLTHProfileColumnHeader(title: ATHLTHProfileClubRow.title(isOwn: isOwn), icon: "shield.fill")
-                if let only = clubs.first, clubs.count == 1 {
-                    single(only)
-                } else if clubs.isEmpty {
-                    Text(ATHLTHLocalization.choose(english: "No clubs yet", norwegian: "Ingen klubber ennå"))
-                        .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                } else {
-                    ForEach(clubs.prefix(Self.listed)) { line($0) }
+        VStack(alignment: .leading, spacing: 4) {
+            NavigationLink { destination(clubs) } label: {
+                HStack(spacing: 3) {
+                    ATHLTHProfileColumnHeader(title: ATHLTHProfileClubRow.title(isOwn: isOwn))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .accessibilityHidden(true)
                 }
-                Spacer(minLength: 0)
-                if clubs.count > Self.listed {
-                    HStack(spacing: 3) {
-                        Text(ATHLTHLocalization.choose(english: "+\(clubs.count - Self.listed) more",
-                                                       norwegian: "+\(clubs.count - Self.listed) til"))
-                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).accessibilityHidden(true)
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-profile-all-clubs")
+
+            // As in the most trained card: the list stands clear of the
+            // heading, midway towards the lower edge.
+            Spacer(minLength: 10)
+            if clubs.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "No clubs yet", norwegian: "Ingen klubber ennå"))
+                    .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else {
+                ForEach(clubs.prefix(Self.listed)) { row in
+                    NavigationLink { CommunityGroupDetailView(group: row.group) } label: { line(row) }
+                        .buttonStyle(.plain)
                 }
             }
-            .padding(10)
-            .athlthProfileColumnCard()
+            Spacer(minLength: 0)
+            if clubs.count > Self.listed {
+                NavigationLink { destination(clubs) } label: {
+                    Text(ATHLTHLocalization.choose(english: "+\(clubs.count - Self.listed) more",
+                                                   norwegian: "+\(clubs.count - Self.listed) til"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(10)
+        .athlthProfileColumnCard()
         .foregroundStyle(ATHLTHPlanDesign.ink)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func single(_ row: ATHLTHProfileClubRow) -> some View {
-        VStack(spacing: 7) {
-            ATHLTHProfileClubArtwork(row: row, size: 72)
-            Text(row.group.name)
-                .font(.caption.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-            Text(row.roleLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
     }
 
     private func line(_ row: ATHLTHProfileClubRow) -> some View {
         HStack(spacing: 7) {
-            ATHLTHProfileClubArtwork(row: row, size: 30)
+            ATHLTHProfileClubArtwork(row: row, size: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.group.name).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                Text(row.roleLabel).font(.system(size: 10)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Text(row.group.name).font(.caption2.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                Text(row.roleLabel).font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             Spacer(minLength: 0)
         }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func destination(_ clubs: [ATHLTHProfileClubRow]) -> some View {
-        if let only = clubs.first, clubs.count == 1 {
-            CommunityGroupDetailView(group: only.group)
-        } else {
-            ScrollView {
-                if clubs.isEmpty {
-                    ContentUnavailableView(ATHLTHLocalization.choose(english: "No clubs", norwegian: "Ingen klubber"), systemImage: "shield")
-                } else {
-                    ATHLTHProfileClubsCard(rows: clubs, isOwn: isOwn).padding(16)
-                }
+    private func destination(_ clubs: [ATHLTHProfileClubRow]) -> some View {
+        ScrollView {
+            if clubs.isEmpty {
+                ContentUnavailableView(ATHLTHLocalization.choose(english: "No clubs", norwegian: "Ingen klubber"), systemImage: "shield")
+            } else {
+                ATHLTHProfileClubsCard(rows: clubs, isOwn: isOwn).padding(16)
             }
-            .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-            .navigationTitle(ATHLTHProfileClubRow.title(isOwn: isOwn))
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .navigationTitle(ATHLTHProfileClubRow.title(isOwn: isOwn))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

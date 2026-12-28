@@ -45,7 +45,9 @@ final class ATHLTHDigitalTrainingProfileTests: XCTestCase {
 
     func testEmptyHistoryDoesNotInventAbilityOrRecovery() {
         let snapshot = ATHLTHDigitalTrainingProfile.build(workouts: [], strength: [], recoveryScore: nil)
-        XCTAssertEqual(snapshot.metrics.count, 6)
+        // Five axes that apply to any training, none of them running only.
+        XCTAssertEqual(snapshot.metrics.map(\.axis), [.continuity, .volume, .progress, .variety, .recovery])
+        XCTAssertTrue(snapshot.metrics.allSatisfy { $0.score == nil })
         let recoveryOnly = ATHLTHDigitalTrainingProfile.build(workouts: [], strength: [], recoveryScore: 84)
         XCTAssertEqual(recoveryOnly.metrics.first(where: { $0.axis == .recovery })?.score, 84)
     }

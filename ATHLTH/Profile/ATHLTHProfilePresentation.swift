@@ -517,7 +517,7 @@ struct ATHLTHProfileTopFiveCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ATHLTHProfileColumnHeader(title: ATHLTHProfileSharedSection.mostTrained.title, icon: "flame.fill")
+            ATHLTHProfileColumnHeader(title: ATHLTHProfileSharedSection.mostTrained.title)
             if rows.isEmpty {
                 Text(ATHLTHLocalization.choose(english: "No workouts yet", norwegian: "Ingen økter ennå"))
                     .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -568,21 +568,12 @@ struct ATHLTHProfileTopList: View {
 /// Shared heading for the three profile columns.
 struct ATHLTHProfileColumnHeader: View {
     let title: String
-    let icon: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 26, height: 26)
-                .background(ATHLTHPlanDesign.accentInk.opacity(0.11), in: Circle())
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .accessibilityAddTraits(.isHeader)
-        }
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
