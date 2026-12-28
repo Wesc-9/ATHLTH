@@ -230,6 +230,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 ForEach(draft.coachGroups) { group in
                     coachGroupCard(group, rulesByID: rulesByID)
                 }
+                passedPlacesCard
             }
 
             if !addBarIsPinned {
@@ -275,6 +276,76 @@ struct ATHLTHAudioCoachCircleOverview: View {
         }
         .preference(key: ATHLTHCoachAddBarKey.self, value: addBarActions)
         .accessibilityIdentifier("athlth-audio-coach-circle-overview")
+    }
+
+    private var passedPlacesCard: some View {
+        let on = draft.smartPrompts.announcePassedPlaces == true
+        return HStack(spacing: 10) {
+            Image(systemName: "mappin.and.ellipse")
+                .foregroundStyle(on ? gold : dim)
+                .frame(width: 34, height: 34)
+                .background(ATHLTHTheme.planPaleGold, in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tr("Places you pass", "Steder du passerer"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                Text(tr("Sights from Apple Maps. Outdoor workouts recorded on iPhone.",
+                        "Severdigheter fra Apple Kart. Uteøkter registrert på iPhone."))
+                    .font(.caption)
+                    .foregroundStyle(dim)
+            }
+            Spacer(minLength: 0)
+            if on {
+                priorityButton(title: tr("Places you pass", "Steder du passerer"),
+                               isOn: draft.smartPrompts.passedPlacesHighPriority == true) {
+                    draft.smartPrompts.passedPlacesHighPriority =
+                        draft.smartPrompts.passedPlacesHighPriority == true ? nil : true
+                }
+            }
+            Toggle(tr("Places you pass", "Steder du passerer"), isOn: Binding(
+                get: { on },
+                set: { draft.smartPrompts.announcePassedPlaces = $0 ? true : nil }
+            ))
+            .labelsHidden()
+            .tint(gold)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
+        }
+        .accessibilityIdentifier("athlth-coach-passed-places")
+    }
+
+    private func priorityButton(title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: isOn ? "exclamationmark.circle.fill" : "exclamationmark.circle")
+                .font(.title3)
+                .foregroundStyle(isOn ? gold : dim.opacity(0.55))
+                .frame(width: 36, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("High priority", "Høy prioritet") + ": " + title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func toggleRulePriority(_ id: UUID) {
+        guard let index = draft.customRules.firstIndex(where: { $0.id == id }) else { return }
+        draft.customRules[index].highPriority =
+            draft.customRules[index].highPriority == true ? nil : true
+    }
+
+    private func toggleOptionPriority(_ option: ATHLTHAudioCoachOption) {
+        var ids = Set(draft.smartPrompts.highPriorityOptions ?? [])
+        // "Distance updates" also stands for the hidden distance value.
+        var changed = [option.rawValue]
+        if option == .distanceUpdates { changed.append(ATHLTHAudioCoachOption.distance.rawValue) }
+        if option == .timedUpdates { changed.append(ATHLTHAudioCoachOption.elapsedTime.rawValue) }
+        if ids.contains(option.rawValue) { ids.subtract(changed) } else { ids.formUnion(changed) }
+        draft.smartPrompts.highPriorityOptions = ids.isEmpty ? nil : ids.sorted()
     }
 
     /// The standard template has enabled commands but no stored named
@@ -423,6 +494,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                                   tr("No trigger", "Ingen trigger")) + " · " +
                                  tr("\(spokenValues + options.count) commands",
                                     "\(spokenValues + options.count) kommandoer") +
+                                 (group.highPriority == true ? tr(" · High priority", " · Høy prioritet") : "") +
                                  (group.isEnabled ? "" : tr(" · Paused", " · Av")))
 
                             .font(.caption)
@@ -452,6 +524,17 @@ struct ATHLTHAudioCoachCircleOverview: View {
                         setGroupEnabled(group.id, to: !group.isEnabled)
                     }
                     .accessibilityIdentifier("athlth-coach-group-toggle")
+                    Button(
+                        group.highPriority == true
+                            ? tr("Normal priority", "Vanlig prioritet")
+                            : tr("High priority", "Høy prioritet"),
+                        systemImage: group.highPriority == true
+                            ? "exclamationmark.circle.fill" : "exclamationmark.circle"
+                    ) {
+                        if let index = draft.coachGroups.firstIndex(where: { $0.id == group.id }) {
+                            draft.coachGroups[index].highPriority = group.highPriority == true ? nil : true
+                        }
+                    }
                     Divider()
                     Button(tr("Edit group trigger", "Endre gruppens trigger"),
                            systemImage: "clock.arrow.circlepath") {
@@ -567,6 +650,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
             }
             .buttonStyle(.plain)
             .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")
+            priorityButton(title: metric.title, isOn: rule.highPriority == true) {
+                toggleRulePriority(rule.id)
+            }
             previewButton(title: metric.title, identifier: "athlth-coach-preview-command-" + metric.rawValue) {
                 var copy = rule
                 copy.metric = metric
@@ -583,6 +669,14 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 rowLabel(option.title, symbol: option.symbol, detail: ATHLTHAudioCoachSchedulePhrase.option(option, in: draft))
             }
             .buttonStyle(.plain)
+            if WatchAudioCoachConfiguration.prioritisableOptionIDs.contains(option.rawValue) {
+                priorityButton(
+                    title: option.title,
+                    isOn: draft.smartPrompts.highPriorityOptions?.contains(option.rawValue) == true
+                ) {
+                    toggleOptionPriority(option)
+                }
+            }
             previewButton(title: option.title, identifier: "athlth-coach-preview-option-" + option.rawValue) {
                 previewGroup(ATHLTHAudioCoachGroup(name: option.title, optionIDs: [option.rawValue]))
             }
@@ -690,6 +784,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
         // Built-in options have a single owner. Do not silently attach
         // them to two groups when duplicating an ordinary container.
         copy.trigger = group.trigger
+        copy.highPriority = group.highPriority
         copy.interval = group.interval
         copy.enabled = group.enabled
         draft.coachGroups.append(copy)

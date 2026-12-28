@@ -1060,7 +1060,9 @@ final class MirroredWorkoutAudioCoach:
                 ),
                 priority: .routineCoach,
                 createdAt: snapshot.capturedAt,
-                validFor: 10
+                validFor: 10,
+                preferred: customDue.contains { $0.highPriority } ||
+                    (due && configuration.hasHighPriorityReadout)
             )
         )
     }
@@ -1344,7 +1346,8 @@ final class MirroredWorkoutAudioCoach:
                         synthesizer.isSpeaking,
                     quietPeriodSeconds:
                         configuration
-                            .resolvedGuidanceQuietPeriodSeconds
+                            .resolvedGuidanceQuietPeriodSeconds,
+                    preferred: event?.preferred ?? false
                 )
 
         switch decision {
@@ -1491,7 +1494,8 @@ final class MirroredWorkoutAudioCoach:
         var queued = cueQueue.popNext()
         if queued == nil,
            priorityCountdownUntil.map({ Date() >= $0 }) ?? true,
-           guidanceGate.allowsRoutine(isSpeaking: false) {
+           guidanceGate.allowsRoutine(isSpeaking: false) ||
+               cueQueue.heldRoutine.first?.event.preferred == true {
             queued = cueQueue.popNextRoutine()
         }
         guard let next = queued else { return }

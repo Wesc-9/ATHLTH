@@ -1244,6 +1244,9 @@ struct ATHLTHCoachRuleComposer: View {
             eventSelection: eventSelection
         )
         if let previous { rule.id = previous.id }
+        rule.highPriority = previous?.highPriority ?? target.legacyOption.flatMap {
+            draft.smartPrompts.highPriorityOptions?.contains($0.rawValue) == true ? true : nil
+        }
         rule.announceCommandName = announceCommandName ? true : nil
         rule.activityFilter = activityFilter == .all ? nil : activityFilter
         rule.linkedCountdownSeconds = resolvedLinkedCountdown

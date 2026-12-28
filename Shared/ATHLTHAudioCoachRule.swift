@@ -455,6 +455,8 @@ struct ATHLTHAudioCoachRule: Codable, Hashable, Identifiable {
     var ownMessages: [String]? = nil
     /// Ticked ids from ATHLTHMotivationPhrases. Nil means no explicit choice.
     var motivationPool: [String]? = nil
+    /// Heard before other ordinary readouts. Nil means normal priority.
+    var highPriority: Bool? = nil
     /// Nil on legacy profiles means all supported workout types.
     var activityFilter: ATHLTHCoachActivityFilter? = nil
     /// A user-selected, recorded workout with a VERIFIED 1-km split.
@@ -974,6 +976,7 @@ struct ATHLTHAudioCoachDueAnnouncement {
     let metrics: Set<ATHLTHAudioCoachRule.Metric>
     /// Deterministic milestone identity, stable across Watch and phone.
     let milestoneKey: String
+    var highPriority = false
 }
 
 /// Keep simultaneous ordinary announcements short and deterministic.
@@ -987,8 +990,8 @@ enum ATHLTHCoachRoutineComposition {
         customDue: [ATHLTHAudioCoachDueAnnouncement]
     ) -> String {
         let ranked = customDue.enumerated().sorted { lhs, rhs in
-            let first = rank(lhs.element.metrics)
-            let second = rank(rhs.element.metrics)
+            let first = rank(lhs.element.metrics) + (lhs.element.highPriority ? 10 : 0)
+            let second = rank(rhs.element.metrics) + (rhs.element.highPriority ? 10 : 0)
             return first == second ? lhs.offset < rhs.offset : first > second
         }
         var choices: [String] = []
@@ -1403,7 +1406,8 @@ enum ATHLTHAudioCoachRuleDelivery {
                 text: message,
                 metrics: scope == .workout ? covered : covered.subtracting([.distance, .elapsedTime, .averagePace]),
                 milestoneKey: rule.id.uuidString + ":" +
-                    String(alreadyConsumed ? milestone : current)
+                    String(alreadyConsumed ? milestone : current),
+                highPriority: rule.highPriority == true
             ))
             spokenByScope[scope, default: []].formUnion(covered)
         }
@@ -1676,6 +1680,7 @@ struct ATHLTHAudioCoachGroup: Codable, Hashable, Identifiable {
     var eventSelection: ATHLTHCoachEventSelection? = nil
     var activityFilter: ATHLTHCoachActivityFilter? = nil
     var triggerConditions: ATHLTHCoachTriggerConditions? = nil
+    var highPriority: Bool? = nil
 
     var isEnabled: Bool { enabled ?? true }
 }
@@ -1745,6 +1750,7 @@ extension WatchAudioCoachConfiguration {
                 effective.activityFilter = group.activityFilter ??
                     authored.activityFilter
                 effective.triggerConditions = group.triggerConditions ?? authored.triggerConditions
+                if group.highPriority == true { effective.highPriority = true }
             }
             return effective
         }

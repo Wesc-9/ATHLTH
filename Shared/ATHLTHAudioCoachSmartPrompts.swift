@@ -225,6 +225,10 @@ struct ATHLTHAudioCoachSmartSettings: Codable, Hashable {
     var intervalAfterCountdownFromRecovery: ATHLTHCoachCountdownAfter? = nil
     // User-authored countdowns at step, section, group and planned-workout boundaries.
     var boundaryCountdownRules: [ATHLTHCoachBoundaryCountdownRule]? = nil
+    // Optional so saved profiles and Watch transfers still decode.
+    var announcePassedPlaces: Bool? = nil
+    var passedPlacesHighPriority: Bool? = nil
+    var highPriorityOptions: [String]? = nil
 
     var resolvedTargetZoneGrace: TimeInterval {
         TimeInterval(min(max(targetZoneGraceSeconds ?? 10, 5), 30))

@@ -55,13 +55,27 @@ struct ATHLTHCoachCueQueue {
         guard cue.event.priority == .routineCoach, !cue.text.isEmpty else { return false }
         let event = ATHLTHCoachEvent(
             kind: cue.event.kind, key: cue.event.key, priority: .routineCoach,
-            createdAt: cue.event.createdAt, validFor: Self.heldRoutineValidity
+            createdAt: cue.event.createdAt,
+            validFor: Self.heldRoutineValidity * (cue.event.preferred ? 2 : 1),
+            preferred: cue.event.preferred
         )
         guard event.isFresh(at: now),
               !heldRoutine.contains(where: { $0.event.deliveryID == event.deliveryID })
         else { return false }
-        if heldRoutine.count >= Self.maximumHeldRoutine { heldRoutine.removeFirst() }
-        heldRoutine.append(ATHLTHCoachQueuedCue(event: event, text: cue.text))
+        if heldRoutine.count >= Self.maximumHeldRoutine {
+            if let normal = heldRoutine.firstIndex(where: { !$0.event.preferred }) {
+                heldRoutine.remove(at: normal)
+            } else if event.preferred {
+                heldRoutine.removeFirst()
+            } else {
+                return false
+            }
+        }
+        // High priority waits in front of ordinary readouts, oldest first.
+        let index = event.preferred
+            ? heldRoutine.firstIndex(where: { !$0.event.preferred }) ?? heldRoutine.endIndex
+            : heldRoutine.endIndex
+        heldRoutine.insert(ATHLTHCoachQueuedCue(event: event, text: cue.text), at: index)
         return true
     }
 

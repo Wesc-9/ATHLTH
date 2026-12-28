@@ -307,6 +307,36 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
         )
     }
 
+    func testPassedPlaceIsOnlyMentionedWhileBesideTheAthlete() throws {
+        let church = ATHLTHPassedPlace(name: "Kirken", latitude: 60.0, longitude: 10.0004)
+        var tracker = ATHLTHPassedPlaceTracker()
+        // Heading north with the place about 22 m to the east.
+        let found = try XCTUnwrap(tracker.candidate(
+            among: [church], latitude: 60.0, longitude: 10.0,
+            courseDegrees: 0, speedMetersPerSecond: 3, accuracyMeters: 5))
+        XCTAssertEqual(found.side, .right)
+        XCTAssertNil(tracker.candidate(
+            among: [church], latitude: 60.001, longitude: 10.0,
+            courseDegrees: 0, speedMetersPerSecond: 3, accuracyMeters: 5))
+        tracker.markMentioned(found.place)
+        XCTAssertNil(tracker.candidate(
+            among: [church], latitude: 60.0, longitude: 10.0,
+            courseDegrees: 0, speedMetersPerSecond: 3, accuracyMeters: 5,
+            now: Date().addingTimeInterval(120)))
+    }
+
+    func testHighPriorityRoutineWaitsInFront() {
+        var queue = ATHLTHCoachCueQueue()
+        for (key, preferred) in [("a", false), ("b", true)] {
+            queue.holdRoutine(ATHLTHCoachQueuedCue(
+                event: ATHLTHCoachEvent(kind: .routineMilestone, key: key,
+                                        priority: .routineCoach, preferred: preferred),
+                text: key))
+        }
+        XCTAssertEqual(queue.popNextRoutine()?.text, "b")
+        XCTAssertEqual(queue.popNextRoutine()?.text, "a")
+    }
+
     func testDistanceAndTimeAreListedOnce() {
         XCTAssertEqual(
             ATHLTHAudioCoachOption.withoutRepeats(

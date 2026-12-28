@@ -6987,7 +6987,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         customAnnouncements: customDue
                     ),
                     priority: .routineCoach,
-                    validFor: 10
+                    validFor: 10,
+                    preferred: customDue.contains { $0.highPriority } ||
+                        (maySpeakRoutine && !milestoneKeys.isEmpty &&
+                         audioCoachConfiguration.hasHighPriorityReadout)
                 )
             )
         }
@@ -9732,7 +9735,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     isSpeaking: audioIsBusy,
                     quietPeriodSeconds:
                         audioCoachConfiguration
-                            .resolvedGuidanceQuietPeriodSeconds
+                            .resolvedGuidanceQuietPeriodSeconds,
+                    preferred: event?.preferred ?? false
                 )
 
         switch decision {
@@ -9949,7 +9953,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         var queued = coachCueQueue.popNext()
         if queued == nil,
            countdownPriorityEndsAt.map({ Date() >= $0 }) ?? true,
-           guidancePriorityGate.allowsRoutine(isSpeaking: false) {
+           guidancePriorityGate.allowsRoutine(isSpeaking: false) ||
+               coachCueQueue.heldRoutine.first?.event.preferred == true {
             queued = coachCueQueue.popNextRoutine()
         }
         guard let next = queued else { return }

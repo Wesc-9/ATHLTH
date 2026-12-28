@@ -800,6 +800,9 @@ final class IPhoneWorkoutStore:
     private var coachPaceSampleAt: Date?
     private let coachCadenceSensor = ATHLTHCoachCadenceSensor()
     private var lastGoalEncouragementAt: Date?
+    private let passedPlaceProvider = ATHLTHPassedPlaceProvider()
+    private var passedPlaceTracker = ATHLTHPassedPlaceTracker()
+    private var passedPlaceWorkoutID: UUID?
     private var autoPauseDetector =
         OutdoorAutoPauseDetector()
     private var plannedRouteLocations: [CLLocation] = []
@@ -5866,9 +5869,68 @@ final class IPhoneWorkoutStore:
                     standardMilestones: milestoneKeys, customAnnouncements: customDue
                 ),
                 priority: .routineCoach,
-                validFor: 10
+                validFor: 10,
+                preferred: customDue.contains { $0.highPriority } ||
+                    (!milestoneKeys.isEmpty && configuration.hasHighPriorityReadout)
             )
         )
+    }
+
+    /// Said now or not at all: the next GPS fix tries again only while the
+    /// place is still beside the athlete, so it is never read out late.
+    private func announcePassedPlace(_ workout: PhoneWorkout) {
+        guard let configuration = workout.audioCoachConfiguration, configuration.enabled,
+              configuration.smartPrompts?.announcePassedPlaces == true,
+              !coachSpeechPaused, workout.resumedAt != nil,
+              let location = lastLocation else { return }
+        if passedPlaceWorkoutID != workout.id {
+            passedPlaceWorkoutID = workout.id
+            passedPlaceTracker = ATHLTHPassedPlaceTracker()
+            passedPlaceProvider.reset()
+        }
+        passedPlaceProvider.refresh(around: location)
+
+        let preferred = configuration.smartPrompts?.passedPlacesHighPriority == true
+        guard !speechSynthesizer.isSpeaking, pendingLocalCoachReplay == nil,
+              criticalCountdownEndsAt.map({ Date() >= $0 }) ?? true,
+              preferred || (coachCueQueue.heldRoutine.isEmpty &&
+                            guidancePriorityGate.allowsRoutine(isSpeaking: false) &&
+                            !readoutIsImminent(workout, configuration: configuration))
+        else { return }
+        guard let found = passedPlaceTracker.candidate(
+            among: passedPlaceProvider.places,
+            latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+            courseDegrees: location.course, speedMetersPerSecond: location.speed,
+            accuracyMeters: location.horizontalAccuracy
+        ) else { return }
+        let norwegian = localizedCoachPhrase(
+            english: "en", norwegian: "no", configuration: configuration
+        ) == "no"
+        speak(
+            found.side.phrase(name: found.place.name, norwegian: norwegian),
+            configuration: configuration, priority: .routineCoach,
+            event: ATHLTHCoachEvent(
+                kind: .routineMilestone, key: "passed-place:\(found.place.id)",
+                priority: .routineCoach, validFor: 5, preferred: preferred
+            ),
+            rememberForReplay: false
+        )
+        if speechSynthesizer.isSpeaking { passedPlaceTracker.markMentioned(found.place) }
+    }
+
+    /// Leaves room for a distance or time readout that is just about due.
+    private func readoutIsImminent(
+        _ workout: PhoneWorkout, configuration: WatchAudioCoachConfiguration
+    ) -> Bool {
+        if configuration.distanceIntervalMeters != nil,
+           let next = nextDistanceAnnouncementMeters, next - workout.distanceMeters < 25 {
+            return true
+        }
+        if configuration.timeIntervalSeconds != nil,
+           let next = nextTimeAnnouncementSeconds, next - workout.elapsed(at: Date()) < 7 {
+            return true
+        }
+        return false
     }
 
     private func evaluatePhoneAdaptiveCoach(
@@ -6039,7 +6101,8 @@ final class IPhoneWorkoutStore:
                         speechSynthesizer.isSpeaking,
                     quietPeriodSeconds:
                         configuration
-                            .resolvedGuidanceQuietPeriodSeconds
+                            .resolvedGuidanceQuietPeriodSeconds,
+                    preferred: event?.preferred ?? false
                 )
 
         switch decision {
@@ -6140,7 +6203,8 @@ final class IPhoneWorkoutStore:
         var queued = coachCueQueue.popNext()
         if queued == nil,
            criticalCountdownEndsAt.map({ Date() >= $0 }) ?? true,
-           guidancePriorityGate.allowsRoutine(isSpeaking: false) {
+           guidancePriorityGate.allowsRoutine(isSpeaking: false) ||
+               coachCueQueue.heldRoutine.first?.event.preferred == true {
             queued = coachCueQueue.popNextRoutine()
         }
         guard let next = queued else { return }
@@ -7391,6 +7455,8 @@ final class IPhoneWorkoutStore:
         }
 
         active = workout
+        // After the readouts, so a place never goes ahead of them.
+        if accepted { announcePassedPlace(workout) }
         // Keep GPS for motion detection, but suspend interval polling while paused.
         if stateChanged {
             if workout.resumedAt == nil { stopWorkoutTicks() }

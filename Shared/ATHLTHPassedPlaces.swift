@@ -1,0 +1,91 @@
+import Foundation
+
+/// A place from the map that Coach may mention while the athlete passes it.
+struct ATHLTHPassedPlace: Hashable {
+    let name: String
+    let latitude: Double
+    let longitude: Double
+
+    var id: String { String(format: "%@|%.4f|%.4f", name, latitude, longitude) }
+}
+
+enum ATHLTHPassedPlaceSide: Equatable {
+    case left, right, ahead
+
+    func phrase(name: String, norwegian: Bool) -> String {
+        switch self {
+        case .left:
+            return norwegian ? "Til venstre passerer du nå \(name)." : "On your left you are now passing \(name)."
+        case .right:
+            return norwegian ? "Til høyre passerer du nå \(name)." : "On your right you are now passing \(name)."
+        case .ahead:
+            return norwegian ? "Rett foran deg ser du nå \(name)." : "Right ahead of you is \(name)."
+        }
+    }
+}
+
+/// Picks a place only while it is actually being passed. Nothing is queued:
+/// the next GPS fix either finds the place still beside the athlete or not.
+struct ATHLTHPassedPlaceTracker {
+    static let radiusMeters = 40.0
+    static let maximumAccuracyMeters = 25.0
+    static let minimumGap: TimeInterval = 60
+
+    private(set) var mentioned: Set<String> = []
+    private var lastMentionedAt: Date?
+
+    func candidate(
+        among places: [ATHLTHPassedPlace],
+        latitude: Double, longitude: Double,
+        courseDegrees: Double, speedMetersPerSecond: Double,
+        accuracyMeters: Double, now: Date = Date()
+    ) -> (place: ATHLTHPassedPlace, side: ATHLTHPassedPlaceSide)? {
+        // Left and right are only known while moving with a good fix.
+        guard courseDegrees >= 0, speedMetersPerSecond >= 0.5,
+              accuracyMeters >= 0, accuracyMeters <= Self.maximumAccuracyMeters,
+              lastMentionedAt.map({ now.timeIntervalSince($0) >= Self.minimumGap }) ?? true
+        else { return nil }
+        let metersPerDegree = 111_320.0
+        let near = places.compactMap { place -> (ATHLTHPassedPlace, Double, Double)? in
+            guard !mentioned.contains(place.id) else { return nil }
+            let north = (place.latitude - latitude) * metersPerDegree
+            let east = (place.longitude - longitude) * metersPerDegree * cos(latitude * .pi / 180)
+            let distance = (north * north + east * east).squareRoot()
+            guard distance <= Self.radiusMeters else { return nil }
+            var angle = atan2(east, north) * 180 / .pi - courseDegrees
+            angle = angle.truncatingRemainder(dividingBy: 360)
+            if angle > 180 { angle -= 360 }
+            if angle < -180 { angle += 360 }
+            // Already behind the athlete: too late to point it out.
+            guard abs(angle) <= 115 else { return nil }
+            return (place, distance, angle)
+        }
+        guard let closest = near.min(by: { $0.1 < $1.1 }) else { return nil }
+        let side: ATHLTHPassedPlaceSide =
+            abs(closest.2) < 30 ? .ahead : closest.2 < 0 ? .left : .right
+        return (closest.0, side)
+    }
+
+    mutating func markMentioned(_ place: ATHLTHPassedPlace, at date: Date = Date()) {
+        mentioned.insert(place.id)
+        lastMentionedAt = date
+    }
+}
+
+/// Which saved choices the athlete wants heard first. Safety warnings and
+/// countdowns are never affected by these.
+extension WatchAudioCoachConfiguration {
+    static let prioritisableOptionIDs: Set<String> = [
+        "distanceUpdates", "distance", "timedUpdates", "elapsedTime", "averagePace",
+        "clockTime", "heartRate", "routeRemaining", "routeETA", "currentStep",
+        "remainingStepTime", "remainingStepDistance"
+    ]
+
+    var hasHighPriorityReadout: Bool {
+        var ids = Set(smartPrompts?.highPriorityOptions ?? [])
+        for group in coachGroups ?? [] where group.isEnabled && group.highPriority == true {
+            ids.formUnion(group.optionIDs)
+        }
+        return !ids.isDisjoint(with: Self.prioritisableOptionIDs)
+    }
+}

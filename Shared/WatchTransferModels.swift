@@ -1036,11 +1036,13 @@ struct ATHLTHGuidancePriorityGate:
         for priority: ATHLTHGuidancePriority,
         isSpeaking: Bool,
         quietPeriodSeconds: TimeInterval,
+        preferred: Bool = false,
         now: Date = Date()
     ) -> ATHLTHGuidanceDeliveryDecision {
         if let suppressRoutineUntil,
            now < suppressRoutineUntil,
-           priority <= .ghostPeriodic {
+           priority <= .ghostPeriodic,
+           !(preferred && !isSpeaking) {
             return .drop
         }
 

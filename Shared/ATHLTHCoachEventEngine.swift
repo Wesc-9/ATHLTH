@@ -27,6 +27,8 @@ struct ATHLTHCoachEvent: Hashable {
     let createdAt: Date
     let expiresAt: Date
     let runningStepIndex: Int?
+    /// The athlete marked something in this cue as high priority.
+    let preferred: Bool
 
     init(
         kind: ATHLTHCoachEventKind,
@@ -34,8 +36,10 @@ struct ATHLTHCoachEvent: Hashable {
         priority: ATHLTHGuidancePriority,
         createdAt: Date = Date(),
         validFor: TimeInterval = 12,
-        runningStepIndex: Int? = nil
+        runningStepIndex: Int? = nil,
+        preferred: Bool = false
     ) {
+        self.preferred = preferred
         self.kind = kind
         self.key = key
         self.priority = priority
