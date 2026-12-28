@@ -6323,6 +6323,7 @@ struct WorkoutTemplateBuilderView: View {
         return extras
     }
 
+    /// Sits at the bottom of the overview, right above the Coach actions.
     /// Type-erased: this editor is already at the limit of nested view types.
     private var workoutGearSection: AnyView {
         guard basicHasStandaloneGear else { return AnyView(EmptyView()) }
@@ -6952,6 +6953,7 @@ struct WorkoutTemplateBuilderView: View {
                         } else {
                             simplePlannedWorkoutComposer
                             activeWorkoutExtrasSection
+                            workoutGearSection
                             overviewCoachActions
                         }
                     }
@@ -8160,6 +8162,7 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     if !studioAdvanced {
                         activeWorkoutExtrasSection
+                        workoutGearSection
                         overviewCoachActions
                     }
                     if draftNotice {
@@ -9316,8 +9319,6 @@ struct WorkoutTemplateBuilderView: View {
                     ATHLTHWorkoutPersonalReferenceCard(blocks: blocks)
                 }
             }
-            workoutGearSection
-
             Text(tr("Make it yours", "Gjør økten til din"))
                 .font(.headline)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
