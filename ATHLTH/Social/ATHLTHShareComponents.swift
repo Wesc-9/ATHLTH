@@ -221,7 +221,7 @@ struct ATHLTHShareDestinationBar: View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(ATHLTHStoryPlatform.allCases, id: \.self) { platform in
                 button(platform.appName, id: platform.rawValue, fill: fill(platform),
-                       mark: Image(mark(platform)), size: platform == .facebook ? 52 : platform == .instagram ? 28 : 31,
+                       mark: Image(mark(platform)), size: platform == .facebook ? 52 : platform == .instagram ? 28 : 34,
                        tint: platform == .facebook ? Color(red: 0.03, green: 0.40, blue: 1) : .white,
                        outlined: platform == .snapchat) { onPlatform(platform) }
             }
@@ -271,16 +271,10 @@ struct ATHLTHShareDestinationBar: View {
                     Circle().fill(fill)
                     if working == id { ProgressView().tint(outlined ? .black : tint) }
                     else {
-                        ZStack {
-                            if outlined {
-                                // Snapchat's ghost is white with a black edge.
-                                mark.resizable().scaledToFit().frame(width: size + 4, height: size + 4)
-                                    .foregroundStyle(.black)
-                            }
-                            mark.resizable().scaledToFit().frame(width: size, height: size)
-                                .foregroundStyle(tint)
-                        }
-                        .accessibilityHidden(true)
+                        // Snapchat's picture carries its own white ghost and black edge.
+                        mark.resizable().scaledToFit().frame(width: size, height: size)
+                            .foregroundStyle(tint)
+                            .accessibilityHidden(true)
                     }
                 }
                 .frame(width: 52, height: 52)
