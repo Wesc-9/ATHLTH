@@ -9704,7 +9704,7 @@ struct WorkoutTemplateBuilderView: View {
                 let metrics = overviewRowMetrics(portion)
                 // One exercise with its own pause is still that exercise:
                 // it keeps its artwork and menu.
-                let hasOwnPause = item.repetitions == 1 && portion.count == 2 &&
+                let hasOwnPause = portion.count == 2 &&
                     portion[0].groupID == nil && !portion[0].isRestOrActiveRecovery &&
                     (portion[0].kind == .run || portion[0].kind == .exercise) &&
                     portion[1].isRestOrActiveRecovery
@@ -12469,9 +12469,9 @@ struct WorkoutTemplateBuilderView: View {
                      headerArtwork: combinesRunHeader ? AnyView(blockArtwork(block, size: 68).accessibilityHidden(true)) : nil,
                     headerGuidance: combinesRunHeader && block.routeID == nil ? AnyView(compactExerciseInformation(block, showsExerciseIdentity: false)) : nil,
                     showsSummaryIdentity: summaryHeader,
-                    environmentInHeader: summaryHeader,
                     identityInHeader: summaryHeader && block.routeID == nil &&
-                        routeForRunBlock(index) == nil && !block.isRestOrActiveRecovery
+                        routeForRunBlock(index) == nil && !block.isRestOrActiveRecovery,
+                    environmentInHeader: summaryHeader
                 )
             case .exercise:
                 // Sets, reps, load, rest and timing share one targets panel below.

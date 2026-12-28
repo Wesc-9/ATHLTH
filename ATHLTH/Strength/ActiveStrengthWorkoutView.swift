@@ -2458,7 +2458,7 @@ struct ActiveStrengthWorkoutView: View {
     }
 
     @MainActor
-    private func waitForQuietCoach(valid: () -> Bool) async -> Bool {
+    private func waitForQuietCoach(valid: @MainActor () -> Bool) async -> Bool {
         do { try await Task.sleep(for: .milliseconds(600)) } catch { return false }
         for _ in 0..<200 {
             guard valid() else { return false }
