@@ -194,6 +194,9 @@ struct TrophyCollectionView: View {
                              healthRecords: healthRecords, performanceWorkouts: performanceWorkouts)
         }
         .task(id: owner) { localRecordValues = [:]; opened = nil; await refreshRecords() }
+        .onChange(of: strength.isLoaded(for: owner)) { _, loaded in
+            if loaded { Task { await refreshRecords() } }
+        }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { opened = nil; localRecordValues = [:] } }
     }
 
@@ -212,7 +215,19 @@ struct TrophyCollectionView: View {
                         selectedTab = tab
                     }
                 } label: {
-                    Text(tab.title)
+                    HStack(spacing: 5) {
+                        Text(tab.title)
+                        if chosenCount(tab) > 0 {
+                            Text("\(chosenCount(tab))")
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundStyle(ATHLTHGearStage.midnight)
+                                .frame(minWidth: 16, minHeight: 16)
+                                .background(ATHLTHGearStage.gold, in: Circle())
+                                .accessibilityLabel(ATHLTHLocalization.choose(
+                                    english: "\(chosenCount(tab)) on your profile",
+                                    norwegian: "\(chosenCount(tab)) vises på profilen"))
+                        }
+                    }
                         .font(
                             .system(
                                 size: 12,
@@ -267,6 +282,25 @@ struct TrophyCollectionView: View {
         )
     }
 
+    /// Chosen ones first, then earned, then the rest, so they are found at once.
+    private func ordered(_ items: [TrophyProgressItem]) -> [TrophyProgressItem] {
+        let chosen = items.filter { selection.contains(.award($0.id)) }
+        let others = items.filter { !selection.contains(.award($0.id)) }
+        return chosen + others.filter(\.isUnlocked) + others.filter { !$0.isUnlocked }
+    }
+
+    private func chosenCount(_ tab: TrophyHubTab) -> Int {
+        selection.filter { item in
+            switch item {
+            case .record:
+                return tab == .records
+            case .award(let id):
+                let isTrophy = prestige.contains { $0.id == id }
+                return tab == (isTrophy ? .trophies : .collection)
+            }
+        }.count
+    }
+
     private var gridColumns: [GridItem] {
         [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 10, alignment: .top)]
     }
@@ -289,7 +323,7 @@ struct TrophyCollectionView: View {
         filters
         unlockedLine(filtered)
         LazyVGrid(columns: gridColumns, spacing: 10) {
-            ForEach(filtered) { awardTile($0) }
+            ForEach(ordered(filtered)) { awardTile($0) }
         }
     }
 
@@ -297,7 +331,7 @@ struct TrophyCollectionView: View {
     private var trophiesContent: some View {
         unlockedLine(prestige)
         LazyVGrid(columns: gridColumns, spacing: 10) {
-            ForEach(prestige) { awardTile($0) }
+            ForEach(ordered(prestige)) { awardTile($0) }
         }
     }
 
@@ -352,7 +386,9 @@ struct TrophyCollectionView: View {
                     norwegian: "\(recorded.count) registrert"))
             }
             ForEach(ProfileRecordGroup.allCases) { group in
-                let kinds = recorded.filter { $0.group == group }
+                let inGroup = recorded.filter { $0.group == group }
+                let kinds = inGroup.filter { selection.contains(.record($0)) }
+                    + inGroup.filter { !selection.contains(.record($0)) }
                 if !kinds.isEmpty {
                     Text(group.title)
                         .font(.system(.headline, design: .serif))
@@ -439,6 +475,15 @@ private struct ATHLTHAwardTile<Piece: View>: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            Label(ATHLTHLocalization.choose(english: "On profile", norwegian: "På profilen"), systemImage: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .lineLimit(1)
+                .foregroundStyle(ATHLTHGearStage.midnight)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(ATHLTHGearStage.gold, in: Capsule())
+                .opacity(isShown ? 1 : 0)
+                .accessibilityHidden(!isShown)
             piece
                 .frame(width: 76, height: 72)
                 .opacity(progress == nil ? 1 : 0.55)
@@ -466,20 +511,12 @@ private struct ATHLTHAwardTile<Piece: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(isShown ? Color(red: 1.0, green: 0.976, blue: 0.925) : Color.white,
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(isShown ? ATHLTHTheme.premiumGold.opacity(0.8) : Color.black.opacity(0.06),
-                              lineWidth: isShown ? 1.4 : 0.8)
-        }
-        .overlay(alignment: .topTrailing) {
-            if isShown {
-                Image(systemName: "star.fill")
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTheme.premiumGold)
-                    .padding(10)
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "On your profile", norwegian: "Vises på profilen"))
-            }
+                .strokeBorder(isShown ? ATHLTHGearStage.gold : Color.black.opacity(0.06),
+                              lineWidth: isShown ? 2 : 0.8)
         }
         .shadow(color: .black.opacity(0.04), radius: 10, y: 5)
         .contentShape(Rectangle())
