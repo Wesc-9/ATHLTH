@@ -409,7 +409,7 @@ struct ATHLTHAudioCoachActiveListView: View {
                 draft.applySimpleAudioCoach()
                 if activity == .walking { draft.announceAveragePace = false }
                 if activity?.includesStrength == true {
-                    draft.strengthCues = StrengthAudioCoachConfiguration()
+                    draft.strengthCues = .standardCoach
                     if activity == .strength {
                         draft.distanceTriggerEnabled = false
                         draft.announceDistance = false

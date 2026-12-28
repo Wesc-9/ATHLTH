@@ -138,6 +138,15 @@ struct StrengthAudioCoachConfiguration:
         return count
     }
 
+    /// Standard strength coach: start and first exercise, what comes next when
+    /// the rest starts, and when to begin again.
+    static var standardCoach: Self {
+        var value = Self()
+        value.announceSetComplete = false
+        value.announceRestCountdown = false
+        return value
+    }
+
     var resolvedCountdownToRest: Int? {
         guard let value = spokenCountdownToRestSeconds, (1...30).contains(value) else { return nil }
         return value

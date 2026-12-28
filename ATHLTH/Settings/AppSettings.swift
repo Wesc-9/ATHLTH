@@ -1876,22 +1876,7 @@ final class AppSettingsStore: ObservableObject {
             let legacy = StrengthAdvancedConfiguration.savedDefaults().audioCoach
             value.copyStrengthCues(from: legacy.watchConfiguration)
             if activity == .strength {
-                // Standard strength: start and first exercise, what comes next
-                // when the rest starts, and when to begin again.
-                value.announceStrengthSetComplete = false
-                value.announceStrengthRestStarted = true
-                value.announceStrengthRestCountdown = false
-                value.announceStrengthRestComplete = true
-                value.announceStrengthNextExercise = true
-                value.announceStrengthNextSetDetails = true
-                value.announceStrengthExerciseProgress = false
-                value.announceStrengthExerciseComplete = false
-                value.strengthMotivationEverySets = nil
-                value.strengthPersonalMotivationPhrase = nil
-                value.strengthCountdownToRestSeconds = nil
-                value.strengthCountdownFromRestSeconds = nil
-                value.strengthStatusIntervalSeconds = nil
-                value.boundaryCountdownRules = nil
+                value.copyStrengthCues(from: StrengthAudioCoachConfiguration.standardCoach.watchConfiguration)
                 value.announceWorkoutStart = true
                 value.announceWorkoutComplete = true
                 value.distanceIntervalMeters = nil
