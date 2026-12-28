@@ -70,6 +70,7 @@ struct ActiveStrengthWorkoutView: View {
     @State private var availablePlates = StrengthPlateLoading.standardPlates
     @State private var editingBarMass: StrengthBarMassEditTarget?
     @State private var coachQuestionTask: Task<Void, Never>?
+    @State private var coachQuestionMoment: String?
     @State private var askedCoachQuestions: Set<String> = []
     @StateObject private var strengthCoach =
         StrengthAudioCoachSpeaker()
@@ -684,6 +685,7 @@ struct ActiveStrengthWorkoutView: View {
                 restCueTask?.cancel()
                 statusCoachTask?.cancel()
                 coachQuestionTask?.cancel()
+                coachQuestionMoment = nil
 
                 strengthCoach.stop()
 
@@ -2401,6 +2403,11 @@ struct ActiveStrengthWorkoutView: View {
     /// the workout has moved on, so an old answer can never change a new set.
     @MainActor
     private func askCoachQuestions(_ moment: ATHLTHCoachQuestion.Moment, restEndsAt: Date? = nil) {
+        // The view can schedule the same rest again. That must not cut off
+        // a question that is waiting for an answer.
+        let momentKey = "\(strength.activeWorkout?.id.uuidString ?? ""):\(moment.rawValue):\(strength.activeWorkout?.totalCompletedSets ?? 0):\(restEndsAt?.timeIntervalSince1970 ?? 0)"
+        guard momentKey != coachQuestionMoment else { return }
+        coachQuestionMoment = momentKey
         coachQuestionTask?.cancel()
         coachQuestionTask = nil
         let owner = appSession.profile.userID
@@ -2432,7 +2439,7 @@ struct ActiveStrengthWorkoutView: View {
                     }
                 }
                 for question in all where question.moment == stage {
-                    let key = "\(question.id):\(sets):\(exerciseIndex)"
+                    let key = "\(workout.id):\(question.id):\(sets):\(exerciseIndex)"
                     guard !askedCoachQuestions.contains(key),
                           await waitForQuietCoach(valid: valid),
                           let calibration = ATHLTHCoachQuestionListener.calibration(owner: owner)

@@ -313,6 +313,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var audioCoachActivationGeneration = UUID()
     private var audioCoachReadyAnnouncedForWorkout = false
     private var coachQuestionTask: Task<Void, Never>?
+    private var coachQuestionMoment: String?
     private var askedCoachQuestions: Set<String> = []
     private var strengthRestCoachTask:
         Task<Void, Never>?
@@ -9600,6 +9601,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// Questions answered with AirPods on the Watch. Needs the Watch's own
     /// head-gesture switch and calibration.
     private func askStrengthCoachQuestions(_ moment: ATHLTHCoachQuestion.Moment, restEndsAt: Date? = nil) {
+        // Waking the screen schedules the same rest again. That must not cut
+        // off a question that is waiting for an answer.
+        let momentKey = "\(strengthSession?.workoutID.uuidString ?? ""):\(moment.rawValue):\(strengthSession?.completedSets ?? 0):\(restEndsAt?.timeIntervalSince1970 ?? 0)"
+        guard momentKey != coachQuestionMoment else { return }
+        coachQuestionMoment = momentKey
         coachQuestionTask?.cancel()
         coachQuestionTask = nil
         guard audioCoachConfiguration.enabled,
@@ -9627,7 +9633,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     }
                 }
                 for question in all where question.moment == stage {
-                    let key = "\(question.id):\(snapshot.completedSets):\(snapshot.exerciseIndex)"
+                    let key = "\(snapshot.workoutID):\(question.id):\(snapshot.completedSets):\(snapshot.exerciseIndex)"
                     guard !self.askedCoachQuestions.contains(key), valid(),
                           let owner = self.motionHeadOwnerID,
                           let route = WatchHeadGestureSampler.routeUID,
