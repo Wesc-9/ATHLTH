@@ -205,5 +205,90 @@ do $$ begin
        and scheduled_start > now() + interval '6 days') <> 1
  then raise exception 'Weekly series did not create exactly one next workout'; end if;
 end $$;
+
+-- Extras: 18+, friends of friends, waitlist, habits and partners ----------
+insert into auth.users(id) values
+ ('16600000-0000-0000-0000-000000000005'); -- friend of the friend
+insert into public.profile_follows(follower_id,following_id) values
+ ('16600000-0000-0000-0000-000000000002','16600000-0000-0000-0000-000000000005'),
+ ('16600000-0000-0000-0000-000000000005','16600000-0000-0000-0000-000000000002')
+on conflict do nothing;
+insert into public.train_together_posts
+ (id,creator_id,creator_display_name,title,workout_kind,scheduled_start,broad_area,
+  status,join_policy,max_guests,visibility)
+values ('16600000-0000-0000-0000-000000000015','16600000-0000-0000-0000-000000000001','Host',
+  'Extended','running',now()+interval '1 day','Test area','open','open',1,'extended');
+set local role authenticated;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000001';
+do $$ declare published boolean := false; begin
+ begin
+  perform public.publish_train_together_post(jsonb_build_object(
+   'id','16600000-0000-0000-0000-000000000016','creator_id','16600000-0000-0000-0000-000000000001',
+   'creator_display_name','Host','title','Open','workout_kind','running',
+   'scheduled_start',now()+interval '1 day','broad_area','Test area','max_guests',2,
+   'visibility','public'));
+  published := true;
+ exception when raise_exception then null;
+ end;
+ if published then raise exception 'Public workout published without 18+ confirmation'; end if;
+end $$;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000003';
+do $$ begin
+ if exists (select 1 from public.train_together_posts
+            where id='16600000-0000-0000-0000-000000000015')
+ then raise exception 'Stranger saw a friends-of-friends workout'; end if;
+end $$;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000005';
+do $$ begin
+ if not exists (select 1 from public.train_together_posts
+                where id='16600000-0000-0000-0000-000000000015')
+ then raise exception 'Friend of a friend cannot see the workout'; end if;
+end $$;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000002';
+select public.join_train_together_open('16600000-0000-0000-0000-000000000015');
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000005';
+select public.set_train_together_waitlist('16600000-0000-0000-0000-000000000015', true);
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000002';
+select public.leave_train_together('16600000-0000-0000-0000-000000000015');
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000005';
+do $$ begin
+ if not exists (select 1 from public.social_inbox_events
+                where recipient_id=auth.uid() and kind='train_together_spot')
+ then raise exception 'Waitlist was not told about the free spot'; end if;
+ if (select waiting from public.train_together_waitlist_counts(
+       array['16600000-0000-0000-0000-000000000015']::uuid[])) <> 1
+ then raise exception 'Waitlist count is wrong'; end if;
+ perform public.join_train_together_open('16600000-0000-0000-0000-000000000015');
+ if exists (select 1 from public.train_together_waitlist where user_id=auth.uid())
+ then raise exception 'Joining did not leave the waitlist'; end if;
+end $$;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000002';
+insert into public.train_together_habits(user_id,sports,days,dayparts,area)
+values (auth.uid(), array['running'], array[2,4]::smallint[], array['evening'], 'Test area');
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000003';
+do $$ begin
+ if exists (select 1 from public.list_train_together_habits()
+            where user_id::text like '16600000%')
+    or exists (select 1 from public.train_together_habits)
+ then raise exception 'Habits leaked to a stranger'; end if;
+end $$;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000001';
+do $$ begin
+ if (select count(*) from public.list_train_together_habits()
+     where user_id='16600000-0000-0000-0000-000000000002') <> 1
+ then raise exception 'Friend cannot see habits'; end if;
+end $$;
+reset role;
+update public.train_together_posts set scheduled_start = now() - interval '1 hour'
+where id='16600000-0000-0000-0000-000000000015';
+set local role authenticated;
+set local request.jwt.claim.sub='16600000-0000-0000-0000-000000000005';
+do $$ begin
+ if not exists (select 1 from public.list_train_together_partners()
+                where user_id='16600000-0000-0000-0000-000000000001'
+                  and workouts = 1 and week_streak = 1)
+ then raise exception 'Training partner was not counted'; end if;
+end $$;
+reset role;
 select 'Train Together social hub regressions passed' as result;
 rollback;
