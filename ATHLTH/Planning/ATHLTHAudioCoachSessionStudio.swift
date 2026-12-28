@@ -448,7 +448,7 @@ struct ATHLTHCoachRequestView: View {
                     ForEach(proposals) { proposal in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .top) {
-                                Text(proposal.trigger.summary(interval: proposal.validatedInterval)).font(.headline)
+                                Text(ATHLTHAudioCoachSchedulePhrase.preview(proposal.trigger, interval: proposal.validatedInterval)).font(.headline)
                                 Spacer(minLength: 0)
                                 Button {
                                     proposals.removeAll { $0.id == proposal.id }
@@ -531,7 +531,7 @@ struct ATHLTHCoachRequestView: View {
                     ForEach(standalone) { rule in
                         HStack(alignment: .center, spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(rule.trigger.summary(interval: rule.validatedInterval)).font(.subheadline.weight(.medium))
+                                Text(ATHLTHAudioCoachSchedulePhrase.preview(rule.trigger, interval: rule.validatedInterval)).font(.subheadline.weight(.medium))
                                 Text(rule.metric.title).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                             }
                             Spacer(minLength: 0)

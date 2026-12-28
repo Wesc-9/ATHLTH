@@ -427,7 +427,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                             Text(group.name)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(group.isEnabled ? ink : dim)
-                            Text((displayTrigger?.summary(interval: displayInterval ?? 1) ??
+                            Text((displayTrigger.map { ATHLTHAudioCoachSchedulePhrase.preview($0, interval: displayInterval ?? 1) } ??
                                   tr("No trigger", "Ingen trigger")) + " · " +
                                  tr("\(spokenValues + options.count) commands",
                                     "\(spokenValues + options.count) kommandoer") +
@@ -571,8 +571,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
         HStack(spacing: 4) {
             Button { onEditRule(rule.id) } label: {
                 rowLabel(metric.title, symbol: symbol,
-                         detail: ATHLTHAudioCoachSchedulePhrase.rule(
-                             rule.trigger, interval: rule.validatedInterval, subject: metric.title))
+                         detail: ATHLTHAudioCoachSchedulePhrase.rule(rule, subject: metric.title))
             }
             .buttonStyle(.plain)
             .draggable("metric:\(rule.id.uuidString):\(metric.rawValue)")

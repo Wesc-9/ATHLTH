@@ -691,7 +691,7 @@ struct ATHLTHCoachRuleComposer: View {
                         .font(.caption2.weight(.semibold))
                         .tracking(1.1)
                         .foregroundStyle(muted)
-                    Text(trigger.summary(interval: interval))
+                    Text(ATHLTHAudioCoachSchedulePhrase.preview(trigger, interval: interval))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)
                         .fixedSize(horizontal: false, vertical: true)
