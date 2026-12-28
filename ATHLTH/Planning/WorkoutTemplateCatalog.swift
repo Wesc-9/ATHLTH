@@ -6247,7 +6247,7 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var canOpenMotionSettings: Bool {
-        session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter
+        session.signedIn && !session.previewModeEnabled
     }
 
     private func openWorkoutExtra(_ kind: ATHLTHWorkoutExtraKind) {

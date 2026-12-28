@@ -2404,7 +2404,7 @@ struct ActiveStrengthWorkoutView: View {
         coachQuestionTask?.cancel()
         coachQuestionTask = nil
         let owner = appSession.profile.userID
-        guard appSession.currentRole.canAccessControlCenter, !appSession.previewModeEnabled,
+        guard appSession.signedIn, !appSession.previewModeEnabled,
               ATHLTHCoachQuestionListener.isEnabled(owner: owner),
               let workout = strength.activeWorkout, workout.captureDevice == .iPhone,
               let coach = workout.advancedConfiguration?.audioCoach, coach.enabled,

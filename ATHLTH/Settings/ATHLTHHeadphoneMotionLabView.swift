@@ -298,8 +298,9 @@ struct ATHLTHMotionPilotView: View {
         return value
     }
 
+    /// Open to every signed-in athlete for now; still labelled experimental.
     private var canEnableMotion: Bool {
-        session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter
+        session.signedIn && !session.previewModeEnabled
     }
 
     private var motionEnabled: Bool {

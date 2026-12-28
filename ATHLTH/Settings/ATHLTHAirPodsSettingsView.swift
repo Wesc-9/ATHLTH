@@ -107,8 +107,8 @@ struct ATHLTHAirPodsSettingsView: View {
                     }.padding(12)
                 }
             }
-            if session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter {
-                ATHLTHSettingsGroup(title: tr("Sensor lab · admin", "Sensorlab · admin")) {
+            if session.signedIn && !session.previewModeEnabled {
+                ATHLTHSettingsGroup(title: "ATHLTH Motion") {
                     PremiumSettingsCard {
                         NavigationLink {
                             ATHLTHMotionPilotView()
@@ -120,7 +120,12 @@ struct ATHLTHAirPodsSettingsView: View {
                             }
                         }.buttonStyle(.plain)
                         .disabled(motionTestID != nil)
-                        SettingsDivider()
+                    }
+                }
+            }
+            if session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter {
+                ATHLTHSettingsGroup(title: tr("Sensor lab · admin", "Sensorlab · admin")) {
+                    PremiumSettingsCard {
                         NavigationLink {
                             ATHLTHHeadphoneMotionLabView()
                         } label: {

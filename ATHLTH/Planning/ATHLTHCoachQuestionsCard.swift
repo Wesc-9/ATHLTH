@@ -21,8 +21,8 @@ struct ATHLTHCoachQuestionsCard: View {
     private var motionOn: Bool { motionOwner == session.profile.userID.uuidString }
 
     var body: some View {
-        // ATHLTH Motion is a pilot: only accounts that can turn it on see this.
-        if session.signedIn && !session.previewModeEnabled && session.currentRole.canAccessControlCenter {
+        // Shown to every account that can turn ATHLTH Motion on.
+        if session.signedIn && !session.previewModeEnabled {
             card
         }
     }
