@@ -505,6 +505,9 @@ struct WatchAudioCoachConfiguration: Codable, Hashable {
     var announcePauseResume: Bool? = nil
     var announceWorkoutComplete: Bool? = nil
 
+    // Yes/no questions answered with ATHLTH Motion. Optional for older payloads.
+    var coachQuestions: [ATHLTHCoachQuestion]? = nil
+
     // Voice-only Fuel & Hydration reminders. Nil disables them and keeps
     // payloads from older iPhone/Watch builds backward compatible.
     var fuelReminderIntervalMinutes: Int? = nil

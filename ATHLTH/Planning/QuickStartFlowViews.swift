@@ -99,6 +99,7 @@ struct AudioCoachDraft {
     // Per-workout selections are snapshots, never edits to the saved preset.
     var customRules: [ATHLTHAudioCoachRule] = []
     var coachGroups: [ATHLTHAudioCoachGroup] = []
+    var coachQuestions: [ATHLTHCoachQuestion]? = nil
     var smartPrompts = ATHLTHAudioCoachSmartSettings()
 
     var announceDistance = true
@@ -143,6 +144,7 @@ struct AudioCoachDraft {
         timeIntervalSeconds = 600
         customRules = []
         coachGroups = []
+        coachQuestions = nil
         announceDistance = true
         announceElapsedTime = true
         announceAveragePace = true
@@ -235,6 +237,7 @@ struct AudioCoachDraft {
         timeIntervalSeconds = min(max(settings.audioCoachTimeIntervalSeconds, 15), 7_200)
         customRules = settings.audioCoachCustomRules
         coachGroups = settings.audioCoachGroups
+        coachQuestions = nil
         smartPrompts = settings.audioCoachSmartSettings
         announceDistance =
             settings.audioCoachAnnounceDistance
@@ -295,6 +298,7 @@ struct AudioCoachDraft {
         language = config.language
         customRules = config.customRules ?? []
         coachGroups = config.coachGroups ?? []
+        coachQuestions = config.coachQuestions
         smartPrompts = config.smartPrompts ?? ATHLTHAudioCoachSmartSettings()
         distanceTriggerEnabled = config.distanceIntervalMeters != nil
         distanceIntervalKilometers = (config.distanceIntervalMeters ?? 1_000) / 1_000
@@ -349,6 +353,7 @@ struct AudioCoachDraft {
         saved.timeIntervalSeconds = values.timeIntervalSeconds
         saved.customRules = values.customRules
         saved.coachGroups = values.coachGroups
+        saved.coachQuestions = values.coachQuestions
         saved.smartPrompts = values.smartPrompts
         saved.announceDistance = values.announceDistance
         saved.announceElapsedTime = values.announceElapsedTime
@@ -473,6 +478,7 @@ struct AudioCoachDraft {
                 announceWorkoutComplete
         )
         configuration.coachGroups = coachGroups
+        configuration.coachQuestions = coachQuestions
         if let strengthCues {
             configuration.copyStrengthCues(from: strengthCues.watchConfiguration)
         }

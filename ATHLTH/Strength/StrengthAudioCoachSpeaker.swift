@@ -315,6 +315,9 @@ final class StrengthAudioCoachSpeaker:
         }
     }
 
+    /// True while something is being said or waits to be said.
+    var isBusy: Bool { synthesizer.isSpeaking || activeLocalUtterance != nil }
+
     func stop() {
         suspendPlayback()
         eventLedger.reset()

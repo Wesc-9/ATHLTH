@@ -231,6 +231,9 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     coachGroupCard(group, rulesByID: rulesByID)
                 }
                 passedPlacesCard
+                if draft.standardActivity == nil || draft.standardActivity?.includesStrength == true {
+                    ATHLTHCoachQuestionsCard(draft: $draft)
+                }
             }
 
             if !addBarIsPinned {

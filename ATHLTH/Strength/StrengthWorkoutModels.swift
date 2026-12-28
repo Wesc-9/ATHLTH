@@ -92,6 +92,7 @@ struct StrengthAudioCoachConfiguration:
     var liveSuggestionsEnabled: Bool? = nil
     /// Spoken sets and time when the workout is finished. Nil means on.
     var announceFinishSummary: Bool? = nil
+    var coachQuestions: [ATHLTHCoachQuestion]? = nil
     var shouldOfferLiveSuggestions: Bool { liveSuggestionsEnabled == true }
 
     var announceSetComplete = true
@@ -187,6 +188,7 @@ struct StrengthAudioCoachConfiguration:
             )
         configuration.speechStyle = speechStyle
         configuration.announceWorkoutComplete = announceFinishSummary ?? true
+        configuration.coachQuestions = coachQuestions
         configuration.customRules = customStrengthEventRules
         configuration.strengthLiveSuggestionsEnabled = liveSuggestionsEnabled
 
@@ -280,6 +282,7 @@ extension StrengthAudioCoachConfiguration {
         value.muteOtherAudio = source.muteOtherAudio
         value.liveSuggestionsEnabled = source.strengthLiveSuggestionsEnabled
         value.announceFinishSummary = source.shouldAnnounceWorkoutComplete
+        value.coachQuestions = source.coachQuestions
         value.announceSetComplete = source.announceStrengthSetComplete ?? false
         value.announceRestStarted = source.announceStrengthRestStarted ?? false
         value.announceRestCountdown = source.announceStrengthRestCountdown ?? false

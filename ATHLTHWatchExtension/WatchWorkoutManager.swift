@@ -312,6 +312,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     /// A cancelled older route-activation must never deactivate a newer cue.
     private var audioCoachActivationGeneration = UUID()
     private var audioCoachReadyAnnouncedForWorkout = false
+    private var coachQuestionTask: Task<Void, Never>?
+    private var askedCoachQuestions: Set<String> = []
     private var strengthRestCoachTask:
         Task<Void, Never>?
     private var countdownPriorityEndsAt: Date?
@@ -2578,6 +2580,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             speak(coachPhrase(english: spoken.0, norwegian: spoken.1))
         }
         let announcedNext = saidNext
+        askStrengthCoachQuestions(.restStart, restEndsAt: restEndsAt)
 
         strengthRestCoachTask =
             Task { @MainActor [weak self] in
@@ -2736,6 +2739,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         )
                     )
                 }
+                self.askStrengthCoachQuestions(.restEnd)
             }
     }
 
@@ -6621,6 +6625,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             norwegian += " Første øvelse: \(name). \(strength.setCount) sett."
         }
 
+        if let strength = strengthSession, strength.completedSets == 0 {
+            askStrengthCoachQuestions(.workoutStart)
+        }
+
         speak(
             coachPhrase(english: english, norwegian: norwegian),
             priority: .routineCoach,
@@ -9574,6 +9582,111 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         motionCueGeneration = audioCoachActivationGeneration
         motionHeadQuestion = (id, audioCoachActivationGeneration, nil, false)
         return id
+    }
+
+    func speakCoachQuestion(_ text: String) -> UUID? {
+        guard state == .running, audioCoachConfiguration.enabled, !coachSpeechPaused,
+              !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil else { return nil }
+        let before = audioCoachActivationGeneration
+        speak(text, priority: .routineCoach, forceLocal: true, rememberForReplay: false,
+              deadline: Date().addingTimeInterval(2))
+        guard before != audioCoachActivationGeneration else { return nil }
+        let id = UUID()
+        motionCueGeneration = audioCoachActivationGeneration
+        motionHeadQuestion = (id, audioCoachActivationGeneration, nil, false)
+        return id
+    }
+
+    /// Questions answered with AirPods on the Watch. Needs the Watch's own
+    /// head-gesture switch and calibration.
+    private func askStrengthCoachQuestions(_ moment: ATHLTHCoachQuestion.Moment, restEndsAt: Date? = nil) {
+        coachQuestionTask?.cancel()
+        coachQuestionTask = nil
+        guard audioCoachConfiguration.enabled,
+              UserDefaults.standard.bool(forKey: WatchMotionPreferences.headAnswersKey),
+              let all = audioCoachConfiguration.coachQuestions?.filter(\.enabled),
+              let snapshot = strengthSession else { return }
+        let moments: [ATHLTHCoachQuestion.Moment] = moment == .restStart ? [.restStart, .restHalfway] : [moment]
+        guard all.contains(where: { moments.contains($0.moment) }) else { return }
+        let halfway = restEndsAt.map { Date().addingTimeInterval($0.timeIntervalSinceNow / 2) }
+        coachQuestionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            func valid() -> Bool {
+                guard !Task.isCancelled, !self.coachSpeechPaused,
+                      let current = self.strengthSession,
+                      current.workoutID == snapshot.workoutID,
+                      current.completedSets == snapshot.completedSets,
+                      current.exerciseIndex == snapshot.exerciseIndex else { return false }
+                return restEndsAt == nil || current.restEndsAt == restEndsAt
+            }
+            for stage in moments {
+                if stage == .restHalfway, all.contains(where: { $0.moment == .restHalfway }) {
+                    let delay = halfway?.timeIntervalSinceNow ?? 0
+                    if delay > 0 {
+                        do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    }
+                }
+                for question in all where question.moment == stage {
+                    let key = "\(question.id):\(snapshot.completedSets):\(snapshot.exerciseIndex)"
+                    guard !self.askedCoachQuestions.contains(key), valid(),
+                          let owner = self.motionHeadOwnerID,
+                          let route = WatchHeadGestureSampler.routeUID,
+                          let calibration = WatchHeadGestureSampler.calibration(owner: owner, route: route)
+                    else { continue }
+                    let text = question.spokenText(reps: snapshot.draftReps)
+                    // Wait for the current announcement to finish first.
+                    var prompt: UUID?
+                    for _ in 0..<200 where prompt == nil && valid() {
+                        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                        prompt = self.speakCoachQuestion(text)
+                    }
+                    guard let prompt else { continue }
+                    self.askedCoachQuestions.insert(key)
+                    for _ in 0..<120 where valid() && !self.motionHeadQuestionFinished(prompt) {
+                        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    }
+                    let gesture = await WatchHeadGestureSampler.listen(window: calibration.responseWindow()) {
+                        valid() && self.motionHeadQuestionFinished(prompt)
+                    }
+                    self.cancelMotionHeadQuestion(prompt)
+                    guard let gesture, valid() else { continue }
+                    WKInterfaceDevice.current().play(.success)
+                    self.react(to: gesture.answer == .yes ? question.yes : question.no)
+                    if !valid() { return }
+                }
+            }
+        }
+    }
+
+    private func react(to reaction: ATHLTHCoachQuestion.Reaction) {
+        guard let snapshot = strengthSession else { return }
+        switch reaction.action {
+        case .nothing:
+            break
+        case .say:
+            if let message = reaction.message, !message.isEmpty { speak(message) }
+        case .addRest:
+            if snapshot.isResting { addStrengthRest(seconds: 30) }
+        case .readAllExercises:
+            let names = (snapshot.exerciseQueue ?? []).sorted { $0.index < $1.index }.map(\.name)
+            guard !names.isEmpty else { return }
+            let list = names.joined(separator: ", ")
+            speak(coachPhrase(english: "Your exercises: \(list).", norwegian: "Øvelsene dine: \(list)."))
+        case .readNextExercise:
+            if let phrase = upcomingStrengthExerciseCoachPhrase(snapshot) ?? strengthNextSetCoachPhrase(snapshot) {
+                speak(coachPhrase(english: phrase.english, norwegian: phrase.norwegian))
+            }
+        case .startNext:
+            if snapshot.currentExerciseComplete {
+                moveToNextStrengthExercise()
+            } else if snapshot.isResting {
+                startNextStrengthSetAfterRest()
+            } else if snapshot.targetKindRaw == "time" {
+                startOrResumeTimedStrengthSet()
+            } else {
+                startStrengthSet()
+            }
+        }
     }
 
     func motionHeadQuestionFinished(_ id: UUID) -> Bool {

@@ -69,6 +69,8 @@ struct ActiveStrengthWorkoutView: View {
     @State private var plateCalculator: StrengthPlateCalculatorTarget?
     @State private var availablePlates = StrengthPlateLoading.standardPlates
     @State private var editingBarMass: StrengthBarMassEditTarget?
+    @State private var coachQuestionTask: Task<Void, Never>?
+    @State private var askedCoachQuestions: Set<String> = []
     @StateObject private var strengthCoach =
         StrengthAudioCoachSpeaker()
     @State private var restCueTask:
@@ -681,6 +683,7 @@ struct ActiveStrengthWorkoutView: View {
             .onDisappear {
                 restCueTask?.cancel()
                 statusCoachTask?.cancel()
+                coachQuestionTask?.cancel()
 
                 strengthCoach.stop()
 
@@ -1289,6 +1292,9 @@ struct ActiveStrengthWorkoutView: View {
                     configuration.audioCoach,
                 cueKind: .workoutStart
             )
+            if workout.totalCompletedSets == 0 {
+                askCoachQuestions(.workoutStart)
+            }
             evaluateCustomStrengthEvents()
         }
     }
@@ -2048,6 +2054,7 @@ struct ActiveStrengthWorkoutView: View {
         }
 
         let announcedNext = saidNext
+        askCoachQuestions(.restStart, restEndsAt: restEndsAt)
         restCueTask =
             Task { @MainActor in
                 if let duration = scopedRest?.resolvedSeconds ?? coachConfiguration.resolvedCountdownFromRest {
@@ -2197,6 +2204,7 @@ struct ActiveStrengthWorkoutView: View {
                             cueKind: .strengthRest
                         )
                     }
+                    askCoachQuestions(.restEnd)
                 }
             }
     }
@@ -2386,6 +2394,114 @@ struct ActiveStrengthWorkoutView: View {
             // The app-level completion observer creates exactly one
             // HealthKit workout and backfills its UUID after durable save.
             // This view deliberately does not start another HKWorkoutBuilder.
+        }
+    }
+
+    /// Asks the questions for this moment, one at a time. Stops as soon as
+    /// the workout has moved on, so an old answer can never change a new set.
+    @MainActor
+    private func askCoachQuestions(_ moment: ATHLTHCoachQuestion.Moment, restEndsAt: Date? = nil) {
+        coachQuestionTask?.cancel()
+        coachQuestionTask = nil
+        let owner = appSession.profile.userID
+        guard appSession.currentRole.canAccessControlCenter, !appSession.previewModeEnabled,
+              ATHLTHCoachQuestionListener.isEnabled(owner: owner),
+              let workout = strength.activeWorkout, workout.captureDevice == .iPhone,
+              let coach = workout.advancedConfiguration?.audioCoach, coach.enabled,
+              let all = coach.coachQuestions?.filter(\.enabled), !all.isEmpty else { return }
+        // A rest has two moments: when it starts and halfway through.
+        let moments: [ATHLTHCoachQuestion.Moment] = moment == .restStart ? [.restStart, .restHalfway] : [moment]
+        guard all.contains(where: { moments.contains($0.moment) }) else { return }
+        let sets = workout.totalCompletedSets
+        let exerciseIndex = strength.currentExerciseIndex
+        let halfway = restEndsAt.map { Date().addingTimeInterval($0.timeIntervalSinceNow / 2) }
+        func valid() -> Bool {
+            guard !Task.isCancelled, !strength.isManuallyPaused, !strengthCoach.speechPaused,
+                  appSession.profile.userID == owner,
+                  let current = strength.activeWorkout, current.id == workout.id,
+                  current.totalCompletedSets == sets,
+                  strength.currentExerciseIndex == exerciseIndex else { return false }
+            return restEndsAt == nil || strength.restEndsAt == restEndsAt
+        }
+        coachQuestionTask = Task { @MainActor in
+            for stage in moments {
+                if stage == .restHalfway, all.contains(where: { $0.moment == .restHalfway }) {
+                    let delay = halfway?.timeIntervalSinceNow ?? 0
+                    if delay > 0 {
+                        do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    }
+                }
+                for question in all where question.moment == stage {
+                    let key = "\(question.id):\(sets):\(exerciseIndex)"
+                    guard !askedCoachQuestions.contains(key),
+                          await waitForQuietCoach(valid: valid),
+                          let calibration = ATHLTHCoachQuestionListener.calibration(owner: owner)
+                    else { continue }
+                    askedCoachQuestions.insert(key)
+                    let reps = strength.activeWorkout?.exercises.flatMap(\.sets)
+                        .filter(\.isCompleted)
+                        .max(by: { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) })?
+                        .completedReps
+                    let text = question.spokenText(reps: reps)
+                    strengthCoach.speak(english: text, norwegian: text, configuration: coach,
+                                        cueKind: .strengthRest, rememberForReplay: false)
+                    guard await waitForQuietCoach(valid: valid),
+                          let answer = await ATHLTHCoachQuestionListener.listen(
+                              window: calibration.responseWindow(), valid: valid),
+                          valid() else { continue }
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    react(answer == .yes ? question.yes : question.no, coach: coach)
+                    if !valid() { return }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func waitForQuietCoach(valid: () -> Bool) async -> Bool {
+        do { try await Task.sleep(for: .milliseconds(600)) } catch { return false }
+        for _ in 0..<200 {
+            guard valid() else { return false }
+            if !strengthCoach.isBusy { return true }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return false }
+        }
+        return false
+    }
+
+    @MainActor
+    private func react(_ reaction: ATHLTHCoachQuestion.Reaction, coach: StrengthAudioCoachConfiguration) {
+        func say(_ english: String, _ norwegian: String) {
+            strengthCoach.speak(english: english, norwegian: norwegian, configuration: coach,
+                                cueKind: .strengthRest, rememberForReplay: false)
+        }
+        switch reaction.action {
+        case .nothing:
+            break
+        case .say:
+            if let message = reaction.message, !message.isEmpty { say(message, message) }
+        case .addRest:
+            guard strength.isResting else { return }
+            strength.addRest(seconds: 30)
+        case .readAllExercises:
+            let names = strength.activeWorkout?.exercises.map(\.exercise.displayName) ?? []
+            guard !names.isEmpty else { return }
+            let list = names.joined(separator: ", ")
+            say("Your exercises: \(list).", "Øvelsene dine: \(list).")
+        case .readNextExercise:
+            if let phrase = upcomingExerciseCoachPhrase() ?? nextSetCoachPhrase() {
+                say(phrase.english, phrase.norwegian)
+            }
+        case .startNext:
+            if strength.currentExerciseAllSetsCompleted {
+                guard strength.hasNextExercise else { return }
+                strength.moveToNextExercise()
+            }
+            if strength.isResting { _ = strength.skipRest() }
+            if strength.currentSet?.resolvedTargetKind == .time {
+                strength.startOrResumeTimedSet()
+            } else {
+                strength.startCurrentSetEffort()
+            }
         }
     }
 
