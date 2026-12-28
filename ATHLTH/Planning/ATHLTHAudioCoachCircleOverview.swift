@@ -223,7 +223,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 20))
             }
 
-            LazyVStack(spacing: 9) {
+            VStack(spacing: 9) {
                 if !options.isEmpty || !standalone.isEmpty {
                     builtInCoachGroupCard(options: options, rules: standalone)
                 }
@@ -470,7 +470,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 .accessibilityLabel(tr("Standalone command options", "Valg for enkeltkommandoer"))
             }
             if showingLegacyOptions {
-                LazyVStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(options) { option in
                         optionRow(option)
                     }
@@ -605,7 +605,7 @@ struct ATHLTHAudioCoachCircleOverview: View {
                     .font(.caption2)
                     .foregroundStyle(dim)
                     .padding(.top, 8)
-                LazyVStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(rules) { rule in
                         ForEach(rule.selectedMetrics) { metric in
                             commandRow(rule, metric: metric,

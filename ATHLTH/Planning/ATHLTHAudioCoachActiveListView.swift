@@ -116,19 +116,6 @@ struct ATHLTHAudioCoachActiveListView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(bronze)
                 }
-                Divider().overlay(ATHLTHTheme.planGoldRule)
-                HStack {
-                    Label(tr("Talk frequency", "Talefrekvens"), systemImage: "waveform")
-                    Spacer()
-                    Text(draft.smartPrompts.resolvedTalkFrequency.title)
-                        .fontWeight(.semibold)
-                }
-                HStack {
-                    Label(tr("Voice and music", "Stemme og musikk"), systemImage: "speaker.wave.2")
-                    Spacer()
-                    Text(draft.language.title)
-                        .fontWeight(.semibold)
-                }
             }
             .font(.subheadline)
             .foregroundStyle(ink)
@@ -855,7 +842,7 @@ private struct ATHLTHCoachSettingsSheet: View {
     private let bronze = ATHLTHTheme.planGoldInk
 
     private enum Page: String, Identifiable, Hashable {
-        case voice, delivery, music, guidance, device
+        case voice
         var id: String { rawValue }
     }
 
@@ -884,25 +871,14 @@ private struct ATHLTHCoachSettingsSheet: View {
                         subtitle: tr("Choose how your coach sounds and when you hear it.", "Velg stemmen, hvordan coachen snakker og hvor ofte du får veiledning."),
                         icon: "waveform"
                     )
-                    section(tr("VOICE AND GUIDANCE", "STEMME OG VEILEDNING")) {
+                    section(tr("VOICE", "STEMME")) {
                         row(.voice, tr("Language and voice", "Språk og stemme"), "person.wave.2", voiceSummary,
                             detail: tr("Choose and listen to a voice", "Velg og lytt til en stemme"))
                         Divider()
-                        row(.delivery, tr("Speaking style", "Snakkestil"), "text.bubble", draft.speechStyle.title,
-                            detail: tr("Tone, pace and command names", "Tone, talehastighet og kommandonavn"))
-                        Divider()
-                        row(.guidance, tr("Guidance", "Veiledning"), "waveform", draft.smartPrompts.resolvedTalkFrequency.title,
-                            detail: tr("How often the coach speaks", "Hvor ofte coachen snakker"))
+                        styleSettings
                     }
-                    section(tr("SOUND", "LYD")) {
-                        row(.music, tr("Volume and music", "Volum og musikk"), "speaker.wave.2", "\(Int((draft.speechVolume * 100).rounded())) %",
-                            detail: tr("Choose what happens to your music", "Velg hvordan musikken påvirkes"))
-                        if output != nil {
-                            Divider()
-                            row(.device, tr("Playback device", "Avspillingsenhet"), "applewatch", outputTitle,
-                                detail: tr("Phone or watch", "Telefon eller klokke"))
-                        }
-                    }
+                    section(tr("HOW OFTEN", "HVOR OFTE")) { frequencySettings }
+                    section(tr("SOUND", "LYD")) { soundSettings }
                     if globalScope {
                         section(tr("WORKOUT", "TRENING")) {
                             NavigationLink {
@@ -950,29 +926,19 @@ private struct ATHLTHCoachSettingsSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { testBar }
-            .navigationDestination(item: $page) { selected in
+            .navigationDestination(item: $page) { _ in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        switch selected {
-                        case .voice: voicePage
-                        case .delivery: deliveryPage
-                        case .music: musicPage
-                        case .guidance: guidancePage
-                        case .device: devicePage
-                        }
+                        voicePage
                     }
                     .padding(18)
                     .frame(maxWidth: 650)
                     .frame(maxWidth: .infinity)
                 }
                 .background(ATHLTHPlanDesign.canvas)
-                .navigationTitle(pageTitle(selected))
+                .navigationTitle(tr("Language and voice", "Språk og stemme"))
                 .navigationBarTitleDisplayMode(.inline)
-                .safeAreaInset(edge: .bottom) {
-                    if selected == .voice || selected == .delivery || selected == .music {
-                        testBar
-                    }
-                }
+                .safeAreaInset(edge: .bottom) { testBar }
             }
             .confirmationDialog(tr("Reset voice settings?", "Tilbakestille lydinnstillinger?"), isPresented: $showingReset, titleVisibility: .visible) {
                 Button(tr("Reset", "Tilbakestill"), role: .destructive) { resetSound() }
@@ -1075,16 +1041,6 @@ private struct ATHLTHCoachSettingsSheet: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func pageTitle(_ page: Page) -> String {
-        switch page {
-        case .voice: return tr("Language and voice", "Språk og stemme")
-        case .delivery: return tr("Speaking style", "Snakkestil")
-        case .music: return tr("Sound and music", "Lyd og musikk")
-        case .guidance: return tr("Guidance", "Veiledning")
-        case .device: return tr("Playback device", "Avspillingsenhet")
-        }
-    }
-
     private var voicePage: some View {
         VStack(alignment: .leading, spacing: 16) {
             section(tr("LANGUAGE", "SPRÅK")) {
@@ -1116,159 +1072,131 @@ private struct ATHLTHCoachSettingsSheet: View {
         }
     }
 
-    private var deliveryPage: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            section(tr("PERSONALITY", "PERSONLIGHET")) {
+    private var styleSettings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            menuRow(tr("Speaking style", "Snakkestil"), selection: $draft.speechStyle) {
                 ForEach(ATHLTHCoachSpeechStyle.allCases) { style in
-                    choice(style.title, detail: style.subtitle, selected: draft.speechStyle == style) {
-                        draft.speechStyle = style
-                    }
+                    Text(style.title).tag(style)
                 }
             }
-            section(tr("SPEAKING SPEED", "TALEHASTIGHET")) {
-                HStack {
-                    Text(tr("Speed", "Hastighet"))
-                    Spacer()
-                    Text(draft.speechRate < 0.46 ? tr("Slow", "Rolig") : draft.speechRate > 0.54 ? tr("Fast", "Rask") : tr("Normal", "Normal"))
-                        .foregroundStyle(dim)
-                }
-                .font(.subheadline)
-                Slider(value: $draft.speechRate, in: 0.35...0.65, step: 0.01)
-                    .tint(ATHLTHTheme.premiumGold)
-                    .accessibilityLabel(tr("Speaking speed", "Talehastighet"))
-                HStack {
-                    Text(tr("Slower", "Roligere"))
-                    Spacer()
-                    Text(tr("Faster", "Raskere"))
-                }
-                .font(.caption).foregroundStyle(dim)
-            }
-            section(tr("COMMANDS", "KOMMANDOER")) {
-            Text(tr("Command names", "Kommandonavn")).font(.subheadline.weight(.semibold))
-            Text(tr("Set names for all existing custom commands, or edit groups individually.", "Velg navneopplesning for alle eksisterende egendefinerte kommandoer, eller rediger gruppene individuelt."))
-                .font(.caption).foregroundStyle(dim)
-            HStack {
-                Button(tr("Enable all", "Slå på alle")) {
-                    ATHLTHCoachSettingsEditing.setCommandNames(true, in: &draft)
-                }
-                Button(tr("Disable all", "Slå av alle")) {
-                    ATHLTHCoachSettingsEditing.setCommandNames(false, in: &draft)
-                }
-            }
-            .buttonStyle(.bordered)
-            .disabled(draft.customRules.isEmpty)
-            }
-        }
-    }
-
-    private var musicPage: some View {
-        section(tr("VOLUME AND MUSIC", "VOLUM OG MUSIKK")) {
-                HStack {
-                    Text(tr("Coach volume", "Coachvolum"))
-                    Spacer(minLength: 8)
-                    Text(String(Int((draft.speechVolume * 100).rounded())) + " %")
-                        .monospacedDigit()
-                        .foregroundStyle(dim)
-                }
-                .font(.subheadline)
-                Slider(value: $draft.speechVolume, in: 0.2...1, step: 0.05)
-                    .tint(ATHLTHTheme.premiumGold)
-                    .padding(.horizontal, 2)
-                    .frame(maxWidth: .infinity)
-
+            Text(draft.speechStyle.subtitle).font(.caption).foregroundStyle(dim)
             Divider()
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tr("While the coach speaks", "Når coachen snakker"))
-                    .font(.subheadline.weight(.semibold))
-                choice(tr("Keep playing", "Behold musikken"), detail: tr("No volume adjustment", "Ingen endring i musikkvolum"),
-                       selected: !draft.duckOtherAudio && !draft.muteOtherAudio) {
-                    draft.duckOtherAudio = false
-                    draft.muteOtherAudio = false
-                }
-                choice(tr("Lower volume", "Demp musikken"), detail: tr("Music continues at a lower volume", "Musikken fortsetter med lavere volum"),
-                       selected: draft.duckOtherAudio && !draft.muteOtherAudio) {
-                    draft.duckOtherAudio = true
-                    draft.muteOtherAudio = false
-                }
-                choice(tr("Pause music", "Sett musikken på pause"), detail: tr("Resume after the cue when supported", "Fortsetter etter beskjeden når spilleren støtter det"),
-                       selected: draft.muteOtherAudio) {
-                    draft.muteOtherAudio = true
-                    draft.duckOtherAudio = false
-                }
-                .accessibilityIdentifier("athlth-coach-mute-music")
+            HStack {
+                Text(tr("Speed", "Hastighet"))
+                Spacer()
+                Text(draft.speechRate < 0.46 ? tr("Slow", "Rolig") : draft.speechRate > 0.54 ? tr("Fast", "Rask") : tr("Normal", "Normal"))
+                    .foregroundStyle(dim)
             }
-
-        }
-    }
-
-    private var guidancePage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            talkFrequencyCard
-            section(tr("CONTEXTUAL GUIDANCE", "SITUASJONSBASERT VEILEDNING")) {
-                Toggle(tr("Contextual feedback", "Situasjonsbaserte tilbakemeldinger"), isOn: Binding(
-                    get: { draft.smartPrompts.isContextualFeedbackEnabled },
-                    set: { draft.smartPrompts.contextualFeedbackEnabled = $0 }
-                ))
+            .font(.subheadline)
+            Slider(value: $draft.speechRate, in: 0.35...0.65, step: 0.01)
                 .tint(ATHLTHTheme.premiumGold)
-                Text(tr("Optional feedback based on workout context. Planned cues and target alerts keep their own settings.",
-                        "Valgfrie tilbakemeldinger basert på treningssituasjonen. Planlagte beskjeder og målvarsler styres fortsatt separat."))
-                    .font(.caption).foregroundStyle(dim)
-            }
-            section(tr("QUIET TIME AND PRIORITY", "STILLEPERIODE OG PRIORITERING")) {
-                Picker(tr("Quiet time after announcements",
-                          "Stilleperiode etter varsler"),
-                       selection: $draft.guidanceQuietPeriodSeconds) {
-                    ForEach([0.0, 5.0, 10.0, 15.0, 30.0], id: \.self) { seconds in
-                        Text(String(Int(seconds)) + " s").tag(seconds)
+                .accessibilityLabel(tr("Speaking speed", "Talehastighet"))
+            if !draft.customRules.isEmpty {
+                Divider()
+                Text(tr("Say command names", "Si kommandonavn")).font(.subheadline)
+                HStack {
+                    Button(tr("All", "Alle")) {
+                        ATHLTHCoachSettingsEditing.setCommandNames(true, in: &draft)
+                    }
+                    Button(tr("None", "Ingen")) {
+                        ATHLTHCoachSettingsEditing.setCommandNames(false, in: &draft)
                     }
                 }
-                .pickerStyle(.menu)
-                Text(tr("Important alerts take precedence over routine messages.", "Viktige varsler prioriteres foran vanlige meldinger."))
-                    .font(.caption).foregroundStyle(dim)
+                .buttonStyle(.bordered)
             }
         }
     }
 
-    private var talkFrequencyCard: some View {
-        section(tr("TALK FREQUENCY", "TALEFREKVENS")) {
-            ForEach(ATHLTHCoachTalkFrequency.allCases) { frequency in
-                choice(frequency.title, detail: frequency.detail,
-                       selected: draft.smartPrompts.resolvedTalkFrequency == frequency) {
-                    draft.smartPrompts.talkFrequency = frequency
+    private var frequencySettings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            menuRow(tr("Talk frequency", "Talefrekvens"), selection: Binding(
+                get: { draft.smartPrompts.resolvedTalkFrequency },
+                set: { draft.smartPrompts.talkFrequency = $0 }
+            )) {
+                ForEach(ATHLTHCoachTalkFrequency.allCases) { frequency in
+                    Text(frequency.title).tag(frequency)
                 }
             }
             .accessibilityIdentifier("athlth-coach-talk-frequency")
-            Text(tr("Your own triggers, countdowns and target alerts are unchanged.",
-                    "Dine egne triggere, nedtellinger og målvarsler endres ikke."))
-                .font(.caption2)
-                .foregroundStyle(dim)
+            Text(draft.smartPrompts.resolvedTalkFrequency.detail).font(.caption).foregroundStyle(dim)
+            Divider()
+            menuRow(tr("Quiet time after announcements", "Stilleperiode etter varsler"),
+                    selection: $draft.guidanceQuietPeriodSeconds) {
+                ForEach([0.0, 5.0, 10.0, 15.0, 30.0], id: \.self) { seconds in
+                    Text(String(Int(seconds)) + " s").tag(seconds)
+                }
+            }
+            Divider()
+            Toggle(tr("Contextual feedback", "Situasjonsbaserte tilbakemeldinger"), isOn: Binding(
+                get: { draft.smartPrompts.isContextualFeedbackEnabled },
+                set: { draft.smartPrompts.contextualFeedbackEnabled = $0 }
+            ))
+            .font(.subheadline)
+            .tint(ATHLTHTheme.premiumGold)
         }
-
     }
 
+    private enum MusicChoice: Hashable { case keep, lower, pause }
 
+    private var soundSettings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(tr("Coach volume", "Coachvolum"))
+                Spacer(minLength: 8)
+                Text(String(Int((draft.speechVolume * 100).rounded())) + " %")
+                    .monospacedDigit()
+                    .foregroundStyle(dim)
+            }
+            .font(.subheadline)
+            Slider(value: $draft.speechVolume, in: 0.2...1, step: 0.05)
+                .tint(ATHLTHTheme.premiumGold)
+            Divider()
+            menuRow(tr("Music while speaking", "Musikk når coachen snakker"), selection: Binding(
+                get: { draft.muteOtherAudio ? MusicChoice.pause : draft.duckOtherAudio ? .lower : .keep },
+                set: {
+                    draft.muteOtherAudio = $0 == .pause
+                    draft.duckOtherAudio = $0 == .lower
+                }
+            )) {
+                Text(tr("Keep playing", "Behold")).tag(MusicChoice.keep)
+                Text(tr("Lower volume", "Demp")).tag(MusicChoice.lower)
+                Text(tr("Pause", "Sett på pause")).tag(MusicChoice.pause)
+            }
+            .accessibilityIdentifier("athlth-coach-mute-music")
+            if output != nil {
+                Divider()
+                Text(tr("Playback device", "Avspillingsenhet")).font(.subheadline)
+                Picker(tr("Playback device", "Avspillingsenhet"), selection: Binding(
+                    get: { output ?? .automatic }, set: { output = $0 }
+                )) {
+                    Text(tr("Automatic", "Automatisk")).tag(ATHLTHAudioCoachOutputPreference.automatic)
+                    Text("iPhone").tag(ATHLTHAudioCoachOutputPreference.iPhone)
+                    Text("Apple Watch").tag(ATHLTHAudioCoachOutputPreference.appleWatch)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("athlth-coach-audio-output")
+            }
+        }
+    }
+
+    private func menuRow<Value: Hashable, Options: View>(
+        _ title: String, selection: Binding<Value>, @ViewBuilder options: () -> Options
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.subheadline)
+            Spacer(minLength: 4)
+            Picker(title, selection: selection, content: options)
+                .pickerStyle(.menu)
+                .labelsHidden()
+        }
+        .frame(minHeight: 44)
+    }
 
     private var outputTitle: String {
         switch output {
         case .iPhone: return "iPhone"
         case .appleWatch: return "Apple Watch"
         default: return tr("Automatic", "Automatisk")
-        }
-    }
-
-    private var devicePage: some View {
-        section(tr("OUTPUT", "AVSPILLINGSENHET")) {
-            Picker(tr("Output", "Avspillingsenhet"), selection: Binding(
-                get: { output ?? .automatic }, set: { output = $0 }
-            )) {
-                Text(tr("Automatic", "Automatisk")).tag(ATHLTHAudioCoachOutputPreference.automatic)
-                Text("iPhone").tag(ATHLTHAudioCoachOutputPreference.iPhone)
-                Text("Apple Watch").tag(ATHLTHAudioCoachOutputPreference.appleWatch)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("athlth-coach-audio-output")
-            Text(tr("Automatic chooses the available playback device. If the connection drops, the coach can switch devices.", "Automatisk velger tilgjengelig avspillingsenhet. Ved brutt forbindelse kan coachen bytte enhet."))
-                .font(.caption).foregroundStyle(dim)
         }
     }
 
