@@ -113,7 +113,11 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
 
         // Older standard settings are virtual presentation groups only.
         // The Watch engine must not receive duplicate triggers.
-        XCTAssertEqual(active.count, 8)
+        // Per kilometre: distance, time and pace, plus start and finish.
+        XCTAssertEqual(Set(active), [
+            .distanceUpdates, .distance, .elapsedTime, .averagePace,
+            .workoutStart, .workoutFinish
+        ])
         XCTAssertTrue(draft.coachGroups.isEmpty)
         XCTAssertTrue(draft.customRules.isEmpty)
     }

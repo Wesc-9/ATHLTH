@@ -154,9 +154,9 @@ struct AudioCoachDraft {
         announceRemainingStepTime = false
         announceRemainingStepDistance = false
         announceWorkoutStart = true
-        announcePauseResume = true
+        announcePauseResume = false
         announceWorkoutComplete = true
-        smartPrompts.motivationEnabled = true
+        smartPrompts.motivationEnabled = false
         smartPrompts.motivationIntervalSeconds = 180
         smartPrompts.randomEncouragementEnabled = false
         smartPrompts.contextualFeedbackEnabled = false

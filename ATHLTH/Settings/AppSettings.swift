@@ -1010,7 +1010,7 @@ final class AppSettingsStore: ObservableObject {
         audioCoachEnabledByDefault =
             defaults.object(
                 forKey: "settings.audioCoach.enabledByDefault"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachLanguage =
             WatchAudioCoachLanguage(
                 rawValue: defaults.string(
@@ -1063,7 +1063,7 @@ final class AppSettingsStore: ObservableObject {
             ATHLTHAudioCoachSmartSettings.self, from: $0
         ) } ?? {
             var initial = ATHLTHAudioCoachSmartSettings()
-            initial.motivationEnabled = true
+            initial.motivationEnabled = false
             initial.motivationIntervalSeconds = 180
             initial.contextualFeedbackEnabled = false
             return initial
@@ -1101,23 +1101,23 @@ final class AppSettingsStore: ObservableObject {
         audioCoachAnnounceRemainingRouteDistance =
             defaults.object(
                 forKey: "settings.audioCoach.announceRemainingRouteDistance"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachAnnounceEstimatedRemainingRouteTime =
             defaults.object(
                 forKey: "settings.audioCoach.announceEstimatedRemainingRouteTime"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachAnnounceCurrentWorkoutStep =
             defaults.object(
                 forKey: "settings.audioCoach.announceCurrentWorkoutStep"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachAnnounceRemainingStepTime =
             defaults.object(
                 forKey: "settings.audioCoach.announceRemainingStepTime"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachAnnounceRemainingStepDistance =
             defaults.object(
                 forKey: "settings.audioCoach.announceRemainingStepDistance"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachDuckOtherAudio =
             defaults.object(
                 forKey: "settings.audioCoach.duckOtherAudio"
@@ -1151,7 +1151,7 @@ final class AppSettingsStore: ObservableObject {
         audioCoachAnnouncePauseResume =
             defaults.object(
                 forKey: "settings.audioCoach.announcePauseResume"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachAnnounceWorkoutComplete =
             defaults.object(
                 forKey: "settings.audioCoach.announceWorkoutComplete"

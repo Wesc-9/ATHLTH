@@ -142,7 +142,7 @@ final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
         XCTAssertTrue(draft.announceAveragePace)
         XCTAssertTrue(draft.announceWorkoutComplete)
         XCTAssertEqual(draft.customRules.count, 0)
-        XCTAssertTrue(draft.smartPrompts.motivationEnabled)
+        XCTAssertFalse(draft.smartPrompts.motivationEnabled)
         XCTAssertEqual(draft.language, .norwegian)
         XCTAssertEqual(draft.voiceIdentifier, "custom-voice")
         XCTAssertEqual(draft.speechVolume, 0.65)
