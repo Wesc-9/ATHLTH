@@ -253,19 +253,6 @@ struct PerWorkoutAudioCoachView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ATHLTHPlanSectionIntro(
-                    eyebrow: ATHLTHLocalization.choose(
-                        english: "VOICE GUIDANCE",
-                        norwegian: "STEMMEVEILEDNING"
-                    ),
-                    title: "Audio Coach",
-                    subtitle: ATHLTHLocalization.choose(
-                        english: "Your voice, your pace, your workout.",
-                        norwegian: "Din stemme, ditt tempo og din økt."
-                    ),
-                    icon: "waveform.and.person.filled"
-                )
-
                 ATHLTHPlusFeatureGate(
                     feature: .audioCoach,
                     title: "Audio Coach · ATHLTH+",
