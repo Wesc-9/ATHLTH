@@ -2718,16 +2718,16 @@ struct ProfileGearEditorView: View {
         .accessibilityHidden(true)
 
         swatchRow(
-            tr("Main color", "Hovedfarge"),
+            tr("Shoe color", "Farge på sko"),
             selected: colorParts.first
         ) { name in
             detailDraft.colorName = ([name] + colorParts.dropFirst()).joined(separator: "/")
         }
 
         swatchRow(
-            tr("Secondary color", "Sekundærfarge"),
+            tr("Sole color", "Farge på såle"),
             selected: colorParts.count > 1 ? colorParts[1] : nil,
-            noneTitle: tr("None", "Ingen"),
+            noneTitle: tr("Same as shoe", "Samme som sko"),
             onNone: { setSecondColor(nil) }
         ) { name in
             setSecondColor(name)

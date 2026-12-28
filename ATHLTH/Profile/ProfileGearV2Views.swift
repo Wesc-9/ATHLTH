@@ -158,7 +158,7 @@ enum ProfileGearShoeColor: CaseIterable {
         mentioned(in: value).first ?? .navy
     }
 
-    /// The second colour of a two-coloured shoe: the sole and the overlays.
+    /// The second colour of a two-coloured shoe: the sole.
     static func secondary(_ value: String) -> Self? {
         let found = mentioned(in: value)
         return found.dropFirst().first { $0 != found.first }
@@ -225,7 +225,7 @@ enum ProfileGearShoeColor: CaseIterable {
 }
 
 /// The running shoe in one or two colours: a shaded grey drawing tinted with
-/// the shoe's colour, the sole and overlays in the second colour when there is
+/// the shoe's colour, the sole in the second colour when there is
 /// one, and a few highlights on top.
 struct ProfileGearShoeArtwork: View {
     static let layerNames = ["GearShoeBody", "GearShoeShine", "GearShoeAccent"]
