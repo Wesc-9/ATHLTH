@@ -1426,7 +1426,7 @@ struct HomePersonalRecentActivitySection: View {
         let currentEnvironments: [UUID: Bool] = accountID == nil
             ? [:] : ATHLTHHomeRunningFeedPolicy.environments(ownWorkoutSummaries)
         let ownEnvironments = rememberedEnvironments.merging(currentEnvironments) { _, new in new }
-        return LazyVStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(tr("Activity feed", "Aktivitetsfeed"))
                     .font(.headline.weight(.bold))
@@ -1452,7 +1452,7 @@ struct HomePersonalRecentActivitySection: View {
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(Array(authorized.prefix(visibleLimit))) { item in
-                        HomeSocialActivityCard(item: item, viewerID: accountID,
+                        HomeSocialActivityCard(item: item, viewerID: accountID, social: social,
                             isIndoor: ATHLTHHomeRunningFeedPolicy.environment(for: item, owner: accountID, ownEnvironments: ownEnvironments),
                             onOpenWorkout: {
                             if let onOpenWorkout { onOpenWorkout(item) }
@@ -1576,9 +1576,11 @@ struct HomePersonalRecentActivitySection: View {
     private struct HomeSocialActivityCard: View, Equatable {
         let item: SocialFeedItem
         let viewerID: UUID?
+        /// Held without observing it: the card reads the store only when tapped.
+        /// What it shows comes in as values, so `==` decides when it redraws.
+        let social: SocialStore
         let isIndoor: Bool?
         let onOpenWorkout: () -> Void
-        @EnvironmentObject private var social: SocialStore
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var showingAuthor = false
         @State private var likeInFlight = false
@@ -2873,7 +2875,7 @@ enum ATHLTHRunEnvironmentMemory {
 }
 
 struct ATHLTHHomeSportsFeedPhoto: View {
-    static let assetName = "ConversationStadiumHero"
+    static let assetName = "HomeFeedSports"
     let height: CGFloat
 
     var body: some View {

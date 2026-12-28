@@ -111,7 +111,7 @@ struct ATHLTHHomeScrollingLayout<Hero: View, Content: View>: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 0) {
+            VStack(spacing: 0) {
                 hero
                     .overlay(alignment: .bottom) {
                         LinearGradient(

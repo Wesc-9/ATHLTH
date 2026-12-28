@@ -57,7 +57,7 @@ struct HomeTreadmillRecentPhoto: View {
                 default:
                     // Show the original bundled photograph immediately,
                     // including while any full-resolution decode is pending.
-                    Image(HomeTreadmillRecentArtwork.backgroundAssetName)
+                    Image("HomeFeedTreadmillPlaceholder")
                         .resizable().aspectRatio(contentMode: .fill)
                 }
             }

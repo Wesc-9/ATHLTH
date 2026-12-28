@@ -1627,7 +1627,7 @@ struct ATHLTHHomeView: View {
 
                 }
             } content: {
-                LazyVStack(spacing: 12) {
+                VStack(spacing: 12) {
                     HomeHealthMetricStrip(
                         snapshot:
                             homeRecoveryTrendSnapshot,
