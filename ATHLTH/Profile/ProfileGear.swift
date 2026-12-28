@@ -1351,6 +1351,12 @@ struct ProfileGearManagerView: View {
 
     var body: some View {
         List {
+            Section {
+                summaryCard
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+
             ForEach(ProfileGearCategory.allCases) { category in
                 Section {
                     let categoryItems = gear.items(in: category)
@@ -1401,50 +1407,41 @@ struct ProfileGearManagerView: View {
                         }
                     }
                 } header: {
-                    HStack(spacing: 9) {
+                    HStack(spacing: 10) {
                         ProfileGearCategoryIcon(
                             category: category,
                             size: 16,
-                            color: ATHLTHGearGhostStyle.tint(
-                                for: category
-                            )
+                            color: ATHLTHGearStage.midnight
                         )
-                        .frame(width: 30, height: 30)
-                        .background(
-                            ATHLTHGearGhostStyle.tint(
-                                for: category
-                            ).opacity(0.10),
-                            in: RoundedRectangle(
-                                cornerRadius: 10,
-                                style: .continuous
-                            )
-                        )
+                        .frame(width: 32, height: 32)
+                        .background(Color.white, in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(ATHLTHGearStage.gold.opacity(0.55), lineWidth: 0.8)
+                        }
+                        .accessibilityHidden(true)
 
                         Text(category.title)
-                            .font(.subheadline.weight(.bold))
+                            .font(.system(.headline, design: .serif))
                             .foregroundStyle(ATHLTHTheme.primaryText)
 
                         Spacer(minLength: 8)
 
-                        if let featured =
-                            gear.featuredItem(in: category) {
-                            Text(ATHLTHLocalization.format(
-                                english: "Profile: %@",
-                                norwegian: "Profil: %@",
-                                featured.name
-                            ))
-                            .font(.caption2)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
+                        let count = gear.items(in: category).count
+                        if count > 0 {
+                            Text("\(count)")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(ATHLTHTheme.mutedText)
+                                .accessibilityLabel(ATHLTHLocalization.choose(
+                                    english: "\(count) saved",
+                                    norwegian: "\(count) lagret"
+                                ))
                         }
                     }
                     .textCase(nil)
-                    .padding(.bottom, 4)
+                    .padding(.bottom, 6)
                 }
-                .listRowBackground(
-                    Color.white.opacity(0.84)
-                )
+                .listRowBackground(Color.white)
             }
 
             Section {
@@ -1486,7 +1483,7 @@ struct ProfileGearManagerView: View {
                     norwegian: "Vedlikehold"
                 ))
             }
-            .listRowBackground(Color.white.opacity(0.84))
+            .listRowBackground(Color.white)
 
             if let error = gear.errorMessage {
                 Section {
@@ -1500,6 +1497,7 @@ struct ProfileGearManagerView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(18)
         .scrollContentBackground(.hidden)
         .background(
             ATHLTHPremiumCanvas(
@@ -1523,35 +1521,70 @@ struct ProfileGearManagerView: View {
         }
     }
 
+    private var summaryCard: some View {
+        let featured = ProfileGearCategory.allCases.compactMap { gear.featuredItem(in: $0) }.count
+        let saved = gear.items.count
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(ATHLTHLocalization.choose(english: "YOUR KIT", norwegian: "UTSTYRET DITT"))
+                .font(.caption2.weight(.semibold))
+                .tracking(1.6)
+                .foregroundStyle(ATHLTHGearStage.gold)
+            Text(ATHLTHLocalization.choose(
+                english: "\(featured) on your profile",
+                norwegian: "\(featured) på profilen"
+            ))
+            .font(.system(.title2, design: .serif, weight: .semibold))
+            .foregroundStyle(.white)
+            Text(ATHLTHLocalization.choose(
+                english: "\(saved) item\(saved == 1 ? "" : "s") saved",
+                norwegian: "\(saved) ting lagret"
+            ))
+            .font(.footnote)
+            .foregroundStyle(Color.white.opacity(0.72))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(
+            LinearGradient(
+                colors: [ATHLTHGearStage.midnight, ATHLTHGearStage.midnight.opacity(0.86)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(ATHLTHGearStage.gold.opacity(0.35), lineWidth: 0.8)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private func addGearRow(
         title: String,
         category: ProfileGearCategory
     ) -> some View {
-        let tint = ATHLTHGearGhostStyle.tint(
-            for: category
-        )
-
-        return HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 34, height: 34)
-                .background(
-                    tint.opacity(0.12),
-                    in: Circle()
-                )
+                .foregroundStyle(ATHLTHGearStage.midnight)
+                .frame(width: 68, height: 40)
+                .background {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(
+                            ATHLTHGearStage.gold.opacity(0.7),
+                            style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                        )
+                }
+                .accessibilityHidden(true)
 
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.primaryText)
 
             Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTheme.mutedText)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
 
@@ -1561,31 +1594,20 @@ struct ProfileGearManagerView: View {
         let details = gear.details(for: item)
         let stats = gear.usageStats(for: item)
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 14) {
             ProfileGearThumb(
                 item: item,
                 brand: details?.brand,
                 model: details?.model,
-                color: details?.colorName
+                color: details?.colorName,
+                size: 68
             )
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(item.name)
-                        .font(.subheadline.weight(.semibold))
-
-                    if details?.status == .retired {
-                        Text(ATHLTHLocalization.choose(english: "RETIRED", norwegian: "UTGÅTT"))
-                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
-                            .foregroundStyle(.secondary)
-                    } else if gear.isStandard(item) {
-                        Text("STANDARD")
-                            .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
-                            .foregroundStyle(
-                                ATHLTHTheme.accentDeep
-                            )
-                    }
-                }
+                Text(item.name)
+                    .font(.system(.callout, design: .serif, weight: .semibold))
+                    .foregroundStyle(ATHLTHTheme.primaryText)
+                    .lineLimit(2)
 
                 Text(
                     rowSubtitle(
@@ -1595,32 +1617,46 @@ struct ProfileGearManagerView: View {
                     )
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ATHLTHTheme.mutedText)
                 .lineLimit(1)
-            }
 
-            Spacer()
-
-            if item.isFeatured {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(ATHLTHTheme.accentDeep)
-                    .frame(width: 30, height: 30)
-                    .background(
-                        ATHLTHGearGhostStyle.tint(
-                            for: item.category
-                        ).opacity(0.11),
-                        in: Circle()
-                    )
-                    .accessibilityLabel(
-                        ATHLTHLocalization.choose(
-                            english: "Shown on profile",
-                            norwegian: "Vises på profilen"
+                HStack(spacing: 6) {
+                    if item.isFeatured {
+                        badge(
+                            ATHLTHLocalization.choose(english: "ON PROFILE", norwegian: "PÅ PROFILEN"),
+                            icon: "star.fill",
+                            fill: ATHLTHGearStage.gold.opacity(0.22)
                         )
-                    )
+                    }
+                    if details?.status == .retired {
+                        badge(
+                            ATHLTHLocalization.choose(english: "RETIRED", norwegian: "UTGÅTT"),
+                            fill: Color.black.opacity(0.06)
+                        )
+                    } else if gear.isStandard(item) {
+                        badge("STANDARD", fill: ATHLTHGearStage.midnight.opacity(0.09))
+                    }
+                }
             }
+
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
+    }
+
+    private func badge(_ title: String, icon: String? = nil, fill: Color) -> some View {
+        HStack(spacing: 4) {
+            if let icon {
+                Image(systemName: icon)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+        }
+        .font(.system(.caption2, weight: .bold))
+        .foregroundStyle(ATHLTHGearStage.midnight)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(fill, in: Capsule())
     }
 
     private func rowSubtitle(
@@ -1672,11 +1708,12 @@ struct ProfileGearThumb: View {
     var brand: String? = nil
     var model: String? = nil
     var color: String? = nil
+    var size: CGFloat = 52
 
     var body: some View {
         ZStack {
             RoundedRectangle(
-                cornerRadius: 11,
+                cornerRadius: size * 0.22,
                 style: .continuous
             )
             .fill(
@@ -1709,7 +1746,8 @@ struct ProfileGearThumb: View {
                 fallback
             }
         }
-        .frame(width: 52, height: 52)
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
     }
 
     private var fallback: some View {
@@ -2635,7 +2673,9 @@ struct ProfileGearEditorView: View {
 
     @ViewBuilder
     private var colorRows: some View {
-        if manualColor {
+        if category == .shoes && !manualColor {
+            shoeColorRows
+        } else if manualColor {
             textRow(tr("Color", "Farge"), text: $detailDraft.colorName)
             linkButton(tr("Choose from colors", "Velg fra farger")) {
                 manualColor = false
@@ -2664,20 +2704,112 @@ struct ProfileGearEditorView: View {
                 }
             }
         }
-        if category == .shoes && !manualColor && !detailDraft.colorName.isEmpty {
-            Divider()
-            fieldRow(tr("Second color", "Farge nummer to")) {
-                Menu {
-                    Button(tr("None", "Ingen")) { setSecondColor(nil) }
-                    Divider()
-                    ForEach(Self.colorChoices) { color in
-                        Button(color.title) { setSecondColor(color.english) }
+    }
+
+    @ViewBuilder
+    private var shoeColorRows: some View {
+        ProfileGearShoeArtwork(
+            color: .resolve(detailDraft.colorName),
+            secondColor: ProfileGearShoeColor.secondary(detailDraft.colorName)
+        )
+        .frame(height: 110)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .accessibilityHidden(true)
+
+        swatchRow(
+            tr("Main color", "Hovedfarge"),
+            selected: colorParts.first
+        ) { name in
+            detailDraft.colorName = ([name] + colorParts.dropFirst()).joined(separator: "/")
+        }
+
+        swatchRow(
+            tr("Secondary color", "Sekundærfarge"),
+            selected: colorParts.count > 1 ? colorParts[1] : nil,
+            noneTitle: tr("None", "Ingen"),
+            onNone: { setSecondColor(nil) }
+        ) { name in
+            setSecondColor(name)
+        }
+        .disabled(colorParts.isEmpty)
+        .opacity(colorParts.isEmpty ? 0.45 : 1)
+
+        linkButton(tr("Enter manually", "Legg inn manuelt")) {
+            manualColor = true
+        }
+    }
+
+    private func swatchRow(
+        _ title: String,
+        selected: String?,
+        noneTitle: String? = nil,
+        onNone: (() -> Void)? = nil,
+        onSelect: @escaping (String) -> Void
+    ) -> some View {
+        let current = Self.colorChoices.first { choice in
+            selected.map { choice.matches($0) } ?? false
+        }
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(current?.title ?? selected ?? noneTitle ?? tr("Choose", "Velg"))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .font(.subheadline)
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    if let noneTitle, let onNone {
+                        swatchButton(noneTitle, fill: nil, isSelected: selected == nil, action: onNone)
                     }
-                } label: {
-                    pickerValue(secondColorTitle, model: nil)
+                    ForEach(Self.colorChoices) { choice in
+                        swatchButton(
+                            choice.title,
+                            fill: ProfileGearShoeColor.resolve(choice.english).tint,
+                            isSelected: current?.english == choice.english
+                        ) {
+                            onSelect(choice.english)
+                        }
+                    }
                 }
             }
+            .scrollIndicators(.hidden)
         }
+        .padding(.vertical, 6)
+    }
+
+    private func swatchButton(
+        _ name: String,
+        fill: Color?,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            ZStack {
+                if let fill {
+                    Circle().fill(fill)
+                } else {
+                    Image(systemName: "nosign")
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8)
+            }
+            .frame(width: 30, height: 30)
+            .padding(4)
+            .overlay {
+                if isSelected {
+                    Circle().strokeBorder(ATHLTHGearStage.gold, lineWidth: 2)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// Two colours are stored as "Black/White" in the one colour field.
