@@ -6175,8 +6175,8 @@ struct SessionEditorView: View {
                 await prepareSessionEditor()
             }
             .onChange(of: kind) { _, newKind in
+                applyStandardGearIfNeeded()
                 if newKind == .running {
-                    applyDefaultRunningShoeIfNeeded()
                     syncRunningMetricsFromSelection()
                 }
             }
@@ -6445,16 +6445,16 @@ struct SessionEditorView: View {
         }
     }
 
-    private func applyDefaultRunningShoeIfNeeded() {
-        guard kind == .running,
-              existingWorkout == nil,
-              runningShoeSelection.wrappedValue == nil,
-              let defaultShoe = gear.defaultRunningShoe
+    private func applyStandardGearIfNeeded() {
+        guard existingWorkout == nil,
+              !gearSelectionTouched,
+              selectedGearIDs.isEmpty
         else {
             return
         }
 
-        selectedGearIDs.insert(defaultShoe.id)
+        // The same standard gear for every kind planned here.
+        selectedGearIDs = gear.initialGearSelection(for: .running)
     }
 
     /// Keep a chosen friend visible even when the full friend list is long.

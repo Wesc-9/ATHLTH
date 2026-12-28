@@ -58,11 +58,11 @@ enum ATHLTHWorkoutGearSelectionPolicy {
     }
 
     /// What a new workout starts with: only what the athlete has made their
-    /// standard. The standard shoe belongs to running alone.
+    /// standard. The standard shoe follows every workout except swimming.
     static func standard(items: [ProfileGearItem], activity: WorkoutActivity,
                          runningShoeID: UUID?, isActive: (ProfileGearItem) -> Bool) -> Set<UUID> {
         var result = Set(items.filter { $0.category != .shoes && $0.isStandard == true && isActive($0) }.map(\.id))
-        if activity == .running, let runningShoeID { result.insert(runningShoeID) }
+        if activity != .swimming, let runningShoeID { result.insert(runningShoeID) }
         return result
     }
 
@@ -2165,8 +2165,8 @@ struct ProfileGearEditorView: View {
         editorCard(tr("In ATHLTH", "I ATHLTH")) {
             if category == .shoes {
                 toggleRow(
-                    tr("Standard running shoe", "Standard løpesko"),
-                    tr("Chosen in new runs", "Velges i nye løpeøkter"),
+                    tr("Standard shoe", "Standardsko"),
+                    tr("Chosen in new workouts", "Velges i nye økter"),
                     isOn: $detailDraft.isDefaultForRunning)
                     .accessibilityIdentifier("athlth-gear-standard")
             } else {
