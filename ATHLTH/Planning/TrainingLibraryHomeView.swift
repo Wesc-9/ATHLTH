@@ -272,15 +272,6 @@ struct TrainingLibraryHomeView: View {
                     }
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 8) {
-                            Capsule().fill(ATHLTHTheme.onDarkAccent)
-                                .frame(width: 18, height: 1.5)
-                                .accessibilityHidden(true)
-                            Text("ATHLTH COLLECTION")
-                                .font(.caption2.weight(.semibold))
-                                .tracking(2.4)
-                                .foregroundStyle(ATHLTHTheme.onDarkAccent)
-                        }
                         Text(tr("Train with purpose.", "Tren med et mål."))
                             .font(.system(.title, design: .serif).weight(.semibold))
                             .foregroundStyle(.white)
