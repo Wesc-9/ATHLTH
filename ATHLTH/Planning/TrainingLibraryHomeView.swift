@@ -253,32 +253,65 @@ struct TrainingLibraryHomeView: View {
     }
 
     private var featuredPlan: some View {
-        NavigationLink {
+        let navy = Color(red: 0.09, green: 0.15, blue: 0.22)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return NavigationLink {
             destination(.plan)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                LibraryHubArtwork(name: "GoalMountainThumbnail", height: 142)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("ATHLTH COLLECTION")
-                        .font(.caption2.weight(.semibold))
-                        .tracking(2)
-                        .foregroundStyle(ATHLTHTheme.onDarkAccent)
-                    Text(tr("Train with purpose.", "Tren med et mål."))
-                        .font(.system(.title2, design: .serif).weight(.semibold))
-                        .foregroundStyle(.white)
-                    HStack(alignment: .firstTextBaseline) {
+                // The full panorama, framed on the hiker. It dissolves into
+                // the panel so the card reads as one surface.
+                LibraryHubArtwork(name: "GoalMountain", height: hubWidth > 600 ? 260 : 196,
+                                  focus: 0.7, maxPixelWidth: 1_864)
+                    .overlay {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0.55),
+                            .init(color: navy.opacity(0.55), location: 0.82),
+                            .init(color: navy, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 8) {
+                            Capsule().fill(ATHLTHTheme.onDarkAccent)
+                                .frame(width: 18, height: 1.5)
+                                .accessibilityHidden(true)
+                            Text("ATHLTH COLLECTION")
+                                .font(.caption2.weight(.semibold))
+                                .tracking(2.4)
+                                .foregroundStyle(ATHLTHTheme.onDarkAccent)
+                        }
+                        Text(tr("Train with purpose.", "Tren med et mål."))
+                            .font(.system(.title, design: .serif).weight(.semibold))
+                            .foregroundStyle(.white)
                         Text(tr("Explore training plans", "Utforsk treningsplaner"))
                             .font(.subheadline)
-                        Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.72))
                     }
-                    .foregroundStyle(.white.opacity(0.85))
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.08), in: Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.8) }
+                        .accessibilityHidden(true)
                 }
-                .padding(15)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .padding(.top, -18)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(red: 0.09, green: 0.15, blue: 0.22))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .background(navy)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(LinearGradient(
+                    colors: [.white.opacity(0.45), ATHLTHTheme.onDarkAccent.opacity(0.22)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            // The shadow is cast by a plain shape, not by the clipped picture.
+            .background { shape.fill(navy).shadow(color: navy.opacity(0.24), radius: 16, y: 9) }
         }
         .accessibilityIdentifier("athlth-library-hub-featured-plans")
     }
@@ -2385,14 +2418,15 @@ private final class LibraryHubArtworkCache {
 
     private init() {
         images.countLimit = 8
-        images.totalCostLimit = 16 * 1024 * 1024
+        // Room for the four tiles and the larger hero, so none is prepared again.
+        images.totalCostLimit = 24 * 1024 * 1024
     }
 
-    func image(named name: String) -> UIImage? {
+    func image(named name: String, maxPixelWidth: CGFloat) -> UIImage? {
         let key = name as NSString
         if let existing = images.object(forKey: key) { return existing }
         guard let source = UIImage(named: name) else { return nil }
-        let width = min(source.size.width * source.scale, 1200)
+        let width = min(source.size.width * source.scale, maxPixelWidth)
         let height = width * source.size.height / max(1, source.size.width)
         let thumbnail = source.preparingThumbnail(of: CGSize(width: width, height: height)) ?? source
         let cost = Int(thumbnail.size.width * thumbnail.scale * thumbnail.size.height * thumbnail.scale * 4)
@@ -2404,13 +2438,19 @@ private final class LibraryHubArtworkCache {
 private struct LibraryHubArtwork: View {
     let name: String
     let height: CGFloat
+    /// Which part stays when the picture is wider than the frame: 0 left, 1 right.
+    var focus: CGFloat = 0.5
+    var maxPixelWidth: CGFloat = 1_200
 
     var body: some View {
-        let image = LibraryHubArtworkCache.shared.image(named: name)
+        let image = LibraryHubArtworkCache.shared.image(named: name, maxPixelWidth: maxPixelWidth)
+        let aspect = image.map { $0.size.width / max(1, $0.size.height) } ?? 1
         return GeometryReader { geometry in
+            let overflow = max(0, height * aspect - geometry.size.width)
             (image.map { Image(uiImage: $0) } ?? Image(name))
                 .resizable()
                 .scaledToFill()
+                .offset(x: (0.5 - focus) * overflow)
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipped()
         }
