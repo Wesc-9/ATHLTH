@@ -137,7 +137,8 @@ final class SocialStore: ObservableObject {
     @Published private(set) var privacy: SocialPrivacySettings?
     @Published private(set) var workoutMedia: [WorkoutMediaRecord] = []
     @Published private(set) var isRefreshing = false
-    @Published private(set) var isHomeFeedRefreshing = false
+    // Not published: no screen reads it, and publishing redrew them all.
+    private(set) var isHomeFeedRefreshing = false
     @Published private(set) var isHomeFriendsRefreshing = false
     @Published var errorMessage: String?
 
@@ -387,7 +388,7 @@ final class SocialStore: ObservableObject {
         guard !isRefreshing else { return }
 
         isRefreshing = true
-        errorMessage = nil
+        if errorMessage != nil { errorMessage = nil }
         defer { if revision == socialRevision { isRefreshing = false } }
 
         do {
@@ -496,7 +497,7 @@ final class SocialStore: ObservableObject {
             }
 
             lastFullRefreshAt = Date()
-            errorMessage = nil
+            if errorMessage != nil { errorMessage = nil }
         } catch is CancellationError {
             // SwiftUI may cancel Community refresh work when the view
             // is replaced or pull-to-refresh supersedes an existing task.

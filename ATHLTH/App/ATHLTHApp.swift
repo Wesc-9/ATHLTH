@@ -56,6 +56,58 @@ struct ATHLTHApp: App {
     }
 }
 
+/// Stores that the two root views own or hand on without drawing anything
+/// from them. This object never publishes, so a change in one of these stores
+/// redraws the screens that observe it, not the whole app. Screens further
+/// down still receive each store as its own environment object.
+///
+/// Move a store back to `@StateObject` / `@EnvironmentObject` if a root view
+/// starts reading one of its published values.
+@MainActor
+private final class ATHLTHSceneStores: ObservableObject {
+    let health = HealthKitManager.shared
+    let exerciseLibrary = ExerciseLibraryStore()
+    let runningWorkoutLibrary = RunningWorkoutLibraryStore()
+    let strengthWorkout = StrengthWorkoutStore()
+    let goals = GoalStore()
+    // One account-scoped sync coordinator for iPhone and iPad profile goals.
+    let goalAccountSync = ATHLTHGoalAccountSyncStore()
+    let trainingBackups = TrainingBackupStore()
+    let studioPlanSync = ATHLTHStudioPlanSyncStore()
+    let audioCoachAccountSync = ATHLTHAudioCoachAccountSyncStore()
+    let accountPreferences = ATHLTHAccountPreferencesStore()
+    let accountLibrary = ATHLTHAccountLibrarySyncStore()
+    let strengthAccountSync = ATHLTHStrengthAccountSyncStore()
+    let automaticOfflineLibrary = ATHLTHAutomaticOfflineLibraryStore()
+    let phoneWorkout = IPhoneWorkoutStore()
+    let profileGear = ProfileGearStore()
+    let notifications = ATHLTHNotificationStore()
+    let workoutCompletion = WorkoutCompletionCoordinator()
+    let calendarSync = AppleCalendarSyncStore()
+    let tournamentCalendar = ATHLTHTournamentCalendarStore()
+    let challengeStore = ChallengeStore()
+    let social = SocialStore()
+    let realtimeSocial = ATHLTHRealtimeSocialStore()
+    let messaging = MessagingStore()
+    let communityEvents = CommunityEventStore()
+    let officialWeeklyChallenges = OfficialWeeklyChallengeStore()
+    let communityGroups = CommunityGroupStore()
+    let routeDiscovery = RouteDiscoveryStore()
+    let publicTrailDiscovery = PublicTrailDiscoveryStore()
+    let workoutPlaceCheckIns = WorkoutPlaceCheckInStore()
+    let libraryRecents = LibraryRecentsStore()
+    let trophies = TrophyStore()
+    let profileRecords = ATHLTHProfileRecordSyncStore()
+    let spotifyPlayback = SpotifyPlaybackStore()
+    let homeAssistant = HomeAssistantConnectionStore()
+    let workoutMirroring = WorkoutMirroringStore()
+    let ghostRace = GhostRaceStore()
+    let subscriptionStore = SubscriptionStore()
+    let subscriptionBackend = SubscriptionBackendService()
+    let accountService = SupabaseAccountService()
+    let deviceRelay = WorkoutDeviceRelayStore.shared
+}
+
 /// Own the observable dependency graph inside a normal SwiftUI View.
 /// A stateless WindowGroup content closure avoids actor-bound captures from
 /// App.body, the crash site observed in iOS 27 / ATHLTH 1.7.6 build 83.
@@ -63,53 +115,54 @@ private struct ATHLTHSceneRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("athlth.appearance.theme") private var appearanceTheme = ATHLTHAppearance.champagne.rawValue
     @AppStorage(ATHLTHAppLock.preferenceKey) private var appLockOwner = ""
-    @StateObject private var health = HealthKitManager.shared
-    @StateObject private var exerciseLibrary = ExerciseLibraryStore()
-    @StateObject private var runningWorkoutLibrary = RunningWorkoutLibraryStore()
+    private var health: HealthKitManager { stores.health }
+    private var exerciseLibrary: ExerciseLibraryStore { stores.exerciseLibrary }
+    private var runningWorkoutLibrary: RunningWorkoutLibraryStore { stores.runningWorkoutLibrary }
     @StateObject private var appSession = AppSessionStore()
     @State private var signedOutAuthError: String?
+    // Stores this view only owns and hands on. See ATHLTHSceneStores.
+    @StateObject private var stores = ATHLTHSceneStores()
     @StateObject private var settings = AppSettingsStore()
-    @StateObject private var strengthWorkout = StrengthWorkoutStore()
-    @StateObject private var goals = GoalStore()
-    // One account-scoped sync coordinator for iPhone and iPad profile goals.
-    @StateObject private var goalAccountSync = ATHLTHGoalAccountSyncStore()
-    @StateObject private var trainingBackups = TrainingBackupStore()
-    @StateObject private var studioPlanSync = ATHLTHStudioPlanSyncStore()
-    @StateObject private var audioCoachAccountSync = ATHLTHAudioCoachAccountSyncStore()
-    @StateObject private var accountPreferences = ATHLTHAccountPreferencesStore()
-    @StateObject private var accountLibrary = ATHLTHAccountLibrarySyncStore()
-    @StateObject private var strengthAccountSync = ATHLTHStrengthAccountSyncStore()
-    @StateObject private var automaticOfflineLibrary = ATHLTHAutomaticOfflineLibraryStore()
-    @StateObject private var phoneWorkout = IPhoneWorkoutStore()
-    @StateObject private var profileGear = ProfileGearStore()
+    private var strengthWorkout: StrengthWorkoutStore { stores.strengthWorkout }
+    private var goals: GoalStore { stores.goals }
+    private var goalAccountSync: ATHLTHGoalAccountSyncStore { stores.goalAccountSync }
+    private var trainingBackups: TrainingBackupStore { stores.trainingBackups }
+    private var studioPlanSync: ATHLTHStudioPlanSyncStore { stores.studioPlanSync }
+    private var audioCoachAccountSync: ATHLTHAudioCoachAccountSyncStore { stores.audioCoachAccountSync }
+    private var accountPreferences: ATHLTHAccountPreferencesStore { stores.accountPreferences }
+    private var accountLibrary: ATHLTHAccountLibrarySyncStore { stores.accountLibrary }
+    private var strengthAccountSync: ATHLTHStrengthAccountSyncStore { stores.strengthAccountSync }
+    private var automaticOfflineLibrary: ATHLTHAutomaticOfflineLibraryStore { stores.automaticOfflineLibrary }
+    private var phoneWorkout: IPhoneWorkoutStore { stores.phoneWorkout }
+    private var profileGear: ProfileGearStore { stores.profileGear }
     @StateObject private var pets = ATHLTHPetStore.shared
-    @StateObject private var notifications = ATHLTHNotificationStore()
-    @StateObject private var workoutCompletion = WorkoutCompletionCoordinator()
-    @StateObject private var calendarSync = AppleCalendarSyncStore()
-    @StateObject private var tournamentCalendar = ATHLTHTournamentCalendarStore()
-    @StateObject private var challengeStore = ChallengeStore()
-    @StateObject private var social = SocialStore()
-    @StateObject private var realtimeSocial = ATHLTHRealtimeSocialStore()
-    @StateObject private var messaging = MessagingStore()
-    @StateObject private var communityEvents = CommunityEventStore()
-    @StateObject private var officialWeeklyChallenges = OfficialWeeklyChallengeStore()
-    @StateObject private var communityGroups = CommunityGroupStore()
-    @StateObject private var routeDiscovery = RouteDiscoveryStore()
-    @StateObject private var publicTrailDiscovery = PublicTrailDiscoveryStore()
-    @StateObject private var workoutPlaceCheckIns = WorkoutPlaceCheckInStore()
+    private var notifications: ATHLTHNotificationStore { stores.notifications }
+    private var workoutCompletion: WorkoutCompletionCoordinator { stores.workoutCompletion }
+    private var calendarSync: AppleCalendarSyncStore { stores.calendarSync }
+    private var tournamentCalendar: ATHLTHTournamentCalendarStore { stores.tournamentCalendar }
+    private var challengeStore: ChallengeStore { stores.challengeStore }
+    private var social: SocialStore { stores.social }
+    private var realtimeSocial: ATHLTHRealtimeSocialStore { stores.realtimeSocial }
+    private var messaging: MessagingStore { stores.messaging }
+    private var communityEvents: CommunityEventStore { stores.communityEvents }
+    private var officialWeeklyChallenges: OfficialWeeklyChallengeStore { stores.officialWeeklyChallenges }
+    private var communityGroups: CommunityGroupStore { stores.communityGroups }
+    private var routeDiscovery: RouteDiscoveryStore { stores.routeDiscovery }
+    private var publicTrailDiscovery: PublicTrailDiscoveryStore { stores.publicTrailDiscovery }
+    private var workoutPlaceCheckIns: WorkoutPlaceCheckInStore { stores.workoutPlaceCheckIns }
     @StateObject private var libraryFavorites = LibraryFavoritesStore()
-    @StateObject private var libraryRecents = LibraryRecentsStore()
-    @StateObject private var trophies = TrophyStore()
-    @StateObject private var profileRecords = ATHLTHProfileRecordSyncStore()
-    @StateObject private var spotifyPlayback = SpotifyPlaybackStore()
-    @StateObject private var homeAssistant = HomeAssistantConnectionStore()
+    private var libraryRecents: LibraryRecentsStore { stores.libraryRecents }
+    private var trophies: TrophyStore { stores.trophies }
+    private var profileRecords: ATHLTHProfileRecordSyncStore { stores.profileRecords }
+    private var spotifyPlayback: SpotifyPlaybackStore { stores.spotifyPlayback }
+    private var homeAssistant: HomeAssistantConnectionStore { stores.homeAssistant }
     @StateObject private var watchConnection = AppleWatchConnectionStore()
-    @StateObject private var workoutMirroring = WorkoutMirroringStore()
-    @StateObject private var ghostRace = GhostRaceStore()
-    @StateObject private var subscriptionStore = SubscriptionStore()
-    @StateObject private var subscriptionBackend = SubscriptionBackendService()
-    @StateObject private var accountService = SupabaseAccountService()
-    @StateObject private var deviceRelay = WorkoutDeviceRelayStore.shared
+    private var workoutMirroring: WorkoutMirroringStore { stores.workoutMirroring }
+    private var ghostRace: GhostRaceStore { stores.ghostRace }
+    private var subscriptionStore: SubscriptionStore { stores.subscriptionStore }
+    private var subscriptionBackend: SubscriptionBackendService { stores.subscriptionBackend }
+    private var accountService: SupabaseAccountService { stores.accountService }
+    private var deviceRelay: WorkoutDeviceRelayStore { stores.deviceRelay }
 
     @State private var didInstallBackgroundRefreshHandlers = false
     @State private var lastAppliedResourcePolicy: ATHLTHSystemResourcePolicy?
@@ -250,7 +303,8 @@ private struct ATHLTHSceneRootView: View {
         } else {
             root = AnyView(AppRootView())
         }
-        return sceneEnvironment6(sceneEnvironment5(sceneEnvironment4(sceneEnvironment3(sceneEnvironment2(sceneEnvironment1(root))))))
+        let delivered = AnyView(root.environmentObject(stores))
+        return sceneEnvironment6(sceneEnvironment5(sceneEnvironment4(sceneEnvironment3(sceneEnvironment2(sceneEnvironment1(delivered))))))
     }
 
     @inline(never)
@@ -1443,35 +1497,37 @@ struct AppRootView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    // Read, never observed: a change in one of these does not redraw the root.
+    @EnvironmentObject private var stores: ATHLTHSceneStores
+    private var exerciseLibrary: ExerciseLibraryStore { stores.exerciseLibrary }
     @EnvironmentObject private var libraryFavorites: LibraryFavoritesStore
-    @EnvironmentObject private var runningWorkoutLibrary: RunningWorkoutLibraryStore
+    private var runningWorkoutLibrary: RunningWorkoutLibraryStore { stores.runningWorkoutLibrary }
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var appSession: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var accountService: SupabaseAccountService
     @EnvironmentObject private var subscriptionStore: SubscriptionStore
-    @EnvironmentObject private var subscriptionBackend: SubscriptionBackendService
+    private var subscriptionBackend: SubscriptionBackendService { stores.subscriptionBackend }
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
-    @EnvironmentObject private var ghostRace: GhostRaceStore
+    private var ghostRace: GhostRaceStore { stores.ghostRace }
     @EnvironmentObject private var strengthWorkout: StrengthWorkoutStore
     @EnvironmentObject private var goals: GoalStore
-    @EnvironmentObject private var trainingBackups: TrainingBackupStore
+    private var trainingBackups: TrainingBackupStore { stores.trainingBackups }
     @EnvironmentObject private var phoneWorkout: IPhoneWorkoutStore
     @StateObject private var crossDeviceWorkout = ATHLTHCrossDeviceWorkoutStore.shared
     @StateObject private var ipadLiveScene = ATHLTHiPadLiveScenePresentation()
     @State private var ipadLiveSceneID = UUID()
-    @EnvironmentObject private var gear: ProfileGearStore
+    private var gear: ProfileGearStore { stores.profileGear }
     @EnvironmentObject private var pets: ATHLTHPetStore
-    @EnvironmentObject private var notifications: ATHLTHNotificationStore
-    @EnvironmentObject private var workoutCompletion: WorkoutCompletionCoordinator
+    private var notifications: ATHLTHNotificationStore { stores.notifications }
+    private var workoutCompletion: WorkoutCompletionCoordinator { stores.workoutCompletion }
     @EnvironmentObject private var calendarSync: AppleCalendarSyncStore
     @EnvironmentObject private var tournamentCalendar: ATHLTHTournamentCalendarStore
     @EnvironmentObject private var challengeStore: ChallengeStore
-    @EnvironmentObject private var officialWeeklyChallenges: OfficialWeeklyChallengeStore
+    private var officialWeeklyChallenges: OfficialWeeklyChallengeStore { stores.officialWeeklyChallenges }
     @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var realtimeSocial: ATHLTHRealtimeSocialStore
+    private var realtimeSocial: ATHLTHRealtimeSocialStore { stores.realtimeSocial }
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var communityEvents: CommunityEventStore
     @EnvironmentObject private var communityGroups: CommunityGroupStore
@@ -1485,7 +1541,7 @@ struct AppRootView: View {
     }
 
     @EnvironmentObject private var trophies: TrophyStore
-    @EnvironmentObject private var profileRecords: ATHLTHProfileRecordSyncStore
+    private var profileRecords: ATHLTHProfileRecordSyncStore { stores.profileRecords }
     @EnvironmentObject private var deviceRelay: WorkoutDeviceRelayStore
     @ObservedObject private var pushManager =
         APNsPushManager.shared
@@ -3854,7 +3910,9 @@ struct AppRootView: View {
             }
         }
         .onChange(of: spotifyPlayback.connectionState) { _, _ in
-            settings.spotifyConnected = spotifyPlayback.isConnected
+            if settings.spotifyConnected != spotifyPlayback.isConnected {
+                settings.spotifyConnected = spotifyPlayback.isConnected
+            }
         }
         .sheet(isPresented: $showingNotificationPermissionPrimer) {
             ATHLTHNotificationPermissionPrimerView(
@@ -5248,13 +5306,16 @@ struct AppRootView: View {
         guard !Task.isCancelled, signedInUserID == owner,
               accountService.currentUserID == owner, social.privacy?.userID == owner else { return }
         if let privacy = social.privacy {
+            // Writing a published setting saves every setting and redraws
+            // every screen that uses them, so only write real changes.
             if let visibility = ProfileVisibility(
                 rawValue: privacy.profileVisibility
-            ) {
+            ), settings.profileVisibility != visibility {
                 settings.profileVisibility = visibility
             }
-            settings.shareTrainingPresence =
-                privacy.shareTrainingPresence
+            if settings.shareTrainingPresence != privacy.shareTrainingPresence {
+                settings.shareTrainingPresence = privacy.shareTrainingPresence
+            }
         }
 
         await syncActualTrainingPresence(force: true)
