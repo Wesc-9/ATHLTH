@@ -38,26 +38,45 @@ enum ATHLTHPassedPlaceSide: Equatable {
     }
 }
 
+/// How many of the sights the athlete passes should be mentioned.
+enum ATHLTHPassedPlaceAmount: String, CaseIterable, Identifiable {
+    case one, few, half, all
+
+    var id: String { rawValue }
+
+    /// Seconds that must pass after a mention before the next one.
+    var minimumGap: TimeInterval {
+        switch self {
+        case .few: return 600
+        case .half: return 30
+        case .one, .all: return 15
+        }
+    }
+}
+
 /// Picks a place only while it is actually being passed. Nothing is queued:
 /// the next GPS fix either finds the place still beside the athlete or not.
 struct ATHLTHPassedPlaceTracker {
     static let radiusMeters = 40.0
     static let maximumAccuracyMeters = 25.0
-    static let minimumGap: TimeInterval = 60
 
     private(set) var mentioned: Set<String> = []
+    private var mentionCount = 0
+    private var skipNext = false
     private var lastMentionedAt: Date?
 
-    func candidate(
+    mutating func candidate(
         among places: [ATHLTHPassedPlace],
         latitude: Double, longitude: Double,
         courseDegrees: Double, speedMetersPerSecond: Double,
-        accuracyMeters: Double, now: Date = Date()
+        accuracyMeters: Double, amount: ATHLTHPassedPlaceAmount = .all,
+        now: Date = Date()
     ) -> (place: ATHLTHPassedPlace, side: ATHLTHPassedPlaceSide)? {
         // Left and right are only known while moving with a good fix.
         guard courseDegrees >= 0, speedMetersPerSecond >= 0.5,
               accuracyMeters >= 0, accuracyMeters <= Self.maximumAccuracyMeters,
-              lastMentionedAt.map({ now.timeIntervalSince($0) >= Self.minimumGap }) ?? true
+              amount != .one || mentionCount == 0,
+              lastMentionedAt.map({ now.timeIntervalSince($0) >= amount.minimumGap }) ?? true
         else { return nil }
         let metersPerDegree = 111_320.0
         let near = places.compactMap { place -> (ATHLTHPassedPlace, Double, Double)? in
@@ -79,6 +98,12 @@ struct ATHLTHPassedPlaceTracker {
             $0.0.viewingMeters == $1.0.viewingMeters
                 ? $0.1 < $1.1 : $0.0.viewingMeters > $1.0.viewingMeters
         }) else { return nil }
+        // "Half" lets every other sight go by in silence.
+        if amount == .half, skipNext {
+            mentioned.insert(closest.0.id)
+            skipNext = false
+            return nil
+        }
         let side: ATHLTHPassedPlaceSide =
             abs(closest.2) < 30 ? .ahead : closest.2 < 0 ? .left : .right
         return (closest.0, side)
@@ -87,6 +112,8 @@ struct ATHLTHPassedPlaceTracker {
     mutating func markMentioned(_ place: ATHLTHPassedPlace, at date: Date = Date()) {
         mentioned.insert(place.id)
         lastMentionedAt = date
+        mentionCount += 1
+        skipNext = true
     }
 }
 

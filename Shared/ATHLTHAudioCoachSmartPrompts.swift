@@ -228,8 +228,12 @@ struct ATHLTHAudioCoachSmartSettings: Codable, Hashable {
     // Optional so saved profiles and Watch transfers still decode.
     var announcePassedPlaces: Bool? = nil
     var passedPlacesHighPriority: Bool? = nil
+    var passedPlacesAmount: String? = nil
     var highPriorityOptions: [String]? = nil
 
+    var resolvedPassedPlacesAmount: ATHLTHPassedPlaceAmount {
+        passedPlacesAmount.flatMap(ATHLTHPassedPlaceAmount.init(rawValue:)) ?? .all
+    }
     var resolvedTargetZoneGrace: TimeInterval {
         TimeInterval(min(max(targetZoneGraceSeconds ?? 10, 5), 30))
     }

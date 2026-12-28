@@ -280,7 +280,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
 
     private var passedPlacesCard: some View {
         let on = draft.smartPrompts.announcePassedPlaces == true
-        return HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "mappin.and.ellipse")
                 .foregroundStyle(on ? gold : dim)
                 .frame(width: 34, height: 34)
@@ -309,6 +310,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
             .labelsHidden()
             .tint(gold)
         }
+        if on { passedPlacesAmountPicker }
+        }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white, in: RoundedRectangle(cornerRadius: 20))
@@ -317,6 +320,36 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 .stroke(ATHLTHTheme.planGoldRule, lineWidth: 0.8)
         }
         .accessibilityIdentifier("athlth-coach-passed-places")
+    }
+
+    private var passedPlacesAmountPicker: some View {
+        let amount = draft.smartPrompts.resolvedPassedPlacesAmount
+        let explanation: String
+        switch amount {
+        case .one:
+            explanation = tr("Only the first sight of the workout.", "Kun den første severdigheten i økten.")
+        case .few:
+            explanation = tr("At most one every ten minutes.", "Høyst ett sted hvert tiende minutt.")
+        case .half:
+            explanation = tr("Every other sight you pass.", "Annenhver severdighet du passerer.")
+        case .all:
+            explanation = tr("Every sight you pass.", "Alle severdigheter du passerer.")
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            Picker(tr("How many", "Hvor mange"), selection: Binding(
+                get: { amount },
+                set: { draft.smartPrompts.passedPlacesAmount = $0 == .all ? nil : $0.rawValue }
+            )) {
+                Text(tr("One", "Én")).tag(ATHLTHPassedPlaceAmount.one)
+                Text(tr("Few", "Få")).tag(ATHLTHPassedPlaceAmount.few)
+                Text(tr("Half", "Halvparten")).tag(ATHLTHPassedPlaceAmount.half)
+                Text(tr("All", "Alle")).tag(ATHLTHPassedPlaceAmount.all)
+            }
+            .pickerStyle(.segmented)
+            Text(explanation)
+                .font(.caption)
+                .foregroundStyle(dim)
+        }
     }
 
     private func priorityButton(title: String, isOn: Bool, action: @escaping () -> Void) -> some View {

@@ -325,6 +325,31 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
             now: Date().addingTimeInterval(120)))
     }
 
+    func testPassedPlaceAmountLimitsMentions() {
+        let places = (0..<3).map {
+            ATHLTHPassedPlace(name: "Kirke \($0)", latitude: 60.0 + Double($0) * 0.01, longitude: 10.0004)
+        }
+        func heard(_ amount: ATHLTHPassedPlaceAmount) -> Int {
+            var tracker = ATHLTHPassedPlaceTracker()
+            var count = 0
+            for (index, place) in places.enumerated() {
+                let now = Date().addingTimeInterval(Double(index) * 700)
+                if let found = tracker.candidate(
+                    among: places, latitude: place.latitude, longitude: 10.0,
+                    courseDegrees: 0, speedMetersPerSecond: 3, accuracyMeters: 5,
+                    amount: amount, now: now) {
+                    tracker.markMentioned(found.place, at: now)
+                    count += 1
+                }
+            }
+            return count
+        }
+        XCTAssertEqual(heard(.one), 1)
+        XCTAssertEqual(heard(.few), 3)
+        XCTAssertEqual(heard(.half), 2)
+        XCTAssertEqual(heard(.all), 3)
+    }
+
     func testOnlyNotableSightsAreMentioned() {
         func viewing(_ name: String, _ sight: Bool = false) -> Double? {
             ATHLTHPassedPlaceImportance.viewingMeters(name: name, fromSightCategory: sight)

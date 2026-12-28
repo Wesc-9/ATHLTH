@@ -12376,7 +12376,8 @@ private extension WatchWorkoutManager {
             among: passedPlaceProvider.places,
             latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
             courseDegrees: location.course, speedMetersPerSecond: location.speed,
-            accuracyMeters: location.horizontalAccuracy
+            accuracyMeters: location.horizontalAccuracy,
+            amount: audioCoachConfiguration.smartPrompts?.resolvedPassedPlacesAmount ?? .all
         ) else { return }
         let text = found.side.phrase(
             name: found.place.name, norwegian: norwegian, farSight: found.place.isFarSight
