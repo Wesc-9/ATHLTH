@@ -6,10 +6,15 @@ enum ATHLTHAudioCoachSchedulePhrase {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
+    /// Decimal separator follows the app language, not only the phone region.
+    private static var locale: Locale {
+        Locale(identifier: tr("en_US", "nb_NO"))
+    }
+
     static func distance(meters: Double) -> String {
         let value = meters < 1_000
             ? String(Int(meters.rounded())) + " m"
-            : (meters / 1_000).formatted(.number.precision(.fractionLength(0...2))) + " km"
+            : (meters / 1_000).formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + " km"
         return tr("every ", "hver ") + value
     }
 
@@ -41,7 +46,7 @@ enum ATHLTHAudioCoachSchedulePhrase {
         let value = ATHLTHAudioCoachRule(trigger: trigger, metric: .motivation, interval: interval).validatedInterval
         let pace = String(format: "%d:%02d min/km", value / 60, value % 60)
         let meters = value < 1_000 ? "\(value) m"
-            : (Double(value) / 1_000).formatted(.number.precision(.fractionLength(0...2))) + " km"
+            : (Double(value) / 1_000).formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + " km"
         switch trigger {
         case .distance: return distance(meters: Double(value))
         case .time: return time(seconds: value)
