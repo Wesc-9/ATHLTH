@@ -253,68 +253,50 @@ struct TrainingLibraryHomeView: View {
     }
 
     private var featuredPlan: some View {
-        let navy = Color(red: 0.05, green: 0.08, blue: 0.13)
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        // A portrait cover on a phone; the panorama where the card is wide.
-        let isWide = hubWidth > 600
-        let height: CGFloat = isWide ? 380 : 440
+        let navy = Color(red: 0.06, green: 0.10, blue: 0.16)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        // A low banner, so the rest of the library stays on the first screen.
+        let height: CGFloat = hubWidth > 600 ? 230 : 168
         return NavigationLink {
             destination(.plan)
         } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(tr("Train with\npurpose.", "Tren med\net mål."))
-                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("Train with purpose.", "Tren med et mål."))
+                    .font(.system(.title2, design: .serif).weight(.semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.leading)
-                Capsule().fill(ATHLTHTheme.onDarkAccent)
-                    .frame(width: 36, height: 2)
-                    .padding(.top, 12)
-                    .accessibilityHidden(true)
-                HStack(spacing: 12) {
+                HStack(spacing: 6) {
                     Text(tr("Explore training plans", "Utforsk treningsplaner"))
-                        .font(.headline)
-                    Spacer(minLength: 0)
                     Image(systemName: "arrow.right")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(navy, in: Circle())
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(navy)
-                .padding(.leading, 20)
-                .padding(.trailing, 7)
-                .padding(.vertical, 7)
-                .frame(maxWidth: isWide ? 360 : .infinity)
-                .background(.white, in: Capsule())
-                .padding(.top, 20)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTheme.onDarkAccent)
             }
             .padding(18)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
             .background {
                 ZStack {
                     navy
-                    LibraryHubArtwork(name: isWide ? "GoalMountain" : "GhostHeaderFreeRun",
-                                      height: height, focus: isWide ? 0.7 : 0.5,
-                                      maxPixelWidth: isWide ? 1_864 : 1_200)
+                    LibraryHubArtwork(name: "GoalMountain", height: height,
+                                      focus: 0.65, maxPixelWidth: 1_864)
+                    // Dark where the words are, clear around the hiker.
                     LinearGradient(stops: [
-                        .init(color: .clear, location: 0.42),
-                        .init(color: navy.opacity(0.65), location: 0.68),
-                        .init(color: navy.opacity(0.96), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
+                        .init(color: navy.opacity(0.9), location: 0),
+                        .init(color: navy.opacity(0.55), location: 0.45),
+                        .init(color: .clear, location: 0.75)
+                    ], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [.clear, navy.opacity(0.55)],
+                                   startPoint: .center, endPoint: .bottom)
                 }
                 .accessibilityHidden(true)
             }
             .clipShape(shape)
             .contentShape(shape)
             .overlay {
-                shape.strokeBorder(LinearGradient(
-                    colors: [.white.opacity(0.4), ATHLTHTheme.onDarkAccent.opacity(0.18)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.8)
                     .allowsHitTesting(false)
             }
-            // The shadow is cast by a plain shape, not by the clipped picture.
-            .background { shape.fill(navy).shadow(color: navy.opacity(0.3), radius: 20, y: 12) }
         }
         .accessibilityIdentifier("athlth-library-hub-featured-plans")
     }
