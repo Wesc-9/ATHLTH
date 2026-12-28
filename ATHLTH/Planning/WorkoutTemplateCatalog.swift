@@ -5210,6 +5210,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var savedToMyWorkouts = false
     @State private var savedTemplateID: UUID?
     @State private var actionNotice: String?
+    @State private var stackedPauseNotice: UUID?
     @State private var collaborationInviteSending = false
     private let collaborationPartnerName: String?
     private let collaborationPartnerID: UUID?
@@ -6398,6 +6399,8 @@ struct WorkoutTemplateBuilderView: View {
         }
         .environment(\.athlthAdvancedWorkoutColors, usesAdvancedColors)
         .interactiveDismissDisabled(collaborationInviteSending)
+        .overlay(alignment: .top) { stackedPauseBanner }
+        .task(id: stackedPauseNotice) { await clearStackedPauseNotice() }
         .sheet(isPresented: $showingWorkoutReview) {
             ATHLTHWorkoutReviewSheet(
                 title: workoutSnapshot().title,
@@ -6406,6 +6409,33 @@ struct WorkoutTemplateBuilderView: View {
                 fallbackDurationMinutes: resolvedDurationMinutes
             )
         }
+    }
+
+    private var stackedPauseText: String {
+        tr("Two pauses can't follow each other, so one was left out.",
+           "Det kan ikke være to pauser etter hverandre, så den ene ble utelatt.")
+    }
+
+    @ViewBuilder
+    private var stackedPauseBanner: some View {
+        if stackedPauseNotice != nil {
+            Label(stackedPauseText, systemImage: "pause.circle")
+                .font(.subheadline.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("athlth-stacked-pause-notice")
+        }
+    }
+
+    private func clearStackedPauseNotice() async {
+        guard stackedPauseNotice != nil else { return }
+        UIAccessibility.post(notification: .announcement, argument: stackedPauseText)
+        do { try await Task.sleep(for: .seconds(4)) } catch { return }
+        stackedPauseNotice = nil
     }
 
     private func keepDraftAndClose() {
@@ -13554,6 +13584,7 @@ struct WorkoutTemplateBuilderView: View {
         if result.count != blocks.count {
             blocks = result
             expandedBlockIndex = nil
+            stackedPauseNotice = UUID()
         }
     }
 
