@@ -577,12 +577,6 @@ struct ATHLTHTrainTodayPremiumView: View {
                     else { onShowDailyRecommendationDetails() }
                 }
             )
-            HStack {
-                Button(tr("Why this recommendation?", "Hvorfor denne anbefalingen?"), action: onShowDailyRecommendationDetails)
-                Spacer()
-            }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(champagne)
         }
         .accessibilityIdentifier("athlth-train-today-daily-recommendation")
     }
