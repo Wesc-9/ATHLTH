@@ -5888,7 +5888,10 @@ final class IPhoneWorkoutStore:
             passedPlaceTracker = ATHLTHPassedPlaceTracker()
             passedPlaceProvider.reset()
         }
-        passedPlaceProvider.refresh(around: location)
+        let norwegian = localizedCoachPhrase(
+            english: "en", norwegian: "no", configuration: configuration
+        ) == "no"
+        passedPlaceProvider.refresh(around: location, norwegian: norwegian)
 
         let preferred = configuration.smartPrompts?.passedPlacesHighPriority == true
         guard !speechSynthesizer.isSpeaking, pendingLocalCoachReplay == nil,
@@ -5903,11 +5906,9 @@ final class IPhoneWorkoutStore:
             courseDegrees: location.course, speedMetersPerSecond: location.speed,
             accuracyMeters: location.horizontalAccuracy
         ) else { return }
-        let norwegian = localizedCoachPhrase(
-            english: "en", norwegian: "no", configuration: configuration
-        ) == "no"
         speak(
-            found.side.phrase(name: found.place.name, norwegian: norwegian),
+            found.side.phrase(name: found.place.name, norwegian: norwegian,
+                              farSight: found.place.isFarSight),
             configuration: configuration, priority: .routineCoach,
             event: ATHLTHCoachEvent(
                 kind: .routineMilestone, key: "passed-place:\(found.place.id)",

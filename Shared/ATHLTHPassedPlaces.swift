@@ -5,6 +5,10 @@ struct ATHLTHPassedPlace: Hashable {
     let name: String
     let latitude: Double
     let longitude: Double
+    /// How far away it is still worth pointing out.
+    var viewingMeters: Double = ATHLTHPassedPlaceTracker.radiusMeters
+
+    var isFarSight: Bool { viewingMeters > 100 }
 
     var id: String { String(format: "%@|%.4f|%.4f", name, latitude, longitude) }
 }
@@ -12,7 +16,17 @@ struct ATHLTHPassedPlace: Hashable {
 enum ATHLTHPassedPlaceSide: Equatable {
     case left, right, ahead
 
-    func phrase(name: String, norwegian: Bool) -> String {
+    func phrase(name: String, norwegian: Bool, farSight: Bool = false) -> String {
+        if farSight {
+            switch self {
+            case .left:
+                return norwegian ? "Til venstre ser du nå \(name)." : "On your left you can now see \(name)."
+            case .right:
+                return norwegian ? "Til høyre ser du nå \(name)." : "On your right you can now see \(name)."
+            case .ahead:
+                return norwegian ? "Rett foran deg ser du nå \(name)." : "Right ahead of you is \(name)."
+            }
+        }
         switch self {
         case .left:
             return norwegian ? "Til venstre passerer du nå \(name)." : "On your left you are now passing \(name)."
@@ -51,7 +65,7 @@ struct ATHLTHPassedPlaceTracker {
             let north = (place.latitude - latitude) * metersPerDegree
             let east = (place.longitude - longitude) * metersPerDegree * cos(latitude * .pi / 180)
             let distance = (north * north + east * east).squareRoot()
-            guard distance <= Self.radiusMeters else { return nil }
+            guard distance <= place.viewingMeters else { return nil }
             var angle = atan2(east, north) * 180 / .pi - courseDegrees
             angle = angle.truncatingRemainder(dividingBy: 360)
             if angle > 180 { angle -= 360 }
@@ -60,7 +74,11 @@ struct ATHLTHPassedPlaceTracker {
             guard abs(angle) <= 115 else { return nil }
             return (place, distance, angle)
         }
-        guard let closest = near.min(by: { $0.1 < $1.1 }) else { return nil }
+        // The grander sight wins, then the closer one.
+        guard let closest = near.min(by: {
+            $0.0.viewingMeters == $1.0.viewingMeters
+                ? $0.1 < $1.1 : $0.0.viewingMeters > $1.0.viewingMeters
+        }) else { return nil }
         let side: ATHLTHPassedPlaceSide =
             abs(closest.2) < 30 ? .ahead : closest.2 < 0 ? .left : .right
         return (closest.0, side)
@@ -69,6 +87,37 @@ struct ATHLTHPassedPlaceTracker {
     mutating func markMentioned(_ place: ATHLTHPassedPlace, at date: Date = Date()) {
         mentioned.insert(place.id)
         lastMentionedAt = date
+    }
+}
+
+/// Apple Maps has no importance score, so the name decides how far away a
+/// sight is pointed out, and whether a text search hit is a landmark at all.
+enum ATHLTHPassedPlaceImportance {
+    /// Large buildings seen from well beyond the street they stand on.
+    private static let grand = [
+        "domen", "domkirke", "domkirken", "katedral", "katedralen", "slott", "slottet",
+        "festning", "festningen", "tårn", "tårnet", "operahuset",
+        "cathedral", "castle", "fortress", "palace", "tower", "opera house"
+    ]
+    private static let churches = ["kirke", "kirken", "church"]
+
+    private static func named(_ name: String, _ kinds: [String]) -> Bool {
+        let lower = name.lowercased()
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        // Norwegian compounds end in the kind: "Nidarosdomen", "Uranienborgkirken".
+        return kinds.contains { kind in
+            kind.contains(" ") ? lower.contains(kind)
+                : words.contains { $0 == kind || $0.hasSuffix(kind) }
+        }
+    }
+
+    /// `fromSightCategory` is true for results Apple files as a sight.
+    /// Other results must be named as a landmark, so a shop called after a
+    /// castle is never mentioned. Nil when it should not be mentioned.
+    static func viewingMeters(name: String, fromSightCategory: Bool) -> Double? {
+        if named(name, grand) { return 300 }
+        if named(name, churches) { return 80 }
+        return fromSightCategory ? 80 : nil
     }
 }
 

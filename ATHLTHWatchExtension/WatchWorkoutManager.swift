@@ -12354,7 +12354,16 @@ private extension WatchWorkoutManager {
             passedPlaceTracker = ATHLTHPassedPlaceTracker()
             passedPlaceProvider.reset()
         }
-        passedPlaceProvider.refresh(around: location)
+        let norwegian: Bool
+        switch audioCoachConfiguration.language {
+        case .norwegian: norwegian = true
+        case .english: norwegian = false
+        case .system:
+            norwegian = ["no", "nb", "nn"].contains(
+                Locale.autoupdatingCurrent.language.languageCode?.identifier.lowercased() ?? ""
+            )
+        }
+        passedPlaceProvider.refresh(around: location, norwegian: norwegian)
 
         let preferred = audioCoachConfiguration.smartPrompts?.passedPlacesHighPriority == true
         guard !speechSynthesizer.isSpeaking, audioCoachActivationTask == nil,
@@ -12369,16 +12378,9 @@ private extension WatchWorkoutManager {
             courseDegrees: location.course, speedMetersPerSecond: location.speed,
             accuracyMeters: location.horizontalAccuracy
         ) else { return }
-        let norwegian: Bool
-        switch audioCoachConfiguration.language {
-        case .norwegian: norwegian = true
-        case .english: norwegian = false
-        case .system:
-            norwegian = ["no", "nb", "nn"].contains(
-                Locale.autoupdatingCurrent.language.languageCode?.identifier.lowercased() ?? ""
-            )
-        }
-        let text = found.side.phrase(name: found.place.name, norwegian: norwegian)
+        let text = found.side.phrase(
+            name: found.place.name, norwegian: norwegian, farSight: found.place.isFarSight
+        )
 
         if shouldSpeakLocally(priority: .routineCoach) {
             speak(

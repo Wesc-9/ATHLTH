@@ -325,6 +325,17 @@ final class ATHLTHAudioCoachRuleDeliveryTests: XCTestCase {
             now: Date().addingTimeInterval(120)))
     }
 
+    func testOnlyNotableSightsAreMentioned() {
+        func viewing(_ name: String, _ sight: Bool = false) -> Double? {
+            ATHLTHPassedPlaceImportance.viewingMeters(name: name, fromSightCategory: sight)
+        }
+        XCTAssertEqual(viewing("Nidarosdomen"), 300)
+        XCTAssertEqual(viewing("Vår Frue kirke"), 80)
+        XCTAssertEqual(viewing("Rockheim", true), 80)
+        XCTAssertNil(viewing("Bennys Kebab"))
+        XCTAssertNil(viewing("Slottskiosken"))
+    }
+
     func testHighPriorityRoutineWaitsInFront() {
         var queue = ATHLTHCoachCueQueue()
         for (key, preferred) in [("a", false), ("b", true)] {

@@ -289,8 +289,8 @@ struct ATHLTHAudioCoachCircleOverview: View {
                 Text(tr("Places you pass", "Steder du passerer"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ink)
-                Text(tr("Sights from Apple Maps during outdoor workouts. Needs a connection.",
-                        "Severdigheter fra Apple Kart på uteøkter. Krever nettforbindelse."))
+                Text(tr("Major sights from Apple Maps on outdoor workouts. Needs a connection.",
+                        "Viktige severdigheter fra Apple Kart på uteøkter. Krever nett."))
                     .font(.caption)
                     .foregroundStyle(dim)
             }
