@@ -71,6 +71,7 @@ on:
       - release/v3.4.0
       - release/v3.4.1
       - release/v3.4.2
+      - release/v3.4.3
     paths:
       # Shared UI, workout and competition changes can affect the same engine.
       - ATHLTH/Community/**
@@ -258,7 +259,7 @@ on:
 concurrency:
   group: athlth-train-hybrid-tests-${{ github.ref }}
   # Do not cancel required release evidence when another validation trigger lands.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' && github.ref != 'refs/heads/release/v3.3.9' && github.ref != 'refs/heads/release/v3.4.0' && github.ref != 'refs/heads/release/v3.4.1' && github.ref != 'refs/heads/release/v3.4.2' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/release/v3.3.6' && github.ref != 'refs/heads/release/v3.3.7' && github.ref != 'refs/heads/release/v3.3.8' && github.ref != 'refs/heads/release/v3.3.9' && github.ref != 'refs/heads/release/v3.4.0' && github.ref != 'refs/heads/release/v3.4.1' && github.ref != 'refs/heads/release/v3.4.2' && github.ref != 'refs/heads/release/v3.4.3' }}
 
 permissions:
   contents: read
