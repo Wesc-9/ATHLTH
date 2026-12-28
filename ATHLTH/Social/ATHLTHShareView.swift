@@ -625,7 +625,7 @@ private struct ATHLTHShareFriendView: View {
     init(payload: ATHLTHSharePayload, person: SocialProfileCard? = nil) {
         self.payload = payload
         _recipient = State(initialValue: person?.userID)
-        _query = State(initialValue: person?.resolvedName ?? "")
+        _preselected = State(initialValue: person?.userID)
     }
 
     @EnvironmentObject private var session: AppSessionStore
@@ -633,7 +633,10 @@ private struct ATHLTHShareFriendView: View {
     @EnvironmentObject private var messaging: MessagingStore
     @Environment(\.dismiss) private var dismiss
     @State private var recipient: UUID?
-    @State private var query: String
+    @State private var query = ""
+    /// The friend tapped on the share page stays first in the list.
+    @State private var preselected: UUID?
+    @State private var code: UIImage?
     @State private var sending = false
     @State private var sent = false
     @State private var error: String?
@@ -642,59 +645,166 @@ private struct ATHLTHShareFriendView: View {
         session.signedIn && session.profile.userID == payload.owner && social.currentUserID == payload.owner && payload.isShareable
     }
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
-    private var friends: [SocialProfileCard] {
+    private var allFriends: [SocialProfileCard] {
         guard allowed else { return [] }
-        return social.mutualFollows.filter { person in
-            social.relationshipState(with: person.userID) != .blocked &&
-            (query.isEmpty || person.resolvedName.localizedCaseInsensitiveContains(query) ||
-             person.usernameLabel.localizedCaseInsensitiveContains(query))
+        let people = social.mutualFollows.filter { social.relationshipState(with: $0.userID) != .blocked }
+        return people.filter { $0.userID == preselected } + people.filter { $0.userID != preselected }
+    }
+    private var friends: [SocialProfileCard] {
+        allFriends.filter { person in
+            query.isEmpty || person.resolvedName.localizedCaseInsensitiveContains(query) ||
+                person.usernameLabel.localizedCaseInsensitiveContains(query)
         }
     }
+    private var chosen: SocialProfileCard? { allFriends.first { $0.userID == recipient } }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    if payload.link != nil {
-                        Label(payload.value + " · " + tr("Profile card", "Profilkort"),
-                              systemImage: "person.crop.rectangle").font(.headline)
-                    } else {
-                        Text(payload.message).font(.headline)
+            ScrollView {
+                VStack(spacing: 18) {
+                    preview
+                    if !sent { friendPicker }
+                    if let error {
+                        Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
                     }
                 }
-                if sent {
-                    Label(tr("Sent to inbox", "Sendt til innboks"), systemImage: "checkmark.circle.fill")
-                } else {
-                    Section(tr("Choose friend", "Velg venn")) {
-                        ForEach(friends) { person in
-                            Button { recipient = person.userID } label: {
-                                HStack {
-                                    SocialAvatar(profile: person, size: 40)
-                                    Text(person.resolvedName)
-                                    Spacer()
-                                    Image(systemName: recipient == person.userID ? "checkmark.circle.fill" : "circle")
-                                }.foregroundStyle(ATHLTHTheme.primaryText)
-                            }.buttonStyle(.plain)
-                        }
-                        if friends.isEmpty { Text(tr("No matching friends", "Ingen venner funnet")).foregroundStyle(.secondary) }
-                    }
-                    if let error { Text(error).foregroundStyle(.red) }
-                }
+                .padding(16)
+                .frame(maxWidth: 540)
+                .frame(maxWidth: .infinity)
             }
-            .searchable(text: $query)
+            .scrollDismissesKeyboard(.interactively)
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { sendBar }
             .navigationTitle(tr("Send to a friend", "Send til en venn"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("Close", "Lukk")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(sent ? tr("Done", "Ferdig") : tr("Send", "Send")) {
-                        if sent { dismiss() } else { Task { await send() } }
-                    }.disabled(!sent && (recipient == nil || sending || !allowed))
-                }
             }
+            .task(id: payload.link) { code = payload.link.flatMap { ATHLTHShareQRCode.image($0.absoluteString) } }
+            .sensoryFeedback(.selection, trigger: recipient)
+            .sensoryFeedback(.success, trigger: sent)
             .onChange(of: allowed) { _, valid in if !valid { dismiss() } }
-            .onChange(of: query) { _, _ in recipient = nil }
         }
+    }
+
+    /// What the friend receives: the profile card as a picture, other shares as
+    /// the same words that are sent.
+    private var preview: some View {
+        VStack(spacing: 10) {
+            if payload.link != nil {
+                let factor: CGFloat = 0.5
+                ATHLTHShareArtwork(payload: payload, ink: .light, background: .midnight, photo: nil,
+                                   height: 500, code: code)
+                    .environment(\.dynamicTypeSize, .large)
+                    .scaleEffect(factor)
+                    .frame(width: 360 * factor, height: 500 * factor)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(payload.value + ", " + tr("Profile card", "Profilkort"))
+                Text(tr("Sent as a profile your friend can open.", "Sendes som en profil vennen din kan åpne."))
+                    .font(.footnote)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            } else {
+                Text(payload.message)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(ATHLTHShareStyle.midnight,
+                                in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var friendPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tr("Choose friend", "Velg venn"))
+                .font(.system(.headline, design: .serif))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            if allFriends.count > 6 {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    TextField(tr("Search friends", "Søk etter venn"), text: $query)
+                        .autocorrectionDisabled()
+                }
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(ATHLTHPlanDesign.surface, in: Capsule())
+            }
+            LazyVStack(spacing: 8) {
+                ForEach(friends) { person in friendRow(person) }
+            }
+            if friends.isEmpty {
+                Text(tr("No matching friends", "Ingen venner funnet"))
+                    .font(.footnote)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func friendRow(_ person: SocialProfileCard) -> some View {
+        let active = recipient == person.userID
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Button { recipient = person.userID } label: {
+            HStack(spacing: 12) {
+                SocialAvatar(profile: person, size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(person.resolvedName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(person.usernameLabel).font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(active ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk.opacity(0.5))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(ATHLTHPlanDesign.surface, in: shape)
+            .overlay { shape.strokeBorder(active ? ATHLTHPlanDesign.ink : .clear, lineWidth: 1.5) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? [.isSelected] : [])
+    }
+
+    private var sendBar: some View {
+        let enabled = sent || (chosen != nil && !sending && allowed)
+        let first = chosen.map { $0.resolvedName.split(separator: " ").first.map(String.init) ?? $0.resolvedName }
+        return Button {
+            if sent { dismiss() } else { Task { await send() } }
+        } label: {
+            HStack(spacing: 8) {
+                if sending {
+                    ProgressView()
+                } else {
+                    Image(systemName: sent ? "checkmark.circle.fill" : "paperplane.fill")
+                }
+                Text(sent ? tr("Sent · Done", "Sendt · Ferdig")
+                     : first.map { tr("Send to ", "Send til ") + $0 } ?? tr("Choose a friend", "Velg en venn"))
+                    .lineLimit(1)
+            }
+            .font(.headline)
+            .foregroundStyle(ATHLTHPlanDesign.surface)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(ATHLTHPlanDesign.ink.opacity(enabled ? 1 : 0.35),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .frame(maxWidth: 540)
+        .frame(maxWidth: .infinity)
+        .background(ATHLTHPlanDesign.canvas)
+        .accessibilityIdentifier("athlth-share-send")
     }
 
     private func send() async {
