@@ -203,7 +203,9 @@ enum ATHLTHAudioCoachOption: String, CaseIterable, Identifiable {
             }
         case .targetZoneCoach:
             d.smartPrompts.targetZoneVoiceAlertsEnabled = active
+            // A saved target zone alone keeps the option on, so it goes too.
             if active { d.smartPrompts.confirmWhenBackInZone = true }
+            else { d.smartPrompts.preferredHeartRateZone = nil }
         case .adaptiveMotivation:
             d.smartPrompts.coachingMode = active ? .custom : .automatic
             if active && d.smartPrompts.strongStartDurationSeconds == nil {

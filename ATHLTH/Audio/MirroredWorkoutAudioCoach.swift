@@ -1267,6 +1267,34 @@ final class MirroredWorkoutAudioCoach:
             )
         }
 
+        // Same two readouts as Watch and the phone recorder; without them the
+        // switches were silent while iPhone spoke for a Watch workout.
+        if ATHLTHAudioCoachSportPolicy.supportsRunningSteps(snapshot.kind.rawValue) {
+            if configuration.announceRemainingStepTime,
+               !metrics.contains(.stepRemainingTime),
+               let remaining = snapshot.runningStepRemainingSeconds,
+               remaining.isFinite, remaining > 0 {
+                let seconds = Int(remaining.rounded(.up))
+                let minutes = seconds / 60
+                let rest = seconds % 60
+                if minutes == 0 {
+                    english.append("Time left in interval: \(seconds) seconds")
+                    norwegian.append("Tid igjen i intervallet: \(seconds) sekunder")
+                } else {
+                    english.append("Time left in interval: \(minutes) minutes" +
+                        (rest > 0 ? " \(rest) seconds" : ""))
+                    norwegian.append("Tid igjen i intervallet: \(minutes) minutter" +
+                        (rest > 0 ? " \(rest) sekunder" : ""))
+                }
+            }
+            if configuration.announceRemainingStepDistance,
+               let remaining = snapshot.runningStepRemainingMeters,
+               remaining.isFinite, remaining > 0 {
+                english.append("Distance left in interval: \(Int(remaining.rounded())) meters")
+                norwegian.append("Distanse igjen i intervallet: \(Int(remaining.rounded())) meter")
+            }
+        }
+
         return phrase(
             english:
                 english.joined(

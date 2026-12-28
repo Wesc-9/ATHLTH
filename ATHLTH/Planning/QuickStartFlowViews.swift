@@ -178,6 +178,15 @@ struct AudioCoachDraft {
         smartPrompts.paceDropThresholdPercent = nil
         smartPrompts.adaptiveCooldownSeconds = nil
         smartPrompts.talkFrequency = nil
+        smartPrompts.boundaryCountdownRules = nil
+        smartPrompts.intervalCountdownToRecoverySeconds = nil
+        smartPrompts.intervalCountdownFromRecoverySeconds = nil
+        smartPrompts.intervalAfterCountdownToRecovery = nil
+        smartPrompts.intervalAfterCountdownFromRecovery = nil
+        smartPrompts.announcePassedPlaces = nil
+        smartPrompts.passedPlacesHighPriority = nil
+        smartPrompts.passedPlacesAmount = nil
+        smartPrompts.highPriorityOptions = nil
     }
 
     mutating func applyExperience(_ preset: ATHLTHCoachExperiencePreset) {

@@ -195,6 +195,18 @@ final class ATHLTHGuidanceStudioConfigurationTests: XCTestCase {
         XCTAssertEqual(loaded.configuration().timeIntervalSeconds, 90)
     }
 
+    func testTargetZoneCoachCanBeTurnedOffAndStandardClearsExtras() {
+        var draft = AudioCoachDraft()
+        draft.smartPrompts.preferredHeartRateZone = 2
+        ATHLTHAudioCoachOption.targetZoneCoach.setActive(false, in: &draft)
+        XCTAssertFalse(ATHLTHAudioCoachOption.targetZoneCoach.isActive(in: draft))
+        draft.smartPrompts.announcePassedPlaces = true
+        draft.smartPrompts.intervalCountdownToRecoverySeconds = 5
+        draft.applySimpleAudioCoach()
+        XCTAssertNil(draft.smartPrompts.announcePassedPlaces)
+        XCTAssertNil(draft.smartPrompts.intervalCountdownToRecoverySeconds)
+    }
+
     func testTurningOnContextMotivationAlsoEnablesCoachSpeech() {
         var draft = AudioCoachDraft()
         draft.smartPrompts.motivationEnabled = false
