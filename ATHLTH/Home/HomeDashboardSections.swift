@@ -6067,7 +6067,7 @@ struct ATHLTHHomeQuickStartCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
                 Text(ATHLTHLocalization.choose(english: "Train now", norwegian: "Tren nå"))
                     .font(.system(size: 13, weight: .semibold))
@@ -6088,6 +6088,8 @@ struct ATHLTHHomeQuickStartCard: View {
                 startWorkoutLabel
             }
             .buttonStyle(.plain)
+            // Centres the button between the title row and the card's bottom.
+            .padding(.top, -2)
             .contextMenu {
                 Button {
                     launch(category, choice: .iPhone)
