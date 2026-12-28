@@ -4661,7 +4661,8 @@ struct ATHLTHTrainView: View {
             .presentationCornerRadius(28)
         }
         .athlthStudioEditor(isPresented: $showingCompetitionHub.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) {
-            AnyView(ATHLTHCompetitionEntryView())
+            // The same competition page as from the side menu.
+            AnyView(ATHLTHCompetitionEntryView(usesStudioHubLayout: true))
         }
         .athlthStablePresentationBoundary()
         .athlthStudioEditor(item: $selectedTrainCompetitionActivity.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { activity in
@@ -6545,8 +6546,7 @@ struct ATHLTHTrainView: View {
             onQuickTrain: { kind in handleQuickStart(kind) },
             onQuickCustom: { activity in startCustomQuick(as: activity) },
             onQuickFreeTraining: { startFreeTrainingQuick() },
-            onCompetition: { showingCompetitionHub = true },
-            onGhost: { showingGhostHub = true }
+            onCompetition: { showingCompetitionHub = true }
             )
             .onAppear {
                 recordTrainDashboardSmokeReadiness()

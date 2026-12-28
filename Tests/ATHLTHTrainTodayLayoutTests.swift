@@ -460,8 +460,7 @@ final class ATHLTHTrainTodayLayoutTests: XCTestCase {
                     onQuickTrain: { _ in },
                     onQuickCustom: { _ in },
                     onQuickFreeTraining: {},
-                    onCompetition: {},
-                    onGhost: {}
+                    onCompetition: {}
                 )
 
                 let host = UIHostingController(

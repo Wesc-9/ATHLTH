@@ -108,7 +108,6 @@ struct ATHLTHTrainTodayPremiumView: View {
     let onQuickCustom: (CustomQuickWorkoutActivity) -> Void
     let onQuickFreeTraining: () -> Void
     let onCompetition: () -> Void
-    let onGhost: () -> Void
 
     @State private var quickActivityTapCounts: [String: Int] = [:]
     @State private var temporarilyFeaturedGoalID: UUID?
@@ -208,8 +207,6 @@ struct ATHLTHTrainTodayPremiumView: View {
             ATHLTHTrainDeferredContent { AnyView(quickTrainSection) }
             if diagnosticStage >= 4 {
                 ATHLTHTrainDeferredContent { AnyView(competitionSection) }
-                    .frame(maxWidth: .infinity)
-                ATHLTHTrainDeferredContent { AnyView(ghostRaceShortcut) }
                     .frame(maxWidth: .infinity)
                 ATHLTHTrainDeferredContent { AnyView(additionalWorkoutOptions) }
             }
@@ -1191,7 +1188,7 @@ struct ATHLTHTrainTodayPremiumView: View {
         Button(action: onCompetition) {
             pictureCard(
                 icon: "trophy", title: tr("Competition", "Konkurranse"),
-                detail: tr("Challenge friends. Compete together.", "Utfordre venner. Konkurrer sammen."),
+                detail: tr("Challenge friends or your own ghost.", "Utfordre venner eller din egen ghost."),
                 detailWidth: 124
             ) {
                 ATHLTHCompetitionTrackArtwork()
@@ -1201,21 +1198,7 @@ struct ATHLTHTrainTodayPremiumView: View {
         .accessibilityIdentifier("athlth-train-competition-entry")
     }
 
-    private var ghostRaceShortcut: some View {
-        Button(action: onGhost) {
-            pictureCard(
-                icon: "flag.checkered", title: "Ghost Race",
-                detail: tr("Race a route, time or previous run.", "Løp mot en rute, måltid eller tidligere økt."),
-                detailWidth: 150
-            ) {
-                ATHLTHGhostRaceTrackArtwork()
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-train-ghost-race-entry")
-    }
-
-    /// Competition and Ghost Race: text on the left, artwork clear on the right.
+    /// One entry to every way of competing: text on the left, artwork clear on the right.
     private func pictureCard<Artwork: View>(
         icon: String, title: String, detail: String, detailWidth: CGFloat,
         @ViewBuilder artwork: () -> Artwork
