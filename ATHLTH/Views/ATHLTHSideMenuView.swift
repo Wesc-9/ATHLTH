@@ -127,8 +127,6 @@ struct ATHLTHSideMenuView: View {
     @ScaledMetric(relativeTo: .subheadline) private var rowTextSize: CGFloat = 15.5
     @GestureState private var closingDragX: CGFloat = 0
 
-    @State private var showingPersonalRows = false
-
     let selectedTab: Int
     let badges: ATHLTHSideMenuBadges
     let displayName: String
@@ -184,7 +182,6 @@ struct ATHLTHSideMenuView: View {
                         Divider().padding(.vertical, 12).padding(.horizontal, 7)
                         ForEach(ATHLTHSideMenuDestination.phonePrimaryRows) { destination in
                             staticRow(destination)
-                            if destination == .trainingLibrary { personalContent }
                         }
                     }
                     .padding(.horizontal, 11)
@@ -354,47 +351,6 @@ struct ATHLTHSideMenuView: View {
         .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("athlth-side-menu-" + item.identifier)
-    }
-
-    /// Collapsed by default, keeping the shared and social entries in view.
-    @ViewBuilder
-    private var personalContent: some View {
-        let title = ATHLTHLocalization.choose(english: "My content", norwegian: "Mitt innhold")
-        Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showingPersonalRows.toggle() }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "folder")
-                    .font(.system(size: 17, weight: .regular))
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(.system(size: rowTextSize))
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .medium))
-                    .rotationEffect(.degrees(showingPersonalRows ? 180 : 0))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(menuInk.opacity(0.78))
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 46, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(ATHLTHSideMenuPressStyle())
-        .accessibilityLabel(title)
-        .accessibilityValue(showingPersonalRows
-            ? ATHLTHLocalization.choose(english: "Expanded", norwegian: "Utvidet")
-            : ATHLTHLocalization.choose(english: "Collapsed", norwegian: "Lukket"))
-        .accessibilityIdentifier("athlth-side-menu-my-content")
-        if showingPersonalRows {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(ATHLTHSideMenuDestination.phonePersonalRows) { staticRow($0) }
-            }
-            .padding(.leading, 18)
-            .transition(.opacity)
-        }
     }
 
     @ViewBuilder
