@@ -3,7 +3,7 @@ begin;
 do $test$
 declare
  club uuid:=gen_random_uuid(); boss uuid:=gen_random_uuid(); mate uuid:=gen_random_uuid(); quiet uuid:=gen_random_uuid();
- outsider uuid:=gen_random_uuid(); post uuid:=gen_random_uuid(); made uuid:=gen_random_uuid(); session uuid:=gen_random_uuid();
+ outsider uuid:=gen_random_uuid(); post uuid:=gen_random_uuid(); made uuid:=gen_random_uuid(); session uuid:=gen_random_uuid(); other uuid;
  plan public.community_club_weekly_plans; started public.community_group_challenges; n integer; due timestamptz; blocked boolean;
 begin
  if has_table_privilege('anon','public.community_club_weekly_plans','select')
@@ -70,11 +70,30 @@ begin
  exception when raise_exception then blocked:=true; end;
  if not blocked then raise exception 'A member could plan for the Club'; end if;
 
+ -- The app leaves out what is empty: no activity, no picture, no options.
+ perform set_config('request.jwt.claim.sub',boss::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',boss,'role','authenticated')::text,true);
+ other:=gen_random_uuid();
+ perform public.create_community_group_weekly_challenge_v2(p_id=>other,p_group_id=>club,p_title=>'Fire hver',p_summary=>'',
+  p_metric=>'workouts',p_target_value=>4,p_starts_at=>now()+interval '40 days',p_ends_at=>now()+interval '45 days',p_goal_per_member=>true);
+ select * into strict started from public.community_group_challenges where id=other;
+ if not started.goal_per_member or started.target_value<>4 or started.activity_config is not null
+ or (select goal_per_member from public.community_group_challenges where id=made)
+ then raise exception 'Goal for each member was saved wrong'; end if;
+ delete from public.community_group_challenges where id=other;
+ if exists(select 1 from pg_proc where pronamespace='public'::regnamespace and pronargdefaults<2
+  and proname in ('create_community_group_challenge_v2','create_community_group_event_v2',
+  'update_community_group_challenge_v2','update_community_group_event_v2','create_community_group_weekly_challenge_v1'))
+ then raise exception 'An empty activity would not be accepted'; end if;
+ if has_function_privilege('anon','public.create_community_group_weekly_challenge_v2(uuid,uuid,text,text,text,double precision,timestamptz,timestamptz,text,jsonb,jsonb,boolean)','execute')
+ or has_function_privilege('anon','public.create_community_group_challenge_v2(uuid,uuid,text,text,text,double precision,timestamptz,timestamptz,text,jsonb,jsonb)','execute')
+ then raise exception 'Signed-out users can create challenges'; end if;
+
  -- The plan starts one challenge at a time and takes turns.
  perform set_config('request.jwt.claim.sub',boss::text,true);
  perform set_config('request.jwt.claims',json_build_object('sub',boss,'role','authenticated')::text,true);
  plan:=public.save_club_weekly_plan_v1(club,true,1,360,7,false,'Europe/Oslo',
-  '[{"id":"a","title":"Dugnaden","metric":"active_minutes","target":300,"image":"athlth-asset://GoalRunning"},{"id":"b","title":"Løftet","metric":"strength_volume_kg","target":9000,"activity":"strength"}]');
+  '[{"id":"a","title":"Dugnaden","metric":"active_minutes","target":300,"image":"athlth-asset://GoalRunning"},{"id":"b","title":"Løftet","metric":"strength_volume_kg","target":9000,"activity":"strength","each":true}]');
  if plan.next_start_at<=now() or extract(isodow from plan.next_start_at at time zone 'Europe/Oslo')<>1
  or (plan.next_start_at at time zone 'Europe/Oslo')::time<>'06:00' then raise exception 'Wrong first start %',plan.next_start_at; end if;
  perform set_config('request.jwt.claim.sub','',true);
@@ -106,6 +125,9 @@ begin
  update public.community_group_challenges set status='cancelled' where id=started.id;
  update public.community_club_weekly_plans set next_start_at=due where group_id=club;
  if private.roll_club_weekly_plans()<>1 then raise exception 'The second did not start'; end if;
+ if not (select goal_per_member from public.community_group_challenges where group_id=club and title='Løftet')
+ or (select goal_per_member from public.community_group_challenges where id=started.id)
+ then raise exception 'The plan lost whose goal it is'; end if;
  select * into plan from public.community_club_weekly_plans where group_id=club;
  if plan.enabled or plan.next_index<>0 then raise exception 'The list should have ended'; end if;
 
