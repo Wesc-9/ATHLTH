@@ -2,6 +2,7 @@
 - Current active development: `release/v3.4.4`, marketing version 3.4.4, build 181. All new code, fixes, tests and release workflow changes belong exclusively here.
 - 3.4.4 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
 - No inherited TestFlight exceptions. Do not upload 3.4.4 without new explicit user authorization and the ordinary release gates.
+- 2026-12-29: The owner asked for one internal-only TestFlight upload of 3.4.4 build 181 as an exception, only for himself. Exact parent 4613788165fe8636e4945ea2c437aac416f19dbb, first attempt only. Only the backend checks were green on that commit; the app build, XCTest and smoke tests had not run. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.4 upload needs a new build number (182 or later) and the ordinary gates.
 
 ---
 

@@ -549,3 +549,4 @@ ATHLTH 3.3.8 build 175 — second internal-only retry 2026-12-24 without paralle
 ATHLTH 3.3.9 build 176 — one-time internal-only TestFlight requested by owner 2026-12-25 without tests; privacy checks, archive, signing and Apple validation retained.
 ATHLTH 3.4.0 build 177 — one-time internal-only TestFlight requested by owner 2026-12-26 without tests; privacy checks, archive, signing and Apple validation retained.
 ATHLTH 3.4.3 build 180 — one-time internal-only TestFlight requested by owner 2026-12-29 without the missing launch tests; privacy checks, archive, signing and Apple validation retained.
+ATHLTH 3.4.4 build 181 — one-time internal-only TestFlight requested by owner 2026-12-29 before the app tests; privacy checks, archive, signing and Apple validation retained.
