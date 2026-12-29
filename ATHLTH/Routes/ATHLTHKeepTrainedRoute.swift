@@ -448,7 +448,7 @@ struct ATHLTHSaveTrainedRouteCard: View {
     private var saved: TrainingRoute? { ATHLTHTrainedRoute.saved(route, in: session.libraryRoutes) }
 
     var body: some View {
-        let saved = saved
+        let saved = self.saved
         HStack(spacing: 12) {
             Image(systemName: saved == nil ? "map" : "checkmark.circle.fill")
                 .font(.system(size: 18, weight: .medium))

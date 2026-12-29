@@ -5497,7 +5497,7 @@ struct CommunityGroupDetailView: View {
     @StateObject private var hub = ATHLTHClubHubModel()
     @State private var contentLoaded = false
     @State private var attendanceSaving = false
-    @State private var showingClubMatch = false
+    @State private var showingClubChallenge = false
     @State private var openFeedPosts: Set<UUID> = []
 
     // The Club's own colour, chosen in Club settings, replaces the app accent.
@@ -5619,9 +5619,7 @@ struct CommunityGroupDetailView: View {
                 isWeeklyChallenge: true
             )
         }
-        .navigationDestination(isPresented: $showingClubMatch) {
-            ATHLTHClubMatchHubView(initialClubID: group.id, createOnAppear: true)
-        }
+        .modifier(ATHLTHClubChallengeFlow(clubID: group.id, isPresented: $showingClubChallenge))
         .fullScreenCover(isPresented: $showingCreateCompetition) {
             ATHLTHTournamentCreator(
                 preset: .league, fixedClubID: currentGroup.id,
@@ -6416,7 +6414,7 @@ struct CommunityGroupDetailView: View {
                 theme: currentGroup.clubTheme,
                 onSession: canPlanSession ? { showingCreateEvent = true } : nil,
                 onCompetition: canManage ? { showingCreateCompetition = true } : nil,
-                onChallengeClub: canChallenge ? { showingClubMatch = true } : nil
+                onChallengeClub: canChallenge ? { showingClubChallenge = true } : nil
             )
         }
     }

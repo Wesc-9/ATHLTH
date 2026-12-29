@@ -494,6 +494,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHWorkoutSetExpansionTests \
             -only-testing:ATHLTHTests/OriginalCoreExerciseCatalogTests/testCompetitionStrengthPickerUsesCompleteSelectableLibrary \
             -only-testing:ATHLTHTests/ATHLTHClubFormationTests \
+            -only-testing:ATHLTHTests/ATHLTHClubChallengeTests \
             -only-testing:ATHLTHTests/CommunityClubNavigationTests \
             -only-testing:ATHLTHTests/ATHLTHTournamentCalendarIntegrationTests \
             -only-testing:ATHLTHTests/WorkoutFeedSafetyTests \
