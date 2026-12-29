@@ -9664,7 +9664,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         coachQuestionTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { if self.coachQuestionHold == hold { self.coachQuestionHold = nil } }
-            func valid() -> Bool {
+            @MainActor func valid() -> Bool {
                 guard !Task.isCancelled, !self.coachSpeechPaused,
                       let current = self.strengthSession,
                       current.workoutID == snapshot.workoutID,

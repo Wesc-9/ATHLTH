@@ -390,7 +390,7 @@ enum ATHLTHStoreDemo {
 
     static var trainingProfile: ATHLTHDigitalTrainingProfile.Snapshot {
         let scores: [(ATHLTHDigitalTrainingProfile.Axis, Int)] = [
-            (.endurance, 78), (.speed, 64), (.strength, 71), (.recovery, 86), (.continuity, 92), (.balance, 69)
+            (.continuity, 92), (.volume, 78), (.progress, 71), (.variety, 69), (.recovery, 86)
         ]
         return ATHLTHDigitalTrainingProfile.Snapshot(
             metrics: scores.map { ATHLTHDigitalTrainingProfile.Metric(axis: $0.0, score: $0.1, evidence: "") },
