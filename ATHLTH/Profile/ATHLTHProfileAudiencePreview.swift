@@ -1,5 +1,16 @@
 import SwiftUI
 
+extension SocialPrivacySettings {
+    /// The same choices with the profile open to the chosen audience, so a
+    /// preview shows what they would see. Only used for drawing, never saved.
+    func opened(for audience: ATHLTHProfileAudience) -> SocialPrivacySettings {
+        guard !audience.allows(profileVisibility) else { return self }
+        var opened = self
+        opened.profileVisibility = audience == .publicViewer ? "public" : "friends"
+        return opened
+    }
+}
+
 extension SocialFriendProfile {
     /// The owner's own profile, reduced to what the account service gives the
     /// chosen audience. Follows the same rules as the server and never adds.

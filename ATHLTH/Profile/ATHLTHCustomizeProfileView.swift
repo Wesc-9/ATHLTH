@@ -153,6 +153,23 @@ extension ATHLTHProfileSection {
     }
 }
 
+/// The three ways a profile can be open, each with its own page. Looking at a
+/// page changes nothing; the athlete puts it in use with its button.
+enum ATHLTHProfileAccessTab: String, CaseIterable, Identifiable {
+    case friends, publicAccess = "public", privateAccess = "private"
+
+    var id: String { rawValue }
+    var title: String { ATHLTHProfileVisibilityChoice.title(rawValue) }
+    /// Whose eyes the page and its preview use. Nobody opens a private profile.
+    var audience: ATHLTHProfileAudience? {
+        switch self {
+        case .friends: .friend
+        case .publicAccess: .publicViewer
+        case .privateAccess: nil
+        }
+    }
+}
+
 /// The single place to arrange the profile and decide what others see.
 struct ATHLTHCustomizeProfileView: View {
     @EnvironmentObject private var session: AppSessionStore
@@ -164,7 +181,8 @@ struct ATHLTHCustomizeProfileView: View {
     @StateObject private var privacy: ATHLTHPrivacyDraft
     var onLayoutChanged: ((ATHLTHProfileLayout) -> Void)?
 
-    @State private var audience: ATHLTHProfileAudience
+    /// Nil until the athlete picks a page; then it no longer follows the setting.
+    @State private var chosenTab: ATHLTHProfileAccessTab?
     @State private var layout = ATHLTHProfileLayout()
     @State private var hidden: Set<String>?
     @State private var savingSection = false
@@ -172,10 +190,8 @@ struct ATHLTHCustomizeProfileView: View {
     @State private var showingPreview = false
 
     init(privacy: ATHLTHPrivacyDraft? = nil,
-         audience: ATHLTHProfileAudience = .friend,
          onLayoutChanged: ((ATHLTHProfileLayout) -> Void)? = nil) {
         _privacy = StateObject(wrappedValue: privacy ?? ATHLTHPrivacyDraft())
-        _audience = State(initialValue: audience)
         self.onLayoutChanged = onLayoutChanged
     }
 
@@ -185,7 +201,9 @@ struct ATHLTHCustomizeProfileView: View {
 
     private var owner: UUID { session.profile.userID }
     private var visibility: String { privacy.value?.profileVisibility ?? "private" }
-    private var audienceCanOpenProfile: Bool { audience.allows(visibility) }
+    private var tab: ATHLTHProfileAccessTab {
+        chosenTab ?? privacy.value.flatMap { ATHLTHProfileAccessTab(rawValue: $0.profileVisibility) } ?? .friends
+    }
 
     var body: some View {
         List {
@@ -194,16 +212,15 @@ struct ATHLTHCustomizeProfileView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                Picker(tr("View as", "Se som"), selection: $audience) {
-                    Text(tr("Friends", "Venner")).tag(ATHLTHProfileAudience.friend)
-                    Text(tr("Public", "Offentlig")).tag(ATHLTHProfileAudience.publicViewer)
-                    Text(tr("My view", "Min visning")).tag(ATHLTHProfileAudience.owner)
+                Picker(tr("Profile access", "Tilgang til profilen"),
+                       selection: Binding(get: { tab }, set: { chosenTab = $0 })) {
+                    ForEach(ATHLTHProfileAccessTab.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                if audience != .owner {
+                if tab.audience != nil {
                     Button { showingPreview = true } label: {
                         Label(tr("See preview", "Se forhåndsvisning"), systemImage: "eye")
                             .font(.subheadline.weight(.semibold))
@@ -221,10 +238,11 @@ struct ATHLTHCustomizeProfileView: View {
                 }
             }
 
-            switch audience {
-            case .owner: ownerSections
-            case .friend: friendSections
-            case .publicViewer: publicSections
+            accessSection
+            switch tab {
+            case .friends: friendSections
+            case .publicAccess: publicSections
+            case .privateAccess: privateSections
             }
 
             if privacy.saveError != nil || sectionsFailed { errorSection }
@@ -232,10 +250,22 @@ struct ATHLTHCustomizeProfileView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-        .environment(\.editMode, .constant(audience == .owner ? .active : .inactive))
         .tint(ATHLTHPlanDesign.accentInk)
         .navigationTitle(tr("Customize profile", "Tilpass profil"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    ATHLTHOwnProfileLayoutView(layout: $layout, onSave: saveLayout)
+                } label: {
+                    Text(tr("My view", "Min visning"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                }
+                .accessibilityIdentifier("athlth-profile-my-view")
+            }
+        }
+        .onChange(of: owner) { _, _ in chosenTab = nil }
         .task(id: owner) {
             let loaded = ATHLTHProfileLayout.load(owner: owner)
             layout = .init(order: loaded.sections, hidden: loaded.hidden)
@@ -246,7 +276,7 @@ struct ATHLTHCustomizeProfileView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await loadSections() } }
         }
-        .sheet(isPresented: $showingPreview) { ATHLTHProfileAudiencePreview(audience: audience) }
+        .sheet(isPresented: $showingPreview) { ATHLTHProfileAudiencePreview(audience: tab.audience ?? .friend) }
         .accessibilityIdentifier("athlth-customize-profile")
     }
 
@@ -271,7 +301,7 @@ struct ATHLTHCustomizeProfileView: View {
                             .font(.caption).foregroundStyle(.white.opacity(0.72))
                             .lineLimit(1)
                     }
-                    if audience == .owner || audienceCanOpenProfile, !session.profile.bio.isEmpty {
+                    if tab.audience != nil, !session.profile.bio.isEmpty {
                         Text(session.profile.bio)
                             .font(.caption).foregroundStyle(.white.opacity(0.86))
                             .lineLimit(2)
@@ -280,8 +310,7 @@ struct ATHLTHCustomizeProfileView: View {
                 Spacer(minLength: 0)
             }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: audience == .owner ? "person.fill"
-                    : audienceCanOpenProfile ? "eye.fill" : "lock.fill")
+                Image(systemName: tab.audience == nil ? "lock.fill" : "eye.fill")
                     .accessibilityHidden(true)
                 Text(audienceExplanation)
                     .fixedSize(horizontal: false, vertical: true)
@@ -297,69 +326,19 @@ struct ATHLTHCustomizeProfileView: View {
     }
 
     private var audienceExplanation: String {
-        switch audience {
-        case .owner:
-            return tr("The order and cards you see on your own profile.",
-                      "Rekkefølgen og kortene du ser på din egen profil.")
-        case .friend:
-            return audienceCanOpenProfile
-                ? tr("This is what friends see when they open your profile.",
-                     "Dette ser venner når de åpner profilen din.")
-                : tr("Your profile is private. Friends only see your name and photo.",
-                     "Profilen er privat. Venner ser bare navn og bilde.")
-        case .publicViewer:
-            return audienceCanOpenProfile
-                ? tr("This is what people who are not your friends see.",
-                     "Dette ser de som ikke er venner med deg.")
-                : tr("Your profile is not public. Others only see your name and photo.",
-                     "Profilen er ikke offentlig. Andre ser bare navn og bilde.")
+        switch tab {
+        case .friends:
+            return tr("This is what friends see when they open your profile.",
+                      "Dette ser venner når de åpner profilen din.")
+        case .publicAccess:
+            return tr("This is what people who are not your friends see.",
+                      "Dette ser de som ikke er venner med deg.")
+        case .privateAccess:
+            return tr("Others only see your name and photo.", "Andre ser bare navn og bilde.")
         }
     }
 
-    // MARK: My view
-
-    @ViewBuilder private var ownerSections: some View {
-        Section {
-            ForEach(layout.order) { section in
-                let isHidden = layout.hidden.contains(section)
-                Button {
-                    if isHidden { layout.hidden.remove(section) } else { layout.hidden.insert(section) }
-                    saveLayout()
-                } label: {
-                    HStack(spacing: 12) {
-                        rowIcon(section.symbol, active: !isHidden)
-                        Text(section.title)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(isHidden ? ATHLTHPlanDesign.secondaryInk : ATHLTHPlanDesign.ink)
-                        Spacer(minLength: 6)
-                        Image(systemName: isHidden ? "eye.slash" : "eye")
-                            .font(.subheadline)
-                            .foregroundStyle(isHidden ? ATHLTHPlanDesign.secondaryInk : ATHLTHPlanDesign.accentInk)
-                    }
-                    .frame(minHeight: 40)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(isHidden ? tr("Hidden", "Skjult") : tr("Visible", "Synlig"))
-            }
-            .onMove { source, target in
-                layout.order.move(fromOffsets: source, toOffset: target)
-                saveLayout()
-            }
-        } header: {
-            Text(tr("Cards on my profile", "Kort på profilen min"))
-        } footer: {
-            Text(tr("Drag to change the order. Tap the eye to hide a card from your own view. What others see is controlled under Friends and Public.",
-                    "Dra for å endre rekkefølge. Trykk på øyet for å skjule et kort for deg selv. Hva andre ser, styrer du under Venner og Offentlig."))
-        }
-        Section {
-            Button(tr("Reset layout", "Tilbakestill oppsett")) {
-                layout = .init()
-                saveLayout()
-            }
-            .font(.subheadline.weight(.medium))
-        }
-    }
+    // MARK: Layout
 
     private func saveLayout() {
         guard session.signedIn else { return }
@@ -374,7 +353,6 @@ struct ATHLTHCustomizeProfileView: View {
     }
 
     @ViewBuilder private var friendSections: some View {
-        visibilitySection
         if privacy.value == nil || (hidden == nil && !sectionsFailed) {
             loadingSection
         } else {
@@ -395,7 +373,6 @@ struct ATHLTHCustomizeProfileView: View {
                 Text(tr("Hiding a card does not remove workouts you have already shared in the feed.",
                         "Å skjule et kort fjerner ikke økter du allerede har delt i feeden."))
             }
-            .disabled(!audienceCanOpenProfile)
         }
     }
 
@@ -427,14 +404,14 @@ struct ATHLTHCustomizeProfileView: View {
     // MARK: Public
 
     @ViewBuilder private var publicSections: some View {
-        visibilitySection
         if privacy.value == nil || (hidden == nil && !sectionsFailed) {
             loadingSection
-        } else if audienceCanOpenProfile {
+        } else {
             Section {
                 fixedRow("person.crop.circle", tr("Name, photo and bio", "Navn, bilde og bio"), visible: true)
                 fixedRow("person.2.fill", tr("Followers and following", "Følgere og følger"), visible: true)
                 friendRowPublicMostTrained
+                if visibility == "public" {
                 NavigationLink {
                     ATHLTHProfileShareView(link: .init(id: owner))
                 } label: {
@@ -445,6 +422,7 @@ struct ATHLTHCustomizeProfileView: View {
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                     }
                     .frame(minHeight: 40)
+                }
                 }
             } header: {
                 Text(tr("Everyone can see", "Alle kan se"))
@@ -477,23 +455,69 @@ struct ATHLTHCustomizeProfileView: View {
 
     // MARK: Shared rows
 
-    private var visibilitySection: some View {
-        Section {
+    /// Whether this page is in use, and the button that puts it in use.
+    private var accessSection: some View {
+        let inUse = visibility == tab.rawValue
+        return Section {
             HStack(spacing: 12) {
-                rowIcon(ATHLTHProfileVisibilityChoice.symbol(visibility), active: true)
-                Text(tr("Who can open the profile", "Hvem kan åpne profilen"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                rowIcon(ATHLTHProfileVisibilityChoice.symbol(tab.rawValue), active: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(accessTitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(ATHLTHProfileVisibilityChoice.explanation(tab.rawValue))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 6)
-                ATHLTHPrivacyMenu(
-                    label: tr("Who can open the profile", "Hvem kan åpne profilen"),
-                    options: ATHLTHProfileVisibilityChoice.all.map { ($0, ATHLTHProfileVisibilityChoice.title($0)) },
-                    selection: privacyBinding(\.profileVisibility, fallback: "private")
-                )
+                if privacy.value == nil {
+                    ProgressView()
+                } else if inUse {
+                    Label(tr("In use", "I bruk"), systemImage: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(ATHLTHTheme.vitality)
+                        .fixedSize()
+                } else {
+                    Button(tr("Use", "Ta i bruk")) {
+                        let choice = tab
+                        chosenTab = choice
+                        privacyBinding(\.profileVisibility, fallback: "private").wrappedValue = choice.rawValue
+                    }
+                    .buttonStyle(.plain)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.surface)
+                    .padding(.horizontal, 13)
+                    .frame(minHeight: 34)
+                    .background(ATHLTHPlanDesign.ink, in: Capsule())
+                    .fixedSize()
+                    .accessibilityLabel(tr("Use: ", "Ta i bruk: ") + accessTitle)
+                    .accessibilityIdentifier("athlth-profile-use-access")
+                }
             }
             .frame(minHeight: 40)
-            .disabled(privacy.value == nil)
+        }
+    }
+
+    private var accessTitle: String {
+        switch tab {
+        case .friends: tr("Open to friends", "Åpen for venner")
+        case .publicAccess: tr("Public profile", "Offentlig profil")
+        case .privateAccess: tr("Private profile", "Privat profil")
+        }
+    }
+
+    // MARK: Private
+
+    private var privateSections: some View {
+        Section {
+            fixedRow("person.crop.circle", tr("Name and photo", "Navn og bilde"), visible: true)
+            fixedRow("person.2.fill", tr("Followers and following, for friends", "Følgere og følger, for venner"), visible: true)
+        } header: {
+            Text(tr("Others can see", "Andre kan se"))
+        } footer: {
+            Text(tr("Your choices under Friends and Public are kept for when you open the profile again.",
+                    "Valgene dine under Venner og Offentlig blir husket til du åpner profilen igjen."))
         }
     }
 
@@ -636,6 +660,76 @@ struct ATHLTHCustomizeProfileView: View {
             guard !Task.isCancelled, account == owner else { return }
             sectionsFailed = true
         }
+    }
+}
+
+/// The order and cards on the athlete's own profile. Others are not affected.
+struct ATHLTHOwnProfileLayoutView: View {
+    @Binding var layout: ATHLTHProfileLayout
+    let onSave: () -> Void
+
+    private func tr(_ english: String, _ norwegian: String) -> String {
+        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(layout.order) { section in
+                    row(section, isHidden: layout.hidden.contains(section))
+                }
+                .onMove { source, target in
+                    layout.order.move(fromOffsets: source, toOffset: target)
+                    onSave()
+                }
+            } header: {
+                Text(tr("Cards on my profile", "Kort på profilen min"))
+            } footer: {
+                Text(tr("Drag to change the order. Tap the eye to hide a card from your own view. What others see is controlled under Friends and Public.",
+                        "Dra for å endre rekkefølge. Trykk på øyet for å skjule et kort for deg selv. Hva andre ser, styrer du under Venner og Offentlig."))
+            }
+            Section {
+                Button(tr("Reset layout", "Tilbakestill oppsett")) {
+                    layout = .init()
+                    onSave()
+                }
+                .font(.subheadline.weight(.medium))
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+        .environment(\.editMode, .constant(.active))
+        .tint(ATHLTHPlanDesign.accentInk)
+        .navigationTitle(tr("My view", "Min visning"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ section: ATHLTHProfileSection, isHidden: Bool) -> some View {
+        Button {
+            if isHidden { layout.hidden.remove(section) } else { layout.hidden.insert(section) }
+            onSave()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: section.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isHidden ? ATHLTHPlanDesign.secondaryInk : ATHLTHPlanDesign.accentInk)
+                    .frame(width: 34, height: 34)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                Text(section.title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(isHidden ? ATHLTHPlanDesign.secondaryInk : ATHLTHPlanDesign.ink)
+                Spacer(minLength: 6)
+                Image(systemName: isHidden ? "eye.slash" : "eye")
+                    .font(.subheadline)
+                    .foregroundStyle(isHidden ? ATHLTHPlanDesign.secondaryInk : ATHLTHPlanDesign.accentInk)
+            }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isHidden ? tr("Hidden", "Skjult") : tr("Visible", "Synlig"))
     }
 }
 

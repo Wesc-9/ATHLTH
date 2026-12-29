@@ -469,6 +469,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHEvenGridTests \
             -only-testing:ATHLTHTests/ATHLTHWorkoutOverviewHelpTests \
             -only-testing:ATHLTHTests/ATHLTHMarketplaceListTests \
+            -only-testing:ATHLTHTests/ATHLTHProfileAudiencePreviewTests \
             -only-testing:ATHLTHTests/ATHLTHVoiceCoachTests \
             -only-testing:ATHLTHTests/ATHLTHMotionQuestionsTests \
             -only-testing:ATHLTHTests/ATHLTHActiveWorkoutExtrasTests \

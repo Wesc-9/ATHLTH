@@ -54,6 +54,23 @@ final class ATHLTHProfileAudiencePreviewTests: XCTestCase {
         XCTAssertFalse(profile().previewed(as: .friend, privacy: privacy).canViewDetails)
     }
 
+    func testThePublicPageShowsAPublicProfileWhateverIsInUse() {
+        var privacy = SocialPrivacySettings.fallback(userID: owner)
+        privacy.profileVisibility = "private"
+        let visitor = profile().previewed(as: .publicViewer, privacy: privacy.opened(for: .publicViewer))
+        XCTAssertTrue(visitor.canViewDetails)
+        XCTAssertEqual(visitor.sharedProfile?.allowed, [ATHLTHProfileSharedSection.mostTrained.rawValue])
+        XCTAssertEqual(privacy.opened(for: .friend).profileVisibility, "friends")
+        privacy.profileVisibility = "public"
+        XCTAssertEqual(privacy.opened(for: .friend).profileVisibility, "public")
+    }
+
+    func testEveryAccessChoiceHasOnePage() {
+        XCTAssertEqual(ATHLTHProfileAccessTab.allCases.map(\.rawValue), ["friends", "public", "private"])
+        XCTAssertEqual(Set(ATHLTHProfileAccessTab.allCases.map(\.rawValue)), Set(ATHLTHProfileVisibilityChoice.all))
+        XCTAssertNil(ATHLTHProfileAccessTab.privateAccess.audience)
+    }
+
     @MainActor
     func testClubsTheAthleteRunsComeFirst() {
         func row(_ name: String, _ role: String) -> ATHLTHProfileClubRow {

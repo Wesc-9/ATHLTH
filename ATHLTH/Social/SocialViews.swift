@@ -3036,7 +3036,7 @@ struct FriendProfileView: View {
                     profileLoadFailed = true
                     return
                 }
-                newProfile = loaded.previewed(as: preview, privacy: privacy)
+                newProfile = loaded.previewed(as: preview, privacy: privacy.opened(for: preview))
             }
             loadedScope = scope
             loadedProfile = newProfile
