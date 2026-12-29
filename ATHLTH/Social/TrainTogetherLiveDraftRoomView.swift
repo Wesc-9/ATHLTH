@@ -763,6 +763,13 @@ struct TrainTogetherLiveDraftRoomView: View {
             (paceLoaded && !paceGate.permitsCoordinatedStart && (paceProposal?.needsResponse(from: session.profile.userID) == true || paceMode == "hidden"))
     }
 
+    /// The other athlete has the editor open, so the shown version may change.
+    private var otherIsEditing: Bool {
+        guard let draft = live.draft, !hasEnteredWorkoutExecution,
+              let record = presence.first(where: { $0.userID == otherID(draft) }) else { return false }
+        return ATHLTHTrainTogetherRoomStatusPolicy.visiblePresence(record.status, updatedAt: record.updatedAt) == "editing"
+    }
+
     /// Only my approval of the shown workout is missing: no date or pace
     /// question is open, so the lobby page can approve without a detour.
     private var canApproveInPlace: Bool {
@@ -1704,6 +1711,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                 } else if readinessContent != nil {
                     // The ready adapter already owns device selection and start.
                     EmptyView()
+                } else if otherIsEditing {
+                    Label(tr("\(name(otherID(draft))) is making changes. Wait a moment.",
+                             "\(name(otherID(draft))) gjør endringer. Vent litt."), systemImage: "pencil.circle")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(accent).frame(minHeight: 50)
                 } else if canApproveInPlace {
                     togetherAction(tr("Approve this workout", "Godkjenn denne økten"), icon: "checkmark.seal") {
                         Task { await live.approve(basedOn: draft.revision) }
@@ -2679,7 +2690,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         do {
             let client = SupabaseEnvironment.client
             let updatedPresence: [RoomPresence]?
-            if (selectedTab == .overview || selectedTab == .approvals) && canEdit {
+            if selectedTab == .overview || selectedTab == .approvals {
                 updatedPresence = try await client.from("social_workout_room_presence").select()
                     .eq("source_workout_id", value: sourceWorkoutID).execute().value
             } else {
@@ -3025,9 +3036,10 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
-                .disabled(mineApproved || live.isWorking || (!isOwner && (!partnerAccepted(draft) || invitationStatusError != nil)))
+                .disabled(mineApproved || live.isWorking || otherIsEditing || (!isOwner && (!partnerAccepted(draft) || invitationStatusError != nil)))
             }
-            Text(tr("Editing resets both approvals.", "Endringer nullstiller begge godkjenningene."))
+            Text(tr("Whoever changes the workout has approved it. The other approves again.",
+                    "Den som endrer økten, har godkjent. Den andre godkjenner på nytt."))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
