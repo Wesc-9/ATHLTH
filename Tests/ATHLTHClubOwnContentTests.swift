@@ -12,7 +12,7 @@ final class ATHLTHClubOwnContentTests: XCTestCase {
             routeID: UUID(), exercises: [], notes: "Rolig start")
     }
 
-    private func run() -> RunningWorkoutTemplate {
+    private func runningWorkout() -> RunningWorkoutTemplate {
         RunningWorkoutTemplate(
             id: UUID(), title: "Bakkedrag", type: .intervals, summary: "", blocks: [], routeID: UUID(),
             isBuiltIn: false, createdAt: Date(), updatedAt: Date())
@@ -36,7 +36,7 @@ final class ATHLTHClubOwnContentTests: XCTestCase {
         // A workout saved from the builder remembers its own draft.
         var own = workout("Styrke")
         own.sharedSourceSessionID = UUID()
-        let hills = run()
+        let hills = runningWorkout()
         let items = ATHLTHClubOwnContent.workouts(saved: [received, own], running: [hills])
         XCTAssertEqual(items.map(\.sourceID), [hills.id, own.id])
         XCTAssertTrue(items[1].detail.hasSuffix("35 min"))
@@ -47,7 +47,7 @@ final class ATHLTHClubOwnContentTests: XCTestCase {
         own.gearIDs = [UUID()]
         own.reminderMinutesBefore = 30
         own.sharedSourceSessionID = UUID()
-        own.runningWorkout = run()
+        own.runningWorkout = runningWorkout()
         let copy = ATHLTHClubOwnContent.portable(own, library: [])
         XCTAssertEqual(copy.title, "Styrke")
         XCTAssertEqual(copy.notes, "Rolig start")
