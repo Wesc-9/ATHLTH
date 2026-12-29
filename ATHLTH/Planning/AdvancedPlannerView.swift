@@ -6616,21 +6616,9 @@ struct SessionEditorView: View {
                 ),
                 selection: $reminderMinutesBefore
             ) {
-                Text(ATHLTHLocalization.choose(
-                    english: "Off", norwegian: "Av"
-                )).tag(0)
-                Text(ATHLTHLocalization.choose(
-                    english: "15 minutes before", norwegian: "15 minutter før"
-                )).tag(15)
-                Text(ATHLTHLocalization.choose(
-                    english: "30 minutes before", norwegian: "30 minutter før"
-                )).tag(30)
-                Text(ATHLTHLocalization.choose(
-                    english: "1 hour before", norwegian: "1 time før"
-                )).tag(60)
-                Text(ATHLTHLocalization.choose(
-                    english: "2 hours before", norwegian: "2 timer før"
-                )).tag(120)
+                ForEach(PlannedWorkoutReminderChoice.all, id: \.self) { minutes in
+                    Text(PlannedWorkoutReminderChoice.title(minutes)).tag(minutes)
+                }
             }
             .disabled(!scheduledTimeEnabled)
             if !scheduledTimeEnabled {

@@ -9241,40 +9241,8 @@ struct WorkoutTemplateBuilderView: View {
                         if let index = selection.index(in: blocks) {
                             VStack(alignment: .leading, spacing: 15) {
                                 studioStepSummary(index)
+                                ATHLTHStepExtrasSummary(blocks: blocks, target: .step(blocks[index].editorDragID))
                                 blockDetails(index, summaryHeader: true)
-                                Button {
-                                    showingStudioStepSongPicker = true
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: "music.note")
-                                            .foregroundStyle(studioAccent)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(tr("Music for this segment",
-                                                    "Musikk for denne øktdelen"))
-                                                .font(.subheadline.weight(.semibold))
-                                            Text(blocks[index].spotifyTrack?.title ??
-                                                tr("Choose a song", "Velg en sang"))
-                                                .font(.caption)
-                                                .foregroundStyle(studioInk.opacity(0.65))
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(studioInk.opacity(0.45))
-                                    }
-                                    .frame(minHeight: 44)
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 16)
-                                    .athlthPlanCard(radius: 18)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                if blocks[index].spotifyTrack != nil {
-                                    Button(tr("Remove music", "Fjern musikk"),
-                                           role: .destructive) {
-                                        blocks[index].spotifyTrack = nil
-                                    }
-                                }
                             }
                             .padding(18)
                             .onAppear {
@@ -9311,6 +9279,10 @@ struct WorkoutTemplateBuilderView: View {
                     .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
                     .navigationTitle(tr("Edit step", "Rediger deløkt"))
                     .navigationBarTitleDisplayMode(.inline)
+                    .modifier(ATHLTHStepExtrasAccess(
+                        blocks: $blocks,
+                        target: .step(selection.index(in: blocks).map { blocks[$0].editorDragID } ?? selection.id)
+                    ))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(tr("Done", "Ferdig")) {
@@ -9319,15 +9291,6 @@ struct WorkoutTemplateBuilderView: View {
                                 persistWorkoutDraft()
                             }
                         }
-                    }
-                }
-                .sheet(isPresented: $showingStudioStepSongPicker.keepingPresentedWhenInactive(scenePhase)) {
-                    if let index = selection.index(in: blocks) {
-                        ATHLTHSpotifyMusicChooser(blocks: $blocks, scopes: [
-                            .step(blocks[index].editorDragID),
-                            .category(ATHLTHSpotifyStepSongAssignment.section(of: blocks[index])),
-                            .everyStep
-                        ])
                     }
                 }
                 .presentationSizing(wideLibraryPickerSizing)
@@ -9851,14 +9814,8 @@ struct WorkoutTemplateBuilderView: View {
                             if !hasOwnPause && first.groupID == nil && first.compoundExerciseID == nil && first.assessmentMethod == nil && !first.isRestOrActiveRecovery && (first.kind == .run || first.kind == .exercise) {
                                 Button { studioActionDuplicate(first.editorDragID) } label: { Label(tr("Duplicate", "Dupliser"), systemImage: "plus.square.on.square") }
                             }
-                            if !hasOwnPause && first.groupID == nil {
-                                Menu {
-                                    ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
-                                        Button { studioActionMove(first.editorDragID, phase, nil) } label: {
-                                            Label(phase.title, systemImage: first.resolvedPhase == phase ? "checkmark" : phase.symbol)
-                                        }
-                                    }
-                                } label: { Label(tr("Move to workout section", "Flytt til øktdel"), systemImage: "arrow.up.arrow.down") }
+                            if first.groupID == nil {
+                                overviewMoveMenu(first, withPause: hasOwnPause, position: offset, items: items)
                             }
                             Button(role: .destructive) { removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps) } label: { Label(tr("Remove", "Fjern"), systemImage: "trash") }
                             if followedByPause && !first.isRestOrActiveRecovery &&
@@ -10366,6 +10323,7 @@ struct WorkoutTemplateBuilderView: View {
                         ) {
                             ATHLTHWorkoutFormatArtwork(kind: kind, size: 88)
                         }
+                        ATHLTHStepExtrasSummary(blocks: blocks, target: .group(group))
                         if kind.isStrengthGroup {
                             DisclosureGroup(tr("How to perform", "Slik gjennomføres formatet")) {
                                 Text(ATHLTHStudioPhaseRenderRows.GroupExplanation.strength(kind: kind, members: members))
@@ -10433,6 +10391,7 @@ struct WorkoutTemplateBuilderView: View {
                 .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
                 .navigationTitle(kind.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .modifier(ATHLTHStepExtrasAccess(blocks: $blocks, target: .group(group), offersMeasurements: false))
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("Done", "Ferdig")) { basicFormatSelection = nil }
@@ -10448,6 +10407,61 @@ struct WorkoutTemplateBuilderView: View {
         block.groupID == nil && block.compoundExerciseID == nil &&
             block.assessmentMethod == nil && !block.isRestOrActiveRecovery &&
             (block.kind == .run || block.kind == .exercise)
+    }
+
+    /// The neighbor a part changes place with, within its own section.
+    private func overviewMoveTarget(
+        from position: Int, by step: Int, in items: [ATHLTHBasicFormatProjection.Item]
+    ) -> (id: UUID, phase: WorkoutPhaseKind)? {
+        guard items.indices.contains(position), items.indices.contains(position + step),
+              blocks.indices.contains(items[position].id), blocks.indices.contains(items[position + step].id) else { return nil }
+        let part = blocks[items[position].id], neighbor = blocks[items[position + step].id]
+        guard neighbor.resolvedPhase == part.resolvedPhase,
+              neighbor.groupID != nil || !neighbor.isRestOrActiveRecovery else { return nil }
+        return (neighbor.editorDragID, neighbor.resolvedPhase)
+    }
+
+    /// An exercise and its own pause are one part and always move together.
+    private func overviewMoveMenu(
+        _ part: WorkoutTemplateBlock, withPause: Bool, position: Int,
+        items: [ATHLTHBasicFormatProjection.Item]
+    ) -> some View {
+        let id = part.editorDragID
+        let up = overviewMoveTarget(from: position, by: -1, in: items)
+        let down = overviewMoveTarget(from: position, by: 1, in: items)
+        let title = withPause ? tr("Move part with pause", "Flytt del med pause") : tr("Move part", "Flytt del")
+        return Menu {
+            if let up {
+                Button { moveOverviewPart(id, to: up.phase, over: up.id) } label: {
+                    Label(tr("Up", "Opp"), systemImage: "arrow.up")
+                }
+            }
+            if let down {
+                Button { moveOverviewPart(id, to: down.phase, over: down.id) } label: {
+                    Label(tr("Down", "Ned"), systemImage: "arrow.down")
+                }
+            }
+            ForEach(WorkoutPhaseKind.allCases.filter { $0 != .recovery }) { phase in
+                Button { moveOverviewPart(id, to: phase, over: nil) } label: {
+                    Label(phase.title, systemImage: part.resolvedPhase == phase ? "checkmark" : phase.symbol)
+                }
+                .disabled(part.resolvedPhase == phase)
+            }
+        } label: {
+            Label(title, systemImage: "arrow.up.arrow.down")
+        }
+    }
+
+    private func moveOverviewPart(_ id: UUID, to phase: WorkoutPhaseKind, over target: UUID?) {
+        let moved = ATHLTHStudioBlockReorder.moving(id, to: phase, over: target, in: blocks, carryingPause: true)
+        guard moved.map(\.editorDragID) != blocks.map(\.editorDragID) || moved != blocks else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            blocks = moved
+            studioVisiblePhases.insert(phase)
+            expandedBlockIndex = nil
+            resequence()
+        }
+        persistWorkoutDraft()
     }
 
     private func overviewSectionReorderHandle(_ id: UUID) -> some View {
@@ -10708,10 +10722,27 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    /// Every step of an added workout is a real library exercise, in the
+    /// section the library workout gave it.
     private func libraryImportRecipe(_ workout: PlannedSession) -> [WorkoutTemplateBlock] {
-        ATHLTHIntervalCardioExercise.bindingMissingReferences(
+        let entries = exerciseLibrary.selectableExercises
+        let recipe = ATHLTHLibraryRecipeSections.restoring(
             ATHLTHUnifiedWorkout.editorBlocks(from: workout),
-            entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true
+            from: ATHLTHLibraryRecipeSections.source(for: workout)
+        ).map { step -> WorkoutTemplateBlock in
+            guard step.kind == .exercise, step.exerciseID == nil,
+                  !ATHLTHFreeStrengthRecipePolicy.isFreeStrength(step),
+                  let match = ATHLTHExerciseReferenceResolver.resolve(step, in: entries) else { return step }
+            var linked = step
+            linked.exerciseID = match.id
+            linked.exerciseSlug = match.sourceIdentifier ?? step.exerciseSlug
+            if linked.exerciseSnapshot?.instructions.isEmpty != false {
+                linked.exerciseSnapshot = match.exercise.snapshot
+            }
+            return linked
+        }
+        return ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            recipe, entries: entries, includeOrdinaryRuns: true
         )
     }
 
@@ -12350,7 +12381,9 @@ struct WorkoutTemplateBuilderView: View {
     @ViewBuilder
     private func compactExerciseInformation(_ block: WorkoutTemplateBlock, showsExerciseIdentity: Bool = true) -> some View {
         if let entry = exerciseLibrary.entryForWorkoutArtwork(block) {
-            ATHLTHStudioExerciseInfoRow(entry: entry, showsExerciseIdentity: showsExerciseIdentity)
+            ATHLTHStudioExerciseInfoRow(
+                entry: entry, showsExerciseIdentity: showsExerciseIdentity,
+                fallbackDescription: ATHLTHWorkoutStepGuidance.detail(for: block, in: blocks).instructions)
         }
     }
 
@@ -12360,7 +12393,8 @@ struct WorkoutTemplateBuilderView: View {
         let isRoute = route != nil || block.routeID != nil
         let guidance = ATHLTHWorkoutStepGuidance.detail(for: block, in: blocks)
         let entry = isRoute ? nil : exerciseLibrary.entryForWorkoutArtwork(block)
-        let librarySummary = entry.flatMap { exerciseLibrary.localizedExerciseSummary($0) }
+        // An exercise is described under "Slik gjør du øvelsen", not in the card.
+        let describedBelow = !block.isRestOrActiveRecovery && (block.kind == .run || block.kind == .exercise)
         let title = route?.title ?? localizedBlockTitle(block)
         let category = isRoute ? tr("Route", "Rute") : block.groupKind?.title ?? tr("Exercise", "Øvelse")
         var seenMuscles = Set<String>()
@@ -12378,7 +12412,7 @@ struct WorkoutTemplateBuilderView: View {
                     guidance.context != ATHLTHWorkoutNameSuggestion.displayStepTitle(block) &&
                     guidance.context != title ? guidance.context : nil,
                 summary: isRoute ? tr("Follow the entire selected route.", "Følg hele den valgte ruten.")
-                    : (librarySummary?.isEmpty == false ? librarySummary : guidance.instructions),
+                    : (describedBelow ? nil : guidance.instructions),
                 metrics: ATHLTHWorkoutContentMetric.steps(
                     block, routeDistance: route.map { $0.distanceKilometers * 1_000 },
                     isRoute: isRoute, zone: guidance.zone, route: route,
@@ -12461,9 +12495,11 @@ struct WorkoutTemplateBuilderView: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .font(.footnote.weight(.medium))
                 .tint(studioAccent)
-                .padding(10)
-                .athlthPlanCard(radius: 14)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .athlthPlanCard(radius: 12)
             } else {
                 compactExerciseInformation(block, showsExerciseIdentity: !inlineInspector && !summaryHeader)
             }
@@ -12548,7 +12584,9 @@ struct WorkoutTemplateBuilderView: View {
                     isBodyweight: snapshot.map { ExerciseLibraryStore.usesOnlyBodyweight($0.equipment) } ?? false
                 )
             }
-            if !ATHLTHAssessmentMethod.available(for: block).isEmpty {
+            // The sheet has these behind its extras icon; the other editors
+            // have no icon of their own.
+            if (inlineInspector || !summaryHeader) && !ATHLTHAssessmentMethod.available(for: block).isEmpty {
                 ATHLTHAssessmentMethodPicker(
                     selection: Binding(
                         get: { blocks[index].assessmentMethod },
@@ -13421,6 +13459,9 @@ struct WorkoutTemplateBuilderView: View {
         } else if groupID == nil && activity == .running {
             block.isIndoor = false
         }
+        // The plain run and walk are the library's own exercises.
+        block = ATHLTHIntervalCardioExercise.bindingMissingReferences(
+            [block], entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true).first ?? block
         insertBlock(block, toGroup: groupID)
     }
 
@@ -14253,6 +14294,7 @@ private struct ATHLTHStudioExerciseInfoRow: View {
     @EnvironmentObject private var library: ExerciseLibraryStore
     let entry: ExerciseLibraryEntry
     var showsExerciseIdentity = true
+    var fallbackDescription: String? = nil
     @State private var expanded = false
 
     var body: some View {
@@ -14269,7 +14311,7 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                         }
                     } else {
                         Label(ATHLTHLocalization.choose(english: "How to perform the exercise", norwegian: "Slik gjør du øvelsen"), systemImage: "info.circle")
-                            .font(.subheadline.weight(.medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                     }
                     Spacer(minLength: 4)
@@ -14278,8 +14320,11 @@ private struct ATHLTHStudioExerciseInfoRow: View {
             }.buttonStyle(.plain)
                 .accessibilityValue(expanded ? ATHLTHLocalization.choose(english: "Expanded", norwegian: "Åpen") : ATHLTHLocalization.choose(english: "Collapsed", norwegian: "Lukket"))
             if expanded {
-                if showsExerciseIdentity, let summary = library.localizedExerciseSummary(entry), !summary.isEmpty {
-                    Text(summary).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                // What the exercise is comes first, then how it is done.
+                let summary = library.localizedExerciseSummary(entry) ?? ""
+                if let description = summary.isEmpty ? fallbackDescription : summary, !description.isEmpty {
+                    Text(description).font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 let instructions = library.localizedExerciseInstructions(entry)
                 if !instructions.isEmpty {
@@ -14307,8 +14352,11 @@ private struct ATHLTHStudioExerciseInfoRow: View {
                     }
                 }
             }
-        }.padding(10)
-        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+        }
+        .padding(.horizontal, showsExerciseIdentity ? 10 : 12)
+        .padding(.top, showsExerciseIdentity ? 10 : 0)
+        .padding(.bottom, showsExerciseIdentity ? 10 : (expanded ? 12 : 0))
+        .background(ATHLTHPlanDesign.selectedSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: showsExerciseIdentity ? 14 : 12))
         .accessibilityIdentifier("athlth-studio-exercise-library-information")
     }
 }

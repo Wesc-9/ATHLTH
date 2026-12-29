@@ -47,7 +47,7 @@ enum ATHLTHWorkoutUserTargetsStore {
               !payload.overrides.isEmpty else { return nil }
         var blocks = original
         for target in payload.overrides where blocks.indices.contains(target.index) {
-            if let edit = target.editedBlock {
+            if var edit = target.editedBlock {
                 let source = blocks[target.index]
                 // Never let a personal overlay replace the underlying library
                 // exercise identity or reorder a published recipe.
@@ -56,6 +56,10 @@ enum ATHLTHWorkoutUserTargetsStore {
                       edit.exerciseID == source.exerciseID,
                       edit.exerciseSlug == source.exerciseSlug
                 else { continue }
+                // The library owns the section and the interval a step is in.
+                edit.phase = source.phase
+                edit.groupID = source.groupID
+                edit.groupKind = source.groupKind
                 blocks[target.index] = edit
                 continue
             }

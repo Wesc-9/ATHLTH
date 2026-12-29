@@ -37,7 +37,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
     @State private var recovery: WorkoutTemplateBlock
     @State private var draft: [WorkoutTemplateBlock]
     @State private var selectedStep: WorkoutTemplateBlock?
-    @State private var showingEffort = true
+    @State private var showingEffort = false
     @State private var showingRecovery = false
 
     private var bronze: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
@@ -87,8 +87,9 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         _finalRecovery = State(initialValue: summary?.hasFinalRecovery ?? false)
         _effort = State(initialValue: firstEffort)
         _recovery = State(initialValue: firstRecovery)
-        _showingEffort = State(initialValue: scopedRecovery == false || (scopedRecovery == nil && !initiallyShowRecovery))
-        _showingRecovery = State(initialValue: scopedRecovery == true || scopedRecovery == nil)
+        // Both start closed. Only a card opened for one of them shows it.
+        _showingEffort = State(initialValue: scopedRecovery == false)
+        _showingRecovery = State(initialValue: scopedRecovery == true || initiallyShowRecovery)
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -125,6 +126,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     ) {
                         ATHLTHWorkoutFormatArtwork(kind: .intervals, size: 88)
                     }
+                    ATHLTHStepExtrasSummary(blocks: draft, target: .group(groupID))
 
                     if scopedRecovery == nil {
                     card {
@@ -150,12 +152,6 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                              tr("recoveries", "pauser"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        if !settingsOnly {
-                            ATHLTHIntervalEditActions(
-                                onEfforts: { showingEffort = true; showingRecovery = false },
-                                onRecoveries: { showingEffort = false; showingRecovery = true }
-                            )
-                        }
                     }
 
                     }
@@ -289,6 +285,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                     }
                 }
             }
+            .modifier(ATHLTHStepExtrasAccess(blocks: $draft, target: .group(groupID)))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 8) {
                     if !canSaveRecipe {
@@ -380,7 +377,15 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
         .onChange(of: draft) { _, recipe in onDraftChange?(recipe) }
         .onChange(of: rounds) { _, _ in refreshDraft() }
         .onChange(of: finalRecovery) { _, _ in refreshDraft() }
-        .onChange(of: effort) { _, value in refreshDraft(work: value) }
+        .onChange(of: effort) { _, value in
+            // Notes and planned effort belong to the extras of each effort.
+            var shared = value
+            if let current = draft.first(where: { $0.kind == .run && !$0.isActiveRecovery }) {
+                shared.notes = current.notes
+                shared.targetEffortRPE = current.targetEffortRPE
+            }
+            refreshDraft(work: shared)
+        }
         .onChange(of: recovery) { _, value in refreshDraft(rest: value) }
         .sheet(item: $selectedStep) { step in
             ATHLTHIntervalIndividualStepEditor(step: step, recipe: draft) { edited in
@@ -591,51 +596,16 @@ struct ATHLTHIntervalIndividualStepEditor: View {
                     }
                 }
             }
+            .modifier(ATHLTHStepExtrasAccess(
+                blocks: Binding(get: { [step] }, set: { if let edited = $0.first { step = edited } }),
+                target: .step(step.editorDragID), offersMeasurements: false
+            ))
         }
         .presentationDetents([.large])
     }
 }
 
 
-/// Matching, equal-width actions with an accessible stacked fallback.
-struct ATHLTHIntervalEditActions: View {
-    let onEfforts: () -> Void
-    let onRecoveries: () -> Void
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                effortButton
-                recoveryButton
-            }
-            VStack(spacing: 8) {
-                effortButton
-                recoveryButton
-            }
-        }
-    }
-
-    private var effortButton: some View {
-        action(ATHLTHLocalization.choose(english: "Edit efforts", norwegian: "Rediger drag"), symbol: "figure.run", perform: onEfforts)
-    }
-    private var recoveryButton: some View {
-        action(ATHLTHLocalization.choose(english: "Edit recoveries", norwegian: "Rediger pauser"), symbol: "pause.circle", perform: onRecoveries)
-    }
-    private func action(_ title: String, symbol: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 9)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
- 
 /// Select the movement independently of interval timing and intensity.
 /// Shared compact selector for interval efforts, active recoveries and
 /// standalone active recovery. Two movement choices and one environment

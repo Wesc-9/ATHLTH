@@ -1,6 +1,39 @@
 import Foundation
 import UserNotifications
 
+/// The reminders an athlete can choose between, with one name everywhere.
+enum PlannedWorkoutReminderChoice {
+    static let dayBefore = 1_440
+    static let all = [0, 15, 30, 60, 120, dayBefore]
+
+    static func title(_ minutes: Int) -> String {
+        switch minutes {
+        case ..<1: return ATHLTHLocalization.choose(english: "Off", norwegian: "Av")
+        case 60: return ATHLTHLocalization.choose(english: "1 hour before", norwegian: "1 time før")
+        case 120: return ATHLTHLocalization.choose(english: "2 hours before", norwegian: "2 timer før")
+        case dayBefore: return ATHLTHLocalization.choose(english: "The day before", norwegian: "Dagen før")
+        default: return ATHLTHLocalization.choose(english: "\(minutes) min before", norwegian: "\(minutes) min før")
+        }
+    }
+
+    /// A reminder whose time has already passed is never delivered.
+    static func isTooLate(_ minutes: Int, start: Date, now: Date = Date()) -> Bool {
+        minutes > 0 && start.addingTimeInterval(-TimeInterval(minutes * 60)) <= now
+    }
+
+    static func notificationTitle(_ minutes: Int) -> String {
+        minutes >= dayBefore
+            ? ATHLTHLocalization.choose(english: "Remember your workout tomorrow", norwegian: "Husk økten i morgen")
+            : ATHLTHLocalization.choose(english: "Your workout starts soon", norwegian: "Treningsøkten starter snart")
+    }
+
+    static func notificationBody(_ minutes: Int, workoutTitle: String, start: Date) -> String {
+        guard minutes >= dayBefore else { return workoutTitle }
+        let time = start.formatted(date: .omitted, time: .shortened)
+        return workoutTitle + " · " + ATHLTHLocalization.choose(english: "at \(time)", norwegian: "kl. \(time)")
+    }
+}
+
 /// Device-local training reminders. No workout or location data is uploaded.
 enum PlannedWorkoutReminderScheduler {
     private static func identifier(for workoutID: UUID) -> String {
@@ -84,11 +117,10 @@ enum PlannedWorkoutReminderScheduler {
             guard authorized else { return }
 
             let content = UNMutableNotificationContent()
-            content.title = ATHLTHLocalization.choose(
-                english: "Your workout starts soon",
-                norwegian: "Treningsøkten starter snart"
+            content.title = PlannedWorkoutReminderChoice.notificationTitle(minutes)
+            content.body = PlannedWorkoutReminderChoice.notificationBody(
+                minutes, workoutTitle: workout.title, start: date
             )
-            content.body = workout.title
             content.sound = .default
             content.userInfo = ["planned_workout_id": workout.id.uuidString]
             let components = Calendar.current.dateComponents(

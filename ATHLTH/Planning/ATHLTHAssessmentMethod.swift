@@ -530,40 +530,53 @@ struct ATHLTHAssessmentScopeEditor: View {
 struct ATHLTHAssessmentMethodPicker: View {
     @Binding var selection: ATHLTHAssessmentMethod?
     let available: [ATHLTHAssessmentMethod]
+    /// Shown directly when the surrounding card already says what it is.
+    var showsChoicesDirectly = false
     @State private var expanded = false
 
     var body: some View {
-        if !available.isEmpty {
+        if available.isEmpty {
+            EmptyView()
+        } else if showsChoicesDirectly {
+            VStack(alignment: .leading, spacing: 8) { choices }
+                .accessibilityIdentifier("athlth-assessment-selector")
+        } else {
             DisclosureGroup(isExpanded: $expanded) {
-                Picker("Ekstramåling", selection: Binding(
-                    get: {
-                        selection == .cooperTwelveMinute
-                            ? .estimatedVO2Max : selection
-                    },
-                    set: { selection = $0 }
-                )) {
-                    Text("Ingen ekstra måling").tag(ATHLTHAssessmentMethod?.none)
-                    ForEach(available) { method in
-                        Text(method.title)
-                            .tag(Optional(method))
-                    }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("athlth-assessment-method-picker")
-                if let selection {
-                    Text(selection.explanatoryText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text("Velg måleområde i øktbyggeren: én deløkt, hoveddel, valgte deløkter eller hele økten. Du bestemmer om pauser skal være med.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                choices
             } label: {
                 Label("Ekstramålinger", systemImage: "chart.xyaxis.line")
                     .font(.subheadline.weight(.semibold))
             }
             .accessibilityIdentifier("athlth-assessment-selector")
+        }
+    }
+
+    @ViewBuilder private var choices: some View {
+        Picker("Ekstramåling", selection: Binding(
+            get: {
+                selection == .cooperTwelveMinute
+                    ? .estimatedVO2Max : selection
+            },
+            set: { selection = $0 }
+        )) {
+            Text("Ingen ekstra måling").tag(ATHLTHAssessmentMethod?.none)
+            ForEach(available) { method in
+                Text(method.title)
+                    .tag(Optional(method))
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("athlth-assessment-method-picker")
+        if let selection {
+            Text(selection.explanatoryText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if !showsChoicesDirectly {
+            Text("Velg måleområde i øktbyggeren: én deløkt, hoveddel, valgte deløkter eller hele økten. Du bestemmer om pauser skal være med.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 }

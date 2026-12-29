@@ -583,7 +583,16 @@ private struct ATHLTHWorkoutFormatTimeline: View {
     let members: [WorkoutTemplateBlock]
     @Environment(\.athlthAdvancedWorkoutColors) private var advancedColors
     private var accent: Color { advancedColors ? ATHLTHAdvancedWorkoutPalette.accentInk : ATHLTHTrainDesign.bronze }
+    private var pauseColor: Color { ATHLTHPlanDesign.secondaryInk.opacity(0.30) }
     private var shown: [WorkoutTemplateBlock] { Array(members.prefix(16)) }
+
+    /// The square is the bar's own color, so the two can never drift apart.
+    private func legend(_ title: String, _ color: Color) -> some View {
+        HStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 2.5).fill(color).frame(width: 11, height: 11)
+            Text(title).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+    }
 
     var body: some View {
         let timed = shown.allSatisfy { $0.durationSeconds.map { $0.isFinite && $0 > 0 } == true }
@@ -593,7 +602,7 @@ private struct ATHLTHWorkoutFormatTimeline: View {
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, member in
                     let fraction = timed ? min(max((member.durationSeconds ?? 0) / maximum, 0.18), 1) : 0.8
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(member.isRestOrActiveRecovery ? ATHLTHPlanDesign.secondaryInk.opacity(0.30) : accent)
+                        .fill(member.isRestOrActiveRecovery ? pauseColor : accent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36 * CGFloat(fraction))
                 }
@@ -601,11 +610,9 @@ private struct ATHLTHWorkoutFormatTimeline: View {
             .frame(height: 36, alignment: .bottom)
             .accessibilityHidden(true)
             HStack(spacing: 12) {
-                Label(ATHLTHLocalization.choose(english: "Work", norwegian: "Arbeid"), systemImage: "square.fill")
-                    .foregroundStyle(accent)
+                legend(ATHLTHLocalization.choose(english: "Work", norwegian: "Arbeid"), accent)
                 if shown.contains(where: \.isRestOrActiveRecovery) {
-                    Label(ATHLTHLocalization.choose(english: "Recovery", norwegian: "Pause"), systemImage: "square.fill")
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    legend(ATHLTHLocalization.choose(english: "Recovery", norwegian: "Pause"), pauseColor)
                 }
             }
             .font(.caption)

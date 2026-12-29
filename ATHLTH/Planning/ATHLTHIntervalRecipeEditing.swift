@@ -111,6 +111,10 @@ enum ATHLTHIntervalRecipeEditing {
             var effort = index < efforts.count ? efforts[index] : firstEffort
             if index >= efforts.count {
                 effort.editorDragID = UUID()
+                // A copied effort is not a second copy of the same measurement.
+                effort.measurementStepID = nil
+                effort.assessmentMethod = nil
+                effort.assessmentScope = nil
             }
             if let automatic = automaticEffortBase(effort.title) {
                 effort.title = "\(automatic) · \(index + 1)/\(rounds)"

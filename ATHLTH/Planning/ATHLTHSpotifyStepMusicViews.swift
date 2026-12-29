@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where a chosen song or playlist applies.
 enum ATHLTHSpotifyMusicScope: Hashable {
-    case step(UUID), setRest(UUID), category(WorkoutPhaseKind), efforts, everyStep
+    case step(UUID), setRest(UUID), category(WorkoutPhaseKind), efforts, recoveries, everyStep
 }
 
 extension ATHLTHSpotifyStepSongAssignment {
@@ -15,6 +15,10 @@ extension ATHLTHSpotifyStepSongAssignment {
 
     static func effortIDs(in blocks: [WorkoutTemplateBlock]) -> Set<UUID> {
         Set(ATHLTHPersonalWorkoutSpeedPolicy.workIndices(in: blocks).map { blocks[$0].editorDragID })
+    }
+
+    static func recoveryIDs(in blocks: [WorkoutTemplateBlock]) -> Set<UUID> {
+        Set(blocks.filter(\.isRestOrActiveRecovery).map(\.editorDragID))
     }
 
     /// Music for a whole section starts with its first step and keeps playing
@@ -33,6 +37,8 @@ extension ATHLTHSpotifyStepSongAssignment {
             return applying(plain, to: blocks, selectedIDs: [], setRestIDs: [id])
         case .efforts:
             return applying(plain, to: blocks, selectedIDs: effortIDs(in: blocks))
+        case .recoveries:
+            return applying(plain, to: blocks, selectedIDs: recoveryIDs(in: blocks))
         case .everyStep:
             return applying(plain, to: blocks, selectedIDs: Set(blocks.map(\.editorDragID)),
                             setRestIDs: Set(blocks.filter(hasSetRests).map(\.editorDragID)))
@@ -63,8 +69,9 @@ extension ATHLTHSpotifyStepSongAssignment {
             return blocks.first {
                 section(of: $0) == phase && $0.spotifyTrack?.startsCategory == true
             }?.spotifyTrack
-        case .efforts, .everyStep:
-            let ids = scope == .efforts ? effortIDs(in: blocks) : Set(blocks.map(\.editorDragID))
+        case .efforts, .recoveries, .everyStep:
+            let ids = scope == .efforts ? effortIDs(in: blocks)
+                : scope == .recoveries ? recoveryIDs(in: blocks) : Set(blocks.map(\.editorDragID))
             let songs = blocks.filter { ids.contains($0.editorDragID) }.map(\.spotifyTrack)
             guard let first = songs.first, songs.allSatisfy({ $0 == first }) else { return nil }
             return first
@@ -423,6 +430,8 @@ struct ATHLTHSpotifyMusicChooser: View {
             }
         case .efforts:
             return tr("All efforts", "Alle drag")
+        case .recoveries:
+            return tr("All recoveries", "Alle pauser")
         case .everyStep:
             return tr("All steps", "Alle deløkter")
         }

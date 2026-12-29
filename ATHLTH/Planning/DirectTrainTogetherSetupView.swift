@@ -205,28 +205,6 @@ struct DirectTrainTogetherSetupContent: View, Equatable {
                 meetingPlaceRows
             }
         }
-        HStack(spacing: 10) {
-            Image(systemName: "bell")
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .accessibilityHidden(true)
-            Text(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"))
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-            Spacer()
-            Picker(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"), selection: $draft.reminderMinutesBefore) {
-                Text(ATHLTHLocalization.choose(english: "Off", norwegian: "Av")).tag(0)
-                Text(ATHLTHLocalization.choose(english: "15 min before", norwegian: "15 min før")).tag(15)
-                Text(ATHLTHLocalization.choose(english: "30 min before", norwegian: "30 min før")).tag(30)
-                Text(ATHLTHLocalization.choose(english: "1 hour before", norwegian: "1 time før")).tag(60)
-                Text(ATHLTHLocalization.choose(english: "2 hours before", norwegian: "2 timer før")).tag(120)
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .tint(ATHLTHPlanDesign.accentInk)
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 56)
-        .background { ATHLTHSetupStyle.cardBackground(radius: 20) }
         Toggle(isOn: $draft.showsWeights) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ATHLTHLocalization.choose(english: "Show my weights", norwegian: "Vis vekten min"))
@@ -378,12 +356,53 @@ struct DirectTrainTogetherSetupContent: View, Equatable {
     }
 
     private var continueFooter: some View {
-        TimelineView(.everyMinute) { _ in
-            directTrainTogetherContinueButton
+        VStack(spacing: 2) {
+            TimelineView(.everyMinute) { _ in
+                directTrainTogetherContinueButton
+            }
+            reminderLine
         }
         .padding(.top, 18)
-        .padding(.bottom, 10)
+        .padding(.bottom, 4)
         .frame(maxWidth: .infinity)
+    }
+
+    /// One quiet line below the button; the choices open in a menu.
+    private var reminderLine: some View {
+        let minutes = draft.reminderMinutesBefore
+        return VStack(spacing: 0) {
+            Menu {
+                Picker(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"),
+                       selection: $draft.reminderMinutesBefore) {
+                    ForEach(PlannedWorkoutReminderChoice.all, id: \.self) { choice in
+                        Text(PlannedWorkoutReminderChoice.title(choice)).tag(choice)
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: minutes > 0 ? "bell.fill" : "bell")
+                    Text(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg") + ": " +
+                         PlannedWorkoutReminderChoice.title(minutes))
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-direct-reminder")
+            if PlannedWorkoutReminderChoice.isTooLate(minutes, start: draft.scheduledTime) {
+                Text(ATHLTHLocalization.choose(
+                    english: "The workout starts sooner than this. Choose a shorter reminder.",
+                    norwegian: "Økten starter før dette. Velg et kortere varsel."))
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 6)
+            }
+        }
     }
 
 

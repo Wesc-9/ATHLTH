@@ -682,10 +682,7 @@ struct PlannedWorkoutDetailView: View {
                             english: "Reminder",
                             norwegian: "Påminnelse"
                         ),
-                        value: ATHLTHLocalization.choose(
-                            english: "\(minutes) min before",
-                            norwegian: "\(minutes) min før"
-                        )
+                        value: PlannedWorkoutReminderChoice.title(minutes)
                     )
                 }
 

@@ -68,7 +68,7 @@ enum ATHLTHRunningPrivateWorkoutStore {
               structure(record.sourceSignature) == structure(signature(source)),
               record.customized.sharedSourceWorkoutID == source.id
         else { return nil }
-        return renamed(record, to: source)
+        return ATHLTHLibraryRecipeSections.restoring(renamed(record, to: source), from: source)
     }
 
     @discardableResult
