@@ -27,7 +27,8 @@ final class ATHLTHClubChallengeTests: XCTestCase {
     }
 
     func testDeadlinesAlwaysFitBeforeTheStart() {
-        for lead in [3_600.0, 6 * 3_600, 86_400, 3 * 86_400, 30 * 86_400] {
+        let leads: [TimeInterval] = [3_600, 6 * 3_600, 86_400, 3 * 86_400, 30 * 86_400]
+        for lead in leads {
             let start = now.addingTimeInterval(lead)
             let deadlines = ATHLTHClubChallengeDraft.deadlines(start: start, now: now)
             XCTAssertGreaterThan(deadlines.registration, now, "\(lead)")
