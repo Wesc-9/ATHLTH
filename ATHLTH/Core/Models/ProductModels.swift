@@ -1814,4 +1814,7 @@ struct TrainingRoute: Identifiable, Codable, Hashable {
     // Never publish these home markers as route metadata.
     var hideSharedStartNearHome: Bool? = nil
     var hideSharedEndNearHome: Bool? = nil
+    /// True while the route only follows a planned workout. It is stored so
+    /// the workout has its map on every device, but it is not in My routes.
+    var workoutOnly: Bool? = nil
 }

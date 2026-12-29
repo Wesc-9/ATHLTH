@@ -270,7 +270,7 @@ struct TrainTogetherCreatorLobbyView: View {
                         }
                     }
                     if let payload = session?.invitePayload {
-                        ATHLTHGroupLobbyWorkoutDetails(payload: payload, routes: appSession.savedRoutes) {
+                        ATHLTHGroupLobbyWorkoutDetails(payload: payload, routes: appSession.workoutRoutes) {
                             if let room = session, payload.workout.plannedGroupLobbyID != nil {
                                 ATHLTHPlannedGroupRecipeCard(room: room, participants: participants)
                             }

@@ -72,6 +72,7 @@ struct RunRouteBuilderView: View {
     @State private var completedSave: TrainingRoute?
     @State private var showingCoachRouteGenerator = false
     @State private var routeToTrain: TrainingRoute?
+    @State private var routeToSchedule: TrainingRoute?
 
     private var selectedAlternative: RunRouteAlternative? {
         guard let outbound = alternatives.first(where: { $0.id == selectedAlternativeID })
@@ -1007,7 +1008,7 @@ struct RunRouteBuilderView: View {
     }
 
     private var nearbyLines: [RunRouteNearbyLine] {
-        let saved = session.savedRoutes.prefix(40).map {
+        let saved = session.libraryRoutes.prefix(40).map {
             RunRouteNearbyLine(id: $0.id, coordinates: $0.coordinates.map(\.coordinate),
                                kind: $0.sharedSourceRouteID == nil ? .owned : .saved)
         }
@@ -1348,6 +1349,17 @@ struct RunRouteBuilderView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
             }
+            if !selectsRouteForWorkout {
+                Text(ATHLTHLocalization.choose(
+                    english: "Train or plan without saving. You can save the route after the workout.",
+                    norwegian: "Tren eller planlegg uten å lagre. Du kan lagre ruten etter økten."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
             HStack(spacing: 10) {
             if !selectsRouteForWorkout {
                 // Asks after the workout whether the route is worth keeping.
@@ -1372,14 +1384,38 @@ struct RunRouteBuilderView: View {
                 .sheet(item: $routeToTrain) { route in
                     ATHLTHRouteQuickTrainSheet(route: route)
                 }
+                Button {
+                    routeToSchedule = makeRoute()
+                } label: {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(width: 50, height: 50)
+                        .background(
+                            ATHLTHPlanDesign.selectedSurface,
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedAlternative == nil || isCalculating || isSavingRoute || completedSave != nil)
+                .opacity(selectedAlternative == nil || isCalculating || isSavingRoute ? 0.55 : 1)
+                .accessibilityLabel(ATHLTHLocalization.choose(english: "Plan workout", norwegian: "Planlegg økt"))
+                .accessibilityIdentifier("athlth-route-builder-schedule")
+                .sheet(item: $routeToSchedule) { route in
+                    ATHLTHScheduleRouteSheet(route: route) { date, walking in
+                        schedule(route, at: date, walking: walking)
+                    }
+                }
             }
             Button(action: saveRoute) {
                 Label(
                     isSavingRoute
                         ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
                         : selectsRouteForWorkout
-                            ? ATHLTHLocalization.choose(english: "Use route", norwegian: "Bruk ruten")
-                            : ATHLTHLocalization.choose(english: "Save Running Route", norwegian: "Lagre løperute"),
+                            ? (savingRouteIsOptional
+                                ? ATHLTHLocalization.choose(english: "Use route", norwegian: "Bruk ruten")
+                                : ATHLTHLocalization.choose(english: "Save and use route", norwegian: "Lagre og bruk ruten"))
+                            : ATHLTHLocalization.choose(english: "Save route", norwegian: "Lagre rute"),
                     systemImage: selectsRouteForWorkout ? "checkmark.circle.fill" : "square.and.arrow.down.fill"
                 )
                 .font(.subheadline.weight(.bold))
@@ -1808,6 +1844,18 @@ struct RunRouteBuilderView: View {
             hideSharedStartNearHome: hideSharedStartNearHome,
             hideSharedEndNearHome: hideSharedEndNearHome
         )
+    }
+
+    /// Plans the workout with the route, which stays out of My routes.
+    private func schedule(_ route: TrainingRoute, at date: Date, walking: Bool) {
+        guard session.signedIn, route.ownerID == session.profile.userID, date >= Date() else { return }
+        let kept = session.keepRouteForWorkout(route)
+        session.addStandalonePlannedSession(PlannedSession(
+            id: UUID(), title: route.title, kind: walking ? .walking : .running, scheduledStart: date,
+            durationMinutes: nil, targetDistanceKilometers: route.distanceKilometers,
+            targetPaceSecondsPerKilometer: nil, routeID: kept.id, exercises: [], notes: nil))
+        routeToSchedule = nil
+        dismiss()
     }
 
     private func saveRoute() {

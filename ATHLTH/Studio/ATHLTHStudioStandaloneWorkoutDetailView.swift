@@ -191,7 +191,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
 
             let routeIDs = ([workout.routeID].compactMap { $0 } + workout.resolvedWorkoutBlocks.compactMap(\.routeID))
             let routes = routeIDs.reduce(into: [TrainingRoute]()) { result, id in
-                if let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }),
+                if let route = session.workoutRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }),
                    !result.contains(where: { $0.id == route.id }) { result.append(route) }
             }
             ForEach(routes) { route in
@@ -231,7 +231,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
             }
             ATHLTHTrainTogetherSurface {
                 DisclosureGroup(isExpanded: $exercisesExpanded) {
-                    ATHLTHLobbyExerciseCard(workout: workout, routes: session.savedRoutes) { EmptyView() }
+                    ATHLTHLobbyExerciseCard(workout: workout, routes: session.workoutRoutes) { EmptyView() }
                 } label: { Label("Øvelser og deløkter", systemImage: "list.bullet.rectangle").font(.headline) }
             }
 

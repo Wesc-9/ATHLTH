@@ -1954,7 +1954,7 @@ struct AppRootView: View {
         }
         guard expected == envelope.kind else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
         let (workout, roomID) = try await social.authorizeRelayedSharedStart(workout: saved, sourceID: sourceID,
-            lobbyID: envelope.sharedLobbySessionID, device: device, ownerID: owner, routes: appSession.savedRoutes)
+            lobbyID: envelope.sharedLobbySessionID, device: device, ownerID: owner, routes: appSession.workoutRoutes)
         // A room opened above is released again if the recording never starts.
         var didRecord = false
         defer {
@@ -1968,7 +1968,7 @@ struct AppRootView: View {
             throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture
         }
         let environment = RunEnvironment.forPlannedSession(workout)
-        let route = environment == .treadmill ? nil : PlannedWorkoutWatchBuilder.route(for: workout, routes: appSession.savedRoutes)
+        let route = environment == .treadmill ? nil : PlannedWorkoutWatchBuilder.route(for: workout, routes: appSession.workoutRoutes)
         if workout.routeID != nil && route == nil && environment != .treadmill {
             throw NSError(domain: "ATHLTH.SharedRelay", code: 422,
                 userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
@@ -2507,7 +2507,7 @@ struct AppRootView: View {
                     }
                     return await social.handleWatchLobbyRequest(request, localWorkout: workout,
                         creatorName: appSession.profile.displayName, creatorUsername: appSession.profile.username,
-                        routes: appSession.savedRoutes)
+                        routes: appSession.workoutRoutes)
                 }
             }
             crossDeviceWorkout.setSceneActive(

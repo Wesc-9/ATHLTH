@@ -425,6 +425,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHStrengthGroupedSetTests \
             -only-testing:ATHLTHTests/ATHLTHTrainTogetherExerciseRuleTests \
             -only-testing:ATHLTHTests/ATHLTHStepExtrasTests \
+            -only-testing:ATHLTHTests/ATHLTHWorkoutOnlyRouteTests \
             -only-testing:ATHLTHTests/StrengthSkipSetWatchTests \
             -only-testing:ATHLTHTests/ATHLTHiPadLiveWorkoutTests \
             -only-testing:ATHLTHTests/WorkoutLaunchHardeningTests \

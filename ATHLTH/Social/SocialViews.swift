@@ -3697,7 +3697,7 @@ struct WorkoutInviteLaunchSheet: View {
                             guestReadinessControls(copiedWorkout)
                         }
 
-                        ATHLTHGroupLobbyWorkoutDetails(payload: payload, routes: session.savedRoutes) {
+                        ATHLTHGroupLobbyWorkoutDetails(payload: payload, routes: session.workoutRoutes) {
                             if payload.workout.plannedGroupLobbyID != nil, ownParticipant?.state == .accepted {
                                 ATHLTHPlannedGroupRecipeCard(room: resolvedSession,
                                     participants: social.workoutParticipants.filter { $0.sessionID == invite.session.id })

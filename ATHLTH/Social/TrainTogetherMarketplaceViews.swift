@@ -2957,7 +2957,7 @@ struct TrainTogetherPostCreateView:
         let route =
             workout.routeID.flatMap {
                 routeID in
-                session.savedRoutes
+                session.workoutRoutes
                     .first {
                         $0.id ==
                             routeID

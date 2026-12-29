@@ -797,7 +797,7 @@ struct PlannedWorkoutLobbyView: View {
     }
 
     private var lobbyRoutes: [TrainingRoute] {
-        var routes = session.savedRoutes
+        var routes = session.workoutRoutes
         if let route = lobbySession?.invitePayload?.route,
            !routes.contains(where: { $0.id == route.id }) { routes.append(route) }
         return routes
@@ -1487,7 +1487,7 @@ struct PlannedWorkoutLobbyView: View {
             return
         }
         Task { @MainActor in
-            let local = await LobbyPaceGoal.localLaunchWorkout(persistedWorkout, userID: session.profile.userID, routes: session.savedRoutes)
+            let local = await LobbyPaceGoal.localLaunchWorkout(persistedWorkout, userID: session.profile.userID, routes: session.workoutRoutes)
             guard !Task.isCancelled else { return }
             onStartWorkout?(local, device)
         }
@@ -1559,7 +1559,7 @@ struct PlannedWorkoutLobbyView: View {
         } else {
             recordingDevice = .iPhone
         }
-        let localLaunch = await LobbyPaceGoal.localLaunchWorkout(approvedWorkout, userID: session.profile.userID, routes: session.savedRoutes)
+        let localLaunch = await LobbyPaceGoal.localLaunchWorkout(approvedWorkout, userID: session.profile.userID, routes: session.workoutRoutes)
         guard !Task.isCancelled else { return }
         onStartWorkout?(localLaunch, recordingDevice)
     }
@@ -1829,7 +1829,7 @@ struct PlannedGroupWorkoutLobbyView: View {
                     place: recipe.meetingPoint?.name ?? (recipe.trainTogetherMode == .physical ? ATHLTHLocalization.choose(english: "Meeting point not chosen", norwegian: "Møtested ikke valgt") : ATHLTHLocalization.choose(english: "Train anywhere", norwegian: "Tren hvor du vil")),
                     placeDetail: recipe.meetingPoint?.address, workoutTitle: recipe.title,
                     environment: recipe.trainTogetherIndoor.map { $0 ? ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs") : ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs") })
-                ATHLTHLobbyExerciseCard(workout: recipe, routes: session.savedRoutes) { EmptyView() }
+                ATHLTHLobbyExerciseCard(workout: recipe, routes: session.workoutRoutes) { EmptyView() }
                 ATHLTHTrainTogetherSurface {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Deltakere").font(.headline)

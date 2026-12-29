@@ -5895,7 +5895,7 @@ private struct ChallengeRouteSelectionView: View {
 
     var body: some View {
         List {
-            if session.savedRoutes.isEmpty {
+            if session.libraryRoutes.isEmpty {
                 ContentUnavailableView(
                     ATHLTHLocalization.choose(english: "No saved routes", norwegian: "Ingen lagrede ruter"),
                     systemImage: "map",
@@ -5905,7 +5905,7 @@ private struct ChallengeRouteSelectionView: View {
                 )
             } else {
                 Section("My Routes") {
-                    ForEach(session.savedRoutes) { route in
+                    ForEach(session.libraryRoutes) { route in
                         Button {
                             selectedRouteID = route.id
                             dismiss()

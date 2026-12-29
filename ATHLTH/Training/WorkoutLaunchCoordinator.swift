@@ -896,7 +896,7 @@ enum WorkoutLaunchCoordinator {
                         configuration
                             .trainTogetherInvitePayload(
                                 savedRoutes:
-                                    session.savedRoutes
+                                    session.workoutRoutes
                             ),
                     watchAudioCoach:
                         settings.applyingFuelVoice(
@@ -967,7 +967,7 @@ enum WorkoutLaunchCoordinator {
                 return nil
             }
 
-            return session.savedRoutes.first {
+            return session.workoutRoutes.first {
                 $0.id == routeID
             }
         }()
@@ -1543,7 +1543,7 @@ enum WorkoutLaunchCoordinator {
         let selectedWalkingRoute: TrainingRoute? = walkEnvironment != .outdoor || configuration.suppressPlannedRoute
             ? nil
             : (configuration.route ?? walkingRecipe.flatMap { workout in
-                session?.savedRoutes.first { $0.id == workout.routeID }
+                session?.workoutRoutes.first { $0.id == workout.routeID }
             })
         let walkingRouteAlerts = configuration.routeAlerts ?? settings.routeAlertConfiguration
         var walkingAudioCoach = settings.applyingFuelVoice(

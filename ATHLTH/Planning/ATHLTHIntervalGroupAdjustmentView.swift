@@ -471,7 +471,7 @@ struct ATHLTHIntervalIndividualStepEditor: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     let guidance = ATHLTHWorkoutStepGuidance.detail(for: step, in: recipe)
-                    let route = step.routeID.flatMap { id in session.savedRoutes.first { $0.id == id || $0.sharedSourceRouteID == id } }
+                    let route = step.routeID.flatMap { id in session.workoutRoutes.first { $0.id == id || $0.sharedSourceRouteID == id } }
                     ATHLTHWorkoutContentCard(
                         title: route?.title ?? ATHLTHWorkoutNameSuggestion.displayStepTitle(step),
                         category: recovery ? tr("Intervals · Recovery", "Intervaller · Pause") : tr("Intervals · Effort", "Intervaller · Drag"),

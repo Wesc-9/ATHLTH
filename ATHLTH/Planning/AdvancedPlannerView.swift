@@ -3566,7 +3566,7 @@ struct SessionEditorView: View {
 
     private var selectedRoute: TrainingRoute? {
         guard runEnvironment == .outdoor, let selectedRouteID else { return nil }
-        return session.savedRoutes.first { $0.id == selectedRouteID }
+        return session.workoutRoute(selectedRouteID)
     }
 
     @State private var scheduledTimeEnabled = false
@@ -4648,7 +4648,7 @@ struct SessionEditorView: View {
         do {
             try await social.publishPlannedGroupLobby(workout: bound, friendIDs: plan.friendIDs,
                 creatorName: session.profile.displayName, creatorUsername: session.profile.username,
-                route: session.savedRoutes.first(where: { $0.id == bound.routeID }))
+                route: session.workoutRoute(bound.routeID))
             if session.standalonePlannedSessions.contains(where: { $0.id == bound.id }) {
                 session.updateStandalonePlannedSession(bound)
             } else {
@@ -6808,7 +6808,7 @@ struct SessionEditorView: View {
                 ))
                     .tag(nil as UUID?)
 
-                ForEach(session.savedRoutes) { route in
+                ForEach(session.routeChoices(including: selectedRouteID)) { route in
                     Text(
                         "\(route.title) · \(route.distanceKilometers, specifier: "%.1f") km"
                     )
@@ -6845,18 +6845,14 @@ struct SessionEditorView: View {
                 .foregroundStyle(.secondary)
             }
 
-            if session.savedRoutes.isEmpty {
-                NavigationLink {
-                    RunRouteBuilderView(onSavedRoute: { selectedRouteID = $0.id }, selectsRouteForWorkout: true)
-                } label: {
-                    Label("Create a Route", systemImage: "map.fill")
-                }
-
-                Text(
-                    "Routes are optional. Create one in ATHLTH and it will appear here."
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            NavigationLink {
+                RunRouteBuilderView(onSavedRoute: { route in
+                    session.holdWorkoutRoute(route)
+                    selectedRouteID = route.id
+                }, selectsRouteForWorkout: true, savingRouteIsOptional: true)
+            } label: {
+                Label(ATHLTHLocalization.choose(english: "Draw a route for this workout", norwegian: "Tegn en rute til denne økten"),
+                      systemImage: "map.fill")
             }
         }
     }
@@ -7032,9 +7028,7 @@ struct SessionEditorView: View {
             return
         }
 
-        guard let route = session.savedRoutes.first(
-            where: { $0.id == routeID }
-        ) else {
+        guard let route = session.workoutRoute(routeID) else {
             return
         }
 

@@ -3613,7 +3613,7 @@ struct ATHLTHHomeView: View {
               ATHLTHPlannedWorkoutCaptureRoute.resolve(workout, device: .appleWatch).canUsePreparedWatchTransfer,
               !ATHLTHHybridWorkoutLaunchPlan.isCandidate(workout),
               !workout.isExplicitRestDay else { return nil }
-        let route = PlannedWorkoutWatchBuilder.route(for: workout, routes: session.savedRoutes)
+        let route = PlannedWorkoutWatchBuilder.route(for: workout, routes: session.workoutRoutes)
         if workout.routeID != nil && route == nil { return nil }
         if let route { try? watchConnection.sendRoute(route) }
         let running = (kind == .running || kind == .walking)
@@ -3793,7 +3793,7 @@ struct ATHLTHHomeView: View {
                 return
             }
 
-            let launchWorkout = await LobbyPaceGoal.localLaunchWorkout(persisted, userID: session.profile.userID, routes: session.savedRoutes)
+            let launchWorkout = await LobbyPaceGoal.localLaunchWorkout(persisted, userID: session.profile.userID, routes: session.workoutRoutes)
             guard !Task.isCancelled, !universalRecordingOccupied else { return }
             switch ATHLTHPlannedWorkoutCaptureRoute.resolve(
                 launchWorkout, device: device
@@ -3846,7 +3846,7 @@ struct ATHLTHHomeView: View {
     ) {
         let treadmill = RunEnvironment.forPlannedSession(workout) == .treadmill
         let selectedRoute = treadmill ? nil : PlannedWorkoutWatchBuilder.route(
-            for: workout, routes: session.savedRoutes
+            for: workout, routes: session.workoutRoutes
         )
         let autoPause = !treadmill && (workout.autoPauseEnabled ??
             settings.autoPauseOutdoorWorkouts)
@@ -3956,7 +3956,7 @@ struct ATHLTHHomeView: View {
         let selectedRoute: TrainingRoute? =
             treadmill ? nil : PlannedWorkoutWatchBuilder.route(
                 for: workout,
-                routes: session.savedRoutes
+                routes: session.workoutRoutes
             )
         var routeAlerts = settings.routeAlertConfiguration
         if treadmill { routeAlerts.enabled = false }
@@ -4940,7 +4940,7 @@ struct ATHLTHTrainView: View {
                 watchConnected: watchConnection.isReady,
                 initialRoute: pendingPlannedEnduranceWorkout?.workout
                     .routeID.flatMap { id in
-                        session.savedRoutes.first { $0.id == id }
+                        session.workoutRoutes.first { $0.id == id }
                     },
                 plannedSession: pendingPlannedEnduranceWorkout?.workout
             ) { configuration in
@@ -4959,7 +4959,7 @@ struct ATHLTHTrainView: View {
                     creatorName: session.profile.displayName,
                     creatorUsername: session.profile.username,
                     invitePayload: configuration.trainTogetherInvitePayload(
-                        savedRoutes: session.savedRoutes
+                        savedRoutes: session.workoutRoutes
                     ),
                     creatorCaptureDevice: configuration.captureDevice
                     )
@@ -5157,7 +5157,7 @@ struct ATHLTHTrainView: View {
                         creatorName: session.profile.displayName,
                         creatorUsername: session.profile.username,
                         invitePayload: configuration.trainTogetherInvitePayload(
-                            savedRoutes: session.savedRoutes
+                            savedRoutes: session.workoutRoutes
                         ),
                         creatorCaptureDevice: configuration.captureDevice
                     )
@@ -5774,7 +5774,7 @@ struct ATHLTHTrainView: View {
                 selectedStrengthSession = current
             } else if current.kind == .running || current.kind == .walking {
                 let account = session.profile.userID
-                let local = await LobbyPaceGoal.localLaunchWorkout(current, userID: account, routes: session.savedRoutes)
+                let local = await LobbyPaceGoal.localLaunchWorkout(current, userID: account, routes: session.workoutRoutes)
                 guard !Task.isCancelled, session.profile.userID == account,
                       !hasOngoingTrainWorkout,
                       session.standalonePlannedSessions.contains(where: { $0.id == current.id && $0.cancelledAt == nil }),
@@ -5795,7 +5795,7 @@ struct ATHLTHTrainView: View {
         guard !hasOngoingTrainWorkout else { return }
         let treadmill = RunEnvironment.forPlannedSession(workout) == .treadmill
         let route = treadmill ? nil : PlannedWorkoutWatchBuilder.route(
-            for: workout, routes: session.savedRoutes
+            for: workout, routes: session.workoutRoutes
         )
         guard workout.routeID == nil || route != nil || treadmill else {
             watchTransferError = ATHLTHLocalization.choose(
@@ -6824,7 +6824,7 @@ struct ATHLTHTrainView: View {
         if workout.kind == .running, workout.trainTogetherMode != nil || workout.sharedSourceSessionID != nil {
             let account = session.profile.userID
             Task { @MainActor in
-                let local = await LobbyPaceGoal.localLaunchWorkout(workout, userID: account, routes: session.savedRoutes)
+                let local = await LobbyPaceGoal.localLaunchWorkout(workout, userID: account, routes: session.workoutRoutes)
                 guard !Task.isCancelled, session.profile.userID == account,
                       watchConnection.isReady, !hasOngoingTrainWorkout,
                       session.recordedTimes(for: workout.id)?.endedAt == nil,
@@ -6842,7 +6842,7 @@ struct ATHLTHTrainView: View {
         let indoor = workout.kind == .running
             && RunEnvironment.forPlannedSession(workout) == .treadmill
         let route = indoor ? nil : PlannedWorkoutWatchBuilder.route(
-            for: workout, routes: session.savedRoutes)
+            for: workout, routes: session.workoutRoutes)
         if workout.routeID != nil && route == nil && !indoor {
             watchTransferError = ATHLTHLocalization.choose(
                 english: "The planned route is missing.",

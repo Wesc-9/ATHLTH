@@ -107,7 +107,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
     @State private var profileCoordinate: CLLocationCoordinate2D?
     @State private var quickTrainRoute: TrainingRoute?
     @State private var routeToSchedule: TrainingRoute?
-    @State private var scheduleDate = Date().addingTimeInterval(3600)
     @State private var resultBrief: ATHLTHCoachRouteBrief?
     @State private var generationBrief: ATHLTHCoachRouteBrief?
     @State private var seedRotation = 0
@@ -247,30 +246,8 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 }
             }
             .sheet(item: $routeToSchedule) { route in
-                NavigationStack {
-                    Form {
-                        Section {
-                            Text(route.title).font(.headline)
-                            Text(ATHLTHMetricText.kilometers(route.distanceKilometers))
-                                .foregroundStyle(.secondary)
-                            DatePicker(tr("Date and time", "Dato og tid"), selection: $scheduleDate,
-                                       in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                            Text(tr("The route is saved privately with the planned workout.",
-                                    "Ruten lagres privat sammen med den planlagte økten."))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .navigationTitle(tr("Plan workout", "Planlegg økt"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(tr("Cancel", "Avbryt")) { routeToSchedule = nil }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(tr("Schedule", "Planlegg")) { schedule(route) }
-                                .disabled(scheduleDate < Date())
-                        }
-                    }
+                ATHLTHScheduleRouteSheet(route: route, walking: brief.activity == .walking) { date, _ in
+                    schedule(route, at: date)
                 }
             }
             .task { locationStore.start() }
@@ -793,7 +770,6 @@ struct ATHLTHCoachRouteGeneratorView: View {
                     }
                     .buttonStyle(.bordered)
                     Button {
-                        scheduleDate = Date().addingTimeInterval(3600)
                         routeToSchedule = makeRoute(item)
                     } label: {
                         Label(tr("Plan workout", "Planlegg økt"), systemImage: "calendar")
@@ -923,7 +899,9 @@ struct ATHLTHCoachRouteGeneratorView: View {
                             isLocatingStart ? tr("Finding your position…", "Finner posisjonen din…") :
                             isGenerating ? tr("Finding routes…", "Finner ruter…") :
                             (canUseResult && !showingSettings
-                             ? (selectsRouteForWorkout ? tr("Use route", "Bruk ruten") : tr("Save selected route", "Lagre rute")) : tr("Create route", "Lag rute")),
+                             ? (selectsRouteForWorkout
+                                ? (savingRouteIsOptional ? tr("Use route", "Bruk ruten") : tr("Save and use route", "Lagre og bruk ruten"))
+                                : tr("Save selected route", "Lagre rute")) : tr("Create route", "Lag rute")),
                           systemImage: canUseResult && !showingSettings ? "checkmark.circle.fill" : "sparkles")
                         .font(.headline)
                 }
@@ -1657,13 +1635,14 @@ struct ATHLTHCoachRouteGeneratorView: View {
         )
     }
 
-    private func schedule(_ route: TrainingRoute) {
-        guard canUseResult, route.ownerID == session.profile.userID, scheduleDate >= Date() else { return }
-        session.addImportedRoute(route)
+    private func schedule(_ route: TrainingRoute, at date: Date) {
+        guard canUseResult, route.ownerID == session.profile.userID, date >= Date() else { return }
+        // The route follows the workout. My routes is a separate choice.
+        session.keepRouteForWorkout(route)
         let workout = PlannedSession(
             id: UUID(), title: route.title,
             kind: brief.activity == .walking ? .walking : .running,
-            scheduledStart: scheduleDate,
+            scheduledStart: date,
             durationMinutes: selected.map { max(1, Int($0.predictedRunMinutes.rounded())) },
             targetDistanceKilometers: route.distanceKilometers,
             targetPaceSecondsPerKilometer: validPace && !paceText.isEmpty ? brief.paceMinutesPerKilometer * 60 : nil,

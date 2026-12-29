@@ -1883,7 +1883,7 @@ struct ATHLTHiPadStudioRootView: View {
                     defer { ATHLTHWorkoutRecordingArbiter.releaseLaunch(launchID) }
                     let environment = RunEnvironment.forPlannedSession(workout)
                     let route = environment == .treadmill ? nil :
-                        PlannedWorkoutWatchBuilder.route(for: workout, routes: session.savedRoutes)
+                        PlannedWorkoutWatchBuilder.route(for: workout, routes: session.workoutRoutes)
                     if workout.routeID != nil && route == nil && environment != .treadmill {
                         throw NSError(domain: "ATHLTH.StudioStart", code: 1,
                                       userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(

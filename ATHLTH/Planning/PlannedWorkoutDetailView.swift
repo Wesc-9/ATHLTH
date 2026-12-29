@@ -745,7 +745,7 @@ struct PlannedWorkoutDetailView: View {
                 }
 
                 if let routeID = currentWorkout.routeID,
-                   let route = session.savedRoutes.first(where: { $0.id == routeID }) {
+                   let route = session.workoutRoute(routeID) {
                     detailRow(
                         icon: "map",
                         title: ATHLTHLocalization.choose(english: "Route", norwegian: "Rute"),

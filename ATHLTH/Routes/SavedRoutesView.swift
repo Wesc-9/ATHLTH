@@ -420,7 +420,7 @@ struct SavedRoutesView: View {
     }
 
     private var sourceRoutes: [TrainingRoute] {
-        let accessible = session.savedRoutes.filter { !social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID ?? $0.ownerID) }
+        let accessible = session.libraryRoutes.filter { !social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID ?? $0.ownerID) }
         guard favoritesOnly else { return accessible }
         let favoriteIDs = self.favoriteIDs
         let own = accessible.filter { favoriteIDs.contains($0.id) || ($0.sharedSourceRouteID.map { favoriteIDs.contains($0) } ?? false) }
@@ -432,7 +432,7 @@ struct SavedRoutesView: View {
     private func refreshRemoteFavorites() async {
         guard favoritesOnly else { return }
         let account = session.profile.userID
-        let ids = favoriteIDs.subtracting(Set(session.savedRoutes.flatMap { [$0.id, $0.sharedSourceRouteID].compactMap { $0 } }))
+        let ids = favoriteIDs.subtracting(session.libraryRouteIDs)
         loadingRemoteFavorites = true
         defer { if session.profile.userID == account { loadingRemoteFavorites = false } }
         var resolved: [TrainingRoute] = []
@@ -474,12 +474,7 @@ struct SavedRoutesView: View {
     }
 
     private func selectRoute(_ route: TrainingRoute, action: (TrainingRoute) -> Void) {
-        if let local = session.savedRoutes.first(where: { $0.id == route.id || $0.sharedSourceRouteID == route.id }) {
-            action(local)
-        } else {
-            session.saveSharedRoute(route, sourceOwnerID: route.ownerID, sourceRouteID: route.id)
-            if let local = session.savedRoutes.first(where: { $0.sharedSourceRouteID == route.id }) { action(local) }
-        }
+        action(session.routeForWorkout(from: route, held: savingRouteIsOptional))
     }
 
     private var detailSelection: ((TrainingRoute) -> Void)? {

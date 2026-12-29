@@ -26,6 +26,7 @@ struct HomeActivityRunDetailView: View {
     @State private var hasResolvedDetail = false
     @State private var isLoadingAIInsight = false
     @State private var linkedRoute: TrainingRoute?
+    @State private var routeToKeep: TrainingRoute?
     @State private var linkedRouteAttempt: RouteAttemptRecord?
     @State private var linkedRouteAttempts: [RouteAttemptRecord] = []
     @State private var historicalAchievements: [ATHLTHRunningAchievement] = []
@@ -124,54 +125,37 @@ struct HomeActivityRunDetailView: View {
         return ATHLTHRunningAchievementPolicy.top(records)
     }
 
-    private var recordedRouteSource: String {
-        "recorded_workout:" + workout.id.uuidString
+    private var savedRecordedRoute: TrainingRoute? {
+        let source = ATHLTHTrainedRoute.recordedSource(workout.id)
+        return session.savedRoutes.first { $0.routeSource == source && !$0.followsWorkoutOnly }
     }
 
-    private var savedRecordedRoute: TrainingRoute? {
-        session.savedRoutes.first { $0.routeSource == recordedRouteSource }
+    private var linkedRouteIsSaved: Bool {
+        linkedRoute.map { session.isRouteSaved($0.id) } ?? false
+    }
+
+    private var routeToKeepKey: String {
+        "\(session.profile.userID)|\(route.count)|\(isLoadingRouteResult)|\(linkedRoute?.id.uuidString ?? "-")"
+    }
+
+    /// The planned route when it only followed this workout, otherwise the
+    /// recorded trail. Nothing when the workout used a saved route.
+    private func updateRouteToKeep() {
+        guard !isIndoorActivity, !isLoadingRouteResult else { routeToKeep = nil; return }
+        if let linkedRoute {
+            routeToKeep = session.isRouteSaved(linkedRoute.id) ? nil : linkedRoute
+        } else {
+            routeToKeep = ATHLTHTrainedRoute.recorded(
+                route, workoutID: workout.id, activity: workout.activity, startedAt: workout.startDate,
+                distanceMeters: workout.distanceMeters, duration: workout.duration,
+                elevationGainMeters: elevationProfile.count >= 5 ? elevationGainMeters : nil,
+                owner: session.profile.userID)
+        }
     }
 
     private func saveRecordedRoute() {
-        guard !isIndoorActivity, route.count >= 2,
-              savedRecordedRoute == nil,
-              let distance = workout.distanceMeters,
-              distance.isFinite, distance >= 100
-        else { return }
-        // Do not store dense traces or invent a route without usable GPS.
-        let step = max(1, Int(ceil(Double(route.count) / 1_500)))
-        let sampled = Swift.stride(from: 0, to: route.count, by: step)
-            .map { route[$0] }
-        let clean = sampled + (sampled.last?.timestamp != route.last?.timestamp
-            ? [route[route.count - 1]] : [])
-        guard clean.count >= 2 else { return }
-        let coordinates = clean.enumerated().map { item in
-            RouteCoordinate(
-                latitude: item.element.coordinate.latitude,
-                longitude: item.element.coordinate.longitude,
-                altitude: item.element.verticalAccuracy >= 0
-                    ? item.element.altitude : nil,
-                sequence: item.offset
-            )
-        }
-        let saved = TrainingRoute(
-            id: UUID(),
-            ownerID: session.profile.userID,
-            title: tr("Recorded run", "Registrert løpetur") + " · " +
-                workout.startDate.formatted(.dateTime.day().month(.abbreviated)),
-            visibility: .privateOnly,
-            coordinates: coordinates,
-            distanceKilometers: distance / 1_000,
-            elevationGainMeters: elevationProfile.count >= 5
-                ? elevationGainMeters : nil,
-            importedFilename: nil,
-            createdAt: Date(),
-            startName: nil,
-            endName: nil,
-            expectedTravelTimeSeconds: workout.duration,
-            routeSource: recordedRouteSource
-        )
-        session.addImportedRoute(saved)
+        guard savedRecordedRoute == nil, let routeToKeep else { return }
+        session.saveTrainedRoute(routeToKeep)
         savedRouteMessage = tr("Route saved privately. Open it from the menu to set up a Ghost Race.",
                                "Ruten er lagret privat. Åpne den fra menyen for å sette opp Ghost Race.")
     }
@@ -282,6 +266,8 @@ struct HomeActivityRunDetailView: View {
                     ) {
                         mapCard
                     }
+                    .task(id: routeToKeepKey) { updateRouteToKeep() }
+                    if let routeToKeep { ATHLTHSaveTrainedRouteCard(route: routeToKeep) }
                 }
 
                 sharedWorkoutComparisonCard
@@ -462,7 +448,7 @@ struct HomeActivityRunDetailView: View {
         HomeActivityRunAction.available(
             isIndoor: isIndoorActivity,
             hasRecordedGPS: routeCoordinates.count >= 2,
-            hasSavedRoute: linkedRoute != nil || savedRecordedRoute != nil,
+            hasSavedRoute: linkedRouteIsSaved || savedRecordedRoute != nil,
             canRemoveFromATHLTH: onRequestRemoveFromATHLTH != nil
         )
     }
@@ -478,7 +464,7 @@ struct HomeActivityRunDetailView: View {
         case .openMap:
             showingFullscreenMap = true
         case .openSavedRoute:
-            routeToOpen = linkedRoute ?? savedRecordedRoute
+            routeToOpen = (linkedRouteIsSaved ? linkedRoute : nil) ?? savedRecordedRoute
         case .savePrivateRoute:
             showingSaveRouteConfirmation = true
         case .removeFromATHLTH:

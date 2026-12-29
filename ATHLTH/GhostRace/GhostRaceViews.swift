@@ -1310,7 +1310,7 @@ struct GhostRaceHubView: View {
     }
 
     private var availableTargetGhostRoutes: [TrainingRoute] {
-        session.savedRoutes
+        session.libraryRoutes
             .filter { GhostTargetRouteEligibility.isUsable($0) }
             .sorted { $0.createdAt > $1.createdAt }
     }
@@ -1993,7 +1993,7 @@ struct GhostRaceHubView: View {
                     }
                 }
 
-                if session.savedRoutes.isEmpty {
+                if session.libraryRoutes.isEmpty {
                     Text(
                         "Save or create a route first. ATHLTH will match your Apple Health attempts to it."
                     )
@@ -2001,7 +2001,7 @@ struct GhostRaceHubView: View {
                     .foregroundStyle(.secondary)
                 } else {
                     ForEach(
-                        session.savedRoutes
+                        session.libraryRoutes
                             .sorted {
                                 $0.createdAt >
                                 $1.createdAt

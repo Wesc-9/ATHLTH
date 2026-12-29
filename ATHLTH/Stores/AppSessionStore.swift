@@ -117,6 +117,7 @@ final class AppSessionStore: ObservableObject {
     func markAccountPlansLoaded(for userID: UUID) {
         guard signedIn, localAccountID == userID else { return }
         accountPlansLoaded = true
+        removeReleasedWorkoutRoutes()
     }
 
     @Published var activePlan: TrainingPlan? {
@@ -1284,10 +1285,16 @@ final class AppSessionStore: ObservableObject {
         return true
     }
 
+    /// Saves to My routes. Call only when the athlete has asked for it.
     func addImportedRoute(_ route: TrainingRoute) {
         var ownedRoute = route
         ownedRoute.ownerID = profile.userID
-        savedRoutes.insert(ownedRoute, at: 0)
+        ownedRoute.workoutOnly = nil
+        var routes = savedRoutes
+        // A route that so far only followed a workout moves to My routes.
+        routes.removeAll { $0.id == ownedRoute.id && $0.followsWorkoutOnly }
+        routes.insert(ownedRoute, at: 0)
+        savedRoutes = routes
     }
 
     func updateSavedRoute(
@@ -1314,6 +1321,8 @@ final class AppSessionStore: ObservableObject {
 
         if let visibility {
             savedRoutes[index].visibility = visibility
+            // Showing a route to others is also a choice to keep it.
+            if visibility != .privateOnly { savedRoutes[index].workoutOnly = nil }
         }
         if let hideSharedStartNearHome {
             savedRoutes[index].hideSharedStartNearHome = hideSharedStartNearHome
@@ -4162,6 +4171,7 @@ final class AppSessionStore: ObservableObject {
             $0.id == session.id
         }
         standaloneWorkoutTombstones.remove(session.id)
+        storeHeldRoutes(for: session)
         standalonePlannedSessions.append(session)
         PlannedWorkoutReminderScheduler.sync(session)
         standalonePlannedSessions.sort {
@@ -4379,6 +4389,7 @@ final class AppSessionStore: ObservableObject {
             return
         }
 
+        storeHeldRoutes(for: session)
         standalonePlannedSessions[index] =
             session
         PlannedWorkoutReminderScheduler.sync(session)
@@ -6060,6 +6071,7 @@ final class AppSessionStore: ObservableObject {
         copy.sharedSourceSessionID =
             source.sharedSourceSessionID ?? sourceSessionID ?? source.id
 
+        storeHeldRoutes(for: copy)
         savedWorkoutTemplates.insert(copy, at: 0)
         persistSavedWorkoutTemplates()
         // This is a derived library index, not the saved workout itself.
@@ -6103,6 +6115,7 @@ final class AppSessionStore: ObservableObject {
         stored.notes = source.notes
         stored.runningWorkout = source.runningWorkout
         stored.runningWorkouts = source.runningWorkouts
+        storeHeldRoutes(for: stored)
         savedWorkoutTemplates[index] = stored
         persistSavedWorkoutTemplates()
         ATHLTHWorkoutMainSectionLibrary.capture(stored, userID: profile.userID)
@@ -6122,28 +6135,17 @@ final class AppSessionStore: ObservableObject {
         sourceOwnerID: UUID? = nil,
         sourceRouteID: UUID? = nil
     ) {
-        var copy = TrainingRoute(
-            id: UUID(),
-            ownerID: profile.userID,
-            title: source.title,
-            visibility: .privateOnly,
-            coordinates: source.coordinates,
-            distanceKilometers: source.distanceKilometers,
-            elevationGainMeters: source.elevationGainMeters,
-            importedFilename: source.importedFilename,
-            createdAt: Date(),
-            startName: source.startName,
-            endName: source.endName,
-            expectedTravelTimeSeconds: source.expectedTravelTimeSeconds,
-            routeSource: "shared"
+        let copy = source.privateCopy(
+            for: profile.userID, sourceOwnerID: sourceOwnerID, sourceRouteID: sourceRouteID
         )
-        copy.tags = source.tags
-        copy.surfacePercentages = source.surfacePercentages
-        copy.sharedSourceOwnerID =
-            source.sharedSourceOwnerID ?? sourceOwnerID ?? source.ownerID
-        copy.sharedSourceRouteID =
-            source.sharedSourceRouteID ?? sourceRouteID ?? source.id
-
+        // The same route may already follow a planned workout. Keep that one.
+        if let known = savedRoutes.first(where: {
+            $0.followsWorkoutOnly && $0.sharedSourceRouteID == copy.sharedSourceRouteID &&
+                $0.coordinates == copy.coordinates
+        }) {
+            saveWorkoutRoute(known.id)
+            return
+        }
         savedRoutes.insert(copy, at: 0)
     }
 
@@ -6184,6 +6186,10 @@ final class AppSessionStore: ObservableObject {
             return false
         }
 
+        if immediate, blockedCorruptAccountID != userID {
+            alignWorkoutRoutes(owner: userID)
+        }
+
         accountContentSaveTask?.cancel()
         accountContentSaveTask = nil
 
@@ -6216,6 +6222,11 @@ final class AppSessionStore: ObservableObject {
                     return
                 }
 
+                // A route change here schedules another save. This one
+                // already contains it.
+                if self.alignWorkoutRoutes(owner: userID) {
+                    self.accountContentSaveTask?.cancel()
+                }
                 // Snapshot the *latest* state after the debounce, not stale
                 // state from the tap that originally scheduled this task.
                 self.writeAccountContent(

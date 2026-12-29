@@ -2094,7 +2094,7 @@ private struct ATHLTHMarketplacePublishView: View {
         library.customExercises.filter { ATHLTHPersonalExerciseSharing.isEligible($0, ownerID: session.profile.userID) }
     }
     private var routes: [TrainingRoute] {
-        ATHLTHPersonalSharePolicy.savedRoutes(session.savedRoutes, ownerID: session.profile.userID)
+        ATHLTHPersonalSharePolicy.savedRoutes(session.libraryRoutes, ownerID: session.profile.userID)
     }
     private var plans: [TrainingPlan] {
         ATHLTHPersonalSharePolicy.savedPlans(session.planTemplates + session.trainingPlans,

@@ -3124,7 +3124,7 @@ struct MessageSharePicker: View {
                     ) {
                         guard ATHLTHPersonalSharePolicy.route(
                             route, ownerID: session.profile.userID
-                        ), session.savedRoutes.contains(where: {
+                        ), session.libraryRoutes.contains(where: {
                             $0.id == route.id &&
                             ATHLTHPersonalSharePolicy.route(
                                 $0, ownerID: session.profile.userID
@@ -3195,7 +3195,7 @@ struct MessageSharePicker: View {
 
     private var filteredRoutes: [TrainingRoute] {
         ATHLTHPersonalSharePolicy.savedRoutes(
-            session.savedRoutes, ownerID: session.profile.userID
+            session.libraryRoutes, ownerID: session.profile.userID
         ).filter {
             allowsFavorite(.route, id: $0.id) &&
             (routeDistance?.matches($0.distanceKilometers) ?? true)

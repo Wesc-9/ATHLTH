@@ -166,7 +166,7 @@ struct ATHLTHWorkoutPreviewArtwork: View {
 
     var body: some View {
         if let id = block.routeID {
-            if let route = session.savedRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
+            if let route = session.workoutRoutes.first(where: { $0.id == id || $0.sharedSourceRouteID == id }) {
                 ATHLTHWorkoutRouteThumbnail(route: route, size: size)
             } else {
                 fallback("map")

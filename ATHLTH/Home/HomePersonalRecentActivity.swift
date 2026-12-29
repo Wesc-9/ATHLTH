@@ -5347,6 +5347,8 @@ struct HomeFollowingWorkoutDetailView: View {
     @State private var publishedRoute: [CLLocationCoordinate2D] = []
     @State private var privateRoute: [CLLocationCoordinate2D] = []
     @State private var privateShareRoute: ATHLTHShareRoute?
+    @State private var recordedRouteToKeep: TrainingRoute?
+    @State private var publishedRouteToKeep: TrainingRoute?
     @State private var loadingPrivate = false
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
@@ -5374,6 +5376,29 @@ struct HomeFollowingWorkoutDetailView: View {
     private var routeCoordinates: [CLLocationCoordinate2D] {
         guard environmentIndoor != true else { return [] }
         return hasPrivateData && privateRoute.count >= 2 ? privateRoute : publishedRoute
+    }
+    /// One's own route, or the part of a route another athlete shows publicly.
+    private var routeToKeep: TrainingRoute? {
+        guard environmentIndoor != true, session.signedIn else { return nil }
+        return (hasPrivateData ? recordedRouteToKeep : nil) ?? publishedRouteToKeep
+    }
+    private struct PublishedRouteKey: Equatable {
+        let owner: UUID?
+        let viewer: UUID
+        let preview: String?
+    }
+    private func updatePublishedRouteToKeep() {
+        let viewer = session.profile.userID
+        if owner != nil {
+            publishedRouteToKeep = workoutID.flatMap {
+                ATHLTHTrainedRoute.recorded(
+                    published: WorkoutRouteSharing.decode(item.activity.metadata?["route_preview"]),
+                    workoutID: $0, activity: activity, startedAt: item.activity.createdAt, owner: viewer)
+            }
+        } else {
+            publishedRouteToKeep = ATHLTHTrainedRoute.shared(
+                item.activity, authorName: item.actor.resolvedName, owner: viewer)
+        }
     }
     private func number(_ key: String) -> Double? { HomeRecentCardFormat.number(item, key: key) }
     private var duration: Double? { ATHLTHWorkoutSummaryEngine.positive(privateWorkout?.duration) ?? number("duration_seconds") }
@@ -5470,6 +5495,11 @@ struct HomeFollowingWorkoutDetailView: View {
                     icon: activity.icon, coordinates: routeCoordinates,
                     routeIdentity: item.activity.id.uuidString + "|" + (hasPrivateData ? owner?.uuidString ?? "" : "published"))
                 ATHLTHSummaryMetricsCard(metrics: overviewMetrics)
+                    .task(id: PublishedRouteKey(owner: owner, viewer: session.profile.userID,
+                                                preview: item.activity.metadata?["route_preview"])) {
+                        updatePublishedRouteToKeep()
+                    }
+                if let routeToKeep { ATHLTHSaveTrainedRouteCard(route: routeToKeep) }
                 // Detailed comparisons stay on the athlete's own device.
                 if owner != nil, let ghostReport { ATHLTHGhostRaceReportView(report: ghostReport, allowsRematch: true) }
                 if owner != nil {
@@ -5606,7 +5636,7 @@ struct HomeFollowingWorkoutDetailView: View {
         }
         ownWorkout = nil; loadedOwner = nil; loadedWorkoutID = nil
         pulseProjection = .init(samples: [], maximumBPM: nil)
-        strengthProjection = nil; privateRoute = []; privateShareRoute = nil; splits = []; elevation = []; healthDistance = false
+        strengthProjection = nil; privateRoute = []; privateShareRoute = nil; recordedRouteToKeep = nil; splits = []; elevation = []; healthDistance = false
         guard let owner, let id = workoutID else { loadingPrivate = false; return }
         loadingPrivate = true
         defer { if self.owner == owner { loadingPrivate = false } }
@@ -5646,6 +5676,9 @@ struct HomeFollowingWorkoutDetailView: View {
                 .sorted { $0.timestamp < $1.timestamp }
             privateRoute = WorkoutRouteSharing.preview(valid, hideStartAndEnd: false).map(\.coordinate)
             privateShareRoute = privateRoute.count >= 2 ? ATHLTHShareRoute(valid) : nil
+            recordedRouteToKeep = ATHLTHTrainedRoute.recorded(
+                valid, workoutID: local.id, activity: local.activity, startedAt: local.startDate,
+                distanceMeters: local.distanceMeters, duration: local.duration, owner: owner)
             if foot {
                 elevation = ATHLTHRunningResultInsights.elevationProfile(from: valid)
                 splits = ATHLTHRunningResultInsights.kilometerSplits(from: valid, reportedDistanceMeters: local.distanceMeters)

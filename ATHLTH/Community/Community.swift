@@ -9723,7 +9723,7 @@ struct CommunityEventCreateView: View {
                                         }
 
                                         ForEach(
-                                            session.savedRoutes
+                                            session.libraryRoutes
                                         ) { route in
                                             Button {
                                                 selectedRouteID =

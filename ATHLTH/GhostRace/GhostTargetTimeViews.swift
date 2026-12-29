@@ -173,7 +173,7 @@ struct TargetGhostRoutePickerView: View {
     @EnvironmentObject private var session: AppSessionStore
 
     private var availableRoutes: [TrainingRoute] {
-        session.savedRoutes
+        session.libraryRoutes
             .filter { GhostTargetRouteEligibility.isUsable($0) }
             .sorted { $0.createdAt > $1.createdAt }
     }
@@ -760,7 +760,7 @@ struct TargetGhostSetupView: View {
 
     @ViewBuilder
     private var templateButton: some View {
-        let savedRoute = ATHLTHRouteGhostTemplate.matchingLibraryRoute(route, in: session.savedRoutes)
+        let savedRoute = ATHLTHRouteGhostTemplate.matchingLibraryRoute(route, in: session.libraryRoutes)
         VStack(spacing: 4) {
             Button {
                 templateName = route.title
@@ -1724,7 +1724,7 @@ struct TargetGhostSetupView: View {
     private func saveRouteTemplate() {
         guard session.signedIn, let duration = targetDuration,
               (60...86_400).contains(duration),
-              let link = ATHLTHRouteGhostTemplate.matchingLibraryRoute(route, in: session.savedRoutes) else { return }
+              let link = ATHLTHRouteGhostTemplate.matchingLibraryRoute(route, in: session.libraryRoutes) else { return }
         let name = String(templateName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         guard !name.isEmpty else { return }
         ATHLTHRouteGhostTemplateStore.save(

@@ -1545,7 +1545,7 @@ struct ATHLTHRouteQuickTrainSheet: View {
                 creatorName: session.profile.displayName,
                 creatorUsername: session.profile.username,
                 invitePayload: configuration.trainTogetherInvitePayload(
-                    savedRoutes: session.savedRoutes
+                    savedRoutes: session.workoutRoutes
                 ),
                 creatorCaptureDevice: configuration.captureDevice
             ) else {
@@ -3273,7 +3273,7 @@ struct RunQuickStartSheet: View {
             } else {
                 if direct != nil { directRunLaunchCompleted = true }
                 ATHLTHUnsavedTrainedRoute.remember(configuration.route,
-                    savedRouteIDs: Set(session.savedRoutes.map(\.id)), owner: session.profile.userID)
+                    savedRouteIDs: session.libraryRouteIDs, owner: session.profile.userID)
                 if plannedSession == nil && mode == .free && !forceBasicSetup {
                     settings.defaultFreeRunEnvironment = runEnvironment
                 }
@@ -3453,7 +3453,7 @@ struct WalkQuickStartSheet: View {
             // when launched from the calendar or a training plan.
             if !walkingRouteChoiceTouched, selectedWalkingRoute == nil {
                 selectedWalkingRoute = initialRoute ?? plannedSession?.routeID.flatMap { routeID in
-                    session.savedRoutes.first { $0.id == routeID }
+                    session.workoutRoutes.first { $0.id == routeID }
                 }
             }
 
@@ -4084,7 +4084,7 @@ struct WalkQuickStartSheet: View {
             } else {
                 if snapshot != nil { directWalkLaunchCompleted = true }
                 ATHLTHUnsavedTrainedRoute.remember(configuration.route,
-                    savedRouteIDs: Set(session.savedRoutes.map(\.id)), owner: session.profile.userID)
+                    savedRouteIDs: session.libraryRouteIDs, owner: session.profile.userID)
                 dismiss()
             }
         }

@@ -8488,7 +8488,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             .sheet(isPresented: $showingStudioRoutePicker.keepingPresentedWhenInactive(scenePhase)) {
                 NavigationStack {
-                    RouteLibraryListView(source: .database, savingRouteIsOptional: quickStartFooter != nil, onSelect: { route in
+                    RouteLibraryListView(source: .database, savingRouteIsOptional: true, onSelect: { route in
                         session.holdWorkoutRoute(route)
                         useRoute(route, in: studioRoutePhase)
                         showingStudioRoutePicker = false
@@ -8506,7 +8506,7 @@ struct WorkoutTemplateBuilderView: View {
                 RunRouteBuilderView(onSavedRoute: { route in
                     session.holdWorkoutRoute(route)
                     useRoute(route, in: studioRoutePhase)
-                }, selectsRouteForWorkout: true, savingRouteIsOptional: quickStartFooter != nil)
+                }, selectsRouteForWorkout: true, savingRouteIsOptional: true)
             }
             .sheet(item: $selectedWorkoutExtra.keepingPresentedItemWhenInactive(scenePhase)) { destination in
                 switch destination {
@@ -13058,7 +13058,6 @@ struct WorkoutTemplateBuilderView: View {
             )
             return
         }
-        session.saveWorkoutOnlyRoutes(Set(([snapshot.routeID] + snapshot.resolvedWorkoutBlocks.map(\.routeID)).compactMap { $0 }))
         if let savedTemplateID, !asNew,
            session.updateSavedWorkoutTemplate(snapshot, id: savedTemplateID) {
             savedToMyWorkouts = true
@@ -13079,7 +13078,7 @@ struct WorkoutTemplateBuilderView: View {
                     Spacer()
                     Picker(tr("Route", "Rute"), selection: $selectedRouteID) {
                         Text(tr("No route", "Ingen rute")).tag(nil as UUID?)
-                        ForEach(session.savedRoutes) { route in
+                        ForEach(session.routeChoices(including: selectedRouteID)) { route in
                             Text(route.title).tag(route.id as UUID?)
                         }
                     }
@@ -13091,7 +13090,10 @@ struct WorkoutTemplateBuilderView: View {
                     .foregroundStyle(.secondary)
 
                 NavigationLink {
-                    RunRouteBuilderView(onSavedRoute: { selectedRouteID = $0.id }, selectsRouteForWorkout: true)
+                    RunRouteBuilderView(onSavedRoute: { route in
+                        session.holdWorkoutRoute(route)
+                        selectedRouteID = route.id
+                    }, selectsRouteForWorkout: true, savingRouteIsOptional: true)
                 } label: {
                     Label(tr("Create a new route", "Opprett ny rute"),
                           systemImage: "map.fill")

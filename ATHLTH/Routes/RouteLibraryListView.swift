@@ -738,14 +738,7 @@ struct RouteLibraryListView: View {
 
     private func selectPublicRoute(_ route: TrainingRoute) {
         guard let onSelect else { return }
-        if let local = session.savedRoutes.first(where: { $0.id == route.id || $0.sharedSourceRouteID == route.id }) {
-            onSelect(local)
-        } else {
-            session.saveSharedRoute(route, sourceOwnerID: route.ownerID, sourceRouteID: route.id)
-            if let local = session.savedRoutes.first(where: { $0.sharedSourceRouteID == route.id }) {
-                onSelect(local)
-            }
-        }
+        onSelect(session.routeForWorkout(from: route, held: savingRouteIsOptional))
     }
 
     private func detailSelection(for entry: RouteLibraryEntry) -> ((TrainingRoute) -> Void)? {

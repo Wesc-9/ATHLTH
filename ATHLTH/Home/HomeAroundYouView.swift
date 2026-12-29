@@ -2215,11 +2215,9 @@ struct AroundYouExploreView: View {
         }) {
             local = saved
         } else {
-            // Preserve direction on the scheduled workout without modifying the original.
-            session.saveSharedRoute(route)
-            guard let copy = session.savedRoutes.first,
-                  copy.sharedSourceRouteID == (route.sharedSourceRouteID ?? route.id) else { return }
-            local = copy
+            // Preserve direction on the scheduled workout without modifying the
+            // original. Planning a route does not save it in My routes.
+            local = session.keepRouteForWorkout(route.privateCopy(for: session.profile.userID))
         }
         let workout = PlannedSession(id: UUID(), title: route.title, kind: scheduleWalking ? .walking : .running,
             scheduledStart: routeScheduleDate, durationMinutes: nil, targetDistanceKilometers: route.distanceKilometers,
@@ -2948,7 +2946,7 @@ struct AroundYouExploreView: View {
     private func savedRouteCopy(
         for route: TrainingRoute
     ) -> TrainingRoute? {
-        session.savedRoutes.first {
+        session.libraryRoutes.first {
             $0.id == route.id ||
             $0.sharedSourceRouteID == route.id
         }
@@ -2962,8 +2960,9 @@ struct AroundYouExploreView: View {
         }
 
         return session.savedRoutes.contains {
-            $0.id == route.id ||
-            $0.sharedSourceRouteID == route.id
+            !$0.followsWorkoutOnly &&
+            ($0.id == route.id ||
+            $0.sharedSourceRouteID == route.id)
         }
     }
 
@@ -3046,7 +3045,7 @@ struct AroundYouExploreView: View {
                 friends: configuration.friends,
                 creatorName: session.profile.displayName,
                 creatorUsername: session.profile.username,
-                invitePayload: configuration.trainTogetherInvitePayload(savedRoutes: session.savedRoutes),
+                invitePayload: configuration.trainTogetherInvitePayload(savedRoutes: session.workoutRoutes),
                 creatorCaptureDevice: configuration.captureDevice
             ) else {
                 return social.errorMessage ?? ATHLTHLocalization.choose(
@@ -3570,7 +3569,7 @@ struct AroundYouExploreView: View {
 
     private var mapSearchRoutes: [TrainingRoute] {
         var seen = Set<UUID>()
-        return ((selectedRoute.map { [$0] } ?? []) + session.savedRoutes + nearbyRoutes.map(\.trainingRoute))
+        return ((selectedRoute.map { [$0] } ?? []) + session.libraryRoutes + nearbyRoutes.map(\.trainingRoute))
             .filter { seen.insert($0.id).inserted }
     }
 
@@ -3628,9 +3627,10 @@ struct AroundYouExploreView: View {
             [UUID: AroundYouRouteItem] = [:]
         // Set lookups avoid scanning every saved route for every public or
         // community route as accounts grow into hundreds of saved tracks.
-        let savedIDs = Set(session.savedRoutes.map(\.id))
+        let library = session.libraryRoutes
+        let savedIDs = Set(library.map(\.id))
         let savedSourceIDs = Set(
-            session.savedRoutes.compactMap(\.sharedSourceRouteID)
+            library.compactMap(\.sharedSourceRouteID)
         )
 
         // Only results from the searched viewport are on this map.
@@ -3645,7 +3645,7 @@ struct AroundYouExploreView: View {
             )
         }
 
-        for route in session.savedRoutes {
+        for route in library {
             routesByID[route.id] = routePresentationCache.item(
                 for: route,
                 isMine: route.ownerID == session.profile.userID &&

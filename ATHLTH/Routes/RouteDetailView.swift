@@ -194,7 +194,7 @@ struct RouteDetailView: View {
             return currentRoute
         }
 
-        return session.savedRoutes.first {
+        return session.libraryRoutes.first {
             $0.sharedSourceRouteID == currentRoute.id
         }
     }
@@ -461,6 +461,9 @@ struct RouteDetailView: View {
             // Keep each lazy section type-erased independently to limit SwiftUI metadata depth on iPad.
             LazyVStack(spacing: 16) {
                 AnyView(routeOverview)
+                if currentRoute.followsWorkoutOnly && onSelect == nil {
+                    AnyView(ATHLTHSaveTrainedRouteCard(route: currentRoute))
+                }
                 if isOwner && !isPublicTrail && currentRoute.visibility != .privateOnly && currentRoute.sharedSourceRouteID == nil {
                     AnyView(routePublicationCard)
                 }
@@ -470,7 +473,7 @@ struct RouteDetailView: View {
                 AnyView(routeInformation)
                 AnyView(personalResults.onAppear { resultsRequested = true })
                 AnyView(leaderboardCard.onAppear { resultsRequested = true })
-                if onSelect == nil && isOwner {
+                if onSelect == nil && isOwner && !currentRoute.followsWorkoutOnly {
                     AnyView(routeSettings)
                 }
             }
@@ -1378,7 +1381,7 @@ struct RouteDetailView: View {
                 )
                 .font(.headline)
                 Spacer(minLength: 4)
-                if isOwner && !isPublicTrail &&
+                if isOwner && !isPublicTrail && !currentRoute.followsWorkoutOnly &&
                    currentRoute.sharedSourceRouteID == nil {
                     Button {
                         beginMetadataEdit()
@@ -2316,7 +2319,9 @@ struct RouteDetailView: View {
         } else {
             let id = isOwner ? currentRoute.id : (currentRoute.sharedSourceRouteID ?? currentRoute.id)
             favorites.toggle(.route, itemID: id.uuidString, title: currentRoute.title, icon: "map")
-            if !isOwner && savedCopy == nil {
+            if isOwner {
+                session.saveWorkoutRoute(currentRoute.id)
+            } else if savedCopy == nil {
                 Task { await saveRouteCopy() }
             }
         }

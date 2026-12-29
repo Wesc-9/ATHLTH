@@ -61,8 +61,8 @@ struct ATHLTHSoloGhostRoutePicker: View {
             }
         }
         // Measuring every route is only needed when the library changes.
-        .onChange(of: session.savedRoutes.map { [$0.id.uuidString, $0.title] }, initial: true) { _, _ in
-            usable = session.savedRoutes
+        .onChange(of: session.libraryRoutes.map { [$0.id.uuidString, $0.title] }, initial: true) { _, _ in
+            usable = session.libraryRoutes
                 .filter { GhostTargetRouteEligibility.isUsable($0) }
                 .sorted { $0.createdAt > $1.createdAt }
         }
@@ -183,8 +183,8 @@ struct ATHLTHSoloGhostSavedRoutesView: View {
             : ATHLTHLocalization.choose(english: "Saved routes", norwegian: "Lagrede ruter"))
         .navigationBarTitleDisplayMode(.inline)
         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-        .onChange(of: session.savedRoutes.map { [$0.id.uuidString, $0.title] }, initial: true) { _, _ in
-            usable = session.savedRoutes
+        .onChange(of: session.libraryRoutes.map { [$0.id.uuidString, $0.title] }, initial: true) { _, _ in
+            usable = session.libraryRoutes
                 .filter { GhostTargetRouteEligibility.isUsable($0) && (!ownOnly || $0.ownerID == session.profile.userID) }
                 .sorted { $0.createdAt > $1.createdAt }
         }

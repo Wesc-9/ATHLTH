@@ -291,6 +291,7 @@ struct WorkoutHistoryDetailView: View {
     @State private var activity: SocialActivityRecord?
     @State private var healthDetail = WorkoutDetail()
     @State private var summaryRoute: [CLLocationCoordinate2D] = []
+    @State private var routeToKeep: TrainingRoute?
     @State private var shareRoute: ATHLTHShareRoute?
     @State private var healthDetailLoaded = false
     @State private var replayContext: WorkoutAIInsightContext?
@@ -353,6 +354,7 @@ struct WorkoutHistoryDetailView: View {
                         )
                     }
                 }
+                if let routeToKeep { ATHLTHSaveTrainedRouteCard(route: routeToKeep) }
 
                 DisclosureGroup(isExpanded: $replayRequested) {
                     if replayLoaded {
@@ -496,6 +498,9 @@ struct WorkoutHistoryDetailView: View {
             healthDetail = detail
             summaryRoute = workout.isIndoor == true ? [] : WorkoutRouteSharing.preview(detail.route, hideStartAndEnd: false).map(\.coordinate)
             shareRoute = workout.isIndoor == true ? nil : ATHLTHShareRoute(detail.route)
+            routeToKeep = workout.isIndoor == true ? nil : ATHLTHTrainedRoute.recorded(
+                detail.route, workoutID: workout.id, activity: workout.activity, startedAt: workout.startDate,
+                distanceMeters: workout.distanceMeters, duration: workout.duration, owner: session.profile.userID)
             healthDetailLoaded = true
             if workout.activity == .strength, let log = strengthWorkoutStore.workoutHistory.first(where: { $0.isFinished && ($0.id == workout.id || $0.healthMetrics.healthKitWorkoutUUID == workout.id) }) {
                 expandedStrengthLog = log
@@ -1325,6 +1330,7 @@ struct PostWorkoutReviewView: View {
     }
 
     @State private var trainedRoute: TrainingRoute?
+    @State private var completedRoute: TrainingRoute?
     @State private var visibility: ProfileVisibility = .privateOnly
     @State private var showsWeight = true
     @State private var descriptionText = ""
@@ -1373,7 +1379,10 @@ struct PostWorkoutReviewView: View {
                     if let trainedRoute {
                         ATHLTHKeepTrainedRouteCard(route: trainedRoute, owner: session.profile.userID) {
                             self.trainedRoute = nil
+                            completedRoute = nil
                         }
+                    } else if let completedRoute {
+                        ATHLTHSaveTrainedRouteCard(route: completedRoute)
                     }
                     if workout.isSports {
                         ATHLTHUnifiedCard {
@@ -4704,12 +4713,29 @@ struct PostWorkoutReviewView: View {
         }
     }
 
+    /// The planned route when it only followed this workout, otherwise the
+    /// recorded trail. A workout on a saved route has nothing new to save.
+    private func updateCompletedRoute() {
+        completedRoute = nil
+        guard session.signedIn, workout.isIndoor != true else { return }
+        let planned = phoneWorkout.recordingAccountID == session.profile.userID
+            ? phoneWorkout.history.first { $0.id == workout.id || $0.healthID == workout.id }?.plannedRouteID : nil
+        if let planned, let route = session.savedRoutes.first(where: { $0.id == planned }) {
+            completedRoute = session.isRouteSaved(route.id) ? nil : route
+            return
+        }
+        completedRoute = ATHLTHTrainedRoute.recorded(
+            completionRoute, workoutID: workout.id, activity: workout.activity, startedAt: workout.startDate,
+            distanceMeters: workout.distanceMeters, duration: workout.duration,
+            owner: session.profile.userID)
+    }
+
     private func loadTrainedRoute() {
         guard session.signedIn, !workout.isSports,
               workout.activity == .running || workout.activity == .walking else { return }
         trainedRoute = ATHLTHUnsavedTrainedRoute.route(
             workoutStartedAt: workout.startDate,
-            savedRouteIDs: Set(session.savedRoutes.map(\.id)),
+            savedRouteIDs: session.libraryRouteIDs,
             owner: session.profile.userID)
     }
 
@@ -4787,6 +4813,7 @@ struct PostWorkoutReviewView: View {
             .filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 65 }
             .sorted { $0.timestamp < $1.timestamp }
         completionShareRoute = ATHLTHShareRoute(completionRoute)
+        updateCompletedRoute()
 
         completionWaitingSeconds = workout.isIndoor == true
             ? nil

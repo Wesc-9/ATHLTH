@@ -2188,7 +2188,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     private var lobbyPreviewRoutes: [TrainingRoute] {
-        var routes = session.savedRoutes
+        var routes = session.workoutRoutes
         if let shared = matchingSession?.invitePayload?.route,
            !routes.contains(where: { $0.id == shared.id }) {
             routes.append(shared)
