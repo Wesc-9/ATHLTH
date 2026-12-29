@@ -37,7 +37,7 @@ extension PlannedSession {
         result.trainTogetherMode = trainTogetherMode
         result.invitedPartnerID = invitedPartnerID
         result.allowInviteeExercises = allowInviteeExercises
-        result.trainTogetherExerciseRule = trainTogetherExerciseRule
+        result.sharedRules = sharedRules
         result.sharedSourceOwnerID = sharedSourceOwnerID
         result.sharedSourceSessionID = sharedSourceSessionID
         // Completion adjustments are not imported from an unrelated favorite.

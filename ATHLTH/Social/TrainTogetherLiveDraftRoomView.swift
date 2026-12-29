@@ -1065,9 +1065,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     .frame(minHeight: 44)
                             }.tint(accent)
                             revisionNotice(draft)
-                            if TrainTogetherExerciseRule.applies(to: workout) {
-                                exerciseRuleCard(workout, draft: draft)
-                            }
+                            rulesCard(workout, draft: draft)
                             approvalCard(draft)
                         }
                     } else if selectedTab == .settings {
@@ -1707,18 +1705,16 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .accessibilityIdentifier("athlth-shared-room-coach")
                 }
             }
-            if TrainTogetherExerciseRule.applies(to: workout) {
-                exerciseRuleCard(workout, draft: draft)
-            }
+            rulesCard(workout, draft: draft)
         }.id("shared-lobby-workout")
     }
 
-    private func exerciseRuleCard(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
-        TrainTogetherExerciseRuleCard(waits: workout.waitsForTrainingPartners,
+    private func rulesCard(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        TrainTogetherRulesCard(rules: workout.sharedRules,
             canChange: canEdit && !hasEnteredWorkoutExecution,
-            disabled: live.isWorking || otherIsEditing) { waits in
+            disabled: live.isWorking || otherIsEditing) { rules in
             var revised = workout
-            revised.trainTogetherExerciseRule = waits ? TrainTogetherExerciseRule.oneAtATime : nil
+            revised.sharedRules = rules
             let snapshot = revised
             Task { await live.save(snapshot, basedOn: draft.revision) }
         }
@@ -2597,7 +2593,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 copy.trainTogetherMode = workout.trainTogetherMode
                 copy.invitedPartnerID = draft.partnerID
                 copy.allowInviteeExercises = workout.allowInviteeExercises
-                copy.trainTogetherExerciseRule = workout.trainTogetherExerciseRule
+                copy.sharedRules = workout.sharedRules
                 copy.meetingPoint = workout.meetingPoint
                 return copy
             }

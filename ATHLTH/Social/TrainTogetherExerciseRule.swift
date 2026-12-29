@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 /// One strength exercise, reduced to what the shared exercise order needs.
@@ -6,6 +7,12 @@ struct TrainTogetherExerciseStep: Equatable {
     var groupID: UUID? = nil
     var occurrenceID: UUID? = nil
     var done: Bool
+    var doneSets = 0
+}
+
+enum TrainTogetherSetTurn: Equatable {
+    case mine
+    case partner(String)
 }
 
 struct TrainTogetherPartnerSteps: Equatable {
@@ -15,14 +22,42 @@ struct TrainTogetherPartnerSteps: Equatable {
     let steps: [TrainTogetherExerciseStep]
 }
 
-/// How athletes move through a shared strength workout. "Free" lets everyone
+/// How athletes move through a shared workout. "Free" lets everyone
 /// choose their own order; "one at a time" opens the next exercise when all of
 /// them have finished the current one.
 enum TrainTogetherExerciseRule {
     static let oneAtATime = "oneAtATime"
 
-    static func applies(to workout: PlannedSession) -> Bool {
-        !workout.exercises.isEmpty || workout.resolvedWorkoutBlocks.contains { $0.kind == .exercise }
+    private static func match(_ own: TrainTogetherExerciseStep,
+                              in partner: TrainTogetherPartnerSteps) -> TrainTogetherExerciseStep? {
+        partner.steps.first { $0.occurrenceID != nil && $0.occurrenceID == own.occurrenceID }
+            ?? partner.steps.first { $0.index == own.index }
+    }
+
+    /// Whose set it is. Only a hint, and only while both are on the same
+    /// exercise: a partner without a connection must never stop a set.
+    static func setTurn(pace: String?, iStart: Bool, mine: TrainTogetherExerciseStep,
+                        partner: TrainTogetherPartnerSteps) -> TrainTogetherSetTurn? {
+        guard !mine.done, let theirs = match(mine, in: partner), !theirs.done,
+              partner.currentIndex == theirs.index else { return nil }
+        switch pace {
+        case "alternate":
+            return mine.doneSets < theirs.doneSets || (mine.doneSets == theirs.doneSets && iStart)
+                ? .mine : .partner(partner.name)
+        case "together":
+            return mine.doneSets > theirs.doneSets ? .partner(partner.name) : nil
+        default:
+            return nil
+        }
+    }
+
+    /// The last part I finished that my partner has not finished yet, for
+    /// workouts that report parts instead of sets.
+    static func partPartnerIsStillDoing(mine: [SocialWorkoutProgressItem],
+                                        partner: [SocialWorkoutProgressItem]) -> String? {
+        guard let last = mine.last(where: \.completed), mine.contains(where: { !$0.completed }),
+              let theirs = partner.first(where: { $0.id == last.id }), !theirs.completed else { return nil }
+        return last.title
     }
 
     /// Exercises done together (a superset or circuit) count as one step.
@@ -52,10 +87,8 @@ enum TrainTogetherExerciseRule {
             guard !partner.steps.isEmpty else { return true }
             return block.contains { index in
                 let own = mine[index]
-                let match = partner.steps.first { $0.occurrenceID != nil && $0.occurrenceID == own.occurrenceID }
-                    ?? partner.steps.first { $0.index == index }
                 // An exercise they do not have never holds anyone back.
-                return match.map { !$0.done } ?? false
+                return match(own, in: partner).map { !$0.done } ?? false
             }
         }
     }
@@ -108,7 +141,8 @@ struct TrainTogetherPartnerStepsMonitor: View {
                         index: exercise.exerciseIndex,
                         groupID: exercise.groupID,
                         occurrenceID: exercise.occurrenceID,
-                        done: !exercise.sets.isEmpty && exercise.sets.allSatisfy { $0.resolved ?? $0.completed }
+                        done: !exercise.sets.isEmpty && exercise.sets.allSatisfy { $0.resolved ?? $0.completed },
+                        doneSets: exercise.sets.filter { $0.resolved ?? $0.completed }.count
                     )
                 }
                 return TrainTogetherPartnerSteps(
@@ -150,42 +184,307 @@ struct TrainTogetherPartnerWaitCard: View {
     }
 }
 
-/// The rule as shown in the shared room, where changing it is an ordinary edit
-/// that both athletes approve again.
-struct TrainTogetherExerciseRuleCard: View {
-    let waits: Bool
-    let canChange: Bool
-    var disabled = false
-    let onChange: (Bool) -> Void
+struct TrainTogetherSetTurnCard: View {
+    let turn: TrainTogetherSetTurn
 
-    private var freeTitle: String { ATHLTHLocalization.choose(english: "Free order", norwegian: "Fritt") }
-    private var togetherTitle: String {
-        ATHLTHLocalization.choose(english: "One at a time", norwegian: "Én øvelse av gangen")
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 4) {
+            switch turn {
+            case .mine:
+                Label(ATHLTHLocalization.choose(english: "Your turn", norwegian: "Din tur"),
+                      systemImage: "figure.strengthtraining.traditional")
+                    .font(.headline).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            case .partner(let name):
+                Label(ATHLTHLocalization.choose(english: "Wait for \(name)", norwegian: "Vent på \(name)"),
+                      systemImage: "hourglass")
+                    .font(.headline).foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                Text(ATHLTHLocalization.choose(english: "You can still log your set.",
+                                               norwegian: "Du kan fortsatt logge settet ditt."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("athlth-train-together-turn")
+    }
+}
+
+/// The competition both athletes approved together with the workout. It is an
+/// ordinary mini competition, made by the organizer's phone when both train.
+enum TrainTogetherAgreedCompetition {
+    /// The same for both phones, so it can never be made twice.
+    static func id(for sessionID: UUID) -> UUID {
+        let digest = Array(SHA256.hash(data: Data("athlth-agreed-competition:\(sessionID.uuidString.lowercased())".utf8)))
+        return UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+                           digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
+    }
+
+    static func title(_ metric: String) -> String {
+        switch metric {
+        case "reps": ATHLTHLocalization.choose(english: "Most repetitions", norwegian: "Flest repetisjoner")
+        case "volume": ATHLTHLocalization.choose(english: "Most volume", norwegian: "Størst volum")
+        case "weight": ATHLTHLocalization.choose(english: "Heaviest lift", norwegian: "Tyngste løft")
+        case "distance": ATHLTHLocalization.choose(english: "Longest distance", norwegian: "Lengst distanse")
+        default: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse")
+        }
+    }
+
+    static func payload(_ metric: String) -> SharedWorkoutActionPayload? {
+        guard ["reps", "volume", "weight", "distance"].contains(metric) else { return nil }
+        return SharedWorkoutActionPayload(title: title(metric), metric: metric,
+            competitionCardioBasis: metric == "distance" ? "distance" : nil,
+            wholeWorkout: metric == "distance" ? nil : true)
+    }
+}
+
+/// The agreed rules behind one line that opens and closes.
+struct TrainTogetherRulesMenu: View {
+    let rules: TrainTogetherRules
+    var canChange = true
+    var disabled = false
+    var expanded: Binding<Bool>? = nil
+    let onChange: (TrainTogetherRules) -> Void
+    @State private var ownExpanded = false
+
+    init(rules: TrainTogetherRules, canChange: Bool = true, disabled: Bool = false,
+         expanded: Binding<Bool>? = nil, onChange: @escaping (TrainTogetherRules) -> Void) {
+        self.rules = rules
+        self.canChange = canChange
+        self.disabled = disabled
+        self.expanded = expanded
+        self.onChange = onChange
+    }
+
+    private var isExpanded: Bool { expanded?.wrappedValue ?? ownExpanded }
+
+    private struct Option: Identifiable {
+        let value: String
+        let title: String
+        var id: String { value }
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var orders: [Option] {
+        [Option(value: "", title: tr("Free", "Fritt")),
+         Option(value: TrainTogetherExerciseRule.oneAtATime, title: tr("One at a time", "Én av gangen"))]
+    }
+    private var paces: [Option] {
+        [Option(value: "", title: tr("Own pace", "Eget tempo")),
+         Option(value: "alternate", title: tr("Take turns", "Annenhver sett")),
+         Option(value: "together", title: tr("Wait after each set", "Vent etter hvert sett"))]
+    }
+    private var additions: [Option] {
+        [Option(value: "", title: tr("Both can suggest", "Begge kan foreslå")),
+         Option(value: "organizer", title: tr("Only the organiser", "Bare arrangøren"))]
+    }
+    private var competitions: [Option] {
+        [Option(value: "", title: tr("None", "Ingen"))] +
+            ["reps", "volume", "weight", "distance"].map {
+                Option(value: $0, title: TrainTogetherAgreedCompetition.title($0))
+            }
+    }
+
+    private var summary: String {
+        var parts = [rules.oneAtATime ? orders[1].title : orders[0].title]
+        if let pace = paces.first(where: { $0.value == rules.setPace }) { parts.append(pace.title) }
+        if rules.newExercises == "organizer" { parts.append(tr("Organiser adds exercises", "Arrangøren legger til øvelser")) }
+        if let metric = rules.competitionMetric { parts.append(TrainTogetherAgreedCompetition.title(metric)) }
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 8) {
-            Text(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelsene")).font(.headline)
-            if canChange {
-                Picker(ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelsene"),
-                       selection: Binding(get: { waits }, set: { onChange($0) })) {
-                    Text(freeTitle).tag(false)
-                    Text(togetherTitle).tag(true)
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if let expanded { expanded.wrappedValue.toggle() } else { ownExpanded.toggle() }
                 }
-                .pickerStyle(.segmented)
-                .disabled(disabled)
-            } else {
-                Text(waits ? togetherTitle : freeTitle).font(.subheadline.weight(.semibold))
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "checklist")
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("Rules", "Regler"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(summary)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            Text(waits
-                ? ATHLTHLocalization.choose(
-                    english: "The next exercise opens when you have both finished.",
-                    norwegian: "Neste øvelse åpnes når begge er ferdige.")
-                : ATHLTHLocalization.choose(
-                    english: "Each of you takes the exercises in any order.",
-                    norwegian: "Hver tar øvelsene i den rekkefølgen man vil."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? tr("Expanded", "Utvidet") : tr("Collapsed", "Skjult"))
+            .accessibilityIdentifier("athlth-train-together-rules")
+
+            if isExpanded {
+                Divider()
+                row(tr("Order", "Rekkefølge"),
+                    rules.oneAtATime
+                        ? tr("The next exercise or interval opens when both are done.", "Neste øvelse eller drag åpnes når begge er ferdige.")
+                        : tr("Each of you follows your own order.", "Hver følger sin egen rekkefølge."),
+                    options: orders, value: rules.oneAtATime ? TrainTogetherExerciseRule.oneAtATime : "") {
+                    $0.oneAtATime = !$1.isEmpty
+                }
+                row(tr("Sets", "Sett"),
+                    rules.setPace == "alternate"
+                        ? tr("The app shows whose turn it is.", "Appen viser hvem sin tur det er.")
+                        : rules.setPace == "together"
+                            ? tr("The app says when to wait for the other.", "Appen sier fra når du bør vente på den andre.")
+                            : tr("Each of you takes your own breaks.", "Hver tar sine egne pauser."),
+                    options: paces, value: rules.setPace ?? "") {
+                    $0.setPace = $1.isEmpty ? nil : $1
+                }
+                row(tr("New exercises during the workout", "Nye øvelser underveis"),
+                    tr("The other accepts before it is added.", "Den andre godtar før øvelsen legges til."),
+                    options: additions, value: rules.newExercises ?? "") {
+                    $0.newExercises = $1.isEmpty ? nil : $1
+                }
+                row(tr("Competition", "Konkurranse"),
+                    rules.competitionMetric == nil
+                        ? tr("You can also start one during the workout.", "Dere kan også starte en underveis.")
+                        : tr("Starts when both train. You each confirm your result.", "Starter når begge trener. Dere bekrefter hvert deres resultat."),
+                    options: competitions, value: rules.competitionMetric ?? "") {
+                    $0.competitionMetric = $1.isEmpty ? nil : $1
+                }
+                Text(tr("Sets, new exercises and competition apply when there are two of you.",
+                        "Sett, nye øvelser og konkurranse gjelder når dere er to."))
+                    .font(.caption2)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
         }
+    }
+
+    @ViewBuilder
+    private func row(_ title: String, _ detail: String, options: [Option], value: String,
+                     set: @escaping (inout TrainTogetherRules, String) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer(minLength: 4)
+                if canChange {
+                    Picker(title, selection: Binding(get: { value }, set: { chosen in
+                        var changed = rules
+                        set(&changed, chosen)
+                        if changed != rules { onChange(changed) }
+                    })) {
+                        ForEach(options) { Text($0.title).tag($0.value) }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .tint(ATHLTHPlanDesign.accentInk)
+                    .disabled(disabled)
+                } else {
+                    Text(options.first { $0.value == value }?.title ?? options[0].title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                }
+            }
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The rules in the shared room, where changing one is an ordinary edit that
+/// both athletes approve again.
+struct TrainTogetherRulesCard: View {
+    let rules: TrainTogetherRules
+    let canChange: Bool
+    var disabled = false
+    let onChange: (TrainTogetherRules) -> Void
+
+    var body: some View {
+        ATHLTHTrainTogetherSurface(spacing: 8) {
+            TrainTogetherRulesMenu(rules: rules, canChange: canChange, disabled: disabled, onChange: onChange)
+        }
+    }
+}
+
+/// Adds something to the workout while both are training. The partner accepts
+/// it in the same way as every other shared request.
+struct TrainTogetherQuickAddRow: View {
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    let context: SharedWorkoutActionContext
+    let allowsExercise: Bool
+    let onChanged: () -> Void
+    @State private var showingExercises = false
+    @State private var picked: ExerciseLibraryEntry?
+    @State private var showingCompetition = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if allowsExercise && strength.activeWorkout != nil {
+                button(tr("New exercise", "Ny øvelse"), icon: "plus") { showingExercises = true }
+                    .disabled(strength.isManuallyPaused)
+                    .accessibilityIdentifier("athlth-train-together-add-exercise")
+            }
+            button(tr("Competition", "Konkurranse"), icon: "trophy") { showingCompetition = true }
+                .accessibilityIdentifier("athlth-train-together-add-competition")
+        }
+        .sheet(isPresented: $showingExercises) {
+            NavigationStack {
+                ExerciseLibraryView(selectionTitle: tr("Suggest exercise", "Foreslå øvelse")) { entry in
+                    picked = entry
+                    showingExercises = false
+                }
+            }
+        }
+        .sheet(item: $picked) { entry in
+            FreestyleExercisePrescriptionView(entry: entry, sharedContext: context, initialShare: true,
+                onSharedAdded: { picked = nil; onChanged() }) { sets, reps, kind, duration, load, weight, resistance, rest, warm, open in
+                strength.appendExercise(entry.exercise, sets: sets, reps: reps, targetKind: kind,
+                    targetDurationSeconds: duration, loadKind: load, targetWeightKilograms: weight,
+                    targetResistanceLevel: resistance, restSeconds: rest, warmUpSets: warm, openEndedTime: open)
+                picked = nil
+            }
+        }
+        .sheet(isPresented: $showingCompetition, onDismiss: onChanged) {
+            NavigationStack {
+                ScrollView {
+                    SharedWorkoutActionPanel(context: context, competitionsOnly: true).padding(16)
+                }
+                .background(ATHLTHTrainTogetherDesign.canvas)
+                .navigationTitle(tr("Competition", "Konkurranse"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("Close", "Lukk")) { showingCompetition = false }
+                    }
+                }
+            }
+            .presentationDetents([.large]).presentationDragIndicator(.visible)
+        }
+    }
+
+    private func button(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -32,4 +32,56 @@ final class ATHLTHTrainTogetherExerciseRuleTests: XCTestCase {
         XCTAssertTrue(TrainTogetherExerciseRule.partnersStillWorking(
             mine: steps([true, true]), currentIndex: 1, partners: [partner([false, false], current: 0)]).isEmpty)
     }
+
+    private func turn(_ pace: String?, starts: Bool, mine: Int, theirs: Int, current: Int = 0) -> TrainTogetherSetTurn? {
+        TrainTogetherExerciseRule.setTurn(
+            pace: pace, iStart: starts,
+            mine: TrainTogetherExerciseStep(index: 0, done: false, doneSets: mine),
+            partner: TrainTogetherPartnerSteps(userID: UUID(), name: "Kari", currentIndex: current,
+                steps: [TrainTogetherExerciseStep(index: 0, done: false, doneSets: theirs)]))
+    }
+
+    func testAlternatingSetsAlwaysGiveExactlyOneAthleteTheTurn() {
+        for (mine, theirs) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+            let organizer = turn("alternate", starts: true, mine: mine, theirs: theirs)
+            let guest = turn("alternate", starts: false, mine: theirs, theirs: mine)
+            XCTAssertNotEqual(organizer == .mine, guest == .mine)
+        }
+        XCTAssertEqual(turn("alternate", starts: true, mine: 0, theirs: 0), .mine)
+        XCTAssertNil(turn("alternate", starts: true, mine: 0, theirs: 0, current: 1))
+    }
+
+    func testWaitingAfterEachSetOnlyHoldsTheOneWhoIsAhead() {
+        XCTAssertEqual(turn("together", starts: true, mine: 2, theirs: 1), .partner("Kari"))
+        XCTAssertNil(turn("together", starts: true, mine: 1, theirs: 1))
+        XCTAssertNil(turn("together", starts: true, mine: 1, theirs: 2))
+        XCTAssertNil(turn(nil, starts: true, mine: 2, theirs: 0))
+    }
+
+    func testPartsOnlyNameTheOneThePartnerHasNotFinished() {
+        func part(_ id: String, _ done: Bool) -> SocialWorkoutProgressItem {
+            SocialWorkoutProgressItem(id: id, title: id, completed: done, current: false)
+        }
+        let mine = [part("Row", true), part("Run", false)]
+        XCTAssertEqual(TrainTogetherExerciseRule.partPartnerIsStillDoing(
+            mine: mine, partner: [part("Row", false), part("Run", false)]), "Row")
+        XCTAssertNil(TrainTogetherExerciseRule.partPartnerIsStillDoing(mine: mine, partner: mine))
+        XCTAssertNil(TrainTogetherExerciseRule.partPartnerIsStillDoing(mine: mine, partner: []))
+    }
+
+    func testRulesSurviveSavingAndSharing() throws {
+        var rules = TrainTogetherRules(oneAtATime: true)
+        rules.setPace = "alternate"
+        rules.competitionMetric = "reps"
+        XCTAssertEqual(try JSONDecoder().decode(TrainTogetherRules.self, from: JSONEncoder().encode(rules)), rules)
+    }
+
+    func testBothPhonesMakeTheSameAgreedCompetition() {
+        let session = UUID()
+        XCTAssertEqual(TrainTogetherAgreedCompetition.id(for: session), TrainTogetherAgreedCompetition.id(for: session))
+        XCTAssertNotEqual(TrainTogetherAgreedCompetition.id(for: session), TrainTogetherAgreedCompetition.id(for: UUID()))
+        XCTAssertEqual(TrainTogetherAgreedCompetition.payload("reps")?.wholeWorkout, true)
+        XCTAssertEqual(TrainTogetherAgreedCompetition.payload("distance")?.competitionCardioBasis, "distance")
+        XCTAssertNil(TrainTogetherAgreedCompetition.payload("unknown"))
+    }
 }

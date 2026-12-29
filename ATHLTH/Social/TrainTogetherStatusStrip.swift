@@ -147,6 +147,8 @@ struct TrainTogetherStatusStrip: View {
     }
     @State private var roomDestination: RoomDestination?
     @State private var incomingCollaboration = 0
+    @State private var incomingRequest: SharedWorkoutAction?
+    @State private var activeCompetition: SharedWorkoutAction?
     @State private var activeClock: SharedWorkoutAction?
     @State private var clockFetchedAt: Date?
     @State private var clockRefreshGeneration = 0
@@ -175,6 +177,25 @@ struct TrainTogetherStatusStrip: View {
     }
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+    private var sharedSession: SocialWorkoutSessionRecord? {
+        social.workoutSessions.first { $0.id == sessionID }
+    }
+    private var rules: TrainTogetherRules {
+        sharedSession?.invitePayload?.workout.sharedRules ?? TrainTogetherRules()
+    }
+    /// For workouts with parts instead of sets, where nothing is held back.
+    private var partnerBehindText: String? {
+        guard rules.oneAtATime, companion.errorMessage == nil, let user = social.currentUserID, let partner,
+              partner.isTraining,
+              let mine = companion.liveStates.first(where: { $0.userID == user && $0.sessionID == sessionID }),
+              let theirs = companion.liveStates.first(where: { $0.userID == partner.userID && $0.sessionID == sessionID }),
+              let part = TrainTogetherExerciseRule.partPartnerIsStillDoing(
+                mine: mine.payload.progressItems ?? [], partner: theirs.payload.progressItems ?? [])
+        else { return nil }
+        let name = partner.displayNameSnapshot.split(separator: " ").first.map(String.init) ?? partner.displayNameSnapshot
+        return tr("\(name) is still doing \(part). Wait before you continue.",
+                  "\(name) holder fortsatt på med \(part). Vent før du går videre.")
     }
     private func sample(_ person: SocialWorkoutParticipantRecord, at now: Date) -> SocialWorkoutLiveStateRecord? {
         guard companion.errorMessage == nil, let started = person.workoutStartedAt,
@@ -321,6 +342,9 @@ struct TrainTogetherStatusStrip: View {
                         roomDestination = .chat
                     }
                 }
+                if participants.count == 2 {
+                    sharedAdditions(sessionID: sessionID, partner: partner)
+                }
                 TrainTogetherQuickReplies(disabled: sendingQuickReply || !chatLookupComplete || sharedRoomWithdrawn) { text in
                     Task { await sendQuickReply(text, sessionID: sessionID) }
                 }
@@ -373,6 +397,8 @@ struct TrainTogetherStatusStrip: View {
                 latestChat = nil
                 quickReplyStatus = nil
                 incomingCollaboration = 0
+                incomingRequest = nil
+                activeCompetition = nil
                 activeClock = nil
                 clockFetchedAt = nil
             }
@@ -538,6 +564,68 @@ struct TrainTogetherStatusStrip: View {
         if latestChat != unread.latest { latestChat = unread.latest }
     }
 
+    /// Requests, the competition and what can be added while two train together.
+    @ViewBuilder
+    private func sharedAdditions(sessionID: UUID, partner: SocialWorkoutParticipantRecord) -> some View {
+        if let incomingRequest {
+            Button { roomDestination = .collaboration } label: {
+                stripRow(tr("\(partner.displayNameSnapshot) suggests: \(incomingRequest.payload.title)",
+                            "\(partner.displayNameSnapshot) foreslår: \(incomingRequest.payload.title)"),
+                         icon: "person.2.badge.plus", trailing: tr("Answer", "Svar"))
+            }.buttonStyle(.plain)
+        }
+        if let activeCompetition {
+            Button { roomDestination = .collaboration } label: {
+                stripRow(tr("Competition: \(activeCompetition.payload.title)",
+                            "Konkurranse: \(activeCompetition.payload.title)"),
+                         icon: "trophy", trailing: tr("Result", "Resultat"))
+            }.buttonStyle(.plain)
+        }
+        if let partnerBehindText {
+            Label(partnerBehindText, systemImage: "hourglass")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+        }
+        if let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
+           participants.first(where: { $0.userID == social.currentUserID })?.isTraining == true {
+            TrainTogetherQuickAddRow(context: context,
+                allowsExercise: rules.newExercises != "organizer" || sharedSession?.creatorID == context.userID) {
+                Task { await refreshIncomingCollaboration(sessionID) }
+            }
+        }
+    }
+
+    private func stripRow(_ title: String, icon: String, trailing: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            Text(title).font(.caption.weight(.medium)).multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            Text(trailing).font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+        }
+        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+    }
+
+    /// Both approved this competition together with the workout, so neither
+    /// has to answer again. The organizer's phone makes it, the other joins.
+    @MainActor private func startAgreedCompetition(_ actions: [SharedWorkoutAction],
+        context: SharedWorkoutActionContext, id: UUID) async {
+        guard let session = sharedSession, let metric = rules.competitionMetric,
+              let payload = TrainTogetherAgreedCompetition.payload(metric),
+              participants.first(where: { $0.userID == context.userID })?.isTraining == true else { return }
+        if let existing = actions.first(where: { $0.id == id }) {
+            guard existing.status == "pending", existing.recipientID == context.userID,
+                  existing.senderID == session.creatorID, existing.kind == "competition",
+                  existing.payload.metric == metric else { return }
+            try? await SharedWorkoutActionAPI.respond(context, action: existing, status: "accepted")
+        } else if session.creatorID == context.userID {
+            _ = try? await SharedWorkoutActionAPI.propose(context, kind: "competition", payload: payload, id: id)
+        }
+    }
+
     @MainActor private func refreshIncomingCollaboration(_ id: UUID) async {
         clockRefreshGeneration += 1
         let generation = clockRefreshGeneration
@@ -546,6 +634,8 @@ struct TrainTogetherStatusStrip: View {
             // two-person timer visible when that collaboration is no longer valid.
             if social.recordingWorkoutSessionID == id {
                 incomingCollaboration = 0
+                incomingRequest = nil
+                activeCompetition = nil
                 activeClock = nil
                 clockFetchedAt = nil
             }
@@ -554,7 +644,17 @@ struct TrainTogetherStatusStrip: View {
         guard let actions = try? await SharedWorkoutActionAPI.load(context),
               !Task.isCancelled, generation == clockRefreshGeneration,
               social.currentUserID == context.userID, social.recordingWorkoutSessionID == id else { return }
-        incomingCollaboration = actions.filter { $0.recipientID == context.userID && $0.status == "pending" }.count
+        let agreedID = TrainTogetherAgreedCompetition.id(for: id)
+        let requests = actions.filter {
+            $0.recipientID == context.userID && $0.status == "pending" && $0.id != agreedID
+        }
+        if incomingCollaboration != requests.count { incomingCollaboration = requests.count }
+        if incomingRequest != requests.first { incomingRequest = requests.first }
+        let competition = actions.first { $0.kind == "competition" && $0.status == "accepted" }
+        if activeCompetition != competition { activeCompetition = competition }
+        await startAgreedCompetition(actions, context: context, id: agreedID)
+        guard !Task.isCancelled, generation == clockRefreshGeneration,
+              social.currentUserID == context.userID, social.recordingWorkoutSessionID == id else { return }
         let previous = activeClock
         let candidate = actions.first { $0.isClock && $0.status == "accepted" }
         let bothRecording = [context.userID, context.partnerID].allSatisfy { user in
@@ -2768,6 +2868,8 @@ struct SharedWorkoutActionPayload: Codable, Equatable {
     var competitionCardioBasis: String? = nil
     var cardioBoundary: SharedWorkoutCardioBoundary? = nil
     var automaticCardioConsent: SharedCardioAutomaticConsent? = nil
+    /// Every working set of the workout counts, not one linked exercise.
+    var wholeWorkout: Bool? = nil
 }
 
 struct SharedWorkoutAction: Codable, Equatable, Identifiable {
@@ -2899,6 +3001,7 @@ struct SharedWorkoutActionPanel: View {
     let context: SharedWorkoutActionContext
     var plannedCardio = false
     var resultsOnly = false
+    var competitionsOnly = false
     @State private var actions: [SharedWorkoutAction] = []
     @StateObject private var companion = SocialWorkoutCompanionStore()
     @State private var working = false
@@ -2982,6 +3085,10 @@ struct SharedWorkoutActionPanel: View {
             $0.sharedOccurrenceID.map { occurrences.contains($0) } == true
         }
     }
+    private var maySuggestExercise: Bool {
+        guard let room = social.workoutSessions.first(where: { $0.id == context.sessionID }) else { return true }
+        return room.creatorID == context.userID || room.invitePayload?.workout.sharedRules.newExercises != "organizer"
+    }
     private var orderAction: SharedWorkoutAction? { actions.first { $0.isOrder && ["pending","accepted"].contains($0.status) } }
     private var commonOrder: [UUID] {
         guard let workout = ownWorkout, workout.captureDevice == .iPhone else { return [] }
@@ -3024,12 +3131,12 @@ struct SharedWorkoutActionPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if context.sessionID != nil && !resultsOnly {
+            if context.sessionID != nil && !resultsOnly && !competitionsOnly {
                 SharedWorkoutDetailConsentCard(sourceID: context.sourceID, userID: context.userID)
                 SharedWorkoutExerciseOverview(states: companion.liveStates.filter { $0.sessionID == context.sessionID },
                                               viewerID: context.userID)
             }
-            if ownWorkout != nil && !resultsOnly {
+            if ownWorkout != nil && !resultsOnly && !competitionsOnly {
                 ATHLTHTrainTogetherSurface {
                     Label(tr("Training mode", "Gjennomføring"), systemImage: "link").font(.headline)
                     if let action = orderAction {
@@ -3101,9 +3208,15 @@ struct SharedWorkoutActionPanel: View {
                 }
                 ATHLTHTrainTogetherSurface {
                     Label(tr("Exercise suggestions", "Øvelsesforslag"), systemImage: "plus.circle").font(.headline)
-                    Button { showingExercisePicker = true } label: {
-                        Label(tr("Suggest an exercise", "Foreslå øvelse"), systemImage: "person.2.badge.plus")
-                    }.buttonStyle(.bordered).disabled(!loaded || working)
+                    if maySuggestExercise {
+                        Button { showingExercisePicker = true } label: {
+                            Label(tr("Suggest an exercise", "Foreslå øvelse"), systemImage: "person.2.badge.plus")
+                        }.buttonStyle(.bordered).disabled(!loaded || working)
+                    } else {
+                        Text(tr("You agreed that only the organiser suggests new exercises. You can still add to your own workout.",
+                                "Dere har avtalt at bare arrangøren foreslår nye øvelser. Du kan fortsatt legge til i din egen økt."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     ForEach(actions.filter { $0.kind == "exercise" && ["pending","accepted"].contains($0.status) }) { action in
                         actionRow(action)
                         if action.status == "accepted" || action.senderID == context.userID {
@@ -3115,7 +3228,7 @@ struct SharedWorkoutActionPanel: View {
                     }
                 }
             }
-            if context.sessionID != nil && !resultsOnly {
+            if context.sessionID != nil && !resultsOnly && !competitionsOnly {
                 ATHLTHTrainTogetherSurface {
                     Label(tr("Shared interval clock", "Felles intervallklokke"), systemImage: "timer").font(.headline)
                     Text(tr("Agree on a countdown for a round, interval or rest. Your recording and its own timers stay independent.",
@@ -3446,6 +3559,12 @@ struct SharedWorkoutActionPanel: View {
     }
 
     private func recordedScore(_ action: SharedWorkoutAction) -> Double? {
+        if action.payload.wholeWorkout == true, let metric = action.payload.metric {
+            let sets = (ownWorkout?.exercises ?? [])
+                .filter { $0.isEmbeddedRunningInterval != true }.flatMap(\.sets)
+            guard !sets.isEmpty, sets.allSatisfy(\.isResolved) else { return nil }
+            return SharedWorkoutRecordedScore.result(metric: metric, sets: sets)
+        }
         guard let occurrence = action.payload.competitionOccurrenceID, let metric = action.payload.metric,
               let exercise = ownWorkout?.exercises.first(where: { $0.sharedOccurrenceID == occurrence }),
               !exercise.sets.isEmpty, exercise.sets.allSatisfy(\.isResolved) else { return nil }
@@ -3471,6 +3590,11 @@ struct SharedWorkoutActionPanel: View {
             if action.kind == "competition", action.payload.competitionOccurrenceID != nil {
                 Text(tr("Scoring: all recorded working sets in the linked exercise, including earlier sets.",
                         "Poengberegning: alle registrerte arbeidssett i den tilknyttede øvelsen, også tidligere sett."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if action.payload.wholeWorkout == true {
+                Text(tr("Counts all working sets in the workout. Confirm your result after your last set.",
+                        "Teller alle arbeidssett i økten. Bekreft resultatet ditt etter siste sett."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let basis = action.payload.competitionCardioBasis {

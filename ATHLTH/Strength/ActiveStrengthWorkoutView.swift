@@ -212,6 +212,8 @@ struct ActiveStrengthWorkoutView: View {
                             releasedPartnerHolds.insert(hold.id)
                             strength.advanceHeldForPartner = false
                         }
+                    } else if let turn = partnerSetTurn(workout) {
+                        TrainTogetherSetTurnCard(turn: turn)
                     }
                     focusedStrengthContent(workout: workout, exercise: exercise)
                 }
@@ -960,18 +962,37 @@ struct ActiveStrengthWorkoutView: View {
         )
     }
 
-    /// "One exercise at a time" for Train Together.
+    private var trainTogetherSession: SocialWorkoutSessionRecord? {
+        guard let id = social.recordingWorkoutSessionID else { return nil }
+        return social.workoutSessions.first { $0.id == id }
+    }
+
+    /// Set while an agreed rule needs to know how far the partner has come.
     private var exerciseRuleSessionID: UUID? {
-        guard let id = social.recordingWorkoutSessionID,
-              social.workoutSessions.first(where: { $0.id == id })?
-                .invitePayload?.workout.waitsForTrainingPartners == true
-        else { return nil }
-        return id
+        guard let session = trainTogetherSession, let rules = session.invitePayload?.workout.sharedRules,
+              rules.oneAtATime || rules.setPace != nil else { return nil }
+        return session.id
+    }
+
+    /// Whose set it is, when the partners agreed to follow each other.
+    private func partnerSetTurn(_ workout: StrengthWorkoutLog) -> TrainTogetherSetTurn? {
+        guard let session = trainTogetherSession,
+              let pace = session.invitePayload?.workout.sharedRules.setPace,
+              let partners = partnerSteps, partners.count == 1, workout.captureDevice == .iPhone,
+              workout.exercises.indices.contains(strength.currentExerciseIndex) else { return nil }
+        let exercise = workout.exercises[strength.currentExerciseIndex]
+        let step = TrainTogetherExerciseStep(
+            index: strength.currentExerciseIndex, occurrenceID: exercise.sharedOccurrenceID,
+            done: exercise.isCompleted || exercise.sets.allSatisfy(\.isResolved),
+            doneSets: exercise.sets.filter(\.isResolved).count)
+        return TrainTogetherExerciseRule.setTurn(
+            pace: pace, iStart: session.creatorID == social.currentUserID, mine: step, partner: partners[0])
     }
 
     /// Who I am waiting for before the next exercise, if anyone.
     private func partnerHold(_ workout: StrengthWorkoutLog) -> (id: UUID, names: [String])? {
-        guard exerciseRuleSessionID != nil, let partners = partnerSteps,
+        guard trainTogetherSession?.invitePayload?.workout.waitsForTrainingPartners == true,
+              let partners = partnerSteps,
               workout.captureDevice == .iPhone,
               workout.exercises.indices.contains(strength.currentExerciseIndex) else { return nil }
         let current = strength.currentExerciseIndex

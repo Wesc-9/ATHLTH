@@ -92,7 +92,7 @@ enum ATHLTHShareDraftFactory {
         copy.trainTogetherMode = nil
         copy.reminderMinutesBefore = nil
         copy.allowInviteeExercises = nil
-        copy.trainTogetherExerciseRule = nil
+        copy.sharedRules = TrainTogetherRules()
         copy.gearIDs = nil
         copy.spotifyPlaylist = nil
         copy.spotifyAutoplayOnStart = nil

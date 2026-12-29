@@ -3470,11 +3470,9 @@ struct SessionEditorView: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
-    @EnvironmentObject private var runningLibrary: RunningWorkoutLibraryStore
     @EnvironmentObject private var gear: ProfileGearStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var health: HealthKitManager
-    @EnvironmentObject private var spotify: SpotifyPlaybackStore
 
     let dayID: UUID?
     let planID: UUID?
@@ -3541,9 +3539,8 @@ struct SessionEditorView: View {
     @State private var selectedPartnerID: UUID?
     @State private var partnerPlanningExpanded = false
     @State private var showingAllTrainingPartners = false
-    @State private var showsPartnerLine = false
     @State private var allowInviteeExercises = false
-    @State private var trainTogetherOneAtATime = false
+    @State private var trainTogetherRules = TrainTogetherRules()
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
     @State private var directSetupIndoor = false
@@ -3755,7 +3752,7 @@ struct SessionEditorView: View {
         _meetingPoint = State(initialValue: workout.meetingPoint)
         _physicalMeetup = State(initialValue: workout.trainTogetherMode != .sameWorkout)
         _allowInviteeExercises = State(initialValue: workout.allowInviteeExercises == true)
-        _trainTogetherOneAtATime = State(initialValue: workout.waitsForTrainingPartners)
+        _trainTogetherRules = State(initialValue: workout.sharedRules)
         _reminderMinutesBefore = State(initialValue: workout.reminderMinutesBefore ?? 0)
         _plannedExercises = State(initialValue: workout.exercises)
         _selectedRunningWorkouts = State(
@@ -4487,8 +4484,7 @@ struct SessionEditorView: View {
         workout.invitedPartnerID = partnerID
         workout.allowInviteeExercises = inviteCollaborative
         if inlinePlan == nil || directPartnerID != nil {
-            workout.trainTogetherExerciseRule = trainTogetherOneAtATime
-                ? TrainTogetherExerciseRule.oneAtATime : nil
+            workout.sharedRules = trainTogetherRules
         }
         workout.trainTogetherAllowsSolo = nil
         workout.trainTogetherIndoor = directPartnerID != nil
@@ -4633,8 +4629,7 @@ struct SessionEditorView: View {
         // Planned group creation defaults to collaboration; direct entry
         // respects the organizer's existing locked/collaborative choice.
         workout.allowInviteeExercises = directPartnerID == nil || allowInviteeExercises
-        workout.trainTogetherExerciseRule = trainTogetherOneAtATime
-            ? TrainTogetherExerciseRule.oneAtATime : nil
+        workout.sharedRules = trainTogetherRules
         workout.trainTogetherIndoor = directPartnerID != nil
             ? ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(for: draft.resolvedWorkoutBlocks, defaultIndoor: draft.trainTogetherIndoor ?? directSetupIndoor)
             : draft.trainTogetherIndoor
@@ -5069,18 +5064,14 @@ struct SessionEditorView: View {
     /// without exposing or recreating the legacy "Planlegg ekstra økt" form.
     private var directTrainTogetherSetup: some View {
         DirectTrainTogetherSetupContent(
-            directSetupName: $directSetupName,
-            scheduledTime: $scheduledTime,
-            allowInviteeExercises: $allowInviteeExercises,
-            oneAtATime: $trainTogetherOneAtATime,
-            physicalMeetup: $physicalMeetup,
-            directSetupIndoor: $directSetupIndoor,
-            meetingPoint: $meetingPoint,
-            reminderMinutesBefore: $reminderMinutesBefore,
+            incoming: directSetup,
+            partner: directPartner,
+            onSelectPartner: { selectedPartnerID = $0 },
+            onEdit: applyDirectSetup,
             onChooseMeetingPoint: { showingMeetingPointPicker = true },
             onClose: { UserDefaults.standard.removeObject(forKey: directSetupStorageKey) },
-            participants: lockedTrainingPartnerCard,
-            onContinue: {
+            onContinue: { setup in
+                applyDirectSetup(setup)
                 title = directSetupName.trimmingCharacters(in: .whitespacesAndNewlines)
                 runEnvironment = directSetupIndoor ? .indoor : .outdoor
                 scheduledTimeEnabled = true
@@ -5102,298 +5093,29 @@ struct SessionEditorView: View {
                 persistDirectSetup()
             }
         )
+        // This editor follows several stores that change all the time. The
+        // card is only drawn again when one of its own values has changed.
+        .equatable()
     }
 
-    // Keep this small setup's bindings and layout outside the full editor's
-    // body so field changes do not need to rebuild its sheet hierarchy.
-    private struct DirectTrainTogetherSetupContent<Participants: View>: View {
-        @Environment(\.dismiss) private var dismiss
-        @Binding var directSetupName: String
-        @Binding var scheduledTime: Date
-        @Binding var allowInviteeExercises: Bool
-        @Binding var oneAtATime: Bool
-        @Binding var physicalMeetup: Bool
-        @Binding var directSetupIndoor: Bool
-        @Binding var meetingPoint: PlannedWorkoutMeetingPoint?
-        @Binding var reminderMinutesBefore: Int
-        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-        let onChooseMeetingPoint: () -> Void
-        let onClose: () -> Void
-        let participants: Participants
-        let onContinue: () -> Void
+    private var directSetup: DirectTrainTogetherSetup {
+        DirectTrainTogetherSetup(
+            name: directSetupName, scheduledTime: scheduledTime,
+            collaborative: allowInviteeExercises, rules: trainTogetherRules,
+            physical: physicalMeetup, indoor: directSetupIndoor,
+            meetingPoint: meetingPoint, reminderMinutesBefore: reminderMinutesBefore)
+    }
 
-        var body: some View {
-            GeometryReader { geometry in
-                if ATHLTHDeviceRole.isIPad && geometry.size.width >= 820 &&
-                    !dynamicTypeSize.isAccessibilitySize {
-                    wideSetup
-                } else {
-                    compactSetup
-                }
-            }
-            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
-            .tint(ATHLTHPlanDesign.accentInk)
-            .navigationTitle("Tren sammen")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Lukk") {
-                        onClose()
-                        dismiss()
-                    }
-                }
-            }
-        }
-
-        @ViewBuilder
-        private var setupCards: some View {
-            Text("Avtal hvordan dere vil trene før dere setter sammen økten.")
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            ATHLTHSessionDetailsCard(name: $directSetupName, scheduledTime: $scheduledTime)
-            participants
-            ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "How it is built", norwegian: "Oppsett av økten")) {
-                HStack(spacing: 8) {
-                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Send a finished workout", norwegian: "Send ferdig økt"),
-                                    subtitle: ATHLTHLocalization.choose(english: "You set it up. Your friend approves.", norwegian: "Du setter opp. Vennen godkjenner."),
-                                    icon: "doc.text", selected: !allowInviteeExercises) {
-                        allowInviteeExercises = false
-                    }
-                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Build one together", norwegian: "Lag en sammen"),
-                                    subtitle: ATHLTHLocalization.choose(english: "You can both add and change exercises.", norwegian: "Begge kan legge til og endre øvelser."),
-                                    icon: "person.2", selected: allowInviteeExercises) {
-                        allowInviteeExercises = true
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "Strength exercises", norwegian: "Styrkeøvelser")) {
-                HStack(spacing: 8) {
-                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Free order", norwegian: "Fritt"),
-                                    subtitle: ATHLTHLocalization.choose(english: "Each takes them in any order.", norwegian: "Hver tar dem i egen rekkefølge."),
-                                    icon: "shuffle", selected: !oneAtATime) {
-                        oneAtATime = false
-                    }
-                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "One at a time", norwegian: "Én av gangen"),
-                                    subtitle: ATHLTHLocalization.choose(english: "Next when both are done.", norwegian: "Neste når begge er ferdige."),
-                                    icon: "hourglass", selected: oneAtATime) {
-                        oneAtATime = true
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-
-        @ViewBuilder
-        private var executionCards: some View {
-            ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "How you train", norwegian: "Gjennomføring")) {
-                HStack(spacing: 8) {
-                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "In person", norwegian: "Fysisk sammen"),
-                                    subtitle: ATHLTHLocalization.choose(english: "You meet at the same place.", norwegian: "Dere møtes på samme sted."),
-                                    icon: "person.2.fill", selected: physicalMeetup) {
-                        physicalMeetup = true
-                    }
-                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Separately", norwegian: "Hver for dere"),
-                                    subtitle: ATHLTHLocalization.choose(english: "Same workout, different places.", norwegian: "Samme økt, hvert deres sted."),
-                                    icon: "network", selected: !physicalMeetup) {
-                        physicalMeetup = false
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Text(ATHLTHLocalization.choose(english: "Training environment", norwegian: "Treningsmiljø"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .padding(.top, 2)
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { environmentChoices }
-                } else {
-                    HStack(spacing: 8) { environmentChoices }
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if physicalMeetup {
-                    Divider()
-                    meetingPlaceRows
-                }
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "bell")
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .accessibilityHidden(true)
-                Text(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Spacer()
-                Picker(ATHLTHLocalization.choose(english: "Remind me", norwegian: "Påminn meg"), selection: $reminderMinutesBefore) {
-                    Text(ATHLTHLocalization.choose(english: "Off", norwegian: "Av")).tag(0)
-                    Text(ATHLTHLocalization.choose(english: "15 min before", norwegian: "15 min før")).tag(15)
-                    Text(ATHLTHLocalization.choose(english: "30 min before", norwegian: "30 min før")).tag(30)
-                    Text(ATHLTHLocalization.choose(english: "1 hour before", norwegian: "1 time før")).tag(60)
-                    Text(ATHLTHLocalization.choose(english: "2 hours before", norwegian: "2 timer før")).tag(120)
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .tint(ATHLTHPlanDesign.accentInk)
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 56)
-            .background(ATHLTHPlanDesign.surface,
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .shadow(color: .black.opacity(0.07), radius: 16, y: 8)
-        }
-
-        @ViewBuilder
-        private var meetingPlaceRows: some View {
-            HStack(alignment: .center, spacing: 8) {
-                Text(ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Spacer(minLength: 4)
-                if meetingPoint != nil {
-                    Button(ATHLTHLocalization.choose(english: "Remove place", norwegian: "Fjern sted")) {
-                        meetingPoint = nil
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    .frame(minHeight: 44)
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-direct-remove-training-place")
-                }
-            }
-            Button(action: onChooseMeetingPoint) {
-                HStack(spacing: 10) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(meetingPoint?.name ?? ATHLTHLocalization.choose(
-                            english: "Address, gym, sports venue or hotel",
-                            norwegian: "Adresse, treningssenter, idrettsanlegg eller hotell"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        if let meetingPoint, meetingPoint.address != meetingPoint.name {
-                            Text(meetingPoint.address)
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("athlth-direct-training-place")
-            if meetingPoint != nil {
-                TextField("Oppmøtebeskrivelse (valgfritt)", text: meetingInstructions, axis: .vertical)
-                    .font(.subheadline)
-                    .lineLimit(1...3)
-                    .padding(10)
-                    .background(ATHLTHPlanDesign.selectedSurface.opacity(0.55),
-                                in: RoundedRectangle(cornerRadius: 12))
-            }
-        }
-
-        private var wideSetup: some View {
-            HStack(alignment: .top, spacing: 24) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        setupCards
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 18)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .accessibilityIdentifier("athlth-train-together-setup-left")
-
-                VStack(spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            executionCards
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.bottom, 18)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-
-                    continueFooter
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .accessibilityIdentifier("athlth-train-together-setup-right")
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-            .accessibilityIdentifier("athlth-train-together-wide-setup")
-        }
-
-        private var compactSetup: some View {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    setupCards
-                    executionCards
-                }
-                .padding(18)
-                .frame(maxWidth: 650)
-                .frame(maxWidth: .infinity)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                continueFooter
-                    .padding(.horizontal, 18)
-                    .frame(maxWidth: 650)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-
-        private var continueFooter: some View {
-            TimelineView(.everyMinute) { _ in
-                directTrainTogetherContinueButton
-            }
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-            .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
-        }
-
-
-        private var meetingInstructions: Binding<String> {
-            Binding(get: { meetingPoint?.instructions ?? "" }, set: { value in
-                meetingPoint?.instructions = value.isEmpty ? nil : String(value.prefix(200))
-            })
-        }
-
-        @ViewBuilder private var environmentChoices: some View {
-            environmentTile(ATHLTHLocalization.choose(english: "Outdoors", norwegian: "Utendørs"), icon: "sun.max", selected: !directSetupIndoor) {
-                directSetupIndoor = false
-            }
-            environmentTile(ATHLTHLocalization.choose(english: "Indoors", norwegian: "Innendørs"), icon: "building.2", selected: directSetupIndoor) {
-                directSetupIndoor = true
-            }
-        }
-
-        private func environmentTile(_ title: String, icon: String,
-                                     selected: Bool, action: @escaping () -> Void) -> some View {
-            ATHLTHSetupTile(title: title, icon: icon, selected: selected, action: action)
-        }
-
-        private var directTrainTogetherContinueButton: some View {
-            Button {
-                guard scheduledTime > Date() else { return }
-                onContinue()
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Choose the workout", norwegian: "Velg øktinnhold"), systemImage: "arrow.right")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(ATHLTHSetupStyle.midnightFill,
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .opacity(scheduledTime > Date() ? 1 : 0.45)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 4)
-            .disabled(scheduledTime <= Date())
+    private func applyDirectSetup(_ setup: DirectTrainTogetherSetup) {
+        if directSetupName != setup.name { directSetupName = setup.name }
+        if scheduledTime != setup.scheduledTime { scheduledTime = setup.scheduledTime }
+        if allowInviteeExercises != setup.collaborative { allowInviteeExercises = setup.collaborative }
+        if trainTogetherRules != setup.rules { trainTogetherRules = setup.rules }
+        if physicalMeetup != setup.physical { physicalMeetup = setup.physical }
+        if directSetupIndoor != setup.indoor { directSetupIndoor = setup.indoor }
+        if meetingPoint != setup.meetingPoint { meetingPoint = setup.meetingPoint }
+        if reminderMinutesBefore != setup.reminderMinutesBefore {
+            reminderMinutesBefore = setup.reminderMinutesBefore
         }
     }
 
@@ -5839,7 +5561,7 @@ struct SessionEditorView: View {
                                 prepared.trainTogetherMode = source.trainTogetherMode
                                 prepared.invitedPartnerID = source.invitedPartnerID
                                 prepared.allowInviteeExercises = source.allowInviteeExercises
-                                prepared.trainTogetherExerciseRule = source.trainTogetherExerciseRule
+                                prepared.sharedRules = source.sharedRules
                                 prepared.trainTogetherIndoor = updated.trainTogetherIndoor ?? source.trainTogetherIndoor
                                 prepared.trainTogetherAllowsSolo = source.trainTogetherAllowsSolo
                             }
@@ -6649,45 +6371,16 @@ struct SessionEditorView: View {
     /// Exactly the same surface, heading and recipient-row component as
     /// Challenge creation when launched directly from a friend's profile.
     private var lockedTrainingPartnerCard: some View {
-        ATHLTHSetupSection(title: ATHLTHLocalization.choose(
-            english: "Participants", norwegian: "Deltakere"
-        )) {
-            VStack(alignment: .leading, spacing: 14) {
-                ATHLTHMeParticipantRow()
+        DirectTrainTogetherParticipants(partner: directPartner) { selectedPartnerID = $0 }
+    }
 
-                ATHLTHDirectParticipantRow(
-                    recipient: social.trainingPartners.first {
-                        $0.userID == selectedPartnerID
-                    },
-                    fallbackTitle: ATHLTHLocalization.choose(
-                        english: "Selected training partner",
-                        norwegian: "Valgt treningspartner"
-                    ),
-                    subtitle: ATHLTHLocalization.choose(
-                        english: "Direct training invitation · one recipient",
-                        norwegian: "Direkte treningsinvitasjon · én mottaker"
-                    ),
-                    onChange: partnerCanChange
-                        ? { withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine.toggle() } } : nil
-                )
-
-                if showsPartnerLine && partnerCanChange {
-                    ATHLTHCompetitionFriendPicker(
-                        friends: social.trainingPartners,
-                        recentRivals: [],
-                        chosenIDs: selectedPartnerID.map { [$0] } ?? [],
-                        single: true,
-                        limit: 1,
-                        emptyText: ATHLTHLocalization.choose(
-                            english: "Only people who follow you back can be invited to a workout.",
-                            norwegian: "Kun personer dere følger gjensidig kan inviteres til en økt.")
-                    ) { friend in
-                        selectedPartnerID = friend.userID
-                        withAnimation(.easeInOut(duration: 0.2)) { showsPartnerLine = false }
-                    }
-                }
-            }
-        }
+    private var directPartner: DirectTrainTogetherPartner {
+        DirectTrainTogetherPartner(
+            recipient: social.trainingPartners.first { $0.userID == selectedPartnerID },
+            selectedID: selectedPartnerID,
+            friends: social.trainingPartners,
+            canChange: partnerCanChange
+        )
     }
 
     /// Expose the same rules before the invitation is sent, in both Basic
@@ -6743,16 +6436,6 @@ struct SessionEditorView: View {
             .pickerStyle(.segmented)
             .disabled(collaborationInvitationSent)
 
-            Picker(
-                ATHLTHLocalization.choose(english: "Strength exercises", norwegian: "Styrkeøvelser"),
-                selection: $trainTogetherOneAtATime
-            ) {
-                Text(ATHLTHLocalization.choose(english: "Free order", norwegian: "Fri rekkefølge")).tag(false)
-                Text(ATHLTHLocalization.choose(english: "One at a time", norwegian: "Én øvelse av gangen")).tag(true)
-            }
-            .pickerStyle(.segmented)
-            .disabled(collaborationInvitationSent)
-
             Text(allowInviteeExercises
                 ? ATHLTHLocalization.choose(
                     english: "Both can edit the shared workout live; both approve before Ready.",
@@ -6780,6 +6463,9 @@ struct SessionEditorView: View {
             }
             .pickerStyle(.segmented)
             .disabled(collaborationInvitationSent)
+
+            TrainTogetherRulesMenu(rules: trainTogetherRules,
+                                   disabled: collaborationInvitationSent) { trainTogetherRules = $0 }
         }
         .tint(ATHLTHPlanDesign.accent)
     }
@@ -7738,7 +7424,7 @@ struct SessionEditorView: View {
         meetingPoint = workout.meetingPoint
         physicalMeetup = workout.trainTogetherMode != .sameWorkout
         allowInviteeExercises = workout.allowInviteeExercises == true
-        trainTogetherOneAtATime = workout.waitsForTrainingPartners
+        trainTogetherRules = workout.sharedRules
         reminderMinutesBefore = workout.reminderMinutesBefore ?? 0
 
         // Copy the structure from an existing workout, not its calendar
@@ -7862,10 +7548,9 @@ struct SessionEditorView: View {
                 : selectedPartnerID == nil ? nil : allowInviteeExercises
         )
         prepared.spotifyIntervalTrack = selectedSpotifyIntervalTrack
-        prepared.trainTogetherExerciseRule = onPreparedWorkout != nil
-            ? initialSourceWorkout?.trainTogetherExerciseRule
-            : (selectedPartnerID != nil && trainTogetherOneAtATime
-                ? TrainTogetherExerciseRule.oneAtATime : nil)
+        prepared.sharedRules = onPreparedWorkout != nil
+            ? initialSourceWorkout?.sharedRules ?? TrainTogetherRules()
+            : (selectedPartnerID != nil ? trainTogetherRules : TrainTogetherRules())
         if directPartnerID != nil || initialSourceWorkout?.trainTogetherIndoor != nil {
             prepared.trainTogetherIndoor = ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(
                 for: prepared.resolvedWorkoutBlocks, defaultIndoor: initialSourceWorkout?.trainTogetherIndoor ?? directSetupIndoor)
@@ -8217,7 +7902,7 @@ struct SessionEditorView: View {
         // Optional for compatibility with setup-only checkpoints.
         let openScratchID: UUID?
         let openScratchType: ATHLTHPlannedWorkoutType?
-        var oneAtATime: Bool? = nil
+        var rules: TrainTogetherRules? = nil
     }
 
     private var directSetupStorageKey: String { draftStorageKey + ".directSetup" }
@@ -8232,7 +7917,7 @@ struct SessionEditorView: View {
             meeting: physicalMeetup ? meetingPoint : nil, reminder: reminderMinutesBefore,
             openScratchID: keepOpenComposer ? scratchTimelineDraftID : nil,
             openScratchType: keepOpenComposer ? selectedScratchWorkoutType : nil,
-            oneAtATime: trainTogetherOneAtATime)
+            rules: trainTogetherRules)
         if let data = try? JSONEncoder().encode(checkpoint) {
             UserDefaults.standard.set(data, forKey: directSetupStorageKey)
         }
@@ -8249,7 +7934,7 @@ struct SessionEditorView: View {
         scheduledTime = checkpoint.time
         selectedPartnerID = checkpoint.partnerID ?? directPartnerID
         allowInviteeExercises = checkpoint.collaborative
-        trainTogetherOneAtATime = checkpoint.oneAtATime == true
+        trainTogetherRules = checkpoint.rules ?? TrainTogetherRules()
         physicalMeetup = checkpoint.physical
         directSetupIndoor = checkpoint.indoor
         meetingPoint = checkpoint.meeting

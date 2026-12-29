@@ -2285,6 +2285,7 @@ struct IPhoneWorkoutView: View {
                   let userID = social.currentUserID, let workoutID = recorder.active?.id else { return }
             while !Task.isCancelled, social.recordingWorkoutSessionID == sessionID,
                   social.currentUserID == userID, recorder.active?.id == workoutID {
+                followAgreedIntervalRule(workoutID: workoutID, sessionID: sessionID, userID: userID)
                 if scenePhase == .active, let boundary = recorder.active?.sharedCardioBoundary() {
                     await followAgreedCardioBoundary(boundary, workoutID: workoutID,
                         sessionID: sessionID, userID: userID)
@@ -3469,6 +3470,25 @@ struct IPhoneWorkoutView: View {
                 localAutomaticConsentMatches(action, context: context, workoutID: workoutID)),
               !SharedWorkoutClockExit.contains(action.id, context: context) else { return }
         _ = recorder.advanceSharedCardioBoundary(workoutID: workoutID, boundary: boundary, startsAt: start)
+    }
+
+    /// "One at a time" was approved together with the workout, so the shared
+    /// intervals start by themselves. An athlete who has turned them off keeps
+    /// their own plan, and nobody waits for a partner who has finished.
+    @MainActor private func followAgreedIntervalRule(workoutID: UUID, sessionID: UUID, userID: UUID) {
+        guard social.workoutSessions.first(where: { $0.id == sessionID })?
+                .invitePayload?.workout.waitsForTrainingPartners == true,
+              let context = SharedWorkoutActionContext.current(social: social, sessionID: sessionID),
+              let partner = social.workoutParticipants.first(where: {
+                  $0.sessionID == sessionID && $0.userID == context.partnerID }),
+              let workout = recorder.active, workout.id == workoutID else { return }
+        if workout.sharedCardioHoldAtBoundaries == nil {
+            guard partner.isTraining, partner.launchFailedAt == nil, workout.supportsSharedCardioWaiting,
+                  recorder.setSharedCardioWaiting(true, workoutID: workoutID, userID: userID) else { return }
+            _ = recorder.setAutomaticSharedCardio(true, workoutID: workoutID, userID: userID)
+        } else if workout.sharedCardioHoldAtBoundaries == true, partner.workoutFinishedAt != nil {
+            _ = recorder.setSharedCardioWaiting(false, workoutID: workoutID, userID: userID)
+        }
     }
 
     @MainActor private func localAutomaticConsentMatches(_ action: SharedWorkoutAction,

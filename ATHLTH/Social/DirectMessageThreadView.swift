@@ -2752,7 +2752,7 @@ struct DirectMessageThreadView: View {
                 // Invitee-supplied changes cannot alter organizer permissions,
                 // ownership or the identity of the invited athlete.
                 approved.allowInviteeExercises = current.allowInviteeExercises
-                approved.trainTogetherExerciseRule = current.trainTogetherExerciseRule
+                approved.sharedRules = current.sharedRules
                 approved.invitedPartnerID = current.invitedPartnerID
                 approved.trainTogetherMode = current.trainTogetherMode
                 approved.sharedSourceOwnerID = current.sharedSourceOwnerID

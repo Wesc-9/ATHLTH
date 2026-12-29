@@ -1385,7 +1385,7 @@ struct SocialWorkoutInvitePayload: Codable, Hashable {
         copy.runningWorkouts = workout.runningWorkouts
         copy.audioCoachConfiguration = workout.audioCoachConfiguration
         copy.allowInviteeExercises = workout.allowInviteeExercises
-        copy.trainTogetherExerciseRule = workout.trainTogetherExerciseRule
+        copy.sharedRules = workout.sharedRules
         return copy
     }
 

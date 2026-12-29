@@ -1134,6 +1134,19 @@ enum PlannedWorkoutTogetherMode: String, Codable, Hashable {
 }
 
 /// A place chosen explicitly by the athlete, shared only with invited partners.
+/// What two training partners agree on before a shared workout. The choices are
+/// strings, so that a later one never stops an older version from reading it.
+struct TrainTogetherRules: Codable, Hashable {
+    /// The next exercise or interval opens when everyone has finished.
+    var oneAtATime = false
+    /// Nil is each athlete's own pace. "alternate" or "together".
+    var setPace: String? = nil
+    /// Nil lets both suggest new exercises. "organizer" only the organizer.
+    var newExercises: String? = nil
+    /// Nil is no competition. "reps", "volume", "weight" or "distance".
+    var competitionMetric: String? = nil
+}
+
 struct PlannedWorkoutMeetingPoint: Codable, Hashable {
     var name: String
     var address: String
@@ -1293,6 +1306,19 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     /// never stops an older version from reading the workout.
     var trainTogetherExerciseRule: String? = nil
     var waitsForTrainingPartners: Bool { trainTogetherExerciseRule == "oneAtATime" }
+    /// The other agreed rules. Nil keeps the workout as before.
+    var trainTogetherRules: TrainTogetherRules? = nil
+    var sharedRules: TrainTogetherRules {
+        get {
+            var rules = trainTogetherRules ?? TrainTogetherRules()
+            rules.oneAtATime = waitsForTrainingPartners
+            return rules
+        }
+        set {
+            trainTogetherExerciseRule = newValue.oneAtATime ? "oneAtATime" : nil
+            trainTogetherRules = newValue == TrainTogetherRules(oneAtATime: newValue.oneAtATime) ? nil : newValue
+        }
+    }
 
     func detachedTrainTogetherWorkout() -> PlannedSession {
         var copy = self
@@ -1302,7 +1328,7 @@ struct PlannedSession: Identifiable, Codable, Hashable {
         copy.allowInviteeExercises = nil
         copy.trainTogetherAllowsSolo = nil
         copy.trainTogetherIndoor = nil
-        copy.trainTogetherExerciseRule = nil
+        copy.sharedRules = TrainTogetherRules()
         copy.sharedSourceOwnerID = nil
         copy.sharedSourceSessionID = nil
         return copy

@@ -69,7 +69,7 @@ assert len(re.findall(r'paceMode: "none",\s*paceSeconds: nil', direct_editor)) =
     "Both Train Together send paths must explicitly disable invitation pace"
 )
 assert "allowsSolo: directPartnerID == nil" in direct_editor, "Direct invitations require a recipient"
-assert "$0.userID == selectedPartnerID\n                    },\n                    fallbackTitle:" in direct_editor, (
+assert "recipient: social.trainingPartners.first { $0.userID == selectedPartnerID }" in direct_editor, (
     "Direct recipient display must follow the selected friend"
 )
 assert "meetingPoint = chosenPhysical ? chosenMeetingPoint : nil" in direct_editor, (

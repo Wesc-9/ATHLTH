@@ -11,6 +11,14 @@ enum ATHLTHSetupStyle {
         LinearGradient(colors: [midnight, midnightSoft],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+
+    /// The shadow belongs to the plain shape. On the whole card it had to be
+    /// worked out again from every text and icon while scrolling.
+    @MainActor static func cardBackground(radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(ATHLTHPlanDesign.surface)
+            .shadow(color: .black.opacity(0.07), radius: 12, y: 6)
+    }
 }
 
 struct ATHLTHSetupSection<Content: View>: View {
@@ -28,9 +36,7 @@ struct ATHLTHSetupSection<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHPlanDesign.surface,
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .black.opacity(0.07), radius: 16, y: 8)
+        .background { ATHLTHSetupStyle.cardBackground(radius: 24) }
     }
 }
 
@@ -103,9 +109,7 @@ struct ATHLTHSessionDetailsCard: View {
                 schedule(now: context.date)
             }
         }
-        .background(ATHLTHPlanDesign.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .shadow(color: .black.opacity(0.10), radius: 18, y: 10)
+        .background { ATHLTHSetupStyle.cardBackground(radius: 26) }
     }
 
     private var header: some View {
@@ -135,7 +139,8 @@ struct ATHLTHSessionDetailsCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHSetupStyle.midnightFill)
+        .background(ATHLTHSetupStyle.midnightFill,
+                    in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous))
     }
 
     private func schedule(now: Date) -> some View {
