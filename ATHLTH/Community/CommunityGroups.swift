@@ -5476,7 +5476,7 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
             )
         case .events:
             return ATHLTHLocalization.choose(
-                english: "Calendar", norwegian: "Kalender"
+                english: "Training", norwegian: "Trening"
             )
         case .challenges:
             return ATHLTHLocalization.choose(
@@ -6160,7 +6160,6 @@ struct CommunityGroupDetailView: View {
                 }
             }
             ATHLTHClubPlanningCard(group: currentGroup)
-            ATHLTHClubReminderToggle(group: currentGroup).padding(14).athlthPlanCard()
         }
     }
 

@@ -38,80 +38,77 @@ struct ATHLTHClubPlanningCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label(tr("Club statistics", "Klubbstatistikk"), systemImage: "chart.bar.xaxis")
-                .font(.headline)
-            if let summary, owner == session.profile.userID {
-                Text(tr("Last 30 days", "Siste 30 dager")).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 115), spacing: 8)], spacing: 8) {
-                    stat(summary.currentWorkouts.formatted(), tr("Workouts", "Økter"))
-                    stat(summary.activeMembers.formatted(), tr("Active members", "Aktive medlemmer"))
-                    stat(summary.eventAttendees.formatted(), tr("Event sign-ups", "Påmeldinger"))
-                    stat(summary.previousWorkouts.formatted(), tr("Previous 30 days", "Forrige 30 dager"))
-                }
-                Text(tr("Verified challenge contributions", "Verifiserte utfordringsbidrag")).font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                HStack(spacing: 8) {
-                    stat(summary.challengeDistanceKM.formatted(.number.precision(.fractionLength(0...1))) + " km", tr("Distance", "Distanse"))
-                    stat(summary.challengeMinutes.formatted(.number.precision(.fractionLength(0))) + " min", tr("Training time", "Treningstid"))
-                }
-                Divider()
-                Label(tr("Preferred training days", "Foretrukne treningsdager"), systemImage: "calendar.badge.clock").font(.headline)
-                Text(tr("Share only your preferred weekdays with the club. Counts show how many members prefer each day.",
-                        "Del kun foretrukne ukedager med klubben. Tallene viser hvor mange medlemmer som foretrekker dagen."))
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 6)], spacing: 6) {
-                    ForEach(1...7, id: \.self) { day in
-                        let isSelected = selected.contains(day)
-                        let count = summary.dayCounts.indices.contains(day - 1) ? summary.dayCounts[day - 1] : 0
-                        Button {
-                            if isSelected { selected.remove(day) } else { selected.insert(day) }
-                        } label: {
-                            VStack(spacing: 4) {
-                                Text(weekday(day)).font(.caption.weight(.semibold))
-                                Text(count.formatted()).font(.subheadline.monospacedDigit())
-                            }
-                            .foregroundStyle(isSelected ? Color.white : ATHLTHPlanDesign.ink)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(isSelected ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
-                        }.buttonStyle(.plain)
-                            .accessibilityAddTraits(isSelected ? .isSelected : [])
-                            .accessibilityValue(count.formatted() + " " + tr("members", "medlemmer"))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(tr("Preferred training days", "Foretrukne treningsdager"))
+                    .font(.system(.headline, design: .serif))
+                Spacer(minLength: 8)
+                if let summary, owner == session.profile.userID, selected != Set(summary.ownDays) {
+                    Button { Task { await save() } } label: {
+                        Text(tr("Save", "Lagre"))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 32)
+                            .background(group.clubTheme.emerald, in: Capsule())
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(saving)
                 }
-                Button {
-                    Task { await save() }
-                } label: {
-                    Label(tr("Save availability", "Lagre tilgjengelighet"), systemImage: "checkmark")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                }.buttonStyle(.borderedProminent).tint(ATHLTHTheme.primaryAction)
-                    .disabled(saving || selected == Set(summary.ownDays))
+            }
+            if let summary, owner == session.profile.userID {
+                HStack(spacing: 5) {
+                    ForEach(1...7, id: \.self) { day in dayButton(day, summary: summary) }
+                }
+                Text(tr("Choose your days. The numbers show how many members prefer each day.",
+                        "Velg dine dager. Tallene viser hvor mange medlemmer som foretrekker dagen."))
+                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if !failed {
                 ProgressView().frame(maxWidth: .infinity)
             }
             if failed {
-                Text(tr("Club statistics or availability could not be loaded or saved.", "Klubbstatistikk eller tilgjengelighet kunne ikke hentes eller lagres."))
+                Text(tr("The training days could not be loaded or saved.", "Treningsdagene kunne ikke hentes eller lagres."))
                     .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Button(tr("Try again", "Prøv igjen")) { Task { await load() } }.font(.subheadline)
             }
-        }.foregroundStyle(ATHLTHPlanDesign.ink).padding(14).athlthPlanCard()
-            .task(id: session.profile.userID) {
-                summary = nil; selected = []; owner = nil
-                await load()
+        }
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(14)
+        .athlthPlanCard()
+        .task(id: session.profile.userID) {
+            summary = nil; selected = []; owner = nil
+            await load()
+        }
+    }
+
+    private func dayButton(_ day: Int, summary: ATHLTHClubPlanningSummary) -> some View {
+        let isSelected = selected.contains(day)
+        let count = summary.dayCounts.indices.contains(day - 1) ? summary.dayCounts[day - 1] : 0
+        return Button {
+            if isSelected { selected.remove(day) } else { selected.insert(day) }
+        } label: {
+            VStack(spacing: 1) {
+                Text(weekday(day)).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(count.formatted()).font(.caption2.monospacedDigit()).opacity(0.75)
             }
+            .foregroundStyle(isSelected ? Color.white : ATHLTHPlanDesign.ink)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isSelected ? group.clubTheme.emerald : ATHLTHPlanDesign.selectedSurface,
+                        in: RoundedRectangle(cornerRadius: 11))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Calendar.current.weekdaySymbols[day % 7])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(count.formatted() + " " + tr("members", "medlemmer"))
     }
 
     private func weekday(_ day: Int) -> String {
-        Calendar.current.shortWeekdaySymbols[day % 7]
+        Calendar.current.shortWeekdaySymbols[day % 7].replacingOccurrences(of: ".", with: "")
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.title3.weight(.semibold)).monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
-    }
     @MainActor private func load() async {
         let account = session.profile.userID
         failed = false

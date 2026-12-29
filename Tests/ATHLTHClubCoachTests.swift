@@ -49,6 +49,21 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertEqual(["owner", "admin", "contributor", "member"].filter(ATHLTHClubMemberRole.leadsMatches), ["owner", "admin"])
     }
 
+    func testTheRoleGuideFollowsTheRules() {
+        func allowed(_ role: ATHLTHClubGuideRole, _ create: Bool = false) -> Set<ATHLTHClubAbility> {
+            Set(ATHLTHClubAbility.allCases.filter { $0.isAllowed(for: role, membersCreate: create) })
+        }
+        XCTAssertEqual(allowed(.member), [.takePart])
+        XCTAssertEqual(allowed(.member, true), [.takePart, .content])
+        XCTAssertEqual(allowed(.coach), [.takePart, .content, .team])
+        XCTAssertEqual(allowed(.contributor), [.takePart, .content, .posts, .weekly])
+        XCTAssertEqual(allowed(.admin), Set(ATHLTHClubAbility.allCases).subtracting([.ownership]))
+        XCTAssertEqual(allowed(.owner), Set(ATHLTHClubAbility.allCases))
+        XCTAssertEqual(ATHLTHClubGuideRole(role: "member", isCoach: true), .coach)
+        XCTAssertEqual(ATHLTHClubGuideRole(role: "admin", isCoach: true), .admin)
+        XCTAssertEqual(ATHLTHClubGuideRole(role: "unknown", isCoach: false), .member)
+    }
+
     func testAPostFromTheClubNamesTheClub() throws {
         func item(_ headline: String) throws -> CommunityGroupActivityRecord {
             let row = """

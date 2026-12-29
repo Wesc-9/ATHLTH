@@ -57,6 +57,7 @@ struct CommunityGroupMembersView: View {
     @State private var memberPendingRemoval: UUID?
     @State private var roles: [ATHLTHClubCoach] = []
     @State private var editedCoach: Edited?
+    @State private var explainedRole: ATHLTHClubGuideRole?
 
     private var currentGroup: CommunityGroupRecord { groups.group(for: group.id) ?? group }
     private var coaches: Set<UUID> { Set(roles.filter { $0.isActive() }.map(\.user_id)) }
@@ -82,10 +83,10 @@ struct CommunityGroupMembersView: View {
                 if !requests.isEmpty {
                     heading(tr("Wants to join", "Vil bli med"), count: requests.count)
                     ForEach(requests, id: \.userID) { request in requestCard(request) }
-                    heading(tr("Members", "Medlemmer"), count: everyone.count)
+                    membersHeading(tr("Members", "Medlemmer"), count: everyone.count)
                         .padding(.top, 10)
                 } else {
-                    heading(tr("In the club", "I klubben"), count: everyone.count)
+                    membersHeading(tr("In the club", "I klubben"), count: everyone.count)
                 }
                 ForEach(everyone, id: \.userID) { member in memberCard(member) }
             }
@@ -108,6 +109,7 @@ struct CommunityGroupMembersView: View {
             }
         }
         .sheet(isPresented: $showingInvite) { CommunityGroupInviteMemberView(group: currentGroup) }
+        .sheet(item: $explainedRole) { ATHLTHClubRoleGuide(group: currentGroup, role: $0) }
         .sheet(item: $editedCoach) { edited in
             ATHLTHClubCoachEditor(group: currentGroup, userID: edited.userID, existing: edited.coach) { await load() }
         }
@@ -133,6 +135,21 @@ struct CommunityGroupMembersView: View {
 
     private func card(_ userID: UUID) -> SocialProfileCard? {
         groups.profileCard(for: userID) ?? social.profile(for: userID)
+    }
+
+    private func membersHeading(_ title: String, count: Int) -> some View {
+        HStack {
+            heading(title, count: count)
+            Spacer(minLength: 8)
+            Button { explainedRole = .member } label: {
+                Label(tr("What the roles can do", "Hva kan rollene?"), systemImage: "info.circle")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private func heading(_ title: String, count: Int) -> some View {
@@ -196,12 +213,18 @@ struct CommunityGroupMembersView: View {
         // A coach for a period shows when it ends.
         let coach = role(of: member.userID)
         let text = isCoach && coach?.ends_at != nil ? title + " · " + (coach?.period() ?? "") : title
-        return Label(text,
+        return Button { explainedRole = ATHLTHClubGuideRole(role: member.role, isCoach: isCoach) } label: {
+            Label(text,
                      systemImage: ATHLTHClubMemberRole.symbol(member.role, isCoach: isCoach))
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(plain ? ATHLTHPersonCardStyle.ivory.opacity(0.7) : ATHLTHPersonCardStyle.champagne)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(plain ? ATHLTHPersonCardStyle.ivory.opacity(0.7) : ATHLTHPersonCardStyle.champagne)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(tr("Shows what the role can do", "Viser hva rollen kan gjøre"))
     }
 
     /// The coach role that runs now, otherwise the next one.
@@ -256,8 +279,10 @@ struct CommunityGroupMembersView: View {
         Button {
             Task { _ = await groups.setMemberRole(groupID: group.id, userID: member.userID, role: role) }
         } label: {
-            Label(ATHLTHClubMemberRole.title(role),
-                  systemImage: member.role == role ? "checkmark" : ATHLTHClubMemberRole.symbol(role))
+            // The second line tells what the role means, right where it is chosen.
+            Text(ATHLTHClubMemberRole.title(role))
+            Text(ATHLTHClubGuideRole(role: role, isCoach: false).summary)
+            Image(systemName: member.role == role ? "checkmark" : ATHLTHClubMemberRole.symbol(role))
         }
         .disabled(member.role == role)
     }
