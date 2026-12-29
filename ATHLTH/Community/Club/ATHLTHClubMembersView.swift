@@ -1,0 +1,318 @@
+import SwiftUI
+import Supabase
+
+private func tr(_ english: String, _ norwegian: String) -> String {
+    ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+}
+
+/// The names and order of the roles in a club, the same everywhere.
+enum ATHLTHClubMemberRole {
+    static func title(_ role: String, isCoach: Bool = false) -> String {
+        let coach = tr("Coach", "Trener")
+        switch role {
+        case "owner": return isCoach ? tr("Owner", "Eier") + " · " + coach : tr("Owner", "Eier")
+        case "admin": return isCoach ? tr("Admin", "Administrator") + " · " + coach : tr("Admin", "Administrator")
+        case "contributor":
+            return isCoach ? tr("Contributor", "Bidragsyter") + " · " + coach : tr("Contributor", "Bidragsyter")
+        default: return isCoach ? coach : tr("Member", "Medlem")
+        }
+    }
+
+    static func symbol(_ role: String, isCoach: Bool = false) -> String {
+        switch role {
+        case "owner": "crown.fill"
+        case "admin": "shield.fill"
+        case "contributor": "megaphone.fill"
+        default: isCoach ? "clipboard.fill" : "person.fill"
+        }
+    }
+
+    static func rank(_ role: String, isCoach: Bool = false) -> Int {
+        switch role {
+        case "owner": 0
+        case "admin": 1
+        case "contributor": 2
+        default: isCoach ? 3 : 4
+        }
+    }
+}
+
+/// Everyone in the club, with their role and a button to follow them.
+struct CommunityGroupMembersView: View {
+    @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var social: SocialStore
+
+    let group: CommunityGroupRecord
+    var managementMode = false
+
+    private struct Coach: Decodable {
+        let user_id: UUID
+        let starts_at: Date
+        let ends_at: Date?
+    }
+
+    @State private var showingInvite = false
+    @State private var memberPendingRemoval: UUID?
+    @State private var coaches: Set<UUID> = []
+
+    private var currentGroup: CommunityGroupRecord { groups.group(for: group.id) ?? group }
+    private var manages: Bool { managementMode && groups.canManage(currentGroup) }
+
+    private var members: [CommunityGroupMemberRecord] {
+        groups.members(in: group.id)
+            .map { (member: $0, rank: ATHLTHClubMemberRole.rank($0.role, isCoach: coaches.contains($0.userID)),
+                    name: card($0.userID)?.resolvedName ?? "") }
+            .sorted {
+                $0.rank != $1.rank ? $0.rank < $1.rank
+                    : $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+            .map(\.member)
+    }
+
+    var body: some View {
+        let requests = manages ? groups.joinRequests(in: group.id) : []
+        let everyone = members
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if !requests.isEmpty {
+                    heading(tr("Wants to join", "Vil bli med"), count: requests.count)
+                    ForEach(requests, id: \.userID) { request in requestCard(request) }
+                    heading(tr("Members", "Medlemmer"), count: everyone.count)
+                        .padding(.top, 10)
+                } else {
+                    heading(tr("In the club", "I klubben"), count: everyone.count)
+                }
+                ForEach(everyone, id: \.userID) { member in memberCard(member) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 60)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHPremiumCanvas(accent: currentGroup.clubTheme.emerald.opacity(0.14)).ignoresSafeArea())
+        .navigationTitle(tr("Members", "Medlemmer"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            if manages {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingInvite = true } label: { Image(systemName: "person.badge.plus") }
+                        .accessibilityLabel(tr("Invite members", "Inviter medlemmer"))
+                }
+            }
+        }
+        .sheet(isPresented: $showingInvite) { CommunityGroupInviteMemberView(group: currentGroup) }
+        .athlthClosesWhenClubExits(group.id)
+        .confirmationDialog(
+            tr("Remove this person from the club?", "Fjerne medlemmet fra klubben?"),
+            isPresented: Binding(get: { memberPendingRemoval != nil }, set: { if !$0 { memberPendingRemoval = nil } }),
+            titleVisibility: .visible,
+            presenting: memberPendingRemoval
+        ) { userID in
+            Button(tr("Remove member", "Fjern medlem"), role: .destructive) {
+                Task { _ = await groups.removeMember(groupID: group.id, userID: userID) }
+            }
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        await groups.loadHubClubMembers(group.id)
+        let rows: [Coach]? = try? await SupabaseEnvironment.client
+            .from("community_group_captains").select("user_id,starts_at,ends_at")
+            .eq("group_id", value: group.id).execute().value
+        guard let rows, !Task.isCancelled else { return }
+        let now = Date()
+        coaches = Set(rows.filter { row in
+            row.starts_at <= now && (row.ends_at.map { $0 > now } ?? true)
+        }.map(\.user_id))
+    }
+
+    private func card(_ userID: UUID) -> SocialProfileCard? {
+        groups.profileCard(for: userID) ?? social.profile(for: userID)
+    }
+
+    private func heading(_ title: String, count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(title)
+                .font(.system(.title3, design: .serif).weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            Text(count.formatted())
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .padding(.leading, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func memberCard(_ member: CommunityGroupMemberRecord) -> some View {
+        let isMe = member.userID == social.currentUserID
+        if let profile = card(member.userID) {
+            ATHLTHPersonCard(profile: profile) {
+                roleLabel(member)
+            } actions: {
+                HStack(spacing: 2) {
+                    if isMe {
+                        Text(tr("You", "Deg"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPersonCardStyle.ivory.opacity(0.55))
+                    } else if social.relationshipState(with: member.userID) != .blocked {
+                        ATHLTHFollowPill(profile: profile)
+                    }
+                    if canChange(member) { manageMenu(member) }
+                }
+            }
+        } else {
+            // The profile is hidden or still loading. The role is known anyway.
+            HStack(spacing: 14) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(ATHLTHPersonCardStyle.ivory.opacity(0.4))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("Club member", "Klubbmedlem"))
+                        .font(.system(.body, design: .serif))
+                        .foregroundStyle(ATHLTHPersonCardStyle.ivory)
+                    roleLabel(member)
+                }
+                Spacer(minLength: 0)
+                if canChange(member) { manageMenu(member) }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 88)
+            .background(ATHLTHPersonCardStyle.night, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func roleLabel(_ member: CommunityGroupMemberRecord) -> some View {
+        let isCoach = coaches.contains(member.userID)
+        let plain = member.role == "member" && !isCoach
+        return Label(ATHLTHClubMemberRole.title(member.role, isCoach: isCoach),
+                     systemImage: ATHLTHClubMemberRole.symbol(member.role, isCoach: isCoach))
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(plain ? ATHLTHPersonCardStyle.ivory.opacity(0.7) : ATHLTHPersonCardStyle.champagne)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    // MARK: For those who run the club
+
+    /// Only the owner changes an admin.
+    private func canChange(_ member: CommunityGroupMemberRecord) -> Bool {
+        manages && member.role != "owner" && member.userID != social.currentUserID
+            && (member.role != "admin" || groups.isOwner(of: currentGroup))
+    }
+
+    private func manageMenu(_ member: CommunityGroupMemberRecord) -> some View {
+        Menu {
+            Section(tr("Role", "Rolle")) {
+                if groups.isOwner(of: currentGroup) { roleButton(member, "admin") }
+                roleButton(member, "contributor")
+                roleButton(member, "member")
+            }
+            Button(tr("Remove from the club", "Fjern fra klubben"), systemImage: "person.badge.minus",
+                   role: .destructive) { memberPendingRemoval = member.userID }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(ATHLTHPersonCardStyle.ivory.opacity(0.7))
+                .frame(width: 34, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("Change role or remove", "Endre rolle eller fjern"))
+    }
+
+    private func roleButton(_ member: CommunityGroupMemberRecord, _ role: String) -> some View {
+        Button {
+            Task { _ = await groups.setMemberRole(groupID: group.id, userID: member.userID, role: role) }
+        } label: {
+            Label(ATHLTHClubMemberRole.title(role),
+                  systemImage: member.role == role ? "checkmark" : ATHLTHClubMemberRole.symbol(role))
+        }
+        .disabled(member.role == role)
+    }
+
+    @ViewBuilder
+    private func requestCard(_ request: CommunityGroupJoinRequestRecord) -> some View {
+        if let profile = card(request.userID) {
+            ATHLTHPersonCard(profile: profile) {
+                EmptyView()
+            } actions: { answerButtons(request) }
+        } else {
+            HStack {
+                Text(tr("ATHLTH member", "ATHLTH-bruker"))
+                    .font(.system(.body, design: .serif))
+                    .foregroundStyle(ATHLTHPersonCardStyle.ivory)
+                Spacer(minLength: 0)
+                answerButtons(request)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 88)
+            .background(ATHLTHPersonCardStyle.night, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func answerButtons(_ request: CommunityGroupJoinRequestRecord) -> some View {
+        HStack(spacing: 6) {
+            answerButton(request, accept: false)
+            answerButton(request, accept: true)
+        }
+    }
+
+    private func answerButton(_ request: CommunityGroupJoinRequestRecord, accept: Bool) -> some View {
+        Button {
+            Task {
+                _ = await groups.respondToJoinRequest(groupID: group.id, userID: request.userID, accept: accept)
+            }
+        } label: {
+            Image(systemName: accept ? "checkmark" : "xmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(accept ? ATHLTHPersonCardStyle.night : ATHLTHPersonCardStyle.ivory)
+                .frame(width: 36, height: 36)
+                .background(accept ? ATHLTHPersonCardStyle.champagne : ATHLTHPersonCardStyle.ivory.opacity(0.12), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accept ? tr("Approve", "Godkjenn") : tr("Decline", "Avslå"))
+    }
+}
+
+/// The club the way an ordinary member sees it, for those who run it. The bar
+/// stays on every page, so nobody wonders where the admin choices went.
+struct ATHLTHClubMemberPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    let group: CommunityGroupRecord
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationStack {
+                CommunityGroupDetailView(group: group, isMemberPreview: true)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "eye").accessibilityHidden(true)
+                Text(tr("You see the club as a member", "Du ser klubben som medlem"))
+                    .lineLimit(2)
+                Spacer(minLength: 6)
+                Button { dismiss() } label: {
+                    Text(tr("End", "Avslutt"))
+                        .foregroundStyle(group.clubTheme.forest)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 36)
+                        .background(.white, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(group.clubTheme.forest.ignoresSafeArea(edges: .bottom))
+        }
+    }
+}

@@ -13,6 +13,15 @@ struct ATHLTHClubWeeklyItem: Codable, Hashable, Identifiable {
     /// nil counts every kind of workout.
     var activity: String?
     var image: String?
+    /// Every member has the goal alone. nil means that the club shares it.
+    var individual: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, suggestion, title, summary, metric, target, activity, image
+        case individual = "each"
+    }
+
+    var isPerMember: Bool { individual == true }
 
     static let metrics: [CommunityGroupChallengeMetric] =
         [.workouts, .distanceKM, .activeMinutes, .strengthVolume, .strengthReps]
@@ -108,12 +117,12 @@ enum ATHLTHClubWeeklyGoal {
         }
     }
 
-    /// «About 15 km each».
-    static func share(_ target: Double, people: Int, metric: CommunityGroupChallengeMetric) -> String {
-        let portion = target / Double(max(people, 1))
-        let short = portion < 10 ? (portion * 10).rounded() / 10 : portion.rounded()
-        let amount = text(short, metric: metric)
-        return ATHLTHLocalization.choose(english: "about \(amount) each", norwegian: "ca. \(amount) hver")
+    /// «4 workouts each», or «40 workouts together».
+    static func text(_ value: Double, metric: CommunityGroupChallengeMetric, perMember: Bool) -> String {
+        let amount = text(value, metric: metric)
+        return perMember
+            ? ATHLTHLocalization.choose(english: "\(amount) each", norwegian: "\(amount) hver")
+            : ATHLTHLocalization.choose(english: "\(amount) together", norwegian: "\(amount) sammen")
     }
 
     static func text(_ value: Double, metric: CommunityGroupChallengeMetric) -> String {

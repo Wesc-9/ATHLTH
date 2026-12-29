@@ -34,7 +34,6 @@ struct ProfileFollowListView: View {
 
     private static let champagne = Color(red: 0.79, green: 0.70, blue: 0.49)
     private static let champagneInk = Color(red: 0.55, green: 0.44, blue: 0.24)
-    private static let ivory = Color(red: 0.96, green: 0.95, blue: 0.92)
 
     private var profiles: [SocialProfileCard] {
         switch mode {
@@ -209,138 +208,18 @@ struct ProfileFollowListView: View {
         }
     }
 
-    /// The whole card opens the profile; the button on it only follows or unfollows.
     private func memberCard(
         _ profile: SocialProfileCard
     ) -> some View {
-        let following = social.isFollowing(profile.userID)
-        let showsButton = mode == .following || !following
-
-        return NavigationLink {
-            FriendProfileView(
-                userID: profile.userID
-            )
-        } label: {
-            HStack(spacing: 15) {
-                ATHLTHSocialStatusAvatar(
-                    profile: profile,
-                    size: 48
-                )
-                .padding(3)
-                .overlay {
-                    Circle().strokeBorder(Self.champagne, lineWidth: 1)
-                }
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 4
-                ) {
-                    Text(profile.resolvedName)
-                        .font(.system(.body, design: .serif))
-                        .foregroundStyle(Self.ivory)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    HStack(spacing: 7) {
-                        Text(profile.usernameLabel)
-                            .font(.caption)
-                            .foregroundStyle(Self.ivory.opacity(0.55))
-                            .lineLimit(1)
-                        if social.isMutualFollow(profile.userID) {
-                            Image(systemName: "arrow.left.arrow.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Self.champagne)
-                                .accessibilityLabel(ATHLTHLocalization.choose(
-                                    english: "You follow each other",
-                                    norwegian: "Dere følger hverandre"))
-                        }
-                    }
-                }
-
-                Spacer(minLength: 6)
-
-                if showsButton {
-                    // Room for the button laid over this corner.
-                    followButtonLabel(profile)
-                        .hidden()
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Self.ivory.opacity(0.45))
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(minHeight: 88)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.13, green: 0.17, blue: 0.22),
-                        Color(red: 0.08, green: 0.10, blue: 0.13)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-            )
-            .contentShape(Rectangle())
-            .shadow(color: Color.black.opacity(0.14), radius: 9, y: 6)
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .trailing) {
+        let showsButton = mode == .following || !social.isFollowing(profile.userID)
+        return ATHLTHPersonCard(profile: profile, showsChevron: !showsButton) {
+            EmptyView()
+        } actions: {
             if showsButton {
-                followButton(profile)
-                    .padding(.trailing, 16)
+                ATHLTHFollowPill(profile: profile, title: ATHLTHLocalization.choose(
+                    english: "Follow back", norwegian: "Følg tilbake"))
             }
         }
-    }
-
-    private func followButton(_ profile: SocialProfileCard) -> some View {
-        Button {
-            Task {
-                if social.isFollowing(profile.userID) {
-                    await social.unfollow(profile.userID)
-                } else {
-                    await social.follow(profile)
-                }
-            }
-        } label: {
-            followButtonLabel(profile)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isRequested(profile))
-    }
-
-    private func isRequested(_ profile: SocialProfileCard) -> Bool {
-        !social.isFollowing(profile.userID) &&
-            social.relationshipState(with: profile.userID) == .outgoingPending
-    }
-
-    private func followButtonLabel(_ profile: SocialProfileCard) -> some View {
-        let following = social.isFollowing(profile.userID)
-        let requested = isRequested(profile)
-        let title = following
-            ? ATHLTHLocalization.choose(english: "Following", norwegian: "Følger")
-            : requested
-                ? ATHLTHLocalization.choose(english: "Requested", norwegian: "Forespurt")
-                : ATHLTHLocalization.choose(english: "Follow back", norwegian: "Følg tilbake")
-        let filled = !following && !requested
-
-        return Text(title.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(1.4)
-            .foregroundStyle(filled ? Color(red: 0.10, green: 0.12, blue: 0.16) : Self.champagne)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(filled ? Self.champagne : Color.clear, in: Capsule())
-            .overlay {
-                Capsule().stroke(Self.champagne.opacity(filled ? 0 : 0.4), lineWidth: 0.8)
-            }
-            .fixedSize()
     }
 
     private var privateProfilesNote: some View {

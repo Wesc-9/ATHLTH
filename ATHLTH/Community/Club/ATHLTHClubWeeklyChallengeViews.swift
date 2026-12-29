@@ -34,7 +34,8 @@ struct ATHLTHClubWeeklyCover: View {
             }
             Spacer(minLength: 6)
             HStack(spacing: 8) {
-                Label(goal ?? ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric), systemImage: item.metric.icon)
+                Label(goal ?? ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric, perMember: item.isPerMember),
+                      systemImage: item.metric.icon)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(theme.forest)
                     .padding(.horizontal, 11)
@@ -81,15 +82,20 @@ struct ATHLTHClubWeeklyCover: View {
 
 extension ATHLTHClubWeeklyCover {
     /// A weekly challenge that exists, with how far the club has come.
-    init(challenge: CommunityGroupChallengeRecord, progress: Double, theme: CommunityClubTheme) {
+    /// With a goal for each member, the progress is the viewer's own.
+    init(challenge: CommunityGroupChallengeRecord, progress: Double, finishers: Int, theme: CommunityClubTheme) {
         let item = ATHLTHClubWeeklyItem(
             id: challenge.id.uuidString, title: challenge.title, summary: challenge.summary,
             metric: challenge.metric, target: challenge.targetValue, image: challenge.imageURL)
         let done = progress.formatted(.number.precision(.fractionLength(progress == progress.rounded() ? 0 : 1)))
         let target = ATHLTHClubWeeklyGoal.text(challenge.targetValue, metric: challenge.metric)
         self.init(item: item, theme: theme, caption: tr("Weekly challenge", "Ukens utfordring"),
-                  goal: tr("\(done) of \(target)", "\(done) av \(target)"),
-                  detail: challenge.clubTiming())
+                  goal: challenge.isGoalPerMember
+                    ? tr("You: \(done) of \(target)", "Du: \(done) av \(target)")
+                    : tr("\(done) of \(target)", "\(done) av \(target)"),
+                  detail: challenge.isGoalPerMember
+                    ? tr("\(finishers) made it", "\(finishers) i mål") + " · " + challenge.clubTiming()
+                    : challenge.clubTiming())
     }
 }
 
@@ -136,26 +142,26 @@ private struct ATHLTHClubWeeklyBottomButton: View {
     }
 }
 
-/// How many usually join. The goals follow this number.
-private struct ATHLTHClubWeeklyPeople: View {
-    @Binding var people: Int
-    let limit: Int
+/// One goal for the whole club, or the same goal for everyone who joins.
+private struct ATHLTHClubWeeklyGoalKind: View {
+    @Binding var individual: Bool
 
     var body: some View {
-        Stepper(value: $people, in: 1...max(limit, people, 1)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(people == 1 ? tr("1 person usually joins", "1 er vanligvis med")
-                     : tr("\(people) people usually join", "\(people) er vanligvis med"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Text(tr("The goals are made to fit", "Målene tilpasses antallet"))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        VStack(alignment: .leading, spacing: 9) {
+            Picker(tr("Goal", "Mål"), selection: $individual) {
+                Text(tr("Together", "Sammen")).tag(false)
+                Text(tr("Each member", "Hvert medlem")).tag(true)
             }
+            .pickerStyle(.segmented)
+            Text(individual
+                 ? tr("Everyone who joins has the same goal. The club sees how many make it.",
+                      "Alle som blir med, har samme mål hver. Klubben ser hvor mange som klarer det.")
+                 : tr("Everyone who joins adds to one shared goal.",
+                      "Alle som blir med, bidrar til ett felles mål."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .athlthPlanCard()
     }
 }
 
@@ -220,14 +226,15 @@ struct ATHLTHClubWeeklyPlanCard: View {
 
 /// The suggestions, with a filter for the kind of week.
 private struct ATHLTHClubWeeklyIdeas: View {
-    @Binding var people: Int
-    let limit: Int
+    @Binding var individual: Bool
+    /// The shared goals are made to fit this many.
+    let people: Int
     let theme: CommunityClubTheme
     let onPick: (ATHLTHClubWeeklyItem) -> Void
     @State private var category: ATHLTHClubWeeklySuggestion.Category?
 
     private var ideas: [ATHLTHClubWeeklySuggestion] {
-        ATHLTHClubWeeklySuggestion.available(month: Calendar.current.component(.month, from: Date()))
+        ATHLTHClubWeeklySuggestion.available(month: Calendar.current.component(.month, from: Date()), individual: individual)
             .filter { category == nil || $0.category == category }
     }
 
@@ -242,7 +249,9 @@ private struct ATHLTHClubWeeklyIdeas: View {
                     .font(.footnote)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
-            ATHLTHClubWeeklyPeople(people: $people, limit: limit)
+            ATHLTHClubWeeklyGoalKind(individual: $individual)
+                .padding(16)
+                .athlthPlanCard()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ATHLTHClubWeeklyChip(title: tr("All", "Alle"), selected: category == nil, theme: theme) {
@@ -258,11 +267,10 @@ private struct ATHLTHClubWeeklyIdeas: View {
             }
             LazyVStack(spacing: 12) {
                 ForEach(ideas) { idea in
-                    let item = idea.item(people: people)
+                    let item = idea.item(people: people, individual: individual)
                     Button { onPick(item) } label: {
                         ATHLTHClubWeeklyCover(
-                            item: item, theme: theme, caption: idea.category.title,
-                            detail: ATHLTHClubWeeklyGoal.share(item.target, people: people, metric: item.metric))
+                            item: item, theme: theme, caption: idea.category.title)
                     }
                     .buttonStyle(.plain)
                 }
@@ -287,6 +295,7 @@ struct ATHLTHClubWeeklyChallengeView: View {
 
     @State private var path: [Step] = []
     @State private var people = 1
+    @State private var individual = false
     @State private var draft = ATHLTHClubWeeklyPlanDraft()
     @State private var stored = ATHLTHClubWeeklyPlanDraft()
     @State private var ready = false
@@ -312,7 +321,7 @@ struct ATHLTHClubWeeklyChallengeView: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.orange)
                 }
-                ATHLTHClubWeeklyIdeas(people: $people, limit: memberCount, theme: theme) {
+                ATHLTHClubWeeklyIdeas(individual: $individual, people: people, theme: theme) {
                     path.append(.build($0))
                 }
             }
@@ -357,8 +366,9 @@ struct ATHLTHClubWeeklyChallengeView: View {
         ATHLTHClubWeeklyItem(
             metric: .workouts,
             target: ATHLTHClubWeeklyGoal.target(
-                perMember: ATHLTHClubWeeklyGoal.perMember(.workouts, activity: nil), people: people, metric: .workouts),
-            image: ATHLTHStandardArtwork.running.reference)
+                perMember: ATHLTHClubWeeklyGoal.perMember(.workouts, activity: nil),
+                people: individual ? 1 : people, metric: .workouts),
+            image: ATHLTHStandardArtwork.running.reference, individual: individual ? true : nil)
     }
 
     private func page<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -386,18 +396,18 @@ struct ATHLTHClubWeeklyChallengeView: View {
         switch step {
         case .build(let item):
             ATHLTHClubWeeklyBuilder(
-                original: item, people: $people, limit: memberCount, theme: theme, taken: taken,
+                original: item, people: people, theme: theme, taken: taken,
                 weekday: draft.weekday, startMinute: draft.startMinute, purpose: .start,
                 onStart: begin, onPlan: plan)
         case .planItem(let item):
             ATHLTHClubWeeklyBuilder(
-                original: item, people: $people, limit: memberCount, theme: theme, taken: taken,
+                original: item, people: people, theme: theme, taken: taken,
                 weekday: draft.weekday, startMinute: draft.startMinute,
                 purpose: draft.items.contains { $0.id == item.id } ? .change : .add,
                 onStart: begin, onPlan: plan)
         case .pick:
             page {
-                ATHLTHClubWeeklyIdeas(people: $people, limit: memberCount, theme: theme) {
+                ATHLTHClubWeeklyIdeas(individual: $individual, people: people, theme: theme) {
                     path.append(.planItem($0))
                 }
             }
@@ -405,7 +415,7 @@ struct ATHLTHClubWeeklyChallengeView: View {
             .navigationBarTitleDisplayMode(.inline)
         case .plan:
             ATHLTHClubWeeklyPlanView(
-                draft: $draft, hasChanges: hasChanges, theme: theme, taken: taken, people: people,
+                draft: $draft, hasChanges: hasChanges, theme: theme, taken: taken, people: people, individual: individual,
                 onPick: { path.append(.pick) },
                 onBuild: { path.append(.planItem(blank)) },
                 onEdit: { path.append(.planItem($0)) },
@@ -426,7 +436,8 @@ struct ATHLTHClubWeeklyChallengeView: View {
             targetValue: item.target, startsAt: from,
             endsAt: ATHLTHClubWeeklyCalendar.end(of: from, days: days),
             imageData: photo, imageReference: item.image,
-            activityConfiguration: item.configuration, featureAsWeekly: true)
+            activityConfiguration: item.configuration, featureAsWeekly: true,
+            goalPerMember: item.isPerMember)
         guard created else {
             return groups.errorMessage ?? tr("The challenge could not be created.", "Utfordringen kunne ikke opprettes.")
         }
@@ -449,8 +460,8 @@ private struct ATHLTHClubWeeklyBuilder: View {
     private enum When: Hashable { case now, nextWeek, custom }
 
     let original: ATHLTHClubWeeklyItem
-    @Binding var people: Int
-    let limit: Int
+    /// A shared goal is made to fit this many.
+    let people: Int
     let theme: CommunityClubTheme
     let taken: [ClosedRange<Date>]
     let weekday: Int
@@ -506,6 +517,7 @@ private struct ATHLTHClubWeeklyBuilder: View {
 
     private var automaticTitle: String {
         let goal = ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric)
+        if item.isPerMember { return tr("\(goal) each this week", "\(goal) hver denne uken") }
         return tr("\(goal) in one week", "\(goal) på én uke")
     }
 
@@ -515,7 +527,6 @@ private struct ATHLTHClubWeeklyBuilder: View {
                 ATHLTHClubWeeklyCover(
                     item: finished, photo: photoPreview, theme: theme,
                     caption: activityTitle(item.activity),
-                    detail: ATHLTHClubWeeklyGoal.share(item.target, people: people, metric: item.metric),
                     minHeight: 190)
                 countsCard
                 goalCard
@@ -554,11 +565,6 @@ private struct ATHLTHClubWeeklyBuilder: View {
             when = ATHLTHClubWeeklyCalendar.isFree(Date(), days: days, taken: taken) ? .now : .nextWeek
             ready = true
         }
-        .onChange(of: people) { old, new in
-            // A goal typed by hand is left alone.
-            guard ready, let chosen = level(people: old) else { return }
-            set(chosen, people: new)
-        }
         .onChange(of: photo) { _, data in photoPreview = data.flatMap { UIImage(data: $0) } }
         .onChange(of: editingTarget) { _, editing in
             if !editing { targetText = Self.plain(item.target) }
@@ -592,7 +598,7 @@ private struct ATHLTHClubWeeklyBuilder: View {
                     ATHLTHClubWeeklyChip(title: activityTitle(activity), symbol: activitySymbol(activity),
                                          selected: item.activity == activity, theme: theme) {
                         item.choose(activity: activity)
-                        set(.fitting, people: people)
+                        set(.fitting)
                     }
                 }
             }
@@ -601,7 +607,7 @@ private struct ATHLTHClubWeeklyBuilder: View {
                     ATHLTHClubWeeklyChip(title: metricTitle(metric), symbol: metric.icon,
                                          selected: item.metric == metric, theme: theme) {
                         item.choose(metric: metric)
-                        set(.fitting, people: people)
+                        set(.fitting)
                     }
                 }
             }
@@ -609,14 +615,15 @@ private struct ATHLTHClubWeeklyBuilder: View {
     }
 
     private var goalCard: some View {
-        card(tr("The club's goal", "Målet for klubben")) {
+        card(tr("The goal", "Målet")) {
+            ATHLTHClubWeeklyGoalKind(individual: goalKind)
             HStack(spacing: 8) {
                 ForEach(ATHLTHClubWeeklyGoal.Level.allCases) { value in
-                    let selected = level(people: people) == value
-                    Button { set(value, people: people) } label: {
+                    let selected = level == value
+                    Button { set(value) } label: {
                         VStack(spacing: 3) {
                             Text(value.title).font(.footnote.weight(.semibold))
-                            Text(ATHLTHClubWeeklyGoal.text(target(value, people: people), metric: item.metric))
+                            Text(ATHLTHClubWeeklyGoal.text(target(value), metric: item.metric))
                                 .font(.caption2)
                                 .opacity(0.8)
                                 .lineLimit(1)
@@ -652,17 +659,6 @@ private struct ATHLTHClubWeeklyBuilder: View {
                 .frame(maxWidth: .infinity)
                 stepButton("plus", tr("Higher goal", "Høyere mål"), by: 1)
             }
-            Divider()
-            Stepper(value: $people, in: 1...max(limit, people, 1)) {
-                Text(people == 1 ? tr("With 1 person", "Når 1 er med") : tr("With \(people) people", "Når \(people) er med"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-            }
-            Text(tr("Everyone adds to the same goal. Only workouts by members who join count, once each.",
-                    "Alle bidrar til samme mål. Bare økter fra medlemmer som er med teller, og hver økt teller én gang."))
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -784,19 +780,31 @@ private struct ATHLTHClubWeeklyBuilder: View {
 
     // MARK: Values
 
-    private func target(_ level: ATHLTHClubWeeklyGoal.Level, people: Int) -> Double {
-        ATHLTHClubWeeklyGoal.target(perMember: perMember, people: people, level: level, metric: item.metric)
+    private func target(_ level: ATHLTHClubWeeklyGoal.Level) -> Double {
+        ATHLTHClubWeeklyGoal.target(perMember: perMember, people: item.isPerMember ? 1 : people, level: level, metric: item.metric)
     }
 
     /// The level the goal is on now, or nil when it was typed by hand.
-    private func level(people: Int) -> ATHLTHClubWeeklyGoal.Level? {
+    private var level: ATHLTHClubWeeklyGoal.Level? {
         let order: [ATHLTHClubWeeklyGoal.Level] = [.fitting, .light, .tough]
-        return order.first { target($0, people: people) == item.target }
+        return order.first { target($0) == item.target }
     }
 
-    private func set(_ level: ATHLTHClubWeeklyGoal.Level, people: Int) {
+    /// The goal keeps its level when it changes between shared and for each.
+    private var goalKind: Binding<Bool> {
+        Binding(
+            get: { item.isPerMember },
+            set: { individual in
+                guard individual != item.isPerMember else { return }
+                let kept = level ?? .fitting
+                item.individual = individual ? true : nil
+                set(kept)
+            })
+    }
+
+    private func set(_ level: ATHLTHClubWeeklyGoal.Level) {
         editingTarget = false
-        item.target = target(level, people: people)
+        item.target = target(level)
         targetText = Self.plain(item.target)
     }
 
@@ -866,6 +874,7 @@ private struct ATHLTHClubWeeklyPlanView: View {
     let theme: CommunityClubTheme
     let taken: [ClosedRange<Date>]
     let people: Int
+    let individual: Bool
     let onPick: () -> Void
     let onBuild: () -> Void
     let onEdit: (ATHLTHClubWeeklyItem) -> Void
@@ -1007,7 +1016,7 @@ private struct ATHLTHClubWeeklyPlanView: View {
                        : tr("Fill up to eight weeks", "Fyll opp til åtte uker"), symbol: "wand.and.stars", filled: true) {
                     let all = starts(Self.filled)
                     draft.items += ATHLTHClubWeeklySuggestion.series(
-                        starts: Array(all.dropFirst(draft.items.count)), people: people, already: draft.items)
+                        starts: Array(all.dropFirst(draft.items.count)), people: people, already: draft.items, individual: individual)
                 }
             }
             if draft.items.count < ATHLTHClubWeeklyPlanDraft.limit {
@@ -1061,7 +1070,7 @@ private struct ATHLTHClubWeeklyPlanView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
                             .lineLimit(2)
-                        Text(ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric))
+                        Text(ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric, perMember: item.isPerMember))
                             .font(.caption)
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }

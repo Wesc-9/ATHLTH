@@ -46,15 +46,17 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
     var months: Set<Int> = []
     /// The goal is always a whole number of these, such as marathons.
     var whole: Double?
+    /// The idea is about one shared goal, so it is not offered to each member.
+    var sharedOnly = false
 
     var title: String { ATHLTHLocalization.choose(english: english, norwegian: norwegian) }
     var text: String { ATHLTHLocalization.choose(english: englishText, norwegian: norwegianText) }
 
-    func item(people: Int) -> ATHLTHClubWeeklyItem {
+    func item(people: Int, individual: Bool = false) -> ATHLTHClubWeeklyItem {
         ATHLTHClubWeeklyItem(
             suggestion: id, title: title, summary: text, metric: metric,
-            target: target(people: people),
-            activity: activity, image: artwork.reference)
+            target: target(people: individual ? 1 : people),
+            activity: activity, image: artwork.reference, individual: individual ? true : nil)
     }
 
     private func target(people: Int) -> Double {
@@ -66,18 +68,21 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
 
     func isInSeason(_ month: Int) -> Bool { months.isEmpty || months.contains(month) }
 
-    static func available(month: Int) -> [Self] { all.filter { $0.isInSeason(month) } }
+    static func available(month: Int, individual: Bool = false) -> [Self] {
+        all.filter { $0.isInSeason(month) && !(individual && $0.sharedOnly) }
+    }
 
     /// A varied list for the coming weeks: never the same kind twice in a row,
     /// and never one that is already in the plan.
     static func series(starts: [Date], people: Int, already: [ATHLTHClubWeeklyItem],
-                       calendar: Calendar = .current) -> [ATHLTHClubWeeklyItem] {
+                       individual: Bool = false, calendar: Calendar = .current) -> [ATHLTHClubWeeklyItem] {
         var used = Set(already.compactMap(\.suggestion))
         var last = already.last?.suggestion.flatMap { id in all.first { $0.id == id }?.category }
         var turn = Category.allCases.firstIndex { $0 == last }.map { $0 + 1 } ?? 0
         var result: [ATHLTHClubWeeklyItem] = []
         for start in starts {
-            let choices = available(month: calendar.component(.month, from: start)).filter { !used.contains($0.id) }
+            let choices = available(month: calendar.component(.month, from: start), individual: individual)
+                .filter { !used.contains($0.id) }
             let order = (0..<Category.allCases.count).map { Category.allCases[(turn + $0) % Category.allCases.count] }
             let pick = order.lazy.filter { $0 != last }.compactMap { category in
                 choices.first { $0.category == category }
@@ -86,7 +91,7 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
             used.insert(pick.id)
             last = pick.category
             turn = (Category.allCases.firstIndex(of: pick.category) ?? 0) + 1
-            result.append(pick.item(people: people))
+            result.append(pick.item(people: people, individual: individual))
         }
         return result
     }
@@ -98,8 +103,8 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
               norwegianText: "Refleks på og ut i mørket. Tell alle øktene dere får til.",
               metric: .workouts, activity: nil, perMember: 3, artwork: .walking, months: [11, 12, 1]),
         .init(id: "january-job", category: .season, english: "The January Shift", norwegian: "Januarjobben",
-              englishText: "The year starts here. Every active minute goes in the same pot.",
-              norwegianText: "Året starter her. Alle aktive minutter går i samme pott.",
+              englishText: "The year starts here. Every active minute counts.",
+              norwegianText: "Året starter her. Hvert aktive minutt teller.",
               metric: .activeMinutes, activity: nil, perMember: 120, artwork: .progress, months: [1, 2]),
         .init(id: "spring-air", category: .season, english: "Spring in the Air", norwegian: "Vår i lufta",
               englishText: "Walk the winter out of your legs and collect kilometres together.",
@@ -117,7 +122,7 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
         .init(id: "relay-baton", category: .together, english: "Pass the Baton", norwegian: "Stafettpinnen",
               englishText: "Every workout passes the baton on. How far does the club get in a week?",
               norwegianText: "Hver økt sender pinnen videre. Hvor langt kommer klubben på en uke?",
-              metric: .workouts, activity: nil, perMember: 3, artwork: .running),
+              metric: .workouts, activity: nil, perMember: 3, artwork: .running, sharedOnly: true),
         .init(id: "all-hands", category: .together, english: "All Hands", norwegian: "Dugnaden",
               englishText: "Everyone does their bit. Every active minute counts, whatever you do.",
               norwegianText: "Alle tar i et tak. Hvert aktive minutt teller, uansett hva dere trener.",
@@ -129,7 +134,7 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
         .init(id: "one-pot", category: .together, english: "All in One Pot", norwegian: "Felles pott",
               englishText: "Run, walk or ride. All kilometres go in the same pot.",
               norwegianText: "Løp, gå eller sykle. Alle kilometer går i samme pott.",
-              metric: .distanceKM, activity: nil, perMember: 25, artwork: .mountain),
+              metric: .distanceKM, activity: nil, perMember: 25, artwork: .mountain, sharedOnly: true),
         .init(id: "derby-week", category: .together, english: "Derby Week", norwegian: "Derbyuka",
               englishText: "One week where everyone gives a little extra. Cheer each other on in the chat.",
               norwegianText: "En uke der alle gir litt ekstra. Hei på hverandre i chatten.",
@@ -151,7 +156,7 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
         .init(id: "shared-marathon", category: .running, english: "Marathon for Four", norwegian: "Maraton på fire",
               englishText: "Four runners share a marathon distance. How many can the club put together?",
               norwegianText: "Fire løpere deler en maratondistanse. Hvor mange får klubben til?",
-              metric: .distanceKM, activity: "running", perMember: 10.55, artwork: .running, whole: 42.2),
+              metric: .distanceKM, activity: "running", perMember: 10.55, artwork: .running, whole: 42.2, sharedOnly: true),
         .init(id: "out-the-door", category: .running, english: "Shoes On", norwegian: "Skoene på",
               englishText: "Short runs count as much as long ones. Two each is a good week.",
               norwegianText: "Korte løpeturer teller like mye som lange. To hver er en fin uke.",
@@ -177,7 +182,7 @@ struct ATHLTHClubWeeklySuggestion: Identifiable, Hashable {
         .init(id: "bike-train", category: .cycling, english: "The Bike Train", norwegian: "Sykkeltoget",
               englishText: "Hop on. Every kilometre by bike pulls the train along.",
               norwegianText: "Heng dere på. Hver kilometer på sykkel drar toget videre.",
-              metric: .distanceKM, activity: "cycling", perMember: 40, artwork: .mountain),
+              metric: .distanceKM, activity: "cycling", perMember: 40, artwork: .mountain, sharedOnly: true),
         .init(id: "two-wheels", category: .cycling, english: "Two Wheels, One Club", norwegian: "To hjul, én klubb",
               englishText: "To work, on the trainer or a long ride: every ride counts.",
               norwegianText: "Til jobb, på rulla eller på langtur: alle turer teller.",

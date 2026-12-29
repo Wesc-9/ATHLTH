@@ -1413,9 +1413,12 @@ struct CommunityGroupChallengeRecord: Codable, Identifiable, Hashable {
     let seriesID: UUID?
     let createdAt: Date
     let updatedAt: Date
+    /// Every member has the target alone, instead of sharing it.
+    var goalPerMember: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
+        case goalPerMember = "goal_per_member"
         case groupID = "group_id"
         case creatorID = "creator_id"
         case title
@@ -1789,9 +1792,12 @@ private struct CommunityGroupChallengeCreateV2Params: Encodable {
     let activityConfiguration:
         CommunityGroupActivityConfiguration?
     let options: CommunityGroupChallengeAdvancedOptions
+    /// Only the weekly challenge knows this one. nil is left out.
+    let goalPerMember: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id = "p_id"
+        case goalPerMember = "p_goal_per_member"
         case groupID = "p_group_id"
         case title = "p_title"
         case summary = "p_summary"
@@ -1938,6 +1944,9 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var searchResults: [CommunityGroupRecord] = []
     @Published private(set) var ownMemberships: [CommunityGroupMemberRecord] = []
     @Published private var coachRoles: [ATHLTHClubCoachRole] = []
+    /// The club an admin looks at the way an ordinary member sees it. It only
+    /// takes rights away in the app; the server decides what is allowed.
+    @Published var memberPreviewGroupID: UUID?
     private var coachRolesOwner: UUID?
     @Published private(set) var membersByGroup: [UUID: [CommunityGroupMemberRecord]] = [:]
     @Published private(set) var announcementsByGroup: [UUID: [CommunityGroupAnnouncementRecord]] = [:]
@@ -2063,6 +2072,7 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func canManage(_ group: CommunityGroupRecord) -> Bool {
+        if memberPreviewGroupID == group.id { return false }
         if isOwner(of: group) {
             return true
         }
@@ -2075,6 +2085,7 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func canPublishUpdates(_ group: CommunityGroupRecord) -> Bool {
+        if memberPreviewGroupID == group.id { return false }
         if canManage(group) {
             return true
         }
@@ -2086,6 +2097,7 @@ final class CommunityGroupStore: ObservableObject {
     }
 
     func role(in group: CommunityGroupRecord) -> String? {
+        if memberPreviewGroupID == group.id { return "member" }
         if isOwner(of: group) {
             return "owner"
         }
@@ -2110,7 +2122,7 @@ final class CommunityGroupStore: ObservableObject {
 
     /// A coach is one of those who run the club, for as long as the role lasts.
     func isCoach(in groupID: UUID) -> Bool {
-        coachRolesOwner == currentUserID && coachRoles.contains { $0.group_id == groupID && $0.isActive(at: Date()) }
+        memberPreviewGroupID != groupID && coachRolesOwner == currentUserID && coachRoles.contains { $0.group_id == groupID && $0.isActive(at: Date()) }
     }
 
     func loadCoachRoles() async {
@@ -2511,7 +2523,9 @@ final class CommunityGroupStore: ObservableObject {
     ) -> Double {
         let values = challengeWorkouts.filter {
             $0.challengeID == challenge.id &&
-            $0.verificationStatus != "unverified"
+            $0.verificationStatus != "unverified" &&
+            // With a goal for each member, only your own workouts move it.
+            (!challenge.isGoalPerMember || $0.userID == currentUserID)
         }
 
         switch challenge.scoringMode {
@@ -2540,6 +2554,11 @@ final class CommunityGroupStore: ObservableObject {
                 challenge.targetValue
             )
         }
+    }
+
+    /// How many have reached a goal that each member has alone.
+    func challengeFinishers(_ challenge: CommunityGroupChallengeRecord) -> Int {
+        challenge.isGoalPerMember ? challenge.finishers(challengeWorkouts).count : 0
     }
 
     func search(_ query: String) async {
@@ -4984,7 +5003,8 @@ final class CommunityGroupStore: ObservableObject {
             CommunityGroupChallengeAdvancedOptions =
                 CommunityGroupChallengeAdvancedOptions(),
         cohostIDs: [UUID] = [],
-        featureAsWeekly: Bool = false
+        featureAsWeekly: Bool = false,
+        goalPerMember: Bool = false
     ) async -> Bool {
         guard currentUserID != nil,
               let group = group(for: groupID),
@@ -5046,7 +5066,8 @@ final class CommunityGroupStore: ObservableObject {
                             imageURL: imageURL,
                             activityConfiguration:
                                 activityConfiguration,
-                            options: advancedOptions
+                            options: advancedOptions,
+                            goalPerMember: featureAsWeekly && goalPerMember ? true : nil
                         )
                 )
                 .execute()
@@ -5526,11 +5547,17 @@ struct CommunityGroupDetailView: View {
         var id: String { rawValue }
     }
 
+    /// Opened by an admin to see what an ordinary member sees.
+    let isMemberPreview: Bool
+    @State private var showingMemberPreview = false
+
     init(
         group: CommunityGroupRecord,
-        initialTab: CommunityGroupsTab = .overview
+        initialTab: CommunityGroupsTab = .overview,
+        isMemberPreview: Bool = false
     ) {
         self.group = group
+        self.isMemberPreview = isMemberPreview
         _selectedTab = State(initialValue: initialTab.primaryTab)
         _tabIndicator = State(initialValue: initialTab.primaryTab)
         _pendingPage = State(initialValue: initialTab.page)
@@ -5690,6 +5717,16 @@ struct CommunityGroupDetailView: View {
         }
         .athlthClubExitSheet($clubExit)
         .athlthClosesWhenClubExits(group.id)
+        .fullScreenCover(isPresented: $showingMemberPreview, onDismiss: {
+            groups.memberPreviewGroupID = nil
+            Task { await groups.loadGroupContent(group.id) }
+        }) { ATHLTHClubMemberPreview(group: currentGroup) }
+        .onAppear {
+            // Never left on by a preview that was closed some other way.
+            if !isMemberPreview && !showingMemberPreview && groups.memberPreviewGroupID != nil {
+                groups.memberPreviewGroupID = nil
+            }
+        }
         .sheet(isPresented: $showingCreateEvent, onDismiss: { calendarEventStart = nil }) {
             CommunityGroupEventCreateView(
                 group: currentGroup, initialStart: calendarEventStart
@@ -6132,6 +6169,7 @@ struct CommunityGroupDetailView: View {
                     } label: {
                         ATHLTHClubWeeklyCover(
                             challenge: current, progress: groups.challengeProgress(current),
+                            finishers: groups.challengeFinishers(current),
                             theme: currentGroup.clubTheme)
                     }
                     .buttonStyle(.plain)
@@ -6209,13 +6247,8 @@ struct CommunityGroupDetailView: View {
     }
 
     private func clubRoleTitle(_ role: String?) -> String {
-        switch role {
-        case "owner": return ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier")
-        case "admin": return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
-        case "contributor": return ATHLTHLocalization.choose(english: "Contributor", norwegian: "Bidragsyter")
-        case "member": return ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
-        default: return ATHLTHLocalization.choose(english: "Not available", norwegian: "Ikke tilgjengelig")
-        }
+        role.map { ATHLTHClubMemberRole.title($0) }
+            ?? ATHLTHLocalization.choose(english: "Not available", norwegian: "Ikke tilgjengelig")
     }
 
     private var clubAboutPage: some View {
@@ -6448,6 +6481,11 @@ struct CommunityGroupDetailView: View {
                            systemImage: "person.badge.plus") { showingHubInvite = true }
                     Button(ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"),
                            systemImage: "gearshape") { showingGroupSettings = true }
+                    Button(ATHLTHLocalization.choose(english: "View as a member", norwegian: "Se som medlem"),
+                           systemImage: "eye") {
+                        groups.memberPreviewGroupID = group.id
+                        showingMemberPreview = true
+                    }
                 }
                 if groups.canCreateGroupContent(currentGroup) {
                     Button(ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"),
@@ -6466,14 +6504,17 @@ struct CommunityGroupDetailView: View {
                 Divider()
                 Button(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"),
                        systemImage: "info.circle") { openPage = .about }
-                Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
-                       systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    clubExit = .init(club: currentGroup, mode: .leave)
-                }
-                if groups.isOwner(of: currentGroup) {
-                    Button(ATHLTHLocalization.choose(english: "Delete club", norwegian: "Slett klubben"),
-                           systemImage: "trash", role: .destructive) {
-                        clubExit = .init(club: currentGroup, mode: .delete)
+                // The account is still an admin's, so leaving is not part of a preview.
+                if !isMemberPreview {
+                    Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
+                           systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        clubExit = .init(club: currentGroup, mode: .leave)
+                    }
+                    if groups.isOwner(of: currentGroup) {
+                        Button(ATHLTHLocalization.choose(english: "Delete club", norwegian: "Slett klubben"),
+                               systemImage: "trash", role: .destructive) {
+                            clubExit = .init(club: currentGroup, mode: .delete)
+                        }
                     }
                 }
             } label: { ATHLTHClubHeaderCircle(symbol: "ellipsis") }
@@ -6586,6 +6627,7 @@ struct CommunityGroupDetailView: View {
             group: currentGroup,
             challenge: shown,
             progress: shown.map { groups.challengeProgress($0) } ?? 0,
+            finishers: shown.map { groups.challengeFinishers($0) } ?? 0,
             others: others,
             onAll: { openPage = .competitions },
             onStart: current == nil && groups.canPublishUpdates(currentGroup) ? { creating = .weekly } : nil
@@ -8824,7 +8866,8 @@ struct CommunityGroupDetailView: View {
                     targetText(
                         challenge.targetValue,
                         metric: challenge.metric
-                    )
+                    ) + (challenge.isGoalPerMember
+                         ? ATHLTHLocalization.choose(english: " each", norwegian: " hver") : "")
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -9199,481 +9242,6 @@ struct CommunityGroupInviteMemberView: View {
             .onDisappear {
                 social.clearSearch()
             }
-        }
-    }
-}
-
-struct CommunityGroupMembersView: View {
-    @EnvironmentObject private var groups: CommunityGroupStore
-    @EnvironmentObject private var social: SocialStore
-
-    let group: CommunityGroupRecord
-    var embedded = false
-    var managementMode = false
-
-    @State private var showingInvite = false
-    @State private var showingNotificationOptions = false
-    @State private var clubExit: ATHLTHClubExit.Request?
-    @State private var memberPendingRemoval: UUID?
-
-    private var sortedMembers:
-        [CommunityGroupMemberRecord] {
-        groups.members(in: group.id).sorted {
-            roleRank($0.role) < roleRank($1.role)
-        }
-    }
-
-    private var currentGroup: CommunityGroupRecord {
-        groups.group(for: group.id) ?? group
-    }
-
-    var body: some View {
-        List {
-            if managementMode && groups.canManage(currentGroup) &&
-                !groups.joinRequests(
-                    in: group.id
-                ).isEmpty {
-                Section("Membership Requests") {
-                    ForEach(
-                        groups.joinRequests(
-                            in: group.id
-                        ),
-                        id: \.userID
-                    ) { request in
-                        joinRequestRow(request)
-                    }
-                }
-            }
-
-            Section(
-                ATHLTHLocalization.choose(
-                    english: "Club members",
-                    norwegian: "Klubbmedlemmer"
-                )
-            ) {
-                ForEach(
-                    sortedMembers,
-                    id: \.userID
-                ) { member in
-                    memberRow(member)
-                }
-            }
-
-            Section(
-                ATHLTHLocalization.choose(
-                    english: "Your Club",
-                    norwegian: "Din klubb"
-                )
-            ) {
-                Button {
-                    showingNotificationOptions = true
-                } label: {
-                    Label(
-                        ATHLTHLocalization.choose(
-                            english: "Notification settings",
-                            norwegian: "Varselinnstillinger"
-                        ),
-                        systemImage: "bell"
-                    )
-                }
-
-                if groups.isMember(of: currentGroup) || groups.isOwner(of: currentGroup) {
-                    Button(role: .destructive) {
-                        clubExit = .init(club: currentGroup, mode: .leave)
-                    } label: {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Leave Club",
-                                norwegian: "Forlat klubben"
-                            ),
-                            systemImage: "rectangle.portrait.and.arrow.right"
-                        )
-                    }
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(ATHLTHTheme.canvasTop)
-        .navigationTitle(
-            embedded ? "" : ATHLTHLocalization.choose(
-                english: "Members",
-                norwegian: "Medlemmer"
-            )
-        )
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(embedded ? .hidden : .visible, for: .navigationBar)
-        .toolbar {
-            if managementMode && groups.canManage(currentGroup) && !embedded {
-                ToolbarItem(
-                    placement: .topBarTrailing
-                ) {
-                    Button {
-                        showingInvite = true
-                    } label: {
-                        Image(
-                            systemName:
-                                "person.badge.plus"
-                        )
-                    }
-                    .accessibilityLabel(
-                        "Invite group member"
-                    )
-                }
-            }
-        }
-        .sheet(isPresented: $showingInvite) {
-            CommunityGroupInviteMemberView(
-                group: currentGroup
-            )
-        }
-        .sheet(isPresented: $showingNotificationOptions) {
-            CommunityGroupNotificationSettingsView(
-                group: currentGroup
-            )
-        }
-        .athlthClubExitSheet($clubExit)
-        .athlthClosesWhenClubExits(group.id, enabled: !embedded)
-        .confirmationDialog(
-            ATHLTHLocalization.choose(
-                english: "Remove this person from the Club?",
-                norwegian: "Fjerne medlemmet fra klubben?"
-            ),
-            isPresented: Binding(
-                get: { memberPendingRemoval != nil },
-                set: { if !$0 { memberPendingRemoval = nil } }
-            )
-        ) {
-            Button(
-                ATHLTHLocalization.choose(
-                    english: "Remove member",
-                    norwegian: "Fjern medlem"
-                ),
-                role: .destructive
-            ) {
-                guard let userID = memberPendingRemoval else {
-                    return
-                }
-                memberPendingRemoval = nil
-                Task {
-                    _ = await groups.removeMember(
-                        groupID: group.id,
-                        userID: userID
-                    )
-                }
-            }
-        }
-        .task {
-            if !embedded { await groups.loadHubClubMembers(group.id) }
-        }
-        .refreshable { await groups.loadHubClubMembers(group.id) }
-    }
-
-    private func joinRequestRow(
-        _ request: CommunityGroupJoinRequestRecord
-    ) -> some View {
-        HStack(spacing: 12) {
-            if let profile = groups.profileCard(
-                for: request.userID
-            ) {
-                CommunityGroupProfileAvatar(
-                    profile: profile,
-                    size: 42
-                )
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 2
-                ) {
-                    Text(profile.resolvedName)
-                        .font(
-                            .subheadline
-                                .weight(.semibold)
-                        )
-
-                    if !profile.usernameLabel.isEmpty {
-                        Text(profile.usernameLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } else {
-                Image(
-                    systemName:
-                        "person.crop.circle.fill"
-                )
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-
-                Text("ATHLTH member")
-                    .font(
-                        .subheadline
-                            .weight(.semibold)
-                    )
-            }
-
-            Spacer()
-
-            Button {
-                Task {
-                    _ = await groups
-                        .respondToJoinRequest(
-                            groupID: group.id,
-                            userID: request.userID,
-                            accept: false
-                        )
-                }
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.bordered)
-            .tint(.secondary)
-
-            Button {
-                Task {
-                    _ = await groups
-                        .respondToJoinRequest(
-                            groupID: group.id,
-                            userID: request.userID,
-                            accept: true
-                        )
-                }
-            } label: {
-                Image(systemName: "checkmark")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(ATHLTHTheme.accentDeep)
-        }
-    }
-
-    @ViewBuilder
-    private func memberRow(
-        _ member: CommunityGroupMemberRecord
-    ) -> some View {
-        HStack(spacing: 12) {
-            if let profile = groups.profileCard(
-                for: member.userID
-            ) {
-                CommunityGroupProfileAvatar(
-                    profile: profile,
-                    size: 42
-                )
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 2
-                ) {
-                    Text(profile.resolvedName)
-                        .font(
-                            .subheadline
-                                .weight(.semibold)
-                        )
-
-                    if let username =
-                        profile.username {
-                        Text("@\(username)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } else {
-                Image(
-                    systemName:
-                        "person.crop.circle.fill"
-                )
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-
-                Text("Group member")
-                    .font(
-                        .subheadline
-                            .weight(.semibold)
-                    )
-            }
-
-            Spacer(minLength: 4)
-
-            if member.userID != social.currentUserID,
-               let profile = groups.profileCard(for: member.userID)
-                    ?? social.profile(for: member.userID) {
-                memberFollowAction(profile)
-            }
-
-            // Role remains visible, but a full badge beside Follow and
-            // actions made member rows overflow on narrow iPhones.
-            if member.role != "member" {
-                Text(roleTitle(member.role))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(roleTint(member.role))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-
-            if managementMode && groups.canManage(currentGroup) &&
-                member.role != "owner" &&
-                member.userID != social.currentUserID {
-                Menu {
-                    if groups.isOwner(of: currentGroup) {
-                        roleButton(
-                            member,
-                            role: "admin",
-                            title: ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator"),
-                            icon: "shield.fill"
-                        )
-                    }
-
-                    if member.role != "admin" ||
-                        groups.isOwner(of: currentGroup) {
-                        roleButton(
-                        member,
-                        role: "contributor",
-                        title: "Contributor",
-                        icon: "megaphone.fill"
-                    )
-
-                    roleButton(
-                        member,
-                        role: "member",
-                        title: ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem"),
-                        icon: "person.fill"
-                    )
-                    }
-
-                    if member.role != "admin" ||
-                        groups.isOwner(of: currentGroup) {
-                        Divider()
-
-                        Button(
-                            ATHLTHLocalization.choose(
-                                english: "Remove from Club",
-                                norwegian: "Fjern fra klubben"
-                            ),
-                            role: .destructive
-                        ) {
-                            memberPendingRemoval = member.userID
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(
-                            width: 30,
-                            height: 30
-                        )
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func memberFollowAction(_ profile: SocialProfileCard) -> some View {
-        if social.isFollowing(profile.userID) {
-            Button {
-                Task { await social.unfollow(profile.userID) }
-            } label: {
-                Text(
-                    ATHLTHLocalization.choose(
-                        english: "Following",
-                        norwegian: "Følger"
-                    )
-                )
-                .font(.caption2.weight(.semibold))
-            }
-            .buttonStyle(.bordered)
-            .tint(ATHLTHTheme.accentDeep)
-            .controlSize(.small)
-        } else if social.relationshipState(with: profile.userID) == .outgoingPending {
-            Text(
-                ATHLTHLocalization.choose(
-                    english: "Requested",
-                    norwegian: "Forespurt"
-                )
-            )
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-        } else if social.relationshipState(with: profile.userID) != .blocked {
-            Button {
-                Task {
-                    if profile.requiresFollowRequest {
-                        await social.sendFollowRequest(to: profile)
-                    } else {
-                        await social.follow(profile)
-                    }
-                }
-            } label: {
-                Label(
-                    ATHLTHLocalization.choose(
-                        english: "Follow",
-                        norwegian: "Følg"
-                    ),
-                    systemImage: "person.badge.plus"
-                )
-                .font(.caption2.weight(.semibold))
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(ATHLTHTheme.accentDeep)
-            .controlSize(.small)
-        }
-    }
-
-    private func roleButton(
-        _ member: CommunityGroupMemberRecord,
-        role: String,
-        title: String,
-        icon: String
-    ) -> some View {
-        Button {
-            Task {
-                _ = await groups.setMemberRole(
-                    groupID: group.id,
-                    userID: member.userID,
-                    role: role
-                )
-            }
-        } label: {
-            Label(
-                title,
-                systemImage:
-                    member.role == role
-                        ? "checkmark"
-                        : icon
-            )
-        }
-        .disabled(member.role == role)
-    }
-
-    private func roleRank(
-        _ role: String
-    ) -> Int {
-        switch role {
-        case "owner": return 0
-        case "admin": return 1
-        case "contributor": return 2
-        default: return 3
-        }
-    }
-
-    private func roleTitle(
-        _ role: String
-    ) -> String {
-        switch role {
-        case "owner": return ATHLTHLocalization.choose(english: "Owner", norwegian: "Eier")
-        case "admin": return ATHLTHLocalization.choose(english: "Admin", norwegian: "Administrator")
-        case "contributor": return "Contributor"
-        default: return ATHLTHLocalization.choose(english: "Member", norwegian: "Medlem")
-        }
-    }
-
-    private func roleTint(
-        _ role: String
-    ) -> Color {
-        switch role {
-        case "owner":
-            return ATHLTHTheme.premiumGold
-        case "admin":
-            return ATHLTHTheme.accent
-        case "contributor":
-            return .orange
-        default:
-            return .secondary
         }
     }
 }

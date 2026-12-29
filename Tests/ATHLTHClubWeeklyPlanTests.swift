@@ -55,6 +55,67 @@ final class ATHLTHClubWeeklyPlanTests: XCTestCase {
         XCTAssertEqual(marathon.item(people: 8).target, 84.4, accuracy: 0.01)
     }
 
+    func testAGoalForEachMemberDoesNotDependOnTheClub() throws {
+        let reflex = try XCTUnwrap(ATHLTHClubWeeklySuggestion.all.first { $0.id == "reflex-week" })
+        XCTAssertEqual(reflex.item(people: 40, individual: true).target, 3)
+        XCTAssertTrue(reflex.item(people: 40, individual: true).isPerMember)
+        XCTAssertEqual(reflex.item(people: 40).target, 120)
+        XCTAssertFalse(reflex.item(people: 40).isPerMember)
+        // Ideas about sharing are not offered to each member.
+        let individual = ATHLTHClubWeeklySuggestion.available(month: 1, individual: true)
+        XCTAssertFalse(individual.contains { $0.id == "shared-marathon" || $0.id == "relay-baton" })
+        for month in 1...12 {
+            let kinds = Set(ATHLTHClubWeeklySuggestion.available(month: month, individual: true).map(\.category))
+            XCTAssertEqual(kinds, Set(ATHLTHClubWeeklySuggestion.Category.allCases), "Month \(month)")
+        }
+        let starts = [try date("2027-01-11T05:00:00Z"), try date("2027-01-18T05:00:00Z")]
+        XCTAssertTrue(ATHLTHClubWeeklySuggestion.series(starts: starts, people: 9, already: [], individual: true)
+            .allSatisfy(\.isPerMember))
+        // Plans saved before the choice existed are shared.
+        let old = #"{"id":"a","title":"A","summary":"","metric":"workouts","target":4}"#
+        XCTAssertFalse(try JSONDecoder().decode(ATHLTHClubWeeklyItem.self, from: Data(old.utf8)).isPerMember)
+    }
+
+    func testOnlyThoseWhoReachTheGoalAloneHaveMadeIt() throws {
+        let club = UUID(), id = UUID(), strong = UUID(), halfway = UUID()
+        func challenge(individual: Bool?) throws -> CommunityGroupChallengeRecord {
+            let field = individual.map { ",\"goal_per_member\":\($0)" } ?? ""
+            let row = """
+            {"id":"\(id)","group_id":"\(club)","creator_id":"\(strong)","title":"Fire hver","summary":"",
+             "metric":"workouts","target_value":4,"starts_at":"2027-01-11T05:00:00Z","ends_at":"2027-01-17T22:59:59Z",
+             "challenge_kind":"weekly","status":"upcoming","organizer_kind":"group","scoring_mode":"cumulative",
+             "route_verification_enabled":false,"route_tolerance_meters":100,"join_required":true,
+             "created_at":"2027-01-10T05:00:00Z","updated_at":"2027-01-10T05:00:00Z"\(field)}
+            """
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode(CommunityGroupChallengeRecord.self, from: Data(row.utf8))
+        }
+        func workout(_ user: UUID, status: String = "not_required", challenge: UUID) -> CommunityGroupChallengeWorkoutRecord {
+            CommunityGroupChallengeWorkoutRecord(
+                challengeID: challenge, userID: user, workoutID: UUID(), contribution: 1, routeMatchPercent: nil,
+                verificationStatus: status, isManual: false, manualNote: nil, createdAt: Date())
+        }
+        let rows = (0..<4).map { _ in workout(strong, challenge: id) }
+            + (0..<3).map { _ in workout(halfway, challenge: id) }
+            + [workout(halfway, status: "unverified", challenge: id), workout(halfway, challenge: UUID())]
+        let own = try challenge(individual: true)
+        XCTAssertTrue(own.isGoalPerMember)
+        XCTAssertEqual(own.finishers(rows), [strong])
+        XCTAssertFalse(try challenge(individual: false).isGoalPerMember)
+        XCTAssertFalse(try challenge(individual: nil).isGoalPerMember)
+    }
+
+    func testRolesAreOrderedAndCoachesAreShown() {
+        typealias Role = ATHLTHClubMemberRole
+        let order = [Role.rank("owner"), Role.rank("admin"), Role.rank("contributor"),
+                     Role.rank("member", isCoach: true), Role.rank("member")]
+        XCTAssertEqual(order, order.sorted())
+        XCTAssertEqual(Set(order).count, 5)
+        XCTAssertNotEqual(Role.title("member", isCoach: true), Role.title("member"))
+        XCTAssertTrue(Role.title("admin", isCoach: true).hasPrefix(Role.title("admin")))
+    }
+
     func testAGoalAndAnActivityAlwaysFitTogether() {
         var item = ATHLTHClubWeeklyItem(title: "A")
         item.choose(metric: .strengthVolume)

@@ -270,6 +270,8 @@ struct ATHLTHClubCompetitionsCard: View {
     let group: CommunityGroupRecord
     let challenge: CommunityGroupChallengeRecord?
     let progress: Double
+    /// How many have reached a goal that each member has alone.
+    let finishers: Int
     /// Other challenges that run now or are planned.
     let others: Int
     let onAll: () -> Void
@@ -367,6 +369,13 @@ struct ATHLTHClubCompetitionsCard: View {
                     }
                     .frame(height: 7)
                     .accessibilityHidden(true)
+                if challenge.isGoalPerMember {
+                    Text(ATHLTHLocalization.choose(
+                        english: "Your own goal · \(finishers) made it",
+                        norwegian: "Ditt eget mål · \(finishers) i mål"))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
             }
         }
         .contentShape(.rect)
@@ -378,6 +387,17 @@ struct ATHLTHClubCompetitionsCard: View {
 }
 
 extension CommunityGroupChallengeRecord {
+    var isGoalPerMember: Bool { goalPerMember == true }
+
+    /// Those who have reached the target alone.
+    func finishers(_ workouts: [CommunityGroupChallengeWorkoutRecord]) -> Set<UUID> {
+        var totals: [UUID: Double] = [:]
+        for row in workouts where row.challengeID == id && row.verificationStatus != "unverified" {
+            totals[row.userID, default: 0] += row.contribution
+        }
+        return Set(totals.filter { $0.value >= targetValue }.keys)
+    }
+
     /// «3 dager igjen», or the day it starts.
     func clubTiming(now: Date = Date(), calendar: Calendar = .current) -> String {
         if startsAt > now {

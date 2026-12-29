@@ -1226,6 +1226,9 @@ struct CommunityGroupChallengeDetailView: View {
     }
 
     private var goalDescription: String {
+        if current.isGoalPerMember {
+            return ATHLTHClubWeeklyGoal.text(current.targetValue, metric: current.metric, perMember: true)
+        }
         switch current.metric {
         case .distanceKM:
             return String(
@@ -1291,6 +1294,14 @@ struct CommunityGroupChallengeDetailView: View {
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                    if current.isGoalPerMember {
+                        Text(ATHLTHLocalization.choose(
+                            english: "\(finishers.count) reached the goal",
+                            norwegian: "\(finishers.count) har nådd målet"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                    }
                 }
 
                 Spacer()
@@ -1336,6 +1347,8 @@ struct CommunityGroupChallengeDetailView: View {
             }
         }
     }
+
+    private var finishers: Set<UUID> { current.finishers(advanced.attempts) }
 
     private var joinedCount: Int {
         advanced.participants
@@ -1394,6 +1407,17 @@ struct CommunityGroupChallengeDetailView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .padding(.top, 6)
+            }
+
+            if current.isGoalPerMember, isJoined || !current.joinRequired {
+                ProgressView(value: min((myLeaderboardEntry?.score ?? 0) / max(current.targetValue, 0.1), 1))
+                    .tint(ATHLTHTheme.accentDeep)
+                    .padding(.top, 8)
+                Text(ATHLTHLocalization.choose(
+                    english: "Your goal: ", norwegian: "Målet ditt: ")
+                    + ATHLTHClubWeeklyGoal.text(current.targetValue, metric: current.metric))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if supportsManualStrengthResult {
@@ -1495,6 +1519,13 @@ struct CommunityGroupChallengeDetailView: View {
                             }
 
                             Spacer()
+
+                            if current.isGoalPerMember, finishers.contains(entry.userID) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(ATHLTHTheme.accentDeep)
+                                    .accessibilityLabel(ATHLTHLocalization.choose(
+                                        english: "Reached the goal", norwegian: "Nådde målet"))
+                            }
 
                             Text(
                                 formatScore(
