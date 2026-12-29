@@ -97,7 +97,9 @@ struct ATHLTHLinkedExerciseDetailView: View {
         if warmupSets > 0 {
             result.append((ATHLTHLocalization.choose(english: "Warm-up sets", norwegian: "Oppvarmingssett"), "\(warmupSets)"))
         }
-        if let sets = block.setCount, sets > 0 {
+        // Free strength training is one open session; "1 set" says nothing.
+        if let sets = block.setCount, sets > 0,
+           !ATHLTHFreeStrengthRecipePolicy.isFreeStrength(block) {
             result.append((
                 ATHLTHLocalization.choose(english: "Sets", norwegian: "Sett"),
                 "\(sets)"
