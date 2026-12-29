@@ -229,10 +229,12 @@ struct ATHLTHClubResultCard: View {
                 .rpc("arena_club_match_result", params: Params(p_match: matchID))
                 .execute().value
             async let lobby = ATHLTHClubLobby.load(matchID)
-            result = try? await score
-            teams = (try? await lobby)?.teams ?? []
-            if let result, teams.count == 2, result.home_score != nil, result.away_score != nil {
-                Self.known[matchID] = Known(score: result, teams: teams)
+            let loadedScore = try? await score
+            let loadedTeams = (try? await lobby)?.teams ?? []
+            self.result = loadedScore
+            self.teams = loadedTeams
+            if let loadedScore, loadedTeams.count == 2, loadedScore.home_score != nil, loadedScore.away_score != nil {
+                Self.known[matchID] = Known(score: loadedScore, teams: loadedTeams)
             }
         }
     }
