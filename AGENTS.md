@@ -1,7 +1,13 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-28 — 3.4.3)
-- Current active development: `release/v3.4.3`, marketing version 3.4.3, build 180. All new code, fixes, tests and release workflow changes belong exclusively here.
-- 3.4.3 continues the external-tester line from 3.4.2. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
-- No inherited TestFlight exceptions. Do not upload 3.4.3 without new explicit user authorization and the ordinary release gates.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-29 — 3.4.4)
+- Current active development: `release/v3.4.4`, marketing version 3.4.4, build 181. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.4.4 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
+- No inherited TestFlight exceptions. Do not upload 3.4.4 without new explicit user authorization and the ordinary release gates.
+
+---
+
+# FROZEN: ATHLTH 3.4.3 (2026-12-29)
+- Development of 3.4.3 took place in `release/v3.4.3`, marketing version 3.4.3, build 180. Frozen; no further changes here.
+- 3.4.3 build 180 was uploaded to Apple (internal-only, TestFlight run 52496131466) with a user-authorized one-time exception. It is frozen at `6226048d2646e9f1fc1e85ea3294df722076e2f5`, the uploaded commit, in `release/v3.4.3`, `locked/v3.4.3` and `backup/v3.4.3-locked`. Never move or modify these refs. iPhone standard, iPad 11-inch and both iPad Release smokes had not passed on that code; run them on 3.4.4.
 - 2026-12-29: The owner asked for one internal-only TestFlight upload of 3.4.3 build 180 as an exception, only so he can check the newest changes. Exact parent 5ef234e0da03dd7dfcda711c0135261234e1cc81, first attempt only. On that commit build, backend and XCTest were green, plus iPhone large and iPad 13-inch smoke; iPhone standard, iPad 11-inch and both iPad Release smokes had not passed (GitHub assigned no Mac runner or the simulator hung). Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.3 upload needs a new build number (181 or later) and the ordinary gates.
 
 ---
