@@ -367,11 +367,14 @@ final class SocialStore: ObservableObject {
             return own
         }
         guard let startedAt else { return nil }
-        let mine = Set(workoutParticipants.filter { participant in
-            participant.userID == currentUserID &&
-            (participant.state == .accepted || participant.state == .creator) &&
-            participant.workoutStartedAt.map { abs($0.timeIntervalSince(startedAt)) <= 180 } == true
-        }.map(\.sessionID))
+        let mine = Set(workoutParticipants.compactMap { participant -> UUID? in
+            guard participant.userID == currentUserID,
+                  participant.state == .accepted || participant.state == .creator,
+                  let started = participant.workoutStartedAt,
+                  abs(started.timeIntervalSince(startedAt)) <= 180
+            else { return nil }
+            return participant.sessionID
+        })
         return workoutSessions.first { mine.contains($0.id) }
     }
 
