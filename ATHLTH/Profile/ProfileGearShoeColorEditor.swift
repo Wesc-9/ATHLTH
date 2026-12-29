@@ -1,16 +1,22 @@
 import SwiftUI
-import UIKit
 
-/// Chooses the colours of a shoe: one drop-down menu for each part. The
-/// drawing at the top of the editor follows along.
+/// Chooses the colours of a shoe. Closed it is one row with the chosen
+/// colours; a tap opens the choices: pick a part, then its colour. The drawing
+/// at the top of the editor follows along, so no second one is shown here.
 struct ProfileGearShoeColorEditor: View {
     @Binding var value: String
+    @State private var part: ProfileGearShoeColors.Part = .upper
+    @State private var isOpen = false
+
+    private static let columns = Array(
+        repeating: GridItem(.flexible(minimum: 32, maximum: 60), spacing: 0), count: 8
+    )
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
-    private func choose(_ name: String?, for part: ProfileGearShoeColors.Part) {
+    private func choose(_ name: String?) {
         var colors = ProfileGearShoeColors(value)
         colors.set(name, for: part)
         value = colors.value
@@ -18,96 +24,82 @@ struct ProfileGearShoeColorEditor: View {
 
     var body: some View {
         let colors = ProfileGearShoeColors(value)
-        VStack(spacing: 0) {
-            ForEach(ProfileGearShoeColors.Part.allCases) { part in
-                row(part, colors: colors)
-                if part != .sole { Divider() }
+        let selected = colors.name(of: part)
+
+        VStack(alignment: .leading, spacing: 12) {
+            header(colors, selected: selected)
+
+            if isOpen {
+            HStack(spacing: 8) {
+                ForEach(ProfileGearShoeColors.Part.allCases) { partButton($0, colors: colors) }
+            }
+
+            LazyVGrid(columns: Self.columns, spacing: 2) {
+                ForEach(ProfileGearShoeColor.palette, id: \.self) { color in
+                    swatch(color, isSelected: selected.map { matches($0, color) } ?? false)
+                }
+            }
+
+            ColorPicker(selection: customColor(colors), supportsOpacity: false) {
+                HStack(spacing: 6) {
+                    Text(tr("Custom color", "Egen farge"))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    if let selected, ProfileGearShoeColor.isCustom(selected) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .accessibilityLabel(tr("Selected", "Valgt"))
+                    }
+                }
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("athlth-shoe-custom-color")
             }
         }
+        .padding(.bottom, isOpen ? 10 : 0)
     }
 
-    private func row(_ part: ProfileGearShoeColors.Part, colors: ProfileGearShoeColors) -> some View {
-        let name = colors.name(of: part)
-        let isCustom = name.map(ProfileGearShoeColor.isCustom) ?? false
-        let title = name.map(ProfileGearShoeColor.localizedName) ?? followsTitle(part)
-
-        return HStack(spacing: 10) {
-            Text(part.title)
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Spacer(minLength: 8)
-            if isCustom {
-                // The exact shade, with the system's own colour panel.
-                ColorPicker(tr("Choose shade", "Velg nyanse"), selection: customColor(part, colors), supportsOpacity: false)
-                    .labelsHidden()
-                    .accessibilityIdentifier("athlth-shoe-custom-color-" + part.rawValue)
-            }
-            Menu {
-                menuItems(part, name: name, isCustom: isCustom, colors: colors)
+    private func header(_ colors: ProfileGearShoeColors, selected: String?) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.22)) { isOpen.toggle() }
             } label: {
                 HStack(spacing: 7) {
-                    if !isCustom {
-                        Circle()
-                            .fill(colors.shownTint(of: part))
-                            .overlay { Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8) }
-                            .frame(width: 20, height: 20)
-                            .opacity(name == nil ? 0.45 : 1)
-                    }
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(name == nil ? ATHLTHPlanDesign.secondaryInk : ATHLTHPlanDesign.ink)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2)
+                    Text(tr("Colors", "Farger"))
+                        .font(.subheadline)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .menuOrder(.fixed)
-            .buttonStyle(.plain)
-            .accessibilityLabel(part.title + ", " + title)
-            .accessibilityIdentifier("athlth-shoe-part-" + part.rawValue)
-        }
-        .frame(minHeight: 48)
-    }
-
-    @ViewBuilder
-    private func menuItems(
-        _ part: ProfileGearShoeColors.Part, name: String?, isCustom: Bool, colors: ProfileGearShoeColors
-    ) -> some View {
-        Section {
-            if part != .upper {
-                Toggle(followsTitle(part), isOn: selection(name == nil) { choose(nil, for: part) })
-            }
-            Toggle(isOn: selection(isCustom) {
-                // Starts from the colour already shown.
-                guard !isCustom else { return }
-                choose(ProfileGearShoeColor.customName(for: colors.shownTint(of: part)), for: part)
-            }) {
-                Label(tr("Custom color", "Egen farge"), systemImage: "eyedropper")
-            }
-        }
-        ForEach(ProfileGearShoeColor.paletteGroups, id: \.self) { group in
-            Section {
-                ForEach(group, id: \.self) { color in
-                    Toggle(isOn: selection(name.map { matches($0, color) } ?? false) {
-                        choose(color.storedName, for: part)
-                    }) {
-                        Label {
-                            Text(color.title)
-                        } icon: {
-                            Image(uiImage: ProfileGearShoeSwatch.image(for: color))
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                    Spacer(minLength: 8)
+                    if !isOpen {
+                        ForEach(ProfileGearShoeColors.Part.allCases) { item in
+                            Circle()
+                                .fill(colors.shownTint(of: item))
+                                .overlay { Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8) }
+                                .frame(width: 20, height: 20)
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("Colors", "Farger"))
+            .accessibilityValue(value.isEmpty ? tr("Not chosen", "Ikke valgt") : ProfileGearShoeColor.localizedName(value))
+            .accessibilityHint(isOpen ? tr("Closes the colors", "Lukker fargevalget") : tr("Opens the colors", "Åpner fargevalget"))
+            .accessibilityIdentifier("athlth-shoe-colors")
+
+            if isOpen, part != .upper, selected != nil {
+                Button(tr("Reset", "Nullstill")) { choose(nil) }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minHeight: 44)
+                    .accessibilityHint(followsTitle(part))
             }
         }
-    }
-
-    /// A menu item with a checkmark. Tapping the chosen one keeps it.
-    private func selection(_ isOn: Bool, choose: @escaping () -> Void) -> Binding<Bool> {
-        Binding(get: { isOn }, set: { _ in choose() })
     }
 
     private func matches(_ name: String, _ color: ProfileGearShoeColor) -> Bool {
@@ -124,35 +116,85 @@ struct ProfileGearShoeColorEditor: View {
         }
     }
 
-    private func customColor(
-        _ part: ProfileGearShoeColors.Part, _ colors: ProfileGearShoeColors
-    ) -> Binding<Color> {
+    private func customColor(_ colors: ProfileGearShoeColors) -> Binding<Color> {
         Binding(
             get: { colors.shownTint(of: part) },
             set: { color in
                 guard let name = ProfileGearShoeColor.customName(for: color) else { return }
-                choose(name, for: part)
+                choose(name)
             }
         )
     }
-}
 
-/// Menus only show pictures in colour when they are ready-made images.
-@MainActor
-private enum ProfileGearShoeSwatch {
-    private static var images: [ProfileGearShoeColor: UIImage] = [:]
+    private func partButton(_ item: ProfileGearShoeColors.Part, colors: ProfileGearShoeColors) -> some View {
+        let isSelected = item == part
+        let name = colors.name(of: item)
+        let subtitle = name.map(ProfileGearShoeColor.localizedName) ?? followsTitle(item)
 
-    static func image(for color: ProfileGearShoeColor) -> UIImage {
-        if let known = images[color] { return known }
-        let size = CGSize(width: 22, height: 22)
-        let image = UIGraphicsImageRenderer(size: size).image { _ in
-            let circle = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1))
-            UIColor(color.tint).setFill()
-            circle.fill()
-            UIColor.gray.withAlphaComponent(0.45).setStroke()
-            circle.stroke()
-        }.withRenderingMode(.alwaysOriginal)
-        images[color] = image
-        return image
+        return Button { part = item } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(colors.shownTint(of: item))
+                    .opacity(name == nil ? 0.45 : 1)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8)
+                    }
+                    .frame(height: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isSelected ? ATHLTHPlanDesign.selectedSurface : Color.clear,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? ATHLTHGearStage.gold : Color.black.opacity(0.10),
+                        lineWidth: isSelected ? 1.6 : 1
+                    )
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title + ", " + subtitle)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("athlth-shoe-part-" + item.rawValue)
+    }
+
+    private func swatch(_ color: ProfileGearShoeColor, isSelected: Bool) -> some View {
+        Button { choose(color.storedName) } label: {
+            Circle()
+                .fill(color.tint)
+                .overlay { Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8) }
+                .overlay {
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(ProfileGearShoeColor.isLight(named: color.storedName) ? Color.black.opacity(0.75) : .white)
+                    }
+                }
+                .frame(width: 29, height: 29)
+                .padding(3.5)
+                .overlay {
+                    if isSelected { Circle().strokeBorder(ATHLTHGearStage.gold, lineWidth: 2) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(color.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
