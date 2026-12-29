@@ -1,7 +1,13 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-29 — 3.4.4)
-- Current active development: `release/v3.4.4`, marketing version 3.4.4, build 181. All new code, fixes, tests and release workflow changes belong exclusively here.
-- 3.4.4 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
-- No inherited TestFlight exceptions. Do not upload 3.4.4 without new explicit user authorization and the ordinary release gates.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-29 — 3.4.5)
+- Current active development: `release/v3.4.5`, marketing version 3.4.5, build 182. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.4.5 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
+- No inherited TestFlight exceptions. Do not upload 3.4.5 without new explicit user authorization and the ordinary release gates.
+
+---
+
+# FROZEN: ATHLTH 3.4.4 (2026-12-29)
+- Development of 3.4.4 took place in `release/v3.4.4`, marketing version 3.4.4, build 181. Frozen; no further changes here.
+- 3.4.4 build 181 was uploaded to Apple (internal-only, TestFlight run 52579025711, commit a2cfbed) with a user-authorized one-time exception without the app tests. It is frozen at `790eff974a4ff2ac96b51d5f2e88e94df3a1578a` (only AGENTS.md differs from the uploaded commit, no app code) in `release/v3.4.4`, `locked/v3.4.4` and `backup/v3.4.4-locked`. Never move or modify these refs. The app tests have not passed on that code; run them on 3.4.5 and fix anything they find there.
 - 2026-12-29: The owner asked for one internal-only TestFlight upload of 3.4.4 build 181 as an exception, only for himself. Exact parent 4613788165fe8636e4945ea2c437aac416f19dbb, first attempt only. Only the backend checks were green on that commit; the app build, XCTest and smoke tests had not run. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.4 upload needs a new build number (182 or later) and the ordinary gates.
 - 2026-12-29: That attempt (run 52557186271) stopped at a Swift compile error in the club match result card, and nothing was uploaded. The fix and one retry fulfil the same owner request: internal-only build 181, exact previous head d6b608e229e676de9174521d143e47001f57438e, first attempt only, same protections.
 - 2026-12-29: The retry (run 52569075382) never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head 84882840082c9c952506b7424c3655600a184150, first attempt only, same protections.
