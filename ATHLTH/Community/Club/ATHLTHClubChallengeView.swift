@@ -69,7 +69,7 @@ struct ATHLTHClubChallengeView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .tint(ATHLTHPlanDesign.accentInk)
-            .navigationTitle(tr("Challenge a club", "Utfordre en klubb"))
+            .navigationTitle(initialClubID == nil ? tr("Club duel", "Klubbduell") : tr("Challenge a club", "Utfordre en klubb"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
