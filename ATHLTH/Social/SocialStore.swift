@@ -2242,6 +2242,45 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    /// "Hver for seg": either athlete starts their own recording first. Opens or
+    /// joins the organizer's room, marks this athlete ready and returns the room
+    /// to record into. Nobody else's recording is started.
+    func startMySharedRecording(
+        payload: SocialWorkoutInvitePayload, device: WorkoutCaptureDevice
+    ) async -> UUID? {
+        guard let scope = workoutLobbyRefreshScope,
+              currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
+              coordinatedLobbySessionID == nil else { return nil }
+        errorMessage = nil
+        do {
+            let roomID = try await service.startRemoteSharedWorkout(payload: payload)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return nil }
+            try await refreshWorkoutLobby(sessionID: roomID)
+            guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                  let room = workoutSessions.first(where: { $0.id == roomID }),
+                  room.status == .active, room.coordinatedStartAt != nil,
+                  room.invitePayload?.startIndependently == true
+            else {
+                errorMessage = ATHLTHLocalization.choose(
+                    english: "The organizer has opened a shared countdown. Join the workout instead.",
+                    norwegian: "Arrangøren har åpnet felles nedtelling. Bli med på økten i stedet.")
+                return nil
+            }
+            guard await markCurrentUserReady(sessionID: roomID, captureDevice: device),
+                  scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled),
+                  currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil
+            else { return nil }
+            creatorCaptureDevices[roomID] = device
+            currentJoinedWorkoutSessionID = roomID
+            return roomID
+        } catch is CancellationError {
+            return nil
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
     /// Switch an already created, in-person lobby to individual starts.
     /// This updates the shared server record, so all members see the same
     /// mode and still publish progress into the same session.
@@ -2250,11 +2289,17 @@ final class SocialStore: ObservableObject {
         guard let scope = workoutLobbyRefreshScope, let currentUserID,
               let workout = workoutSessions.first(where: { $0.id == sessionID })
                   ?? activeWorkoutSession,
-              workout.id == sessionID, !workout.lobbyClosed, workout.coordinatedStartAt == nil,
+              workout.id == sessionID, !workout.lobbyClosed,
               workout.creatorID == currentUserID,
               var payload = workout.invitePayload
         else {
             return false
+        }
+        if workout.coordinatedStartAt != nil {
+            // Opened by the other athlete: the start gate is already open.
+            guard payload.startIndependently == true else { return false }
+            creatorIndependentStartRequestedID = sessionID
+            return true
         }
 
         do {

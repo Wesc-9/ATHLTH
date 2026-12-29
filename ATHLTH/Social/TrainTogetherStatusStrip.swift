@@ -69,6 +69,41 @@ struct TrainTogetherChatRow: View {
     }
 }
 
+/// One tap sends, so nobody needs the keyboard in the middle of a set or a run.
+struct TrainTogetherQuickReplies: View {
+    var disabled = false
+    let send: (String) -> Void
+
+    static var reactions: [String] { ["👊", "🔥", "👏", "💪"] }
+    private static var phrases: [String] {
+        [ATHLTHLocalization.choose(english: "Ready!", norwegian: "Klar!"),
+         ATHLTHLocalization.choose(english: "Starting now", norwegian: "Starter nå"),
+         ATHLTHLocalization.choose(english: "Taking a break", norwegian: "Tar en pause"),
+         ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")]
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Self.reactions + Self.phrases, id: \.self) { option in
+                    Button { send(option) } label: {
+                        Text(option)
+                            .font(Self.reactions.contains(option) ? .title3 : .caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(ATHLTHTrainTogetherDesign.accentSoft, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(disabled)
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Send \(option)", norwegian: "Send \(option)"))
+                }
+            }
+        }
+        .accessibilityIdentifier("athlth-train-together-quick-replies")
+    }
+}
+
 struct TrainTogetherStatusStrip: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var mirroring: WorkoutMirroringStore
@@ -90,6 +125,8 @@ struct TrainTogetherStatusStrip: View {
     @State private var sharedRoomWithdrawn = false
     @State private var unreadChat = 0
     @State private var latestChat: String?
+    @State private var sendingQuickReply = false
+    @State private var quickReplyStatus: String?
     @Environment(\.scenePhase) private var scenePhase
 
     private var sessionID: UUID? { social.recordingWorkoutSessionID }
@@ -245,6 +282,12 @@ struct TrainTogetherStatusStrip: View {
                         roomDestination = .chat
                     }
                 }
+                TrainTogetherQuickReplies(disabled: sendingQuickReply || !chatLookupComplete || sharedRoomWithdrawn) { text in
+                    Task { await sendQuickReply(text, sessionID: sessionID) }
+                }
+                if let quickReplyStatus {
+                    Text(quickReplyStatus).font(.caption2).foregroundStyle(.secondary)
+                }
                 if let clock = activeClock, let accepted = clock.respondedAt,
                    let duration = clock.payload.duration, (5...7200).contains(duration), let fetched = clockFetchedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { tick in
@@ -289,6 +332,7 @@ struct TrainTogetherStatusStrip: View {
                 sharedRoomWithdrawn = false
                 unreadChat = 0
                 latestChat = nil
+                quickReplyStatus = nil
                 incomingCollaboration = 0
                 activeClock = nil
                 clockFetchedAt = nil
@@ -361,6 +405,11 @@ struct TrainTogetherStatusStrip: View {
             .onChange(of: roomDestination) { _, destination in
                 if destination == nil { Task { await refreshUnreadChat() } }
             }
+            .task(id: quickReplyStatus) {
+                guard quickReplyStatus != nil else { return }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                quickReplyStatus = nil
+            }
             .sheet(item: $roomDestination) { destination in
                 if let source = sharedSourceID, !sharedRoomWithdrawn, participants.count == 2 {
                     NavigationStack {
@@ -415,6 +464,25 @@ struct TrainTogetherStatusStrip: View {
                 }
             }
         }
+    }
+
+    /// Goes to the same conversation as the chat button above.
+    @MainActor private func sendQuickReply(_ text: String, sessionID: UUID) async {
+        guard !sendingQuickReply, chatLookupComplete, !sharedRoomWithdrawn,
+              let user = social.currentUserID else { return }
+        sendingQuickReply = true
+        defer { sendingQuickReply = false }
+        let sent: Bool
+        if let source = sharedSourceID, participants.count == 2 {
+            sent = await TrainTogetherRoomUnread.send(text, sourceID: source, viewer: user)
+        } else if let me = participants.first(where: { $0.userID == user }) {
+            sent = await companion.sendQuick(text, reaction: TrainTogetherQuickReplies.reactions.contains(text),
+                sessionID: sessionID, senderID: user, displayName: me.displayNameSnapshot)
+        } else {
+            sent = false
+        }
+        guard self.sessionID == sessionID else { return }
+        quickReplyStatus = sent ? tr("Sent: \(text)", "Sendt: \(text)") : tr("Could not send.", "Kunne ikke sende.")
     }
 
     @MainActor private func refreshUnreadChat() async {
@@ -1184,6 +1252,21 @@ final class SocialWorkoutCompanionStore:
             displayName:
                 displayName
         )
+    }
+
+    /// Reports the result to the caller without touching `errorMessage`, which
+    /// would hide the partner's live progress.
+    func sendQuick(_ text: String, reaction: Bool, sessionID: UUID, senderID: UUID, displayName: String) async -> Bool {
+        do {
+            try await client.from("social_workout_messages")
+                .insert(SocialWorkoutMessageWrite(id: UUID(), sessionID: sessionID, senderID: senderID,
+                    senderDisplayName: displayName, kind: reaction ? "reaction" : "text",
+                    body: text, createdAt: Date()))
+                .execute()
+            return true
+        } catch {
+            return false
+        }
     }
 
     func requestLocation(

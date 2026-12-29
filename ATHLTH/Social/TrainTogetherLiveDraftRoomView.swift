@@ -611,6 +611,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var paceSaving = false
     @State private var acceptingAll = false
     @State private var paceError: String?
+    @State private var choosingStartDevice = false
+    @State private var startingOwnRecording = false
     @State private var editingPace = false
     @State private var personalPaceSeconds = 330
     @State private var paceEditorChoice = "personal"
@@ -774,6 +776,89 @@ struct TrainTogetherLiveDraftRoomView: View {
             hostStarted: hostStarted, cancelled: draft.cancelledAt != nil,
             state: invite.participant.state, started: invite.participant.workoutStartedAt != nil,
             finished: invite.participant.workoutFinishedAt != nil, failed: invite.participant.launchFailedAt != nil)
+    }
+
+    private func ownLocalWorkout(_ draft: TrainTogetherLiveDraft) -> PlannedSession? {
+        session.standalonePlannedSessions.first {
+            draft.ownerID == session.profile.userID
+                ? $0.id == sourceWorkoutID
+                : $0.sharedSourceSessionID == sourceWorkoutID && $0.sharedSourceOwnerID == draft.ownerID
+        }
+    }
+
+    private func sharedParticipant(in room: SocialWorkoutSessionRecord, _ userID: UUID) -> SocialWorkoutParticipantRecord? {
+        (social.activeWorkoutParticipants + social.workoutParticipants).first {
+            $0.sessionID == room.id && $0.userID == userID
+        }
+    }
+
+    /// "Hver for seg": either athlete can start their own recording first, and
+    /// the other one the same day, also after the first has finished.
+    private func canStartOwnRecording(_ draft: TrainTogetherLiveDraft) -> Bool {
+        let me = session.profile.userID
+        guard !ATHLTHDeviceRole.isIPad, !openedFromReady, !draft.isPhysical, !isRoomCancelled,
+              draft.cancelledAt == nil, draft.ownerID == me || draft.partnerID == me,
+              draft.bothApproved, draft.proposedStart == nil, paceLoaded, paceGate.permitsCoordinatedStart,
+              partnerAccepted(draft), !live.isWithdrawn(sourceWorkoutID),
+              social.recordingWorkoutSessionID == nil, social.currentJoinedWorkoutSessionID == nil,
+              social.coordinatedLobbySessionID == nil,
+              let local = ownLocalWorkout(draft), local.cancelledAt == nil,
+              session.recordedTimes(for: local.id) == nil else { return false }
+        guard let room = matchingSession else {
+            // Without the organizer's room the invited athlete needs the route on this phone.
+            return draft.ownerID == me || live.workout?.routeID == nil || lobbyRoute(live.workout?.routeID) != nil
+        }
+        let mine = sharedParticipant(in: room, me)
+        if mine?.state == .declined || mine?.workoutStartedAt != nil || mine?.launchFailedAt != nil { return false }
+        if room.resolvedWorkoutPhase == .completed {
+            return mine != nil && (room.endedAt.map { $0 > Date().addingTimeInterval(-12 * 3600) } ?? false)
+        }
+        return room.invitePayload?.startIndependently == true && room.coordinatedStartAt != nil
+    }
+
+    private func ownStartHint(_ draft: TrainTogetherLiveDraft) -> String {
+        let other = name(otherID(draft))
+        if let room = matchingSession, let participant = sharedParticipant(in: room, otherID(draft)) {
+            if participant.workoutFinishedAt != nil {
+                return tr("\(other) has finished. You can compare afterwards.", "\(other) er ferdig. Dere kan sammenligne etterpå.")
+            }
+            if participant.workoutStartedAt != nil {
+                return tr("\(other) is training now.", "\(other) trener nå.")
+            }
+        }
+        return tr("\(other) can join whenever it suits them.", "\(other) kan bli med når det passer.")
+    }
+
+    @MainActor private func startOwnRecording(device: WorkoutCaptureDevice) async {
+        guard !startingOwnRecording, !openingReady, !convertingToSolo, !cancellingLobby else { return }
+        if device == .appleWatch && !watchConnection.isVerifiedForLiveLaunch {
+            roomDataError = tr("Apple Watch is not ready.", "Apple Watch er ikke klar.")
+            return
+        }
+        startingOwnRecording = true
+        defer { startingOwnRecording = false }
+        let owner = session.profile.userID
+        await live.refresh(sourceWorkoutID)
+        await refreshPace()
+        guard session.profile.userID == owner, let draft = live.draft, canStartOwnRecording(draft),
+              var approved = live.workout, let local = ownLocalWorkout(draft) else {
+            roomDataError = tr("The workout changed. Review it before starting.", "Økten er endret. Se over den før du starter.")
+            return
+        }
+        if draft.ownerID == owner {
+            approved.gearIDs = local.gearIDs
+            approved.spotifyPlaylist = local.spotifyPlaylist
+            approved.spotifyAutoplayOnStart = local.spotifyAutoplayOnStart
+        }
+        approved.spotifyIntervalTrack = nil
+        let payload = SocialWorkoutInvitePayload(workout: approved, route: lobbyRoute(approved.routeID),
+            participationMode: .remote, maxParticipants: 2, startIndependently: true)
+        guard let roomID = await social.startMySharedRecording(payload: payload, device: device) else {
+            roomDataError = social.errorMessage ?? tr("Could not start the workout.", "Kunne ikke starte økten.")
+            return
+        }
+        social.requestSharedRoomLaunch(workoutID: local.id, sessionID: roomID, device: device)
+        dismiss()
     }
 
     private var canTrainSolo: Bool {
@@ -1069,6 +1154,20 @@ struct TrainTogetherLiveDraftRoomView: View {
                     togetherMenu
                 }
             }
+        }
+        .confirmationDialog(tr("Start your workout now?", "Starte økten din nå?"), isPresented: $choosingStartDevice, titleVisibility: .visible) {
+            Button(tr("Start on iPhone", "Start på iPhone")) {
+                Task { await startOwnRecording(device: .iPhone) }
+            }
+            if watchConnection.isVerifiedForLiveLaunch {
+                Button(tr("Start on Apple Watch", "Start på Apple Watch")) {
+                    Task { await startOwnRecording(device: .appleWatch) }
+                }
+            }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        } message: {
+            Text(tr("Recording starts right away. Your partner starts their own when it suits them.",
+                    "Opptaket starter med en gang. Den andre starter sitt eget når det passer."))
         }
         .confirmationDialog(tr("Cancel the shared workout?", "Avlyse fellesøkten?"), isPresented: $confirmingLobbyCancellation, titleVisibility: .visible) {
             Button(tr("Cancel for everyone", "Avlys for alle"), role: .destructive) {
@@ -1544,7 +1643,8 @@ struct TrainTogetherLiveDraftRoomView: View {
     @ViewBuilder private func togetherPrimaryAction(_ draft: TrainTogetherLiveDraft) -> some View {
         if !isRoomCancelled && draft.cancelledAt == nil && !live.isWithdrawn(sourceWorkoutID) {
             VStack(spacing: 6) {
-                if matchingSession?.resolvedWorkoutPhase == .completed {
+                let startsOwn = canStartOwnRecording(draft)
+                if matchingSession?.resolvedWorkoutPhase == .completed && !startsOwn {
                     togetherAction(tr("See summary", "Se sammendrag"), icon: "chart.bar") { selectedTab = .recap }
                 } else if let onResumeWorkout {
                     togetherAction(tr("Resume workout", "Fortsett økt"), icon: "play.fill", action: onResumeWorkout)
@@ -1563,6 +1663,25 @@ struct TrainTogetherLiveDraftRoomView: View {
                     EmptyView()
                 } else if needsApprovalAction && (isOwner || partnerAccepted(draft)) {
                     togetherAction(tr("Review and approve", "Til godkjenning"), icon: "checkmark.seal") { selectedTab = .approvals }
+                } else if startsOwn {
+                    togetherAction(startingOwnRecording ? tr("Starting…", "Starter…") : tr("Start my workout", "Start min økt"), icon: "figure.run") {
+                        choosingStartDevice = true
+                    }
+                    .disabled(startingOwnRecording || openingReady || convertingToSolo || cancellingLobby || live.isWorking)
+                    .accessibilityIdentifier("athlth-train-together-start-own")
+                    Text(ownStartHint(draft))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if matchingSession == nil && isOwner {
+                        Button(tr("Start together with a countdown", "Start samtidig med nedtelling")) {
+                            if let onOpenReady { onOpenReady() }
+                            else { Task { await openOwnerReady() } }
+                        }
+                        .font(.caption.weight(.semibold)).foregroundStyle(accent).frame(minHeight: 40)
+                        .disabled(startingOwnRecording || openingReady || convertingToSolo || cancellingLobby || live.isWorking)
+                    } else if matchingSession?.resolvedWorkoutPhase == .completed {
+                        Button(tr("See summary", "Se sammendrag")) { selectedTab = .recap }
+                            .font(.caption.weight(.semibold)).foregroundStyle(accent).frame(minHeight: 40)
+                    }
                 } else if canJoinStartedWorkout && draft.partnerApproved {
                     togetherAction(tr("Join ongoing workout", "Bli med på pågående økt"), icon: "play.circle") {
                         Task { await openGuestLobby() }
@@ -3038,6 +3157,20 @@ enum TrainTogetherRoomUnread {
         let unread = rows.filter { $0.createdAt > latestCursor }
         return (unread.count, unread.first?.body)
     }
+
+    @MainActor static func send(_ body: String, sourceID: UUID, viewer: UUID) async -> Bool {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == viewer else { return false }
+        do {
+            try await client.from("social_workout_room_messages")
+                .insert(TrainTogetherRoomMessageInsert(id: UUID(), sourceWorkoutID: sourceID,
+                                                       senderID: viewer, body: body))
+                .execute()
+            return true
+        } catch {
+            return false
+        }
+    }
 }
 
 private struct TrainTogetherRoomMessageInsert: Encodable {
@@ -3134,6 +3267,9 @@ struct TrainTogetherRoomChat: View {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
             if canSend {
+                TrainTogetherQuickReplies(disabled: sending) { text in
+                    Task { await sendNow(text) }
+                }
                 Menu {
                     Button(tr("I'm on my way", "Jeg er på vei")) { input = tr("I'm on my way.", "Jeg er på vei.") }
                     ForEach([5, 10, 15, 20], id: \.self) { minutes in
@@ -3145,7 +3281,7 @@ struct TrainTogetherRoomChat: View {
                         input = tr("I'm at the meeting point.", "Jeg er på møtestedet.")
                     }
                 } label: {
-                    Label(tr("Quick message", "Hurtigmelding"), systemImage: "bolt.bubble")
+                    Label(tr("On the way or late", "På vei eller forsinket"), systemImage: "bolt.bubble")
                         .font(.caption.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.accent)
                 }.disabled(sending)
             }
@@ -3224,6 +3360,19 @@ struct TrainTogetherRoomChat: View {
             }
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
+    }
+
+    /// A tapped quick reply leaves whatever is being typed untouched.
+    @MainActor private func sendNow(_ text: String) async {
+        guard canSend, !sending else { return }
+        sending = true
+        error = nil
+        defer { sending = false }
+        if await TrainTogetherRoomUnread.send(text, sourceID: sourceID, viewer: userID) {
+            await refresh()
+        } else {
+            error = tr("Could not send.", "Kunne ikke sende.")
+        }
     }
 
     @MainActor private func send() async {

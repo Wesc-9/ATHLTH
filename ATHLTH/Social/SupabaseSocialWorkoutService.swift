@@ -29,6 +29,14 @@ extension SupabaseSocialService {
         guard ok else { throw SocialWorkoutServiceError.workoutSessionUnavailable }
     }
 
+    /// "Hver for seg": opens the organizer's room for either athlete, with the
+    /// start gate already open. Returns the existing room when there is one.
+    func startRemoteSharedWorkout(payload: SocialWorkoutInvitePayload) async throws -> UUID {
+        try await client.rpc("start_remote_shared_workout",
+            params: StartRemoteSharedWorkoutParams(source: payload.workout.id, payload: payload))
+            .execute().value
+    }
+
     func createWorkoutSession(
         title: String,
         workoutKind: WorkoutKind,
@@ -823,6 +831,14 @@ private struct WorkoutParticipantArrivalWrite: Encodable {
     }
 }
 
+
+private struct StartRemoteSharedWorkoutParams: Encodable {
+    let source: UUID
+    let payload: SocialWorkoutInvitePayload
+    enum CodingKeys: String, CodingKey {
+        case source = "p_source", payload = "p_payload"
+    }
+}
 
 private struct OpenApprovedSharedLobbyParams: Encodable {
     let source: UUID
