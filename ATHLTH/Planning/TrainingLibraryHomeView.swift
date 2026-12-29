@@ -221,6 +221,14 @@ struct TrainingLibraryHomeView: View {
                 }
             }
         }
+        .task {
+            // Let the index settle first, then have My content ready.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            await LibraryHubArtworkCache.shared.prepare(
+                LibraryFavoriteKind.allCases.map(\.myContentArtwork.name),
+                maxPixelWidth: LibraryFavoriteKind.myContentPixelWidth)
+        }
         .sheet(isPresented: $showingRecoveryRestPlanner) {
             NavigationStack {
                 ATHLTHRecoveryWellnessLibraryView(onClose: { showingRecoveryRestPlanner = false })
@@ -305,7 +313,7 @@ struct TrainingLibraryHomeView: View {
             ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             NavigationLink {
-                collectionPage(title: tr("My content", "Mitt innhold"), scope: .mine, search: "")
+                ATHLTHMyContentView { kind in destination(kind, scope: .mine) }
             } label: {
                 outlinedLabel(tr("My content", "Mitt innhold"), icon: "folder")
             }
@@ -339,25 +347,6 @@ struct TrainingLibraryHomeView: View {
         .contentShape(Capsule())
     }
 
-    private func collectionPage(title: String, scope: ATHLTHUnifiedLibraryScope, search: String) -> some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                ForEach(LibraryFavoriteKind.allCases) { kind in
-                    NavigationLink { destination(kind, scope: scope, search: search) } label: {
-                        shortcut(kind.title, icon: kind.systemImage)
-                            .padding(.horizontal, 12)
-                            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 14))
-                    }
-                }
-            }
-            .padding(16)
-        }
-        .buttonStyle(.plain)
-        .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
     @ViewBuilder
     private func destination(_ kind: LibraryFavoriteKind, scope: ATHLTHUnifiedLibraryScope = .athlth,
                              search: String = "") -> some View {
@@ -375,27 +364,6 @@ struct TrainingLibraryHomeView: View {
                 RouteLibraryListView(source: scope == .mine ? .mine : .database, initialQuery: search)
             }
         }
-    }
-
-    private func shortcut(_ title: String, icon: String, detail: String? = nil) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(gold)
-                .frame(width: 30)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
-                if let detail { Text(detail).font(.caption).foregroundStyle(muted) }
-            }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(muted)
-                .accessibilityHidden(true)
-        }
-        .frame(minHeight: 48)
-        .contentShape(Rectangle())
     }
 
     private func tr(_ en: String, _ no: String) -> String {
@@ -682,14 +650,35 @@ enum ATHLTHMarketplaceKind: String, CaseIterable, Codable, Identifiable {
         case .recovery: return tr("Recovery", "Restitusjon")
         }
     }
+    /// Short names in the pills, as in Favorites.
+    var chipTitle: String {
+        switch self {
+        case .all, .recovery: return title
+        case .plan: return LibraryFavoriteKind.plan.title
+        case .workout: return LibraryFavoriteKind.workout.title
+        case .exercise: return LibraryFavoriteKind.exercise.title
+        case .route: return LibraryFavoriteKind.route.title
+        }
+    }
     var symbol: String {
         switch self {
-        case .all: return "square.grid.2x2"
-        case .plan: return "calendar"
-        case .workout: return "figure.run"
-        case .exercise: return "dumbbell"
-        case .route: return "map"
-        case .recovery: return "leaf"
+        case .all: return "sparkles"
+        case .plan: return LibraryFavoriteKind.plan.systemImage
+        case .workout: return LibraryFavoriteKind.workout.systemImage
+        case .exercise: return LibraryFavoriteKind.exercise.systemImage
+        case .route: return LibraryFavoriteKind.route.systemImage
+        case .recovery: return "leaf.fill"
+        }
+    }
+    /// The same colours as Favorites.
+    var tint: Color {
+        switch self {
+        case .all: ATHLTHTheme.accent
+        case .plan: LibraryFavoriteKind.plan.tint
+        case .workout: LibraryFavoriteKind.workout.tint
+        case .exercise: LibraryFavoriteKind.exercise.tint
+        case .route: LibraryFavoriteKind.route.tint
+        case .recovery: ATHLTHTheme.recoveryBlue
         }
     }
     static func workoutKind(_ workout: PlannedSession) -> Self {
@@ -765,7 +754,7 @@ private enum ATHLTHMarketplaceDuration: String, CaseIterable, Identifiable {
     }
 }
 
-private struct ATHLTHMarketplaceInteractionParams: Encodable {
+struct ATHLTHMarketplaceInteractionParams: Encodable {
     let p_source: String
     let p_id: UUID
     let p_rating: Int?
@@ -773,7 +762,7 @@ private struct ATHLTHMarketplaceInteractionParams: Encodable {
     let p_revision: Int?
 }
 
-private struct ATHLTHMarketplaceListing: Decodable, Identifiable {
+struct ATHLTHMarketplaceListing: Decodable, Identifiable {
     let itemID: UUID
     let ownerID: UUID
     let kind: ATHLTHMarketplaceKind
@@ -788,6 +777,19 @@ private struct ATHLTHMarketplaceListing: Decodable, Identifiable {
     let hasUpdate: Bool
     let reviewVersion: Int
     var id: String { sourceType + "|" + itemID.uuidString }
+
+    /// One line under the title: what it is about, and who made it.
+    var listSubtitle: String {
+        var facts = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\n", with: " ")
+        // The server writes route lengths as "7.5 km".
+        if kind == .route, facts.hasSuffix(" km"), let length = Double(facts.dropLast(3)) {
+            facts = ATHLTHMetricText.kilometers(length)
+        }
+        return [facts, creatorUsername.isEmpty ? "" : "@" + creatorUsername]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     enum CodingKeys: String, CodingKey {
         case itemID = "id", ownerID = "owner_id", sourceType = "source_type"
         case creatorUsername = "creator_username"
@@ -836,7 +838,7 @@ struct ATHLTHMarketplaceMessageReferenceView: View {
     }
 }
 
-private struct ATHLTHMarketplaceLookup: Encodable {
+struct ATHLTHMarketplaceLookup: Encodable {
     let p_item: UUID
     let p_source: String
 }
@@ -882,8 +884,12 @@ struct ATHLTHUnifiedMarketplaceView: View {
     @State private var muscle: ExerciseMuscleGroup?
     @State private var sort: ATHLTHMarketplaceSort = .name
     @State private var query = ""
+    @State private var searchExpanded = false
     @State private var mode: ATHLTHLibraryDisplayMode = .list
+    @State private var preferredColumns = 0
     @State private var width: CGFloat = 390
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @State private var downloads = ATHLTHMarketplaceDownloads()
     @State private var listings: [ATHLTHMarketplaceListing] = []
     @State private var loadedKey: String?
     @State private var requestID = UUID()
@@ -909,82 +915,40 @@ struct ATHLTHUnifiedMarketplaceView: View {
         "\(session.profile.userID)|\(session.signedIn)|\(kind.rawValue)|\(scope.rawValue)|\(activity)|\(muscle?.rawValue ?? "")|\(sort.rawValue)|\(query)|\(revision)|\(routeCriteria.key)|\(creatorID?.uuidString ?? "")|\(favoritesOnly)|\(updatesOnly)|\(goal?.rawValue ?? "")|\(level?.rawValue ?? "")|\(duration?.rawValue ?? "")"
     }
     private var columns: [GridItem] {
-        ATHLTHLibraryGridColumns.make(mode: mode, width: width, reservedHorizontalSpace: 32,
-                                      accessibilityText: dynamicTypeSize.isAccessibilitySize,
-                                      preferredMinimumCardWidth: 140)
+        ATHLTHLibraryResponsiveLayout.columns(
+            mode: mode, width: width, reservedHorizontalSpace: 36,
+            accessibilityText: dynamicTypeSize.isAccessibilitySize, preferredColumns: preferredColumns)
+    }
+
+    private var visibleListings: [ATHLTHMarketplaceListing] {
+        listings.filter { !social.isMarketplaceCreatorBlocked($0.ownerID) }
+    }
+
+    private var countLabel: String {
+        guard session.signedIn, loadedKey == key, error == nil else { return tr("Marketplace", "Markedsplass") }
+        let count = "\(visibleListings.count)" + (hasMore ? "+" : "")
+        return kind == .all ? count + " " + tr("available", "tilgjengelige") : count + " " + kind.title.lowercased()
+    }
+
+    private var activeFilterCount: Int {
+        (scope == .all ? 0 : 1) + (favoritesOnly ? 1 : 0) + (updatesOnly ? 1 : 0)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ATHLTHLibrarySearchField(text: $query,
-                englishPlaceholder: "Search titles, creators and content",
-                norwegianPlaceholder: "Søk etter navn, skaper og innhold")
-            if !exerciseOnly { categoryFilters }
-            dependentFilters
-            trainingFilters
-            HStack(spacing: 8) {
-                if !exerciseOnly && creatorID == nil {
-                    Button { updatesOnly.toggle(); kind = .all; activity = ""; muscle = nil; goal = nil; level = nil; duration = nil; routeCriteria = ATHLTHRouteBrowseCriteria() } label: {
-                        Image(systemName: updatesOnly ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.triangle.2.circlepath.circle")
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Updates", "Oppdateringer"))
-                    .accessibilityAddTraits(updatesOnly ? .isSelected : [])
-                }
-                Button { favoritesOnly.toggle() } label: {
-                    Image(systemName: favoritesOnly ? "star.fill" : "star")
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Favorites", "Favoritter"))
-                .accessibilityAddTraits(favoritesOnly ? .isSelected : [])
-                Menu {
-                    ForEach(ATHLTHMarketplaceScope.allCases) { item in
-                        Button {
-                            scope = item
-                        } label: {
-                            Label(item.title, systemImage: scope == item ? "checkmark" : "person.2")
-                        }
-                    }
-                } label: {
-                    Label(scope.title, systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(minHeight: 44)
-                }
-                Spacer(minLength: 4)
-                Menu {
-                    ForEach(ATHLTHMarketplaceSort.allCases) { item in
-                        Button {
-                            sort = item
-                        } label: {
-                            Label(item.title, systemImage: sort == item ? "checkmark" : "arrow.up.arrow.down")
-                        }
-                    }
-                } label: {
-                    Label(sort.title, systemImage: "arrow.up.arrow.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .frame(minHeight: 44)
-                }
-                ATHLTHLibraryDisplayPicker(selection: $mode)
-            }
-            if let creatorID, social.isMarketplaceCreatorBlocked(creatorID) {
-                ContentUnavailableView(tr("Content unavailable", "Innholdet er ikke tilgjengelig"), systemImage: "lock")
-            } else if !session.signedIn {
-                ContentUnavailableView(tr("Sign in to browse", "Logg inn for å se markedsplassen"),
-                                       systemImage: "person.crop.circle")
-            } else {
-                results
+        page
+        .background(ATHLTHPremiumCanvas(accent: ATHLTHTheme.accent.opacity(0.26)))
+        .overlay(alignment: .top) {
+            if let notice = downloads.notice {
+                ATHLTHMarketplaceNotice(notice: notice).id(notice.id)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+        .animation(.snappy(duration: 0.25), value: downloads.notice)
+        .task(id: downloads.notice) {
+            guard let notice = downloads.notice else { return }
+            UIAccessibility.post(notification: .announcement, argument: notice.text)
+            try? await Task.sleep(for: .seconds(notice.failed ? 4 : 2.5))
+            if !Task.isCancelled { downloads.notice = nil }
+        }
         .navigationTitle(creatorName.map { "@" + $0 } ?? tr("Marketplace", "Markedsplass"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1016,47 +980,133 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .sheet(isPresented: $showingPublications, onDismiss: { revision += 1 }) {
             NavigationStack { ATHLTHMarketplacePublishView() }
         }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .task(id: session.profile.userID) {
             mode = .load(userID: session.profile.userID)
+            preferredColumns = ATHLTHLibraryColumnPreference.load(userID: session.profile.userID)
             seenVersions = ATHLTHMarketplaceExerciseSeen.load(userID: session.profile.userID)
         }
         .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceExerciseSeen)) { note in
             if note.object as? UUID == session.profile.userID { seenVersions = ATHLTHMarketplaceExerciseSeen.load(userID: session.profile.userID) }
         }
         .onChange(of: mode) { _, value in value.save(userID: session.profile.userID) }
+        .onChange(of: preferredColumns) { _, value in
+            ATHLTHLibraryColumnPreference.save(value, userID: session.profile.userID)
+        }
         .task(id: key) {
             guard session.signedIn else { listings = []; loadedKey = nil; return }
             guard loadedKey != key || (listings.isEmpty && error != nil) else { return }
             await load(reset: true)
         }
-        .onChange(of: session.profile.userID) { _, _ in showingPublications = false }
+        .onChange(of: session.profile.userID) { _, _ in
+            showingPublications = false
+            downloads = ATHLTHMarketplaceDownloads()
+        }
+    }
+
+    /// Laid out like Favorites: count, search and layout, kinds, then the list.
+    private var page: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                ATHLTHLibraryCollectionBar(
+                    countLabel: countLabel,
+                    searchLabel: tr("Search the marketplace", "Søk i markedsplassen"),
+                    searchExpanded: $searchExpanded,
+                    mode: $mode,
+                    columns: $preferredColumns,
+                    additionalMenuContent: { AnyView(menuActions) },
+                    additionalFilterCount: activeFilterCount
+                )
+                if searchExpanded || !query.isEmpty {
+                    ATHLTHLibrarySearchField(text: $query,
+                        englishPlaceholder: "Search titles, creators and content",
+                        norwegianPlaceholder: "Søk etter navn, skaper og innhold")
+                }
+                if !exerciseOnly { categoryFilters }
+                dependentFilters
+                trainingFilters
+                if let creatorID, social.isMarketplaceCreatorBlocked(creatorID) {
+                    ContentUnavailableView(tr("Content unavailable", "Innholdet er ikke tilgjengelig"), systemImage: "lock")
+                } else if !session.signedIn {
+                    ContentUnavailableView(tr("Sign in to browse", "Logg inn for å se markedsplassen"),
+                                           systemImage: "person.crop.circle")
+                } else {
+                    results
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await load(reset: true) }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceInteractionDidChange)) { note in
+            guard note.object as? UUID == session.profile.userID,
+                  let id = note.userInfo?["listingID"] as? String,
+                  let item = listings.first(where: { $0.id == id }) else { return }
+            if let favorite = note.userInfo?["favorite"] as? Bool {
+                if favoritesOnly && !favorite { removeListing(id) }
+                return
+            }
+            Task { await refreshListing(item) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { _ in
+            listings = []; loadedKey = nil; revision += 1
+        }
+    }
+
+    /// Sorting and less used filters, behind the three dots of the layout picker.
+    @ViewBuilder private var menuActions: some View {
+        Picker(selection: $sort) {
+            ForEach(ATHLTHMarketplaceSort.allCases) { Text($0.title).tag($0) }
+        } label: {
+            Label(tr("Sort", "Sorter"), systemImage: "arrow.up.arrow.down")
+        }
+        .pickerStyle(.menu)
+        Picker(selection: $scope) {
+            ForEach(ATHLTHMarketplaceScope.allCases) { Text($0.title).tag($0) }
+        } label: {
+            Label(tr("Shared with", "Delt med"), systemImage: "person.2")
+        }
+        .pickerStyle(.menu)
+        Toggle(isOn: $favoritesOnly) {
+            Label(tr("Favorites", "Favoritter"), systemImage: "star")
+        }
+        if !exerciseOnly && creatorID == nil {
+            Toggle(isOn: Binding(get: { updatesOnly }, set: { value in
+                updatesOnly = value
+                kind = .all
+                clearKindFilters()
+            })) {
+                Label(tr("New versions", "Nye versjoner"), systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
+    }
+
+    private func clearKindFilters() {
+        activity = ""
+        muscle = nil
+        routeCriteria = ATHLTHRouteBrowseCriteria()
+        goal = nil; level = nil; duration = nil
     }
 
     private var categoryFilters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 ForEach(ATHLTHMarketplaceKind.allCases) { item in
-                    Button {
-                        kind = kind == item ? .all : item
-                        activity = ""
-                        muscle = nil
-                        routeCriteria = ATHLTHRouteBrowseCriteria()
-                        goal = nil; level = nil; duration = nil
-                    } label: {
-                        Text(item.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(kind == item ? Color.white : ATHLTHPlanDesign.ink)
-                            .padding(.horizontal, 13)
-                            .frame(minHeight: 38)
-                            .background(kind == item ? ATHLTHTheme.accentDeep : ATHLTHPlanDesign.surface,
-                                        in: Capsule())
+                    ATHLTHLibraryCollectionChip(
+                        title: item.chipTitle, icon: item.symbol, selected: kind == item
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            kind = kind == item ? .all : item
+                            clearKindFilters()
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(kind == item ? .isSelected : [])
                 }
             }
+            .padding(.vertical, 2)
+            .padding(.trailing, 18)
         }
+        .padding(.trailing, -18)
         .accessibilityIdentifier("athlth-marketplace-category-filter")
     }
 
@@ -1152,79 +1202,114 @@ struct ATHLTHUnifiedMarketplaceView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    @ViewBuilder
     private var results: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                if loadedKey != key || (loading && listings.isEmpty) {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 150)
-                } else {
-                    if let error {
-                        Text(error).font(.caption).foregroundStyle(.secondary)
-                        Button(tr("Try again", "Prøv igjen")) { revision += 1 }
-                    }
-                    if listings.isEmpty && error == nil && !loading {
-                        ContentUnavailableView(tr("No matching content", "Fant ikke delt innhold"),
-                            systemImage: kind.symbol,
-                            description: Text(tr("Try a different category or search.",
-                                                 "Prøv en annen kategori eller et annet søk.")))
-                    }
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                        ForEach(listings.filter { item in !social.isMarketplaceCreatorBlocked(item.ownerID) }) { item in
-                            VStack(alignment: .leading, spacing: 0) {
-                                NavigationLink {
-                                    ATHLTHStudioLibraryDetailWorkspace {
-                                        ATHLTHMarketplaceDetailView(item: item)
-                                    }
-                                } label: {
-                                    ATHLTHMarketplaceTile(item: item, mode: mode,
-                                        unseenExerciseVersion: item.kind == .exercise && item.reviewVersion > (seenVersions[item.itemID.uuidString] ?? 1))
-                                }
-                                .buttonStyle(.plain)
-                                if !item.creatorUsername.isEmpty {
-                                    NavigationLink {
-                                        FriendProfileView(userID: item.ownerID)
-                                    } label: {
-                                        Text("@" + item.creatorUsername)
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                            .padding(.horizontal, 12)
-                                            .padding(.bottom, 9)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 17))
-                        }
-                    }
-                    if hasMore {
-                        Button {
-                            Task { await load(reset: false) }
-                        } label: {
-                            if loading { ProgressView() }
-                            else { Text(tr("Show more", "Vis flere")) }
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity)
-                        .disabled(loading)
-                    }
+        if loadedKey != key || (loading && listings.isEmpty) {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 150)
+        } else {
+            if let error {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(error).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Button(tr("Try again", "Prøv igjen")) { revision += 1 }
                 }
             }
-            .padding(.vertical, 6)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .refreshable { await load(reset: true) }
-        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceInteractionDidChange)) { note in
-            guard note.object as? UUID == session.profile.userID,
-                  let id = note.userInfo?["listingID"] as? String,
-                  let item = listings.first(where: { $0.id == id }) else { return }
-            if let favorite = note.userInfo?["favorite"] as? Bool {
-                if favoritesOnly && !favorite { removeListing(id) }
-                return
+            if listings.isEmpty && error == nil && !loading {
+                ContentUnavailableView(tr("No matching content", "Fant ikke delt innhold"),
+                    systemImage: kind.symbol,
+                    description: Text(tr("Try a different category or search.",
+                                         "Prøv en annen kategori eller et annet søk.")))
+                    .padding(.top, 36)
+                    .frame(maxWidth: .infinity)
             }
-            Task { await refreshListing(item) }
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(visibleListings) { listingCell($0) }
+            }
+            if hasMore {
+                Button {
+                    Task { await load(reset: false) }
+                } label: {
+                    if loading { ProgressView() }
+                    else { Text(tr("Show more", "Vis flere")) }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+                .disabled(loading)
+            }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .athlthMarketplaceBlockDidChange)) { _ in
-            listings = []; loadedKey = nil; revision += 1
+    }
+
+    @ViewBuilder
+    private func listingCell(_ item: ATHLTHMarketplaceListing) -> some View {
+        if mode == .grid {
+            VStack(alignment: .leading, spacing: 4) {
+                listingLink(item) {
+                    ATHLTHLibraryCollectionTile(title: item.title, subtitle: item.listSubtitle) {
+                        ATHLTHLibraryCollectionIcon(symbol: item.kind.symbol, tint: item.kind.tint, size: 54)
+                    }
+                }
+                HStack {
+                    Spacer(minLength: 0)
+                    downloadButton(item)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18))
+        } else {
+            HStack(spacing: 8) {
+                listingLink(item) {
+                    ATHLTHLibraryCollectionRow(
+                        kindTitle: item.kind.chipTitle, title: item.title,
+                        subtitle: item.listSubtitle, tint: item.kind.tint
+                    ) {
+                        ATHLTHLibraryCollectionIcon(symbol: item.kind.symbol, tint: item.kind.tint)
+                    } badge: {
+                        listingBadges(item)
+                    }
+                }
+                downloadButton(item)
+            }
+        }
+    }
+
+    private func listingLink<Content: View>(
+        _ item: ATHLTHMarketplaceListing, @ViewBuilder label: () -> Content
+    ) -> some View {
+        NavigationLink {
+            ATHLTHStudioLibraryDetailWorkspace { ATHLTHMarketplaceDetailView(item: item) }
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func listingBadges(_ item: ATHLTHMarketplaceListing) -> some View {
+        let unseen = item.kind == .exercise && item.reviewVersion > (seenVersions[item.itemID.uuidString] ?? 1)
+        if item.hasUpdate || unseen {
+            ATHLTHLibraryCollectionBadge(text: tr("NEW VERSION", "NY VERSJON"))
+        }
+        if item.visibility == "friends" {
+            Image(systemName: "person.2.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(ATHLTHTheme.mutedText)
+                .accessibilityLabel(tr("Shared with friends", "Delt med venner"))
+        }
+        if let rating = item.averageRating, item.ratingCount > 0 {
+            Label(rating.formatted(.number.precision(.fractionLength(1)).locale(ATHLTHMetricText.locale)),
+                  systemImage: "star.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(ATHLTHTheme.mutedText)
+        }
+    }
+
+    private func downloadButton(_ item: ATHLTHMarketplaceListing) -> some View {
+        ATHLTHMarketplaceDownloadButton(
+            phase: downloads.phase(of: item, session: session, library: exerciseLibrary), title: item.title
+        ) {
+            Task { await downloads.download(item, session: session, library: exerciseLibrary, social: social) }
         }
     }
 
@@ -1320,6 +1405,7 @@ struct ATHLTHUnifiedMarketplaceView: View {
                 if batch.rows.isEmpty && hasMore { continue }
                 if !batch.rows.isEmpty { listings.append(contentsOf: batch.rows) }
                 loadedKey = requestKey
+                await downloads.loadSources(for: batch.rows)
                 return
             }
         } catch {
@@ -1353,101 +1439,11 @@ extension Notification.Name {
     static let athlthMarketplaceBlockDidChange = Notification.Name("athlth.marketplace.block.changed")
 }
 
-private struct ATHLTHMarketplaceTile: View {
-    let item: ATHLTHMarketplaceListing
-    let mode: ATHLTHLibraryDisplayMode
-    var unseenExerciseVersion = false
-    private var scopeText: String {
-        item.visibility == "friends"
-            ? ATHLTHLocalization.choose(english: "Friends", norwegian: "Venner")
-            : ATHLTHLocalization.choose(english: "Public", norwegian: "Offentlig")
-    }
-    private var author: String {
-        item.creatorUsername.isEmpty
-            ? ATHLTHLocalization.choose(english: "ATHLTH athlete", norwegian: "ATHLTH-utøver")
-            : "@" + item.creatorUsername
-    }
-    private var icon: some View {
-        Image(systemName: item.kind.symbol)
-            .font(.system(size: 19, weight: .medium))
-            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            .frame(width: 44, height: 44)
-            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
-            .accessibilityHidden(true)
-    }
-    private var textContent: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(item.title).font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink).lineLimit(2)
-            HStack(spacing: 5) {
-                Text(item.kind.title)
-                if item.kind == .exercise {
-                    Text("v\(item.reviewVersion)")
-                    if unseenExerciseVersion {
-                        Circle().fill(Color.yellow).frame(width: 7, height: 7)
-                            .accessibilityLabel(ATHLTHLocalization.choose(english: "New version", norwegian: "Ny versjon"))
-                    }
-                }
-            }
-            .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
-            if !item.summary.isEmpty {
-                Text(item.summary).font(.caption2)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
-            }
-            if item.hasUpdate && !(item.kind == .exercise && unseenExerciseVersion) {
-                Label(ATHLTHLocalization.choose(english: "Update available", norwegian: "Ny versjon tilgjengelig"),
-                      systemImage: "arrow.triangle.2.circlepath")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
-            }
-            HStack(spacing: 10) {
-                Label("\(item.downloadCount)", systemImage: "arrow.down.to.line")
-                if let rating = item.averageRating, item.ratingCount > 0 {
-                    Label(rating.formatted(.number.precision(.fractionLength(1))) + " (\(item.ratingCount))",
-                          systemImage: "star.fill")
-                } else {
-                    Label(ATHLTHLocalization.choose(english: "New", norwegian: "Ny"), systemImage: "star")
-                }
-            }
-            .font(.caption2)
-            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Label(scopeText, systemImage: item.visibility == "friends" ? "person.2" : "globe")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    var body: some View {
-        Group {
-            if mode == .grid {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack { icon; Spacer(minLength: 0); Image(systemName: "arrow.up.right").font(.caption) }
-                    textContent
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: 145, alignment: .topLeading)
-            } else {
-                HStack(alignment: .center, spacing: 11) {
-                    icon
-                    textContent
-                    Image(systemName: "chevron.right").font(.caption)
-                }
-                .frame(minHeight: 64)
-            }
-        }
-        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        .padding(12)
-        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 17))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct ATHLTHMarketplacePayload: Decodable {
+struct ATHLTHMarketplacePayload: Decodable {
     let payload: String
     let revision: Int
 }
-private struct ATHLTHMarketplaceSocialPlan: Decodable {
+struct ATHLTHMarketplaceSocialPlan: Decodable {
     let plan: TrainingPlan
 }
 
@@ -2376,18 +2372,18 @@ private struct ATHLTHMarketplacePublishView: View {
 
 /// Small, memory-pressure-aware cache for the bundled hub artworks.
 @MainActor
-private final class LibraryHubArtworkCache {
+final class LibraryHubArtworkCache {
     static let shared = LibraryHubArtworkCache()
     private let images = NSCache<NSString, UIImage>()
 
     private init() {
-        images.countLimit = 8
-        // Room for the five index pictures, so none is prepared again.
-        images.totalCostLimit = 8 * 1024 * 1024
+        images.countLimit = 12
+        // Room for the index and My content, so no picture is prepared again.
+        images.totalCostLimit = 24 * 1024 * 1024
     }
 
     func image(named name: String, maxPixelWidth: CGFloat) -> UIImage? {
-        let key = name as NSString
+        let key = "\(name)|\(Int(maxPixelWidth))" as NSString
         if let existing = images.object(forKey: key) { return existing }
         guard let source = UIImage(named: name) else { return nil }
         let width = min(source.size.width * source.scale, maxPixelWidth)
@@ -2397,10 +2393,23 @@ private final class LibraryHubArtworkCache {
         images.setObject(thumbnail, forKey: key, cost: cost)
         return thumbnail
     }
+
+    /// Makes pictures ready away from the main thread, before a page opens.
+    func prepare(_ names: [String], maxPixelWidth: CGFloat) async {
+        for name in names {
+            let key = "\(name)|\(Int(maxPixelWidth))" as NSString
+            guard images.object(forKey: key) == nil, let source = UIImage(named: name) else { continue }
+            let width = min(source.size.width * source.scale, maxPixelWidth)
+            let height = width * source.size.height / max(1, source.size.width)
+            guard let picture = await source.byPreparingThumbnail(ofSize: CGSize(width: width, height: height)),
+                  !Task.isCancelled else { return }
+            images.setObject(picture, forKey: key, cost: Int(width * height * 4))
+        }
+    }
 }
 
 /// A bundled picture that fills a fixed frame, keeping the chosen part of it.
-private struct LibraryHubArtwork: View {
+struct LibraryHubArtwork: View {
     let name: String
     let size: CGSize
     /// Which part stays when the picture overflows: 0 is left or top, 1 right or bottom.
@@ -7928,21 +7937,9 @@ struct LibraryFavoritesView: View {
     }
 
     private func favoriteGridTile(_ item: LibraryFavoriteRecord, exerciseEntry: ExerciseLibraryEntry?) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        ATHLTHLibraryCollectionTile(title: item.title, subtitle: item.subtitle ?? item.itemType.title) {
             favoriteArtwork(for: item, exerciseEntry: exerciseEntry, size: 54)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(item.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .lineLimit(2, reservesSpace: true)
-                .multilineTextAlignment(.leading)
-            Text(item.subtitle ?? item.itemType.title)
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -8045,38 +8042,7 @@ struct LibraryFavoritesView: View {
         selected: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption2.weight(.bold))
-
-                Text(title)
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(
-                selected
-                    ? Color.white
-                    : ATHLTHTheme.primaryText.opacity(0.80)
-            )
-            .padding(.horizontal, 13)
-            .frame(height: 38)
-            .background(
-                selected
-                    ? ATHLTHTheme.accentDeep
-                    : Color.white.opacity(0.84),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .stroke(
-                        selected
-                            ? Color.white.opacity(0.16)
-                            : Color.black.opacity(0.035),
-                        lineWidth: 0.8
-                    )
-            }
-        }
-        .buttonStyle(.plain)
+        ATHLTHLibraryCollectionChip(title: title, icon: icon, selected: selected, action: action)
     }
 
     @ViewBuilder
@@ -8085,8 +8051,6 @@ struct LibraryFavoritesView: View {
         exerciseEntry: ExerciseLibraryEntry?,
         size: CGFloat = 46
     ) -> some View {
-        let tint = favoriteTint(item.itemType)
-
         if item.itemType == .exercise,
            let exerciseEntry,
            LibraryFavoriteExerciseArtworkPolicy.hasArtwork(
@@ -8103,17 +8067,8 @@ struct LibraryFavoritesView: View {
                 }
                 .accessibilityHidden(true)
         } else {
-            Image(
-                systemName: item.icon ?? item.itemType.systemImage
-            )
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(
-                tint.opacity(0.10),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-            .accessibilityHidden(true)
+            ATHLTHLibraryCollectionIcon(
+                symbol: item.icon ?? item.itemType.systemImage, tint: item.itemType.tint, size: size)
         }
     }
 
@@ -8121,100 +8076,18 @@ struct LibraryFavoritesView: View {
         _ item: LibraryFavoriteRecord,
         exerciseEntry: ExerciseLibraryEntry?
     ) -> some View {
-        let tint = favoriteTint(item.itemType)
-
-        return HStack(spacing: 13) {
+        ATHLTHLibraryCollectionRow(
+            kindTitle: item.itemType.title, title: item.title,
+            subtitle: item.subtitle ?? item.itemType.title, tint: item.itemType.tint
+        ) {
             favoriteArtwork(for: item, exerciseEntry: exerciseEntry)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(item.itemType.title.uppercased())
-                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
-                        .tracking(1.2)
-                        .foregroundStyle(tint)
-
-                    if item.itemType == .exercise,
-                       exerciseEntry?.source == .custom {
-                        Text(ATHLTHLocalization.choose(
-                            english: "MY OWN", norwegian: "EGEN"
-                        ))
-                        .font(.system(size: 10, weight: .bold)).minimumScaleFactor(0.8)
-                        .foregroundStyle(ATHLTHTheme.accentDeep)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(ATHLTHTheme.premiumGoldSoft, in: Capsule())
-                    }
-                }
-
-                Text(item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHTheme.primaryText)
-                    .lineLimit(2)
-
-                Text(
-                    item.subtitle ??
-                    item.itemType.title
-                )
-                .font(.caption)
-                .foregroundStyle(ATHLTHTheme.mutedText)
-                .lineLimit(1)
+        } badge: {
+            if item.itemType == .exercise, exerciseEntry?.source == .custom {
+                ATHLTHLibraryCollectionBadge(text: ATHLTHLocalization.choose(english: "MY OWN", norwegian: "EGEN"))
             }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "arrow.right")
-                .font(.caption.bold())
-                .foregroundStyle(tint)
-                .frame(width: 29, height: 29)
-                .background(
-                    tint.opacity(0.08),
-                    in: Circle()
-                )
-        }
-        .padding(14)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(0.96),
-                    tint.opacity(0.025)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(
-                cornerRadius: 21,
-                style: .continuous
-            )
-        )
-        .overlay {
-            RoundedRectangle(
-                cornerRadius: 21,
-                style: .continuous
-            )
-            .stroke(
-                Color.white.opacity(0.94),
-                lineWidth: 0.8
-            )
-        }
-    }
-
-
-    private func favoriteTint(
-        _ kind: LibraryFavoriteKind
-    ) -> Color {
-        switch kind {
-        case .plan:
-            return Color.orange
-        case .workout:
-            return ATHLTHTheme.vitality
-        case .exercise:
-            return Color.indigo
-        case .route:
-            return Color.green
         }
     }
 }
-
 
 /// A reusable template can be inspected without creating a scheduled copy.
 private struct ATHLTHReusablePlanLibraryPreview: View {

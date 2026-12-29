@@ -152,6 +152,8 @@ struct ATHLTHLibraryCollectionBar: View {
     @Binding var searchExpanded: Bool
     @Binding var mode: ATHLTHLibraryDisplayMode
     @Binding var columns: Int
+    var additionalMenuContent: (() -> AnyView)? = nil
+    var additionalFilterCount = 0
 
     var body: some View {
         HStack(spacing: 10) {
@@ -169,7 +171,9 @@ struct ATHLTHLibraryCollectionBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel(searchLabel)
             .accessibilityAddTraits(searchExpanded ? [.isSelected] : [])
-            ATHLTHLibraryDisplayPicker(selection: $mode, columns: $columns)
+            ATHLTHLibraryDisplayPicker(selection: $mode, columns: $columns,
+                                       additionalMenuContent: additionalMenuContent,
+                                       additionalFilterCount: additionalFilterCount)
         }
     }
 }
