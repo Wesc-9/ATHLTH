@@ -3055,8 +3055,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 .buttonStyle(.plain)
                 .disabled(mineApproved || live.isWorking || otherIsEditing || (!isOwner && (!partnerAccepted(draft) || invitationStatusError != nil)))
             }
-            Text(tr("Whoever changes the workout has approved it. The other approves again.",
-                    "Den som endrer økten, har godkjent. Den andre godkjenner på nytt."))
+            Text(tr("Editing resets both approvals.", "Endringer nullstiller begge godkjenningene."))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

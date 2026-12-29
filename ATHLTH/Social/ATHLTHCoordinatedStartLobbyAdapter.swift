@@ -269,25 +269,15 @@ struct TrainTogetherCreatorLobbyView: View {
                             participantRow(person)
                         }
                     }
-                    if let workout = session?.invitePayload?.workout {
-                        ATHLTHLobbyScheduleCard(
-                            date: workout.scheduledStart,
-                            unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
-                            place: workout.meetingPoint?.name ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
-                            placeDetail: workout.meetingPoint?.address,
-                            workoutTitle: workout.title,
-                            environment: Optional(ATHLTHPlannedWorkoutMetrics.sharedLocationTitle(for: workout.resolvedWorkoutBlocks, defaultIndoor: workout.trainTogetherIndoor))
-                        )
-                        ATHLTHLobbyExerciseCard(workout: workout, routes: appSession.savedRoutes, collapsible: true) {
-                            EmptyView()
+                    if let payload = session?.invitePayload {
+                        ATHLTHGroupLobbyWorkoutDetails(payload: payload, routes: appSession.savedRoutes) {
+                            if let room = session, payload.workout.plannedGroupLobbyID != nil {
+                                ATHLTHPlannedGroupRecipeCard(room: room, participants: participants)
+                            }
                         }
-                    }
-                    if let room = session, room.invitePayload?.workout.plannedGroupLobbyID != nil {
-                        ATHLTHPlannedGroupRecipeCard(room: room, participants: participants)
                     }
                     if session?.invitePayload?.resolvedParticipationMode == .physical,
                        let meeting = session?.invitePayload?.workout.meetingPoint {
-                        ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
                         if let draft = sharedDraft.draft, draft.cancelledAt == nil,
                            draft.isPhysical, draft.workout?.meetingPoint == meeting,
                            let user = social.currentUserID, user == draft.ownerID,
@@ -1119,6 +1109,33 @@ struct TrainTogetherCreatorLobbyView: View {
     }
 }
 
+
+/// What the organizer and the invited athletes see about a group workout, in
+/// the same order on both sides: time and place, exercises, recipe and map.
+struct ATHLTHGroupLobbyWorkoutDetails<Recipe: View>: View {
+    let payload: SocialWorkoutInvitePayload
+    let routes: [TrainingRoute]
+    @ViewBuilder let recipe: Recipe
+
+    var body: some View {
+        let workout = payload.workout
+        ATHLTHLobbyScheduleCard(
+            date: workout.scheduledStart,
+            unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
+            place: workout.meetingPoint?.name ?? ATHLTHLocalization.choose(english: "Train wherever you like", norwegian: "Tren hvor du vil"),
+            placeDetail: workout.meetingPoint?.address,
+            workoutTitle: workout.title,
+            environment: Optional(ATHLTHPlannedWorkoutMetrics.sharedLocationTitle(for: workout.resolvedWorkoutBlocks, defaultIndoor: workout.trainTogetherIndoor))
+        )
+        ATHLTHLobbyExerciseCard(workout: workout, routes: routes + [payload.route].compactMap { $0 }, collapsible: true) {
+            EmptyView()
+        }
+        recipe
+        if payload.resolvedParticipationMode == .physical, let meeting = workout.meetingPoint {
+            ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
+        }
+    }
+}
 
 /// Shared by the organizer and accepted group members. The editor captures
 /// the displayed revision; a stale save is rejected by the server.

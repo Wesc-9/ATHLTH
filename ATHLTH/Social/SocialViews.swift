@@ -3679,25 +3679,34 @@ struct WorkoutInviteLaunchSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    introCard
-
-                    if let copiedWorkout {
-                        workoutSummary(
-                            copiedWorkout
-                        )
-                        if payload?.workout.plannedGroupLobbyID != nil, ownParticipant?.state == .accepted {
-                            ATHLTHPlannedGroupRecipeCard(room: resolvedSession,
-                                participants: social.workoutParticipants.filter { $0.sessionID == invite.session.id })
+                    if let copiedWorkout, let payload {
+                        if payload.workout.plannedGroupLobbyID != nil && ownParticipant?.state == .invited {
+                            HStack {
+                                Button(ATHLTHLocalization.choose(english: "Decline", norwegian: "Avslå"), role: .destructive) {
+                                    Task { if await social.declineWorkoutInvite(invite) { dismiss() } }
+                                }.buttonStyle(.bordered)
+                                Button(ATHLTHLocalization.choose(english: "Accept invitation", norwegian: "Godta invitasjon")) {
+                                    Task {
+                                        if await social.acceptWorkoutInvite(invite) { persistAcceptedGroupCalendar() }
+                                        else { launchError = social.errorMessage }
+                                    }
+                                }.buttonStyle(.borderedProminent)
+                            }
+                        } else {
+                            devicePicker
+                            guestReadinessControls(copiedWorkout)
                         }
-                        devicePicker
-                        Label(ATHLTHLocalization.choose(
-                            english: "Recorded duration, distance and exercise count are shared only with accepted workout participants.",
-                            norwegian: "Registrert tid, distanse og antall øvelser deles kun med godkjente deltakere."),
-                            systemImage: "lock.shield").font(.caption).foregroundStyle(.secondary)
+
+                        ATHLTHGroupLobbyWorkoutDetails(payload: payload, routes: session.savedRoutes) {
+                            if payload.workout.plannedGroupLobbyID != nil, ownParticipant?.state == .accepted {
+                                ATHLTHPlannedGroupRecipeCard(room: resolvedSession,
+                                    participants: social.workoutParticipants.filter { $0.sessionID == invite.session.id })
+                            }
+                        }
 
                         if let draft = sharedDraft.draft, draft.isPhysical, draft.cancelledAt == nil,
                            ownParticipant?.state == .accepted, ownParticipant?.workoutStartedAt == nil,
-                           let meeting = payload?.workout.meetingPoint,
+                           let meeting = payload.workout.meetingPoint,
                            draft.workout?.meetingPoint == meeting,
                            ATHLTHMeetingCheckInPolicy.validPoint(meeting),
                            let user = social.currentUserID, user == draft.partnerID,
@@ -3710,21 +3719,10 @@ struct WorkoutInviteLaunchSheet: View {
                                 .id("\(draft.sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)")
                         }
 
-                        if payload?.workout.plannedGroupLobbyID != nil && ownParticipant?.state == .invited {
-                            HStack {
-                                Button("Avslå", role: .destructive) {
-                                    Task { if await social.declineWorkoutInvite(invite) { dismiss() } }
-                                }.buttonStyle(.bordered)
-                                Button("Godta invitasjon") {
-                                    Task {
-                                        if await social.acceptWorkoutInvite(invite) { persistAcceptedGroupCalendar() }
-                                        else { launchError = social.errorMessage }
-                                    }
-                                }.buttonStyle(.borderedProminent)
-                            }
-                        } else {
-                            guestReadinessControls(copiedWorkout)
-                        }
+                        Label(ATHLTHLocalization.choose(
+                            english: "Recorded duration, distance and exercise count are shared only with accepted workout participants.",
+                            norwegian: "Registrert tid, distanse og antall øvelser deles kun med godkjente deltakere."),
+                            systemImage: "lock.shield").font(.caption).foregroundStyle(.secondary)
                     } else {
                         ContentUnavailableView(
                             ATHLTHLocalization.choose(
@@ -3799,148 +3797,6 @@ struct WorkoutInviteLaunchSheet: View {
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Open workout chat", norwegian: "Åpne øktchat"))
                     .disabled(isStarting || isUndoingReady || ownParticipant?.state != .accepted)
                 }
-            }
-        }
-    }
-
-    private var introCard: some View {
-        ATHLTHTrainTogetherSurface {
-            HStack(spacing: 12) {
-                if let creator =
-                        invite.creator {
-                    SocialAvatar(
-                        profile: creator,
-                        size: 48
-                    )
-                } else {
-                    Image(
-                        systemName:
-                            "person.2.fill"
-                    )
-                    .font(.title3)
-                    .foregroundStyle(
-                        ATHLTHTrainTogetherDesign.accent
-                    )
-                    .frame(
-                        width: 48,
-                        height: 48
-                    )
-                    .background(
-                        ATHLTHTrainTogetherDesign.accentSoft,
-                        in: Circle()
-                    )
-                }
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 3
-                ) {
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Invitation accepted",
-                            norwegian:
-                                "Invitasjonen er godtatt"
-                        )
-                    )
-                    .font(
-                        .subheadline
-                            .weight(.semibold)
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "You get your own copy of the sender's workout.",
-                            norwegian:
-                                "Du får din egen kopi av økten til avsenderen."
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-            }
-        }
-    }
-
-    private func workoutSummary(
-        _ workout: PlannedSession
-    ) -> some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(
-                alignment: .leading,
-                spacing: 10
-            ) {
-                HStack {
-                    Label(
-                        workout.title,
-                        systemImage:
-                            workout.kind
-                                .systemImage
-                    )
-                    .font(
-                        .headline.weight(
-                            .semibold
-                        )
-                    )
-
-                    Spacer()
-                }
-
-                if workout.kind ==
-                    .strength {
-                    Text(
-                        ATHLTHLocalization.format(
-                            english:
-                                "%d exercises copied",
-                            norwegian:
-                                "%d øvelser kopiert",
-                            workout.exercises.count
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                } else if let route =
-                            payload?.route {
-                    Text(
-                        String(
-                            format:
-                                "%.1f km · %@",
-                            route
-                                .distanceKilometers,
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "route copied",
-                                norwegian:
-                                    "rute kopiert"
-                            )
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                } else if let running =
-                            workout
-                                .resolvedRunningWorkouts
-                                .first {
-                    Text(running.title)
-                        .font(.caption)
-                        .foregroundStyle(
-                            .secondary
-                        )
-                }
-
-                Text(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Device, gear and music stay personal to you.",
-                        norwegian:
-                            "Enhet, utstyr og musikk velger du selv."
-                    )
-                )
-                .font(.caption2)
-                .foregroundStyle(.secondary)
             }
         }
     }
