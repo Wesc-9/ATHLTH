@@ -1856,7 +1856,7 @@ struct ProfileGearEditorView: View {
         let first = colorParts.first ?? detailDraft.colorName
         return Self.colorChoices.first {
             $0.matches(first)
-        }?.title ?? first
+        }?.title ?? ProfileGearShoeColor.localizedName(first)
     }
 
     init(
@@ -2675,8 +2675,8 @@ struct ProfileGearEditorView: View {
 
     @ViewBuilder
     private var colorRows: some View {
-        if category == .shoes && !manualColor {
-            shoeColorRows
+        if category == .shoes {
+            ProfileGearShoeColorEditor(value: $detailDraft.colorName)
         } else if manualColor {
             textRow(tr("Color", "Farge"), text: $detailDraft.colorName)
             linkButton(tr("Choose from colors", "Velg fra farger")) {
@@ -2708,124 +2708,9 @@ struct ProfileGearEditorView: View {
         }
     }
 
-    @ViewBuilder
-    private var shoeColorRows: some View {
-        ProfileGearShoeArtwork(
-            color: .resolve(detailDraft.colorName),
-            secondColor: ProfileGearShoeColor.secondary(detailDraft.colorName)
-        )
-        .frame(height: 110)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .accessibilityHidden(true)
-
-        swatchRow(
-            tr("Shoe color", "Farge på sko"),
-            selected: colorParts.first
-        ) { name in
-            detailDraft.colorName = ([name] + colorParts.dropFirst()).joined(separator: "/")
-        }
-
-        swatchRow(
-            tr("Sole color", "Farge på såle"),
-            selected: colorParts.count > 1 ? colorParts[1] : nil,
-            noneTitle: tr("Same as shoe", "Samme som sko"),
-            onNone: { setSecondColor(nil) }
-        ) { name in
-            setSecondColor(name)
-        }
-        .disabled(colorParts.isEmpty)
-        .opacity(colorParts.isEmpty ? 0.45 : 1)
-
-        linkButton(tr("Enter manually", "Legg inn manuelt")) {
-            manualColor = true
-        }
-    }
-
-    private func swatchRow(
-        _ title: String,
-        selected: String?,
-        noneTitle: String? = nil,
-        onNone: (() -> Void)? = nil,
-        onSelect: @escaping (String) -> Void
-    ) -> some View {
-        let current = Self.colorChoices.first { choice in
-            selected.map { choice.matches($0) } ?? false
-        }
-
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(current?.title ?? selected ?? noneTitle ?? tr("Choose", "Velg"))
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            .font(.subheadline)
-
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    if let noneTitle, let onNone {
-                        swatchButton(noneTitle, fill: nil, isSelected: selected == nil, action: onNone)
-                    }
-                    ForEach(Self.colorChoices) { choice in
-                        swatchButton(
-                            choice.title,
-                            fill: ProfileGearShoeColor.resolve(choice.english).tint,
-                            isSelected: current?.english == choice.english
-                        ) {
-                            onSelect(choice.english)
-                        }
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        .padding(.vertical, 6)
-    }
-
-    private func swatchButton(
-        _ name: String,
-        fill: Color?,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            ZStack {
-                if let fill {
-                    Circle().fill(fill)
-                } else {
-                    Image(systemName: "nosign")
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8)
-            }
-            .frame(width: 30, height: 30)
-            .padding(4)
-            .overlay {
-                if isSelected {
-                    Circle().strokeBorder(ATHLTHGearStage.gold, lineWidth: 2)
-                }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
     /// Two colours are stored as "Black/White" in the one colour field.
     private var colorParts: [String] {
         detailDraft.colorName.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
-    }
-
-    private var secondColorTitle: String {
-        colorParts.count > 1 ? ProfileGearShoeColor.localizedName(colorParts[1]) : ""
-    }
-
-    private func setSecondColor(_ name: String?) {
-        guard let first = colorParts.first else { return }
-        detailDraft.colorName = name.map { first + "/" + $0 } ?? first
     }
 
     private func selectCatalogBrand(

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import ATHLTH
@@ -57,6 +58,49 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         XCTAssertEqual(ProfileGearShoeColor.secondary("Black/White"), .white)
         XCTAssertEqual(ProfileGearShoeColor.secondary("svart med rødt"), .red)
         XCTAssertNil(ProfileGearShoeColor.secondary("White"))
+    }
+
+    func testAShoeHasUpToThreeColors() {
+        let two = ProfileGearShoeColors("Black/White")
+        XCTAssertEqual(two.upper, "Black")
+        XCTAssertEqual(two.sole, "White")
+        XCTAssertNil(two.middle, "Shoes saved with two colours look as before")
+
+        var shoe = ProfileGearShoeColors("White")
+        shoe.set("Orange", for: .middle)
+        XCTAssertEqual(shoe.value, "White//Orange")
+        XCTAssertNil(ProfileGearShoeColors(shoe.value).sole)
+        XCTAssertEqual(ProfileGearShoeColors(shoe.value).middle, "Orange")
+        shoe.set("#F2643D", for: .sole)
+        XCTAssertEqual(shoe.value, "White/#F2643D/Orange")
+        XCTAssertEqual(ProfileGearShoeColors(shoe.value), shoe)
+        shoe.set(nil, for: .middle)
+        shoe.set(nil, for: .sole)
+        XCTAssertEqual(shoe.value, "White")
+
+        var empty = ProfileGearShoeColors("")
+        XCTAssertNil(empty.name(of: .upper))
+        empty.set("White", for: .sole)
+        XCTAssertEqual(empty.value, "Navy/White", "The upper keeps the colour it was drawn in")
+
+        XCTAssertEqual(ProfileGearShoeColor.localizedName("svart med rødt"), "svart med rødt")
+        XCTAssertEqual(ProfileGearShoeColor.localizedName("Beige/Volt/Solar"), "Beige / Solar / Volt", "Top to bottom")
+
+        let longest = Array(repeating: "Transparent", count: 3).joined(separator: "/")
+        XCTAssertLessThanOrEqual(longest.count, 60, "The server accepts 60 characters")
+    }
+
+    func testExactColorsAndThePalette() {
+        XCTAssertEqual(ProfileGearShoeColor.customName(for: Color(red: 1, green: 0.5, blue: 0)), "#FF8000")
+        XCTAssertTrue(ProfileGearShoeColor.isCustom("#F2643D"))
+        XCTAssertFalse(ProfileGearShoeColor.isCustom("#12"))
+        XCTAssertFalse(ProfileGearShoeColor.isCustom("Red"))
+        XCTAssertNil(ProfileGearShoeColor.tint(named: "Volt"))
+        XCTAssertEqual(Set(ProfileGearShoeColor.palette).count, ProfileGearShoeColor.palette.count)
+        for color in ProfileGearShoeColor.palette {
+            XCTAssertEqual(ProfileGearShoeColor.resolve(color.storedName), color, color.storedName)
+            XCTAssertEqual(ProfileGearShoeColor.resolve(color.title), color, color.title)
+        }
     }
 
     func testEveryDrawingIsInTheApp() {

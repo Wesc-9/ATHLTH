@@ -127,6 +127,7 @@ enum ProfileGearCatalogVisualKind: CaseIterable {
 enum ProfileGearShoeColor: CaseIterable {
     case black, white, gray, silver, midnight, starlight, blue, navy
     case red, green, pink, purple, beige, brown, gold, orange, yellow, clear
+    case coral, burgundy, mint, turquoise, sky, lime, olive
 
     private var names: [String] {
         switch self {
@@ -148,7 +149,57 @@ enum ProfileGearShoeColor: CaseIterable {
         case .orange: return ["orange", "oransje"]
         case .yellow: return ["yellow", "gul"]
         case .clear: return ["transparent", "gjennomsiktig"]
+        case .coral: return ["coral", "korall"]
+        case .burgundy: return ["burgundy", "vinrød"]
+        case .mint: return ["mint", "mintgrønn"]
+        case .turquoise: return ["turquoise", "turkis"]
+        case .sky: return ["sky", "himmelblå"]
+        case .lime: return ["lime", "limegrønn"]
+        case .olive: return ["olive", "oliven"]
         }
+    }
+
+    /// Shoe colours in the order they are offered: neutral, warm, cool.
+    static let palette: [Self] = [
+        .white, .starlight, .silver, .gray, .midnight, .black, .beige, .brown,
+        .yellow, .gold, .orange, .coral, .red, .burgundy, .pink, .purple,
+        .lime, .green, .olive, .mint, .turquoise, .sky, .blue, .navy
+    ]
+
+    /// How the colour is stored, whatever language the app is in.
+    var storedName: String { (names.first ?? "").capitalized }
+    var title: String { Self.localizedName(storedName) }
+
+    /// The colour of one named part: a known name, or an exact colour the
+    /// athlete has picked. Nil when the name says nothing about colour.
+    static func tint(named name: String) -> Color? {
+        if let custom = customComponents(name) {
+            return Color(red: custom.0, green: custom.1, blue: custom.2)
+        }
+        return mentioned(in: name).first?.tint
+    }
+
+    static func isCustom(_ name: String) -> Bool { customComponents(name) != nil }
+
+    /// An exact colour is stored as "#RRGGBB".
+    static func customName(for color: Color) -> String? {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+        func part(_ value: CGFloat) -> Int { Int((min(1, max(0, value)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", part(red), part(green), part(blue))
+    }
+
+    /// Whether a mark on top of the colour should be dark.
+    static func isLight(named name: String) -> Bool {
+        guard let rgb = customComponents(name) ?? mentioned(in: name).first?.components else { return false }
+        return 0.299 * rgb.0 + 0.587 * rgb.1 + 0.114 * rgb.2 > 0.62
+    }
+
+    private static func customComponents(_ name: String) -> (Double, Double, Double)? {
+        let digits = name.dropFirst()
+        guard name.hasPrefix("#"), digits.count == 6, digits.allSatisfy(\.isHexDigit),
+              let value = UInt32(digits, radix: 16) else { return nil }
+        return (Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
     }
 
     /// The first colour mentioned is the shoe's own, so "Black/White" is a
@@ -167,8 +218,11 @@ enum ProfileGearShoeColor: CaseIterable {
     /// Stored colour names are English or typed; show them in the app's
     /// language. Unknown text is left as the athlete wrote it.
     static func localizedName(_ value: String) -> String {
-        value.split(separator: "/").map { part -> String in
-            let name = part.trimmingCharacters(in: .whitespaces)
+        var parts = value.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        // Shoes are read from the top and down: upper, middle, sole.
+        if parts.count == 3 { parts.swapAt(1, 2) }
+        return parts.filter { !$0.isEmpty }.map { name -> String in
+            if isCustom(name) { return ATHLTHLocalization.choose(english: "Custom color", norwegian: "Egen farge") }
             guard let color = allCases.first(where: { $0.names.contains(name.lowercased()) }),
                   let english = color.names.first, let norwegian = color.names.dropFirst().first
             else { return name }
@@ -216,6 +270,13 @@ enum ProfileGearShoeColor: CaseIterable {
         case .orange: return (0.97, 0.49, 0.16)
         case .yellow: return (0.98, 0.83, 0.22)
         case .clear: return (0.86, 0.89, 0.92)
+        case .coral: return (0.98, 0.45, 0.36)
+        case .burgundy: return (0.45, 0.13, 0.25)
+        case .mint: return (0.66, 0.90, 0.82)
+        case .turquoise: return (0.13, 0.68, 0.70)
+        case .sky: return (0.50, 0.76, 0.95)
+        case .lime: return (0.80, 0.93, 0.20)
+        case .olive: return (0.44, 0.47, 0.27)
         }
     }
 
@@ -224,20 +285,95 @@ enum ProfileGearShoeColor: CaseIterable {
     }
 }
 
-/// The running shoe in one or two colours: a shaded grey drawing tinted with
-/// the shoe's colour, the sole in the second colour when there is
-/// one, and a few highlights on top.
-struct ProfileGearShoeArtwork: View {
-    static let layerNames = ["GearShoeBody", "GearShoeShine", "GearShoeAccent"]
+/// The colours of a shoe's parts. They share the item's one colour field as
+/// "upper/sole/middle", so shoes saved with one or two colours read as before.
+/// An empty place is a part without its own colour: "White//Orange".
+struct ProfileGearShoeColors: Equatable {
+    enum Part: String, CaseIterable, Identifiable {
+        case upper, middle, sole
 
-    let color: ProfileGearShoeColor
-    var secondColor: ProfileGearShoeColor? = nil
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .upper: return ATHLTHLocalization.choose(english: "Upper", norwegian: "Overdel")
+            case .middle: return ATHLTHLocalization.choose(english: "Middle", norwegian: "Mellomdel")
+            case .sole: return ATHLTHLocalization.choose(english: "Sole", norwegian: "Såle")
+            }
+        }
+    }
+
+    private(set) var upper: String
+    private(set) var middle: String?
+    private(set) var sole: String?
+
+    init(_ value: String) {
+        let parts = value.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        func part(_ index: Int) -> String? {
+            parts.indices.contains(index) && !parts[index].isEmpty ? parts[index] : nil
+        }
+        upper = parts.first ?? ""
+        // Typed text such as "svart med rødt" names both colours at once.
+        sole = parts.count > 1 ? part(1) : ProfileGearShoeColor.secondary(value)?.storedName
+        middle = part(2)
+    }
+
+    var value: String {
+        guard sole != nil || middle != nil else { return upper }
+        return ([upper, sole ?? ""] + (middle.map { [$0] } ?? [])).joined(separator: "/")
+    }
+
+    func name(of part: Part) -> String? {
+        switch part {
+        case .upper: return upper.isEmpty ? nil : upper
+        case .middle: return middle
+        case .sole: return sole
+        }
+    }
+
+    mutating func set(_ name: String?, for part: Part) {
+        switch part {
+        case .upper: upper = name ?? ""
+        case .middle: middle = name
+        case .sole: sole = name
+        }
+        // The drawing is navy until a colour is chosen. Keep what is shown.
+        if upper.isEmpty, sole != nil || middle != nil {
+            upper = ProfileGearShoeColor.navy.storedName
+        }
+    }
+
+    /// The part's own colour, or nil when it follows the part next to it.
+    func ownTint(of part: Part) -> Color? {
+        name(of: part).flatMap { ProfileGearShoeColor.tint(named: $0) }
+    }
+
+    /// The colour the part has in the drawing.
+    func shownTint(of part: Part) -> Color {
+        switch part {
+        case .upper: return ownTint(of: .upper) ?? ProfileGearShoeColor.navy.tint
+        case .middle: return ownTint(of: .middle) ?? shownTint(of: .sole)
+        // The drawn sole is white rubber tinted like the rest of the shoe.
+        case .sole: return ownTint(of: .sole) ?? shownTint(of: .upper)
+        }
+    }
+}
+
+/// The running shoe in up to three colours: a shaded grey drawing tinted with
+/// the upper's colour, the sole and the strip above it in their own colours
+/// when they have one, and a few highlights on top.
+struct ProfileGearShoeArtwork: View {
+    static let layerNames = ["GearShoeBody", "GearShoeShine", "GearShoeAccent", "GearShoeBand"]
+
+    let colors: ProfileGearShoeColors
 
     var body: some View {
         ZStack {
-            layer(Self.layerNames[0]).colorMultiply(color.tint)
-            if let secondColor {
-                layer(Self.layerNames[2]).colorMultiply(secondColor.tint)
+            layer(Self.layerNames[0]).colorMultiply(colors.shownTint(of: .upper))
+            if let sole = colors.ownTint(of: .sole) {
+                layer(Self.layerNames[2]).colorMultiply(sole)
+            }
+            if let middle = colors.ownTint(of: .middle) {
+                layer(Self.layerNames[3]).colorMultiply(middle)
             }
             layer(Self.layerNames[1])
         }
@@ -262,7 +398,7 @@ struct ProfileGearArtwork: View {
 
     var body: some View {
         if category == .shoes {
-            ProfileGearShoeArtwork(color: .resolve(color), secondColor: ProfileGearShoeColor.secondary(color))
+            ProfileGearShoeArtwork(colors: ProfileGearShoeColors(color))
                 .accessibilityHidden(true)
         } else if let imageName = ProfileGearCatalogVisualKind.resolve(
             category: category, brand: brand, model: model
