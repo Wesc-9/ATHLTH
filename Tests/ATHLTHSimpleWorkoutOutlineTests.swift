@@ -118,11 +118,11 @@ final class ATHLTHSimpleWorkoutOutlineTests: XCTestCase {
         second.editorDragID = UUID()
 
         let items = ATHLTHBasicFormatProjection.items(for: [exercise, pause, second])
-        XCTAssertEqual(items.map(\.id), [0, 1, 2])
-        XCTAssertEqual(items.map(\.representedSteps), [1, 1, 1])
+        XCTAssertEqual(items.map(\.id), [0, 2])
+        XCTAssertEqual(items.map(\.representedSteps), [2, 1])
         XCTAssertFalse(items[0].title.contains("×"))
         XCTAssertTrue(items[0].detail.contains("3"))
-        XCTAssertEqual(items[1].title, pause.title)
+        XCTAssertTrue(items[0].detail.contains(ATHLTHWorkoutStepCopy.duration(60)))
     }
 
     func testOneMinuteIntervalsCompactIntoSingleSimpleMainGroup() {

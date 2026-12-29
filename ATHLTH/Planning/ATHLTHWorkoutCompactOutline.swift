@@ -205,25 +205,48 @@ enum ATHLTHBasicFormatProjection {
                 index += count
             } else if block.kind == .exercise, block.setCount != nil {
                 // A native parent already owns its sets and between-set rest.
-                // Keep external recovery as a separate row; never prefix the
+                // A pause after it belongs to the same row; never prefix the
                 // exercise name with a repetition multiplier.
-                result.append(Item(id: index, representedSteps: 1,
+                let pause = ownPause(after: index, in: blocks)
+                result.append(Item(id: index, representedSteps: pause == nil ? 1 : 2,
                     title: ATHLTHWorkoutNameSuggestion.displayStepTitle(block),
-                    detail: block.targetText ?? "",
+                    detail: pairedDetail(block.targetText ?? "", pause: pause),
                     symbol: block.kind.systemImage, stableID: block.editorDragID, previewLines: []))
-                index += 1
+                index += pause == nil ? 1 : 2
             } else {
                 let available = blocks.dropFirst(index).prefix { $0.groupID == nil }.count
                 let count = max(1, min(original?.representedSteps ?? 1, available))
+                var detail = original?.detail ?? block.targetText ?? ""
+                // One exercise with its own pause reads as the exercise
+                // alone, plus how long the pause is.
+                if count == 2, let pause = ownPause(after: index, in: blocks) {
+                    let alone = ATHLTHBasicRunningExerciseOutline.items(for: [block]).first?.detail
+                    detail = pairedDetail(alone ?? block.targetText ?? "", pause: pause)
+                }
                 result.append(Item(id: index, representedSteps: count,
                                    title: original?.title ?? block.title,
-                                   detail: original?.detail ?? block.targetText ?? "",
+                                   detail: detail,
                                    symbol: original?.symbol ?? block.kind.systemImage,
                                    stableID: block.editorDragID, previewLines: []))
                 index += count
             }
         }
         return result
+    }
+
+    /// The pause that follows one ungrouped exercise, if it has one.
+    private static func ownPause(after index: Int, in blocks: [WorkoutTemplateBlock]) -> WorkoutTemplateBlock? {
+        guard blocks.indices.contains(index + 1),
+              blocks[index].groupID == nil, !blocks[index].isRestOrActiveRecovery,
+              blocks[index + 1].groupID == nil, blocks[index + 1].isRestOrActiveRecovery else { return nil }
+        return blocks[index + 1]
+    }
+
+    private static func pairedDetail(_ work: String, pause: WorkoutTemplateBlock?) -> String {
+        guard let pause else { return work }
+        let word = ATHLTHLocalization.choose(english: "rest", norwegian: "pause")
+        let length = pause.durationSeconds.map { ATHLTHWorkoutStepCopy.duration($0) + " " + word } ?? word
+        return [work, length].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     struct Summary {

@@ -9750,7 +9750,7 @@ struct WorkoutTemplateBuilderView: View {
                 let reorderID: UUID? = portion.first.flatMap { first in
                     if let group = first.groupID, blocks.firstIndex(where: { $0.groupID == group }) == item.id,
                        portion.count == blocks.filter({ $0.groupID == group }).count { return group }
-                    return portion.count == 1 && canReorderOverviewStep(first) ? first.editorDragID : nil
+                    return (portion.count == 1 || hasOwnPause) && canReorderOverviewStep(first) ? first.editorDragID : nil
                 }
                 overviewDraggable(reorderID) {
                 HStack(spacing: 5) {
@@ -9799,11 +9799,13 @@ struct WorkoutTemplateBuilderView: View {
                                     portion.first?.distanceMeters == nil &&
                                     portion.first?.groupID == nil &&
                                     !detail.isEmpty
+                                // With its own pause the line already says
+                                // both lengths; no total or zone after it.
                                 let time = seconds.flatMap { value in
-                                    value > 0 && !fixedTimedMovement
+                                    value > 0 && !fixedTimedMovement && !hasOwnPause
                                         ? "~" + ATHLTHWorkoutDurationEstimator.conciseDuration(value) : nil
                                 }
-                                let zone = effortZones.map { range in
+                                let zone = (hasOwnPause ? nil : effortZones).map { range in
                                     let prefix = ATHLTHLocalization.isNorwegian ? "S" : "Z"
                                     return range.lowerBound == range.upperBound
                                         ? "\(prefix)\(range.lowerBound)"

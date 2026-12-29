@@ -69,7 +69,8 @@ enum ATHLTHStudioBlockReorder {
                   isMovable(match), match.resolvedPhase == phase else { return source }
             targetBlock = match
         }
-        return moving(block.editorDragID, to: phase, over: targetBlock?.editorDragID, in: source)
+        return moving(block.editorDragID, to: phase, over: targetBlock?.editorDragID, in: source,
+                      carryingPause: true)
     }
 
     static func moving(
@@ -77,16 +78,24 @@ enum ATHLTHStudioBlockReorder {
         to phase: WorkoutPhaseKind,
         over targetID: UUID?,
         in source: [WorkoutTemplateBlock],
-        insertBeforeTarget: Bool = false
+        insertBeforeTarget: Bool = false,
+        carryingPause: Bool = false
     ) -> [WorkoutTemplateBlock] {
         guard let original = source.firstIndex(where: { $0.editorDragID == id }) else {
             return source
         }
 
         let groupID = source[original].groupID
+        // The overview shows an exercise and its pause as one card.
+        func ownPause(of index: Int, in blocks: [WorkoutTemplateBlock]) -> Int? {
+            guard carryingPause, blocks.indices.contains(index + 1),
+                  blocks[index].groupID == nil, !blocks[index].isRestOrActiveRecovery,
+                  blocks[index + 1].groupID == nil, blocks[index + 1].isRestOrActiveRecovery else { return nil }
+            return index + 1
+        }
         let movingIndices = source.indices.filter { index in
             if let groupID { return source[index].groupID == groupID }
-            return index == original
+            return index == original || index == ownPause(of: original, in: source)
         }
         let movingIDs = Set(movingIndices.map { source[$0].editorDragID })
         if let targetID, movingIDs.contains(targetID) { return source }
@@ -105,7 +114,9 @@ enum ATHLTHStudioBlockReorder {
             let target = remaining[targetIndex]
             // Do not split an existing group while dropping on any member.
             let groupIndices = remaining.indices.filter { index in
-                guard let group = target.groupID else { return index == targetIndex }
+                guard let group = target.groupID else {
+                    return index == targetIndex || index == ownPause(of: targetIndex, in: remaining)
+                }
                 return remaining[index].groupID == group
             }
             let movingDown = !insertBeforeTarget && movingIndices[0] < oldTargetIndex

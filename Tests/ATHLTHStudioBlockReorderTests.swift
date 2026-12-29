@@ -314,6 +314,19 @@ final class ATHLTHStudioBlockReorderTests: XCTestCase {
         XCTAssertEqual(back.last?.resolvedPhase, .main)
     }
 
+    func testOverviewDropKeepsAnExerciseAndItsPauseTogether() {
+        let a = step("A", phase: .main)
+        var pause = step("Pause", phase: .main)
+        pause.kind = .rest
+        let b = step("B", phase: .main)
+        let down = ATHLTHStudioBlockReorder.movingOverviewSection(
+            a.editorDragID, to: .main, over: b.editorDragID, in: [a, pause, b])
+        XCTAssertEqual(down.map(\.editorDragID), [b.editorDragID, a.editorDragID, pause.editorDragID])
+        let past = ATHLTHStudioBlockReorder.movingOverviewSection(
+            b.editorDragID, to: .main, over: a.editorDragID, in: down)
+        XCTAssertEqual(past.map(\.editorDragID), [a.editorDragID, pause.editorDragID, b.editorDragID])
+    }
+
     func testOverviewDropMovesWholeFormatAcrossPhasesAndRejectsUnknownTarget() {
         let group = UUID()
         let a = step("Effort", phase: .main, groupID: group)
