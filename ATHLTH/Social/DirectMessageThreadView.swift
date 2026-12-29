@@ -2884,7 +2884,11 @@ struct DirectMessageThreadView: View {
     private func saveAttachment(_ message: DirectMessageRecord) {
         // Special response versions apply only to their attachment kind.
         // A legitimate version-2/3/4 training plan must still be saveable.
-        if message.attachmentKind == .workout &&
+        // An invitation without a date is the exception: it has no place in
+        // the calendar, so the athlete can choose to keep it.
+        let undatedInvitation = message.shareVersion == 2 &&
+            message.decodeSnapshot(PlannedSession.self)?.scheduledStart == nil
+        if message.attachmentKind == .workout, !undatedInvitation,
            [2, 3, 4, 5].contains(message.shareVersion) {
             return
         }
@@ -2898,6 +2902,13 @@ struct DirectMessageThreadView: View {
         switch message.attachmentKind {
         case .workout:
             if let workout = message.decodeSnapshot(PlannedSession.self) {
+                guard !session.savedWorkoutTemplates.contains(where: {
+                    $0.sharedSourceSessionID == (workout.sharedSourceSessionID ?? message.sourceObjectID) &&
+                        $0.sharedSourceOwnerID == (workout.sharedSourceOwnerID ?? message.sourceOwnerID)
+                }) else {
+                    savedFeedback = ATHLTHLocalization.choose(english: "\(workout.title) is already in My workouts.", norwegian: "\(workout.title) ligger allerede i Mine økter.")
+                    return
+                }
                 session.saveSharedWorkout(
                     workout,
                     sourceOwnerID: message.sourceOwnerID,
@@ -4138,6 +4149,7 @@ private struct MessageBubble: View {
                     .athlthTrainTogetherCard(radius: 15)
                 } else if isPlannedInvitation,
                           let workout = renderMemo.snapshot(message, as: PlannedSession.self) {
+                    VStack(alignment: .leading, spacing: 8) {
                     ThreadWorkoutInvitationCard(
                         workout: agreedWorkout ?? lifecycleUpdate?.updatedWorkout ?? workout,
                         response: inviteResponse,
@@ -4155,6 +4167,17 @@ private struct MessageBubble: View {
                         onWithdraw: onWithdrawInvite,
                         onProposeChanges: onProposeWorkoutChange
                     )
+                    if !isMine, inviteResponse?.decision == .accepted, workout.scheduledStart == nil {
+                        Button(action: onSaveAttachment) {
+                            Label(ATHLTHLocalization.choose(english: "Save in My workouts", norwegian: "Lagre i Mine økter"),
+                                  systemImage: "square.and.arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .frame(minHeight: 34)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(ATHLTHTrainTogetherDesign.accent)
+                    }
+                    }
                 } else if let attachmentKind = message.attachmentKind {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 8) {

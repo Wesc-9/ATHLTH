@@ -171,8 +171,9 @@ final class MessagingStore: ObservableObject {
                 copy.spotifyIntervalTrack = nil
                 copy.sharedSourceOwnerID = organizer
                 copy.sharedSourceSessionID = sourceID
+                // Accepting puts a dated workout in the calendar. Nothing is
+                // saved in My workouts unless the athlete asks for it.
                 if copy.scheduledStart != nil { session.addStandalonePlannedSession(copy) }
-                else { session.saveSharedWorkout(copy, sourceOwnerID: organizer, sourceSessionID: sourceID) }
             }
         }
         session.syncSharedWorkoutLifecycles(from: rows)

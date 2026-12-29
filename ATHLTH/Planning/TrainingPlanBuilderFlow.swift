@@ -8169,7 +8169,7 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
             builderProfile: currentPlanBuilderProfile,
             planVisibility: visibility,
             planSummary: planSummary,
-            saveToLibrary: true
+            saveToLibrary: false
         )
     }
 
@@ -8363,7 +8363,8 @@ struct ATHLTHTrainingPlanBuilderFlow: View {
                     structuredWorkoutsByDay: mode == .advanced
                         ? structuredWorkoutsByDay : [:],
                     weekDayEdits: mode == .advanced ? weekDayEdits : [:],
-                    saveToLibrary: true
+                    // The plan itself is in My plans. No extra copy is made.
+                    saveToLibrary: false
                 )
 
         guard let created else {

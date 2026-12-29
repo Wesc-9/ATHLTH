@@ -474,7 +474,8 @@ struct ATHLTHCoachChatPlanPreview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(planText("Close", "Lukk")) { dismiss() } } }
             .confirmationDialog(planText("Add this plan to your calendar?", "Legge planen til i treningskalenderen?"), isPresented: $confirm, titleVisibility: .visible) {
-                Button(planText("Use plan", "Ta i bruk")) { apply() }
+                Button(planText("Use plan", "Ta i bruk")) { apply(savesCopy: false) }
+                Button(planText("Use plan and save a copy in My plans", "Ta i bruk og lagre en kopi i Mine planer")) { apply(savesCopy: true) }
             }
         }
     }
@@ -544,7 +545,7 @@ struct ATHLTHCoachChatPlanPreview: View {
                     in: RoundedRectangle(cornerRadius: 16))
     }
 
-    @MainActor private func apply() {
+    @MainActor private func apply(savesCopy: Bool) {
         guard !draft.used, !saving, session.signedIn, session.profile.userID == ownerID else { return }
         saving = true
         defer { saving = false }
@@ -568,7 +569,7 @@ struct ATHLTHCoachChatPlanPreview: View {
             error = planText("Unresolved library exercises: ", "Øvelser som må kobles til biblioteket: ") + binding.unresolved.prefix(6).joined(separator: ", ")
             return
         }
-        guard session.addTrainingPlan(plan, saveToLibrary: true) else {
+        guard session.addTrainingPlan(plan, saveToLibrary: savesCopy) else {
             error = planText("The plan could not be added. Check overlapping plans.", "Planen kunne ikke legges til. Kontroller overlappende planer.")
             return
         }

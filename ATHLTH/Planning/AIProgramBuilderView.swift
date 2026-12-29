@@ -44,7 +44,8 @@ struct AIProgramBuilderSeed: Hashable {
     var builderProfile: TrainingPlanBuilderProfile? = nil
     var planVisibility: ProfileVisibility? = nil
     var planSummary: String? = nil
-    var saveToLibrary: Bool = true
+    /// Only when the athlete turns on "Save to My plans".
+    var saveToLibrary: Bool = false
 
     func applyWizardMetadata(to plan: inout TrainingPlan) {
         guard let builderProfile else { return }
@@ -108,7 +109,7 @@ struct AIProgramBuilderView: View {
         onProgramCreated: (() -> Void)? = nil,
         onProgramCreatedPlanID: ((UUID) -> Void)? = nil
     ) {
-        self._saveToLibrary = State(initialValue: seed?.saveToLibrary ?? true)
+        self._saveToLibrary = State(initialValue: seed?.saveToLibrary ?? false)
         self._planUsesReadiness = State(initialValue: mode == .generate && seed == nil && singleWorkoutDate != nil)
         self.mode = mode
         self.seed = seed
