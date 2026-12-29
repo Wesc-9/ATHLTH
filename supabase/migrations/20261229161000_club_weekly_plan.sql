@@ -2,6 +2,11 @@
 -- time. The next one starts when it is due. Weekly challenges may also count one
 -- activity only, and lifted kilos or repetitions.
 
+-- Production has had these columns since September, but no migration ever added
+-- them, so a database built from the repository could not save a club challenge.
+alter table public.community_group_challenges add column if not exists activity_config jsonb;
+alter table public.community_group_events add column if not exists activity_config jsonb;
+
 create table if not exists public.community_club_weekly_plans (
   group_id uuid primary key references public.community_groups(id) on delete cascade,
   enabled boolean not null default true,
