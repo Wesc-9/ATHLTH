@@ -23,10 +23,58 @@ struct ATHLTHClubPlanningSummary: Decodable {
 struct ATHLTHClubPlanningParams: Encodable { let p_group_id: UUID }
 struct ATHLTHClubAvailabilityParams: Encodable { let p_group_id: UUID; let p_days: [Int] }
 
+/// Which clubs the athlete has answered or hidden the question about training
+/// days in. It follows the account.
+enum ATHLTHClubTrainingDaysPrompt {
+    static let name = "clubTrainingDaysDone"
+
+    static func isDone(club: UUID, userID: UUID, defaults: UserDefaults = .standard) -> Bool {
+        (AccountLocalStorage.read([UUID].self, name: name, userID: userID, defaults: defaults) ?? []).contains(club)
+    }
+
+    static func finish(club: UUID, userID: UUID, defaults: UserDefaults = .standard) {
+        var clubs = AccountLocalStorage.read([UUID].self, name: name, userID: userID, defaults: defaults) ?? []
+        guard !clubs.contains(club) else { return }
+        clubs.append(club)
+        AccountLocalStorage.write(clubs, name: name, userID: userID, defaults: defaults)
+    }
+}
+
+/// The athlete's preferred weekdays, opened from the menu of the club.
+struct ATHLTHClubTrainingDaysSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: AppSessionStore
+    let group: CommunityGroupRecord
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                ATHLTHClubPlanningCard(group: group, onSaved: {
+                    ATHLTHClubTrainingDaysPrompt.finish(club: group.id, userID: session.profile.userID)
+                    dismiss()
+                })
+                .padding(16)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(ATHLTHLocalization.choose(english: "My training days", norwegian: "Mine treningsdager"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
 struct ATHLTHClubPlanningCard: View {
     @EnvironmentObject private var groups: CommunityGroupStore
     @EnvironmentObject private var session: AppSessionStore
     let group: CommunityGroupRecord
+    /// Shows a cross when the card can be put away.
+    var onClose: (() -> Void)?
+    var onSaved: () -> Void = {}
     @State private var summary: ATHLTHClubPlanningSummary?
     @State private var selected = Set<Int>()
     @State private var failed = false
@@ -37,34 +85,56 @@ struct ATHLTHClubPlanningCard: View {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
+    private var hasChanges: Bool {
+        owner == session.profile.userID && summary.map { selected != Set($0.ownDays) } == true
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(tr("Preferred training days", "Foretrukne treningsdager"))
+            HStack(alignment: .center) {
+                Text(tr("Which days do you like to train?", "Hvilke dager trener du helst?"))
                     .font(.system(.headline, design: .serif))
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if let summary, owner == session.profile.userID, selected != Set(summary.ownDays) {
-                    Button { Task { await save() } } label: {
-                        Text(tr("Save", "Lagre"))
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 32)
-                            .background(group.clubTheme.emerald, in: Capsule())
-                            .contentShape(Capsule())
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(saving)
+                    .padding(.vertical, -10)
+                    .padding(.trailing, -12)
+                    .accessibilityLabel(tr("Hide", "Skjul"))
+                    .accessibilityHint(tr("You find it again under My training days in the menu", "Du finner det igjen under Mine treningsdager i menyen"))
                 }
             }
             if let summary, owner == session.profile.userID {
                 HStack(spacing: 5) {
                     ForEach(1...7, id: \.self) { day in dayButton(day, summary: summary) }
                 }
-                Text(tr("Choose your days. The numbers show how many members prefer each day.",
-                        "Velg dine dager. Tallene viser hvor mange medlemmer som foretrekker dagen."))
-                    .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    Text(tr("The club sees how many prefer each day, not who.",
+                            "Klubben ser hvor mange som foretrekker hver dag, ikke hvem."))
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if hasChanges {
+                        Button { Task { await save() } } label: {
+                            Text(tr("Save", "Lagre"))
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 36)
+                                .background(group.clubTheme.emerald, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                    }
+                }
             } else if !failed {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -124,7 +194,7 @@ struct ATHLTHClubPlanningCard: View {
         let account = session.profile.userID
         let ok = await groups.saveClubAvailability(group, days: selected.sorted())
         guard !Task.isCancelled, account == session.profile.userID else { return }
-        if ok { await load() } else { failed = true }
+        if ok { await load(); onSaved() } else { failed = true }
     }
 }
 

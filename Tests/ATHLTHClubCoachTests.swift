@@ -63,6 +63,21 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertEqual(Policy.next(7, keeping: now, now: now, calendar: oslo), try day(1, 3))
     }
 
+    func testTheQuestionAboutTrainingDaysIsAskedOncePerClubAndAccount() throws {
+        let suite = "club-days-" + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        typealias Prompt = ATHLTHClubTrainingDaysPrompt
+        let club = UUID(), other = UUID(), me = UUID(), friend = UUID()
+        XCTAssertFalse(Prompt.isDone(club: club, userID: me, defaults: store))
+        Prompt.finish(club: club, userID: me, defaults: store)
+        Prompt.finish(club: club, userID: me, defaults: store)
+        XCTAssertTrue(Prompt.isDone(club: club, userID: me, defaults: store))
+        XCTAssertFalse(Prompt.isDone(club: other, userID: me, defaults: store))
+        XCTAssertFalse(Prompt.isDone(club: club, userID: friend, defaults: store))
+        XCTAssertTrue(ATHLTHAccountPreferenceKeys.account.contains(Prompt.name))
+    }
+
     func testTheRoleGuideFollowsTheRules() {
         func allowed(_ role: ATHLTHClubGuideRole, _ create: Bool = false) -> Set<ATHLTHClubAbility> {
             Set(ATHLTHClubAbility.allCases.filter { $0.isAllowed(for: role, membersCreate: create) })

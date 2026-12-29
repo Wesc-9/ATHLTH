@@ -5615,6 +5615,8 @@ struct CommunityGroupDetailView: View {
     @StateObject private var hub = ATHLTHClubHubModel()
     @StateObject private var weekly = ATHLTHClubWeeklyPlanModel()
     @State private var contentLoaded = false
+    @State private var asksTrainingDays = false
+    @State private var showingTrainingDays = false
     @State private var attendanceSaving = false
     @State private var openFeedPosts: Set<UUID> = []
 
@@ -5761,6 +5763,10 @@ struct CommunityGroupDetailView: View {
                 group: currentGroup, initialStart: calendarEventStart
             )
         }
+        .sheet(isPresented: $showingTrainingDays, onDismiss: {
+            // Chosen in the menu, so the question at the top is answered too.
+            if ATHLTHClubTrainingDaysPrompt.isDone(club: group.id, userID: session.profile.userID) { asksTrainingDays = false }
+        }) { ATHLTHClubTrainingDaysSheet(group: currentGroup) }
         .sheet(isPresented: $showingHubInvite) {
             CommunityGroupInviteMemberView(group: currentGroup)
         }
@@ -5856,8 +5862,15 @@ struct CommunityGroupDetailView: View {
                 async let planLoaded: Void = plan.load(groupID: club)
                 async let extrasLoaded: Void = extras.load(groupID: club, userID: account)
                 async let rolesLoaded: Void = store.loadCoachRoles()
+                // Asked once, and only when nothing is chosen yet.
+                let askDays = !ATHLTHClubTrainingDaysPrompt.isDone(club: club, userID: account)
+                let asked = currentGroup
+                async let days: ATHLTHClubPlanningSummary? = askDays ? store.clubPlanningSummary(asked) : nil
                 await groups.loadGroupContent(club)
                 contentLoaded = true
+                if let summary = await days, summary.ownDays.isEmpty {
+                    withAnimation(.easeOut(duration: 0.2)) { asksTrainingDays = true }
+                }
                 _ = await (planLoaded, extrasLoaded, rolesLoaded)
             }
         }
@@ -6159,7 +6172,6 @@ struct CommunityGroupDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
-            ATHLTHClubPlanningCard(group: currentGroup)
         }
     }
 
@@ -6631,6 +6643,10 @@ struct CommunityGroupDetailView: View {
                     Button(ATHLTHLocalization.choose(english: "Create challenge", norwegian: "Opprett utfordring"),
                            systemImage: "flag.checkered") { creating = .challenge }
                 }
+                if isMember {
+                    Button(ATHLTHLocalization.choose(english: "My training days", norwegian: "Mine treningsdager"),
+                           systemImage: "calendar.badge.clock") { showingTrainingDays = true }
+                }
                 Button(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"),
                        systemImage: "bell") { showingNotificationSettings = true }
                 if !groups.isOwner(of: currentGroup) {
@@ -6714,12 +6730,20 @@ struct CommunityGroupDetailView: View {
         )
     }
 
+    private func finishTrainingDays() {
+        ATHLTHClubTrainingDaysPrompt.finish(club: group.id, userID: session.profile.userID)
+        withAnimation(.easeOut(duration: 0.2)) { asksTrainingDays = false }
+    }
+
     private var overview: some View {
         VStack(alignment: .leading, spacing: 14) {
             ATHLTHClubOwnershipCard(club: currentGroup)
 
             // Wait for the first load so cards don't pop in one by one.
             if contentLoaded || groups.membersByGroup[group.id] != nil {
+                if asksTrainingDays {
+                    ATHLTHClubPlanningCard(group: currentGroup, onClose: finishTrainingDays, onSaved: finishTrainingDays)
+                }
                 nextSessionCard
                 weeklyCard
                 pinnedCard
