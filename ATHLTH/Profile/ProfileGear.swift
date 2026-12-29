@@ -569,6 +569,7 @@ final class ProfileGearStore: ObservableObject {
     private var refreshToken: UUID?
     private var hasPreparedWorkoutGearSelection = false
     private var preparedWorkoutGearAt: Date?
+    private var storedShoePictures: Set<ProfileGearShoePicture> = []
 
     private static let preparedGearIDsKey =
         "athlth.gear.prepared-workout-ids"
@@ -618,6 +619,17 @@ final class ProfileGearStore: ObservableObject {
         if detailRecords != details { detailRecords = details }
         let usage = offlineSnapshot.projectedUsage()
         if usageRecords != usage { usageRecords = usage }
+        storeShoePictures()
+    }
+
+    /// Has the athlete's shoes ready in their colours before a screen needs them.
+    private func storeShoePictures() {
+        let pictures = Set(items.filter { $0.category == .shoes }.map {
+            ProfileGearShoePicture(ProfileGearShoeColors(detailRecords[$0.id]?.colorName ?? ""))
+        })
+        guard !pictures.isEmpty, pictures != storedShoePictures else { return }
+        storedShoePictures = pictures
+        Task(priority: .utility) { await ProfileGearShoePictures.shared.keep(pictures) }
     }
 
     @discardableResult

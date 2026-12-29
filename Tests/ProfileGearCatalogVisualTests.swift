@@ -90,6 +90,47 @@ final class ProfileGearCatalogVisualTests: XCTestCase {
         XCTAssertLessThanOrEqual(longest.count, 60, "The server accepts 60 characters")
     }
 
+    @MainActor
+    func testTheFinishedShoePictureLooksLikeTheLayers() throws {
+        for value in ["", "White", "Red/White", "Black/#F2643D/Mint"] {
+            let colors = ProfileGearShoeColors(value)
+            let picture = try XCTUnwrap(ProfileGearShoePicture(colors).composed()?.cgImage)
+            let renderer = ImageRenderer(content: ProfileGearShoeLayers(colors: colors)
+                .frame(width: CGFloat(picture.width), height: CGFloat(picture.height)))
+            renderer.scale = 1
+            let live = try pixels(XCTUnwrap(renderer.cgImage), picture.width, picture.height)
+            let finished = try pixels(picture, picture.width, picture.height)
+            let difference = zip(live, finished).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            XCTAssertLessThan(Double(difference) / Double(live.count), 2, value)
+            XCTAssertGreaterThan(finished.reduce(0) { $0 + Int($1) }, 0, value)
+        }
+    }
+
+    private func pixels(_ image: CGImage, _ width: Int, _ height: Int) throws -> [UInt8] {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return Array(UnsafeBufferPointer(start: data, count: width * height * 4))
+    }
+
+    func testOwnShoePicturesAreStoredAndOldOnesRemoved() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProfileGearShoePictures(folder: folder, version: "1")
+        let red = ProfileGearShoePicture(ProfileGearShoeColors("Red"))
+        let twoTone = ProfileGearShoePicture(ProfileGearShoeColors("Red/White"))
+        XCTAssertNotEqual(red.key, twoTone.key)
+
+        await store.keep([red, twoTone])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2)
+        XCTAssertNotNil(ProfileGearShoePictures.ready(red))
+        await store.keep([twoTone])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["1-\(twoTone.key).png"])
+    }
+
     func testExactColorsAndThePalette() {
         XCTAssertEqual(ProfileGearShoeColor.customName(for: Color(red: 1, green: 0.5, blue: 0)), "#FF8000")
         XCTAssertTrue(ProfileGearShoeColor.isCustom("#F2643D"))

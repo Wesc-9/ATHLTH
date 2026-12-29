@@ -365,20 +365,50 @@ struct ProfileGearShoeArtwork: View {
     static let layerNames = ["GearShoeBody", "GearShoeShine", "GearShoeAccent", "GearShoeBand"]
 
     let colors: ProfileGearShoeColors
+    @State private var preparedKey: String?
 
     var body: some View {
+        let picture = ProfileGearShoePicture(colors)
+        // Reading the key redraws the shoe once its finished picture is ready.
+        let _ = preparedKey
+        Group {
+            if let image = ProfileGearShoePictures.ready(picture) {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            } else {
+                ProfileGearShoeLayers(colors: colors)
+            }
+        }
+        .task(id: picture) {
+            guard ProfileGearShoePictures.ready(picture) == nil else { return }
+            // Dragging in the colour picker passes many colours; wait for one.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled,
+                  await ProfileGearShoePictures.shared.prepare(picture) != nil,
+                  !Task.isCancelled else { return }
+            preparedKey = picture.key
+        }
+    }
+}
+
+/// The shoe drawn live, layer by layer, until its finished picture is ready.
+struct ProfileGearShoeLayers: View {
+    let colors: ProfileGearShoeColors
+
+    var body: some View {
+        let names = ProfileGearShoeArtwork.layerNames
         ZStack {
-            layer(Self.layerNames[0]).colorMultiply(colors.shownTint(of: .upper))
+            layer(names[0]).colorMultiply(colors.shownTint(of: .upper))
             if let sole = colors.ownTint(of: .sole) {
-                layer(Self.layerNames[2]).colorMultiply(sole)
+                layer(names[2]).colorMultiply(sole)
             }
             if let middle = colors.ownTint(of: .middle) {
-                layer(Self.layerNames[3]).colorMultiply(middle)
+                layer(names[3]).colorMultiply(middle)
             }
-            layer(Self.layerNames[1])
+            layer(names[1])
         }
-        // Up to four coloured layers become one picture while scrolling.
-        .drawingGroup()
     }
 
     private func layer(_ name: String) -> some View {
