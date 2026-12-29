@@ -1720,13 +1720,12 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private var togetherMenu: some View {
         Menu {
-            ForEach([RoomTab.overview, .approvals, .participants, .chat, .collaboration, .settings, .history, .recap], id: \.self) { tab in
+            // Participants, settings and chat are on the lobby page itself, and
+            // pull-to-refresh replaces a refresh item.
+            ForEach([RoomTab.approvals, .collaboration, .history, .recap], id: \.self) { tab in
                 Button(tabTitle(tab), systemImage: tabIcon(tab)) { selectedTab = tab }
             }
             Divider()
-            Button(tr("Refresh workout", "Oppdater økten"), systemImage: "arrow.clockwise") {
-                Task { await live.refresh(sourceWorkoutID); await refreshRoomData(); await refreshPace() }
-            }
             if canTrainSolo {
                 if let draft = live.draft, !draft.bothApproved, draft.proposedStart == nil,
                    paceLoaded, paceGate.permitsCoordinatedStart {
