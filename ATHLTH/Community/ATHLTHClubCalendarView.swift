@@ -2,33 +2,18 @@ import SwiftUI
 
 /// The Activity workspace keeps historical club deep links intact while the
 /// primary navigation remains just Overview, Chat, Activity and Information.
-enum CommunityClubActivitySection: String, CaseIterable, Identifiable {
-    case calendar, events, challenges, log
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .calendar: ATHLTHLocalization.choose(english: "Calendar", norwegian: "Kalender")
-        case .events: ATHLTHLocalization.choose(english: "Events", norwegian: "Events")
-        case .challenges: ATHLTHLocalization.choose(english: "Challenges", norwegian: "Challenges")
-        case .log: ATHLTHLocalization.choose(english: "Log", norwegian: "Logg")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .calendar: "calendar"
-        case .events: "person.2"
-        case .challenges: "trophy"
-        case .log: "clock.arrow.circlepath"
-        }
-    }
-}
-
 enum CommunityClubCalendarPolicy {
     static func week(containing date: Date, calendar: Calendar) -> [Date] {
         let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// The chosen day at the next hour, but never a time that has passed.
+    static func suggestedStart(on day: Date, now: Date, calendar: Calendar) -> Date {
+        let soon = now.addingTimeInterval(3_600)
+        let clock = calendar.dateComponents([.hour, .minute], from: soon)
+        let start = calendar.date(bySettingHour: clock.hour ?? 12, minute: clock.minute ?? 0, second: 0, of: day) ?? soon
+        return max(start, soon)
     }
 
     static func occurrence(_ event: CommunityGroupEventRecord, on day: Date, calendar: Calendar) -> Date? {
@@ -64,9 +49,6 @@ struct ATHLTHClubCalendarView: View {
     let group: CommunityGroupRecord
     let events: [CommunityGroupEventRecord]
     let challenges: [CommunityGroupChallengeRecord]
-    let canCreate: Bool
-    let onCreateEvent: (Date) -> Void
-    let onCreateChallenge: () -> Void
 
     private var cover: CommunityClubTheme { .midnight }
 
@@ -130,25 +112,6 @@ struct ATHLTHClubCalendarView: View {
                         .foregroundStyle(.white)
                         .accessibilityIdentifier("athlth-club-calendar-today")
                     Spacer(minLength: 0)
-                    if canCreate {
-                        Menu {
-                            Button(tr("Plan a club session", "Planlegg fellesøkt"), systemImage: "calendar.badge.plus") {
-                                let nextHour = Date().addingTimeInterval(3600)
-                                let hours = calendar.dateComponents([.hour, .minute], from: nextHour)
-                                let start = calendar.date(bySettingHour: hours.hour ?? 12, minute: hours.minute ?? 0, second: 0, of: selectedDay) ?? nextHour
-                                onCreateEvent(max(start, nextHour))
-                            }
-                            .disabled(calendar.startOfDay(for: selectedDay) < calendar.startOfDay(for: Date()))
-                            Button(tr("Create challenge", "Opprett utfordring"), systemImage: "trophy", action: onCreateChallenge)
-                        } label: {
-                            Label(tr("Create", "Opprett"), systemImage: "plus")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(cover.forest)
-                                .padding(.horizontal, 13)
-                                .frame(minHeight: 44)
-                                .background(Color.white, in: Capsule())
-                        }.buttonStyle(.plain)
-                    }
                 }
             }
             .padding(16)

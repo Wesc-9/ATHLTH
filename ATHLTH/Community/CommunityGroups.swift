@@ -5384,24 +5384,18 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
         .overview, .chat, .events
     ]
 
-    /// Legacy event, challenge and activity deep links still resolve to their
-    /// original content inside the new Activity tab.
-    var primaryTab: Self {
+    /// The page a link opens on top of the overview. Only what a member uses
+    /// every week has a tab of its own.
+    var page: CommunityClubPage? {
         switch self {
-        case .activities, .challenges: return .events
-        // About the club is a page of its own, opened from the menu.
-        case .members: return .overview
-        default: return self
+        case .activities: return .log
+        case .challenges: return .competitions
+        case .members: return .about
+        case .overview, .chat, .events: return nil
         }
     }
 
-    var activitySection: CommunityClubActivitySection {
-        switch self {
-        case .activities: return .log
-        case .challenges: return .challenges
-        default: return .calendar
-        }
-    }
+    var primaryTab: Self { page == nil ? self : .overview }
 
     var id: String { rawValue }
 
@@ -5422,7 +5416,7 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
             )
         case .events:
             return ATHLTHLocalization.choose(
-                english: "Activity", norwegian: "Aktivitet"
+                english: "Calendar", norwegian: "Kalender"
             )
         case .challenges:
             return ATHLTHLocalization.choose(
@@ -5437,6 +5431,56 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// A page inside a club that is opened from the overview or the menu.
+enum CommunityClubPage: String, CaseIterable, Identifiable {
+    case about, competitions, log
+    var id: String { rawValue }
+}
+
+private enum ClubCreation: Equatable {
+    case weekly, challenge, competition, clubMatch
+}
+
+/// Everything a club can compete in, made from the same button.
+private struct ClubCreationSheets: ViewModifier {
+    @EnvironmentObject private var session: AppSessionStore
+    @Binding var creating: ClubCreation?
+    let group: CommunityGroupRecord
+    let weekly: ATHLTHClubWeeklyPlanModel
+
+    private func shows(_ kind: ClubCreation) -> Binding<Bool> {
+        Binding(
+            get: { creating == kind },
+            set: { shown in
+                if shown { creating = kind } else if creating == kind { creating = nil }
+            }
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: shows(.weekly)) {
+                ATHLTHClubWeeklyChallengeView(group: group, weekly: weekly)
+            }
+            .sheet(isPresented: shows(.challenge)) {
+                CommunityGroupChallengeCreateView(group: group)
+            }
+            .fullScreenCover(isPresented: shows(.competition)) {
+                ATHLTHTournamentCreator(
+                    preset: .league, fixedClubID: group.id,
+                    singleEventMode: true,
+                    onPublished: { _ in }
+                ) { draft in
+                    var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
+                    all.removeAll { $0.id == draft.id }
+                    all.insert(draft, at: 0)
+                    ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
+                }
+            }
+            .modifier(ATHLTHClubChallengeFlow(clubID: group.id, isPresented: shows(.clubMatch)))
+    }
+}
+
 struct CommunityGroupDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var groups: CommunityGroupStore
@@ -5446,10 +5490,11 @@ struct CommunityGroupDetailView: View {
 
     @State private var selectedTab: CommunityGroupsTab
     @State private var tabIndicator: CommunityGroupsTab
-    @State private var activitySection: CommunityClubActivitySection
     @State private var clubCalendarDay = Date()
     @State private var calendarEventStart: Date?
-    @State private var showingAbout: Bool
+    @State private var openPage: CommunityClubPage?
+    /// From a notification. Opened when the club itself is in place.
+    @State private var pendingPage: CommunityClubPage?
     @State private var aboutSheet: ClubAboutSheet?
 
     private enum ClubAboutSheet: String, Identifiable {
@@ -5464,8 +5509,7 @@ struct CommunityGroupDetailView: View {
         self.group = group
         _selectedTab = State(initialValue: initialTab.primaryTab)
         _tabIndicator = State(initialValue: initialTab.primaryTab)
-        _activitySection = State(initialValue: initialTab.activitySection)
-        _showingAbout = State(initialValue: initialTab == .members)
+        _pendingPage = State(initialValue: initialTab.page)
     }
     @Environment(\.scenePhase) private var receiptScenePhase
     @State private var groupReadReceipts: [UUID: [String]] = [:]
@@ -5481,14 +5525,11 @@ struct CommunityGroupDetailView: View {
     @State private var sendingGroupMessage = false
     @State private var chatImageError: String?
     @State private var showingCreateEvent = false
-    @State private var showingCreateChallenge = false
-    @State private var showingCreateCompetition = false
+    @State private var creating: ClubCreation?
     @State private var clubExit: ATHLTHClubExit.Request?
     @State private var messageToDelete: CommunityGroupMessageRecord?
     @State private var reportTarget: ATHLTHContentReportTarget?
     @State private var showingShareClub = false
-    @State private var showingCreateWeeklyChallenge = false
-    @State private var dismissedEmptyWeeklyChallenge = false
     @State private var showingGroupSettings = false
     @State private var showingHubInvite = false
     @State private var showingNotificationSettings = false
@@ -5502,7 +5543,6 @@ struct CommunityGroupDetailView: View {
     @StateObject private var weekly = ATHLTHClubWeeklyPlanModel()
     @State private var contentLoaded = false
     @State private var attendanceSaving = false
-    @State private var showingClubChallenge = false
     @State private var openFeedPosts: Set<UUID> = []
 
     // The Club's own colour, chosen in Club settings, replaces the app accent.
@@ -5563,9 +5603,9 @@ struct CommunityGroupDetailView: View {
                                     switch selectedTab {
                                     case .overview:
                                         overview
-                                    case .activities, .events, .challenges:
-                                        clubActivity
-                                    case .chat, .members:
+                                    case .events:
+                                        clubCalendar
+                                    case .chat, .activities, .challenges, .members:
                                         EmptyView()
                                     }
                                 } else {
@@ -5586,14 +5626,32 @@ struct CommunityGroupDetailView: View {
                             .frame(maxWidth: .infinity)
                         }
                     }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if isMember && selectedTab == .events && groups.canCreateGroupContent(currentGroup) {
+                            Button(action: planSession) {
+                                ATHLTHClubBottomLabel(
+                                    title: ATHLTHLocalization.choose(english: "Plan a group session", norwegian: "Planlegg fellesøkt"),
+                                    symbol: "plus", theme: currentGroup.clubTheme)
+                            }
+                            .buttonStyle(.plain)
+                            .athlthClubBottomBar()
+                        }
+                    }
                     .ignoresSafeArea(edges: .top)
                 }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
         .tint(clubForest)
-        .navigationDestination(isPresented: $showingAbout) { clubAboutPage }
-        .athlthContentReporting($reportTarget)
+        .navigationDestination(item: $openPage) { page in
+            switch page {
+            case .about: clubAboutPage
+            case .competitions: clubCompetitionsPage
+            case .log: clubLogPage
+            }
+        }
+        .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: false), group: currentGroup, weekly: weekly))
+        .athlthContentReporting(reportingWhile(pageIsOpen: false))
         .sheet(isPresented: $showingShareClub) { ATHLTHClubShareSheet(club: currentGroup) }
         .confirmationDialog(
             ATHLTHLocalization.choose(english: "Delete this message?", norwegian: "Slette meldingen?"),
@@ -5611,27 +5669,6 @@ struct CommunityGroupDetailView: View {
             CommunityGroupEventCreateView(
                 group: currentGroup, initialStart: calendarEventStart
             )
-        }
-        .sheet(isPresented: $showingCreateChallenge) {
-            CommunityGroupChallengeCreateView(
-                group: currentGroup
-            )
-        }
-        .sheet(isPresented: $showingCreateWeeklyChallenge) {
-            ATHLTHClubWeeklyChallengeView(group: currentGroup, weekly: weekly)
-        }
-        .modifier(ATHLTHClubChallengeFlow(clubID: group.id, isPresented: $showingClubChallenge))
-        .fullScreenCover(isPresented: $showingCreateCompetition) {
-            ATHLTHTournamentCreator(
-                preset: .league, fixedClubID: currentGroup.id,
-                singleEventMode: true,
-                onPublished: { _ in }
-            ) { draft in
-                var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
-                all.removeAll { $0.id == draft.id }
-                all.insert(draft, at: 0)
-                ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
-            }
         }
         .sheet(isPresented: $showingHubInvite) {
             CommunityGroupInviteMemberView(group: currentGroup)
@@ -5708,6 +5745,14 @@ struct CommunityGroupDetailView: View {
             Text(chatImageError ?? "")
         }
         .task {
+            guard let page = pendingPage else { return }
+            // Two pages must not slide in at the same time.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, pendingPage != nil else { return }
+            pendingPage = nil
+            if isMember { openPage = page }
+        }
+        .task {
             if groups.groups.isEmpty {
                 await groups.refresh()
             }
@@ -5741,12 +5786,11 @@ struct CommunityGroupDetailView: View {
     private func selectTab(
         _ tab: CommunityGroupsTab
     ) {
-        let resolved = tab.primaryTab
-        if tab == .activities || tab == .challenges {
-            activitySection = tab.activitySection
-        } else if tab == .events && selectedTab != .events {
-            activitySection = .log
+        if let page = tab.page {
+            openPage = page
+            return
         }
+        let resolved = tab
 
         if selectedTab != resolved {
             var transaction = Transaction()
@@ -5798,6 +5842,41 @@ struct CommunityGroupDetailView: View {
             ))
         }
         return lines
+    }
+
+    /// A sheet belongs to the page it was opened from, never to the one below.
+    private func creatingWhile(pageIsOpen: Bool) -> Binding<ClubCreation?> {
+        Binding(get: { (openPage != nil) == pageIsOpen ? creating : nil }, set: { creating = $0 })
+    }
+
+    private func reportingWhile(pageIsOpen: Bool) -> Binding<ATHLTHContentReportTarget?> {
+        Binding(get: { (openPage != nil) == pageIsOpen ? reportTarget : nil }, set: { reportTarget = $0 })
+    }
+
+    private func planSession() {
+        calendarEventStart = CommunityClubCalendarPolicy.suggestedStart(on: clubCalendarDay, now: Date(), calendar: .current)
+        showingCreateEvent = true
+    }
+
+    private func clubPage<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            content()
+                .padding(14)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHPremiumCanvas(accent: clubEmerald.opacity(0.16)))
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .tint(clubForest)
+    }
+
+    private var clubLogPage: some View {
+        clubPage(ATHLTHLocalization.choose(english: "Latest from the club", norwegian: "Siste fra klubben")) {
+            clubActivityFeed
+        }
+        .athlthContentReporting(reportingWhile(pageIsOpen: true))
     }
 
     private var clubActivityFeed: some View {
@@ -5960,65 +6039,118 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var clubActivity: some View {
-        LazyVStack(alignment: .leading, spacing: 14) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach([CommunityClubActivitySection.log, .calendar, .events, .challenges]) { section in
-                        Button { activitySection = section } label: {
-                            Label(section.title, systemImage: section.symbol)
-                                .font(.caption.weight(.semibold))
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                                .foregroundStyle(activitySection == section ? Color.white : ATHLTHPlanDesign.ink)
-                                .background(activitySection == section ? clubForest : clubMint, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(activitySection == section ? .isSelected : [])
-                        .accessibilityIdentifier("athlth-club-activity-" + section.rawValue)
+    private var clubCalendar: some View {
+        let upcoming = upcomingGroupEvents
+        return LazyVStack(alignment: .leading, spacing: 14) {
+            ATHLTHClubCalendarView(
+                selectedDay: $clubCalendarDay,
+                group: currentGroup,
+                events: visibleGroupEvents,
+                challenges: visibleCalendarChallenges
+            )
+            if !upcoming.isEmpty {
+                ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Coming sessions", norwegian: "Kommende fellesøkter"))
+                    .padding(.leading, 6)
+                    .padding(.top, 4)
+                ForEach(upcoming) { event in
+                    NavigationLink {
+                        CommunityGroupEventDetailView(group: currentGroup, event: event)
+                    } label: {
+                        clubEventCard(event)
                     }
+                    .buttonStyle(.plain)
                 }
             }
+            ATHLTHClubPlanningCard(group: currentGroup)
+            ATHLTHClubReminderToggle(group: currentGroup).padding(14).athlthPlanCard()
+        }
+    }
 
-            switch activitySection {
-            case .calendar:
-                ATHLTHClubCalendarView(
-                    selectedDay: $clubCalendarDay,
-                    group: currentGroup,
-                    events: visibleGroupEvents,
-                    challenges: visibleCalendarChallenges,
-                    canCreate: groups.canCreateGroupContent(currentGroup),
-                    onCreateEvent: { start in
-                        calendarEventStart = start
-                        showingCreateEvent = true
-                    },
-                    onCreateChallenge: { showingCreateChallenge = true }
-                )
-                ATHLTHClubReminderToggle(group: currentGroup).padding(14).athlthPlanCard()
-                ATHLTHClubPlanningCard(group: currentGroup)
-            case .events:
-                events
-            case .challenges:
-                let weekly = visibleCalendarChallenges.filter { $0.challengeKind == "weekly" }
-                    .sorted { $0.startsAt > $1.startsAt }
-                if !weekly.isEmpty {
-                    challengeScheduleSection(
-                        title: ATHLTHLocalization.choose(english: "Weekly challenges", norwegian: "Ukesutfordringer"),
-                        subtitle: ATHLTHLocalization.choose(english: "Shared weekly goals", norwegian: "Felles ukesmål"),
-                        icon: "trophy.fill", challenges: weekly, planned: false
-                    )
+    /// The day that is open in the calendar already shows its own sessions.
+    private var upcomingGroupEvents: [CommunityGroupEventRecord] {
+        let now = Date()
+        return visibleGroupEvents
+            .filter {
+                $0.nextOccurrenceStart(relativeTo: now) != nil &&
+                CommunityClubCalendarPolicy.occurrence($0, on: clubCalendarDay, calendar: .current) == nil
+            }
+            .sorted {
+                ($0.nextOccurrenceStart(relativeTo: now) ?? .distantFuture) <
+                ($1.nextOccurrenceStart(relativeTo: now) ?? .distantFuture)
+            }
+    }
+
+    private var clubCompetitionsPage: some View {
+        let current = featuredClubChallenge
+        let otherWeekly = visibleCalendarChallenges
+            .filter { $0.challengeKind == "weekly" && $0.id != current?.id }
+            .sorted { $0.startsAt > $1.startsAt }
+        return clubPage(ATHLTHLocalization.choose(english: "Competitions", norwegian: "Konkurranser")) {
+            VStack(alignment: .leading, spacing: 14) {
+                if let current {
+                    NavigationLink {
+                        CommunityGroupChallengeDetailView(group: currentGroup, challenge: current)
+                    } label: {
+                        ATHLTHClubWeeklyCover(
+                            challenge: current, progress: groups.challengeProgress(current),
+                            theme: currentGroup.clubTheme)
+                    }
+                    .buttonStyle(.plain)
                 }
                 ATHLTHClubWeeklyPlanCard(
                     plan: weekly.plan,
                     taken: ATHLTHClubWeeklyCalendar.taken(by: groups.challenges(in: group.id)),
                     theme: currentGroup.clubTheme,
-                    onOpen: groups.canPublishUpdates(currentGroup) ? { showingCreateWeeklyChallenge = true } : nil
+                    title: current == nil
+                        ? ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring")
+                        : ATHLTHLocalization.choose(english: "Weekly plan", norwegian: "Ukeplan"),
+                    onOpen: groups.canPublishUpdates(currentGroup) ? { creating = .weekly } : nil
                 )
+                clubMatches
                 challenges
-            case .log:
-                clubActivityFeed
+                if !otherWeekly.isEmpty {
+                    challengeScheduleSection(
+                        title: ATHLTHLocalization.choose(english: "Other weekly challenges", norwegian: "Andre ukesutfordringer"),
+                        subtitle: ATHLTHLocalization.choose(english: "Planned and earlier weeks", norwegian: "Planlagte og tidligere uker"),
+                        icon: "trophy.fill", challenges: Array(otherWeekly.prefix(8)), planned: false
+                    )
+                }
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { newCompetitionButton }
+        .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: true), group: currentGroup, weekly: weekly))
+    }
+
+    @ViewBuilder
+    private var newCompetitionButton: some View {
+        let canPublish = groups.canPublishUpdates(currentGroup)
+        let canCreate = groups.canCreateGroupContent(currentGroup)
+        let canManage = groups.canManage(currentGroup)
+        if canPublish || canCreate || canManage {
+            Menu {
+                if canPublish {
+                    Button(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"),
+                           systemImage: "trophy") { creating = .weekly }
+                }
+                if canCreate {
+                    Button(ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"),
+                           systemImage: "flag.checkered") { creating = .challenge }
+                }
+                if canManage {
+                    Button(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
+                           systemImage: "person.3") { creating = .competition }
+                    // Matches are between public clubs only.
+                    if currentGroup.visibility == "public" {
+                        Button(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
+                               systemImage: "shield.lefthalf.filled") { creating = .clubMatch }
+                    }
+                }
+            } label: {
+                ATHLTHClubBottomLabel(
+                    title: ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse"),
+                    symbol: "plus", theme: currentGroup.clubTheme)
+            }
+            .athlthClubBottomBar()
         }
     }
 
@@ -6048,16 +6180,9 @@ struct CommunityGroupDetailView: View {
     }
 
     private var clubAboutPage: some View {
-        ScrollView {
+        clubPage(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben")) {
             clubInformation
-                .padding(14)
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
         }
-        .background(ATHLTHPremiumCanvas())
-        .navigationTitle(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
         .sheet(item: $aboutSheet) { sheet in
             switch sheet {
             case .notifications: CommunityGroupNotificationSettingsView(group: currentGroup)
@@ -6109,27 +6234,6 @@ struct CommunityGroupDetailView: View {
                 } label: {
                     clubResourceRow("person.2", title: ATHLTHLocalization.choose(english: "Members", norwegian: "Medlemmer"),
                         subtitle: memberCountText)
-                }.buttonStyle(.plain)
-                Divider()
-                NavigationLink { ATHLTHClubLibraryView(group: currentGroup) } label: {
-                    clubResourceRow("books.vertical", title: ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"),
-                        subtitle: ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
-                }.buttonStyle(.plain)
-                Divider()
-                NavigationLink {
-                    ScrollView {
-                        clubMatches
-                            .padding(14)
-                            .frame(maxWidth: 760)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .background(ATHLTHPremiumCanvas())
-                    .navigationTitle(ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar(.visible, for: .navigationBar)
-                } label: {
-                    clubResourceRow("shield.lefthalf.filled", title: ATHLTHLocalization.choose(english: "Club matches", norwegian: "Klubboppgjør"),
-                        subtitle: ATHLTHLocalization.choose(english: "Fixtures, tournaments and statistics", norwegian: "Oppgjør, turneringer og statistikk"))
                 }.buttonStyle(.plain)
                 Divider()
                 NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
@@ -6304,7 +6408,7 @@ struct CommunityGroupDetailView: View {
                     Button(ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"),
                            systemImage: "calendar.badge.plus") { showingCreateEvent = true }
                     Button(ATHLTHLocalization.choose(english: "Create challenge", norwegian: "Opprett utfordring"),
-                           systemImage: "flag.checkered") { showingCreateChallenge = true }
+                           systemImage: "flag.checkered") { creating = .challenge }
                 }
                 Button(ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"),
                        systemImage: "bell") { showingNotificationSettings = true }
@@ -6316,7 +6420,7 @@ struct CommunityGroupDetailView: View {
                 }
                 Divider()
                 Button(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"),
-                       systemImage: "info.circle") { showingAbout = true }
+                       systemImage: "info.circle") { openPage = .about }
                 Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
                        systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     clubExit = .init(club: currentGroup, mode: .leave)
@@ -6394,24 +6498,16 @@ struct CommunityGroupDetailView: View {
     private var overview: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
             ATHLTHClubOwnershipCard(club: currentGroup)
-            clubAdminTiles
 
             // Wait for the first load so cards don't pop in one by one.
             if contentLoaded || groups.membersByGroup[group.id] != nil {
                 nextSessionCard
-                if let challenge = featuredClubChallenge ?? nextGroupChallenge {
-                    ATHLTHClubChallengeProgressCard(
-                        group: currentGroup,
-                        challenge: challenge,
-                        progress: groups.challengeProgress(challenge)
-                    )
-                } else if groups.canPublishUpdates(currentGroup) && !dismissedEmptyWeeklyChallenge {
-                    referenceEmptyChallengeCard
-                }
+                competitionsCard
                 clubFeedCard
                 if groups.canPublishUpdates(currentGroup) {
                     referenceClubComposer
                 }
+                libraryCard
                 ATHLTHClubRankingCard(
                     theme: currentGroup.clubTheme,
                     rows: rankingRows,
@@ -6436,20 +6532,30 @@ struct CommunityGroupDetailView: View {
         .task(id: group.id) { await groups.loadOwnerOffer(group.id) }
     }
 
-    @ViewBuilder
-    private var clubAdminTiles: some View {
-        let canPlanSession = groups.canCreateGroupContent(currentGroup)
-        let canManage = groups.canManage(currentGroup)
-        // Matches are between public clubs only.
-        let canChallenge = canManage && currentGroup.visibility == "public"
-        if canPlanSession || canManage {
-            ATHLTHClubAdminTiles(
-                theme: currentGroup.clubTheme,
-                onSession: canPlanSession ? { showingCreateEvent = true } : nil,
-                onCompetition: canManage ? { showingCreateCompetition = true } : nil,
-                onChallengeClub: canChallenge ? { showingClubChallenge = true } : nil
-            )
+    private var competitionsCard: some View {
+        let current = featuredClubChallenge
+        let shown = current ?? nextGroupChallenge
+        let others = (activeGroupChallenges + plannedGroupChallenges).filter { $0.id != shown?.id }.count
+        return ATHLTHClubCompetitionsCard(
+            group: currentGroup,
+            challenge: shown,
+            progress: shown.map { groups.challengeProgress($0) } ?? 0,
+            others: others,
+            onAll: { openPage = .competitions },
+            onStart: current == nil && groups.canPublishUpdates(currentGroup) ? { creating = .weekly } : nil
+        )
+    }
+
+    private var libraryCard: some View {
+        NavigationLink { ATHLTHClubLibraryView(group: currentGroup) } label: {
+            clubResourceRow("books.vertical",
+                title: ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"),
+                subtitle: ATHLTHLocalization.choose(english: "Shared plans, workouts and routes", norwegian: "Felles planer, økter og ruter"))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .athlthPlanCard()
         }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -6583,49 +6689,6 @@ struct CommunityGroupDetailView: View {
     }
 
     // Only shown to people who can publish, so it is one quiet action row.
-    private var referenceEmptyChallengeCard: some View {
-        HStack(spacing: 4) {
-            Button { showingCreateWeeklyChallenge = true } label: {
-                HStack(spacing: 13) {
-                    Image(systemName: "trophy.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(currentGroup.clubTheme.gradient, in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"))
-                            .font(.system(.headline, design: .serif))
-                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(ATHLTHLocalization.choose(english: "Set a shared goal for the week", norwegian: "Sett et felles mål for uken"))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(clubForest)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if groups.canManage(currentGroup) {
-                // Hides the placeholder only; no challenge is changed.
-                Button { dismissedEmptyWeeklyChallenge = true } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .frame(width: 36, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Hide empty weekly challenge card", norwegian: "Skjul tomt kort for ukens utfordring"))
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 12)
-        .athlthPlanCard()
-    }
-
     private func referenceGroupPostCard(
         _ update:
             CommunityGroupAnnouncementRecord,
@@ -7877,58 +7940,6 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var events: some View {
-        let canCreate = groups.canCreateGroupContent(currentGroup)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ATHLTHLocalization.choose(english: "Club events", norwegian: "Klubbarrangementer"))
-                        .font(.system(.title2, design: .serif).weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                    Text(canCreate
-                         ? ATHLTHLocalization.choose(english: "Plan meetups and training sessions with the group.", norwegian: "Planlegg treff og fellestreninger med gruppen.")
-                         : ATHLTHLocalization.choose(english: "Only members allowed by the group settings can create events.", norwegian: "Bare medlemmer med tilgang kan opprette arrangementer."))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Spacer(minLength: 4)
-                if canCreate {
-                    Button { showingCreateEvent = true } label: {
-                        Image(systemName: "plus")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(clubForest, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Create event", norwegian: "Opprett arrangement"))
-                }
-            }
-
-            if visibleGroupEvents.isEmpty {
-                ContentUnavailableView(
-                    ATHLTHLocalization.choose(english: "No group events", norwegian: "Ingen arrangementer"),
-                    systemImage: "calendar.badge.plus",
-                    description: Text(canCreate
-                        ? ATHLTHLocalization.choose(english: "Create the first event for this group.", norwegian: "Opprett det første arrangementet i gruppen.")
-                        : ATHLTHLocalization.choose(english: "No events have been scheduled yet.", norwegian: "Ingen arrangementer er planlagt ennå."))
-                )
-                .padding(.vertical, 20)
-                .frame(maxWidth: .infinity)
-                .athlthPlanCard(radius: 24)
-            } else {
-                ForEach(visibleGroupEvents) { event in
-                    NavigationLink {
-                        CommunityGroupEventDetailView(group: currentGroup, event: event)
-                    } label: {
-                        clubEventCard(event)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
     private func clubEventCard(_ event: CommunityGroupEventRecord) -> some View {
         let day = event.nextOccurrenceStart(relativeTo: Date()) ?? event.startsAt
         let going = groups.eventRSVPCount(eventID: event.id, status: "going")
@@ -8065,143 +8076,12 @@ struct CommunityGroupDetailView: View {
     }
 
     private var challenges: some View {
-        VStack(spacing: 14) {
-            ATHLTHUnifiedCard {
-                HStack(spacing: 12) {
-                    VStack(
-                        alignment: .leading,
-                        spacing: 4
-                    ) {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Club Challenges",
-                                norwegian:
-                                    "Klubbutfordringer"
-                            )
-                        )
-                        .font(
-                            .system(.title2, design: .serif).weight(.semibold)
-                        )
-
-                        Text(
-                            groups.canCreateGroupContent(
-                                currentGroup
-                            )
-                                ? ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "Run one now or schedule several challenges ahead.",
-                                        norwegian:
-                                            "Kjør én nå eller planlegg flere utfordringer fremover."
-                                    )
-                                : ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "See active and planned challenges for the Club.",
-                                        norwegian:
-                                            "Se aktive og planlagte utfordringer for klubben."
-                                    )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            .secondary
-                        )
-                    }
-
-                    Spacer()
-
-                    if groups.canCreateGroupContent(
-                        currentGroup
-                    ) {
-                        Button {
-                            showingCreateChallenge = true
-                        } label: {
-                            Image(
-                                systemName:
-                                    "calendar.badge.plus"
-                            )
-                            .font(
-                                .system(
-                                    size: 16,
-                                    weight: .semibold
-                                )
-                            )
-                            .foregroundStyle(.white)
-                            .frame(
-                                width: 40,
-                                height: 40
-                            )
-                            .background(
-                                LinearGradient(
-                                    colors: [
-                                        clubForest,
-                                        clubEmerald
-                                    ],
-                                    startPoint:
-                                        .topLeading,
-                                    endPoint:
-                                        .bottomTrailing
-                                ),
-                                in: Circle()
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Plan a Club challenge",
-                                norwegian:
-                                    "Planlegg klubbutfordring"
-                            )
-                        )
-                    }
-                }
-
-                if groups.canManage(
-                    currentGroup
-                ) &&
-                    !plannedGroupChallenges
-                        .isEmpty {
-                    HStack(spacing: 8) {
-                        Image(
-                            systemName:
-                                "calendar.circle.fill"
-                        )
-                        .foregroundStyle(
-                            clubEmerald
-                        )
-
-                        Text(
-                            ATHLTHLocalization.format(
-                                english:
-                                    plannedGroupChallenges
-                                        .count == 1
-                                        ? "%d challenge planned ahead"
-                                        : "%d challenges planned ahead",
-                                norwegian:
-                                    plannedGroupChallenges
-                                        .count == 1
-                                        ? "%d challenge planlagt fremover"
-                                        : "%d challenges planlagt fremover",
-                                plannedGroupChallenges
-                                    .count
-                            )
-                        )
-                        .font(
-                            .caption.weight(
-                                .semibold
-                            )
-                        )
-                        .foregroundStyle(
-                            clubForest
-                        )
-
-                        Spacer()
-                    }
-                    .padding(.top, 4)
-                }
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            Text(ATHLTHLocalization.choose(english: "Club challenges", norwegian: "Klubbutfordringer"))
+                .font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .padding(.leading, 6)
+                .padding(.top, 6)
 
             if activeGroupChallenges.isEmpty &&
                 plannedGroupChallenges.isEmpty &&
@@ -8227,7 +8107,7 @@ struct CommunityGroupDetailView: View {
                                             english:
                                                 "Create one now or schedule a future challenge from a Club template.",
                                             norwegian:
-                                                "Opprett en nå eller planlegg en fremtidig challenge fra en klubbmal."
+                                                "Lag en nå, eller planlegg en som starter senere."
                                         )
                                     : ATHLTHLocalization
                                         .choose(

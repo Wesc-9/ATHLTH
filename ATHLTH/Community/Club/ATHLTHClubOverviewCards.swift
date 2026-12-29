@@ -14,53 +14,6 @@ struct ATHLTHClubKicker: View {
     }
 }
 
-/// The three shortcuts for those who run the club.
-struct ATHLTHClubAdminTiles: View {
-    let theme: CommunityClubTheme
-    let onSession: (() -> Void)?
-    let onCompetition: (() -> Void)?
-    let onChallengeClub: (() -> Void)?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if let onSession {
-                tile(ATHLTHLocalization.choose(english: "Plan group session", norwegian: "Planlegg fellesøkt"),
-                     symbol: "calendar.badge.plus", filled: false, action: onSession)
-            }
-            if let onCompetition {
-                tile(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
-                     symbol: "trophy", filled: false, action: onCompetition)
-            }
-            if let onChallengeClub {
-                tile(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
-                     symbol: "shield.lefthalf.filled", filled: true, action: onChallengeClub)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func tile(_ title: String, symbol: String, filled: Bool,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: symbol).font(.title3)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.85)
-            }
-            .foregroundStyle(filled ? theme.cardInk : ATHLTHPlanDesign.ink)
-            .padding(13)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(filled ? theme.cardFill : ATHLTHPlanDesign.surface, in: .rect(cornerRadius: 20))
-            .shadow(color: theme.forest.opacity(0.07), radius: 10, y: 4)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// The next shared session, with sign-up straight from the club page.
 struct ATHLTHClubNextSessionCard: View {
     let group: CommunityGroupRecord
@@ -267,75 +220,161 @@ struct ATHLTHClubRankingCard: View {
     }
 }
 
-/// Progress towards the club's featured or next challenge.
-struct ATHLTHClubChallengeProgressCard: View {
+/// The large button at the bottom of a club page.
+struct ATHLTHClubBottomLabel: View {
+    let title: String
+    let symbol: String
+    let theme: CommunityClubTheme
+    var busy = false
+
+    var body: some View {
+        HStack(spacing: 9) {
+            if busy { ProgressView().tint(.white) } else { Image(systemName: symbol) }
+            Text(title).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .font(.headline)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(theme.gradient, in: .rect(cornerRadius: 18))
+        .contentShape(.rect(cornerRadius: 18))
+    }
+}
+
+extension View {
+    func athlthClubBottomBar() -> some View {
+        padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+            .background(ATHLTHPlanDesign.canvas)
+    }
+}
+
+/// What the club competes in right now. Everything else is one tap away.
+struct ATHLTHClubCompetitionsCard: View {
     let group: CommunityGroupRecord
-    let challenge: CommunityGroupChallengeRecord
+    let challenge: CommunityGroupChallengeRecord?
     let progress: Double
+    /// Other challenges that run now or are planned.
+    let others: Int
+    let onAll: () -> Void
+    /// Set when the club has no weekly challenge and the member can start one.
+    let onStart: (() -> Void)?
 
     private var theme: CommunityClubTheme { group.clubTheme }
 
     var body: some View {
-        NavigationLink {
-            CommunityGroupChallengeDetailView(group: group, challenge: challenge)
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    ATHLTHClubKicker(text: challenge.challengeKind == "weekly"
-                        ? ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring")
-                        : ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"))
-                    Spacer()
-                    Text(timing)
-                        .font(.footnote)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(ATHLTHLocalization.choose(english: "Competitions", norwegian: "Konkurranser"))
+                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                Button(action: onAll) {
+                    ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
                 }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(challenge.title)
-                        .font(.system(.title3, design: .serif).weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 8)
-                    if challenge.targetValue > 0 && challenge.metric != .fastestTime {
-                        Text("\(Text(amount(progress)).font(.system(.title3, design: .serif).weight(.semibold))) / \(amount(challenge.targetValue))")
-                            .font(.subheadline)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                }
-                if challenge.targetValue > 0 && challenge.metric != .fastestTime {
-                    Capsule().fill(theme.mint)
-                        .overlay(alignment: .leading) {
-                            GeometryReader { size in
-                                Capsule().fill(theme.gradient)
-                                    .frame(width: size.size.width * min(max(progress / challenge.targetValue, 0), 1))
-                            }
-                        }
-                        .frame(height: 7)
-                        .accessibilityHidden(true)
-                }
+                .buttonStyle(.plain)
             }
-            .padding(16)
-            .athlthPlanCard(radius: 24)
-            .contentShape(.rect)
+            if let challenge {
+                NavigationLink {
+                    CommunityGroupChallengeDetailView(group: group, challenge: challenge)
+                } label: {
+                    current(challenge)
+                }
+                .buttonStyle(.plain)
+            }
+            if let onStart {
+                Button(action: onStart) {
+                    Label(ATHLTHLocalization.choose(english: "Start a weekly challenge", norwegian: "Start ukens utfordring"),
+                          systemImage: "trophy")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.emerald)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(theme.mint, in: .rect(cornerRadius: 15))
+                        .contentShape(.rect(cornerRadius: 15))
+                }
+                .buttonStyle(.plain)
+            } else if challenge == nil {
+                Text(ATHLTHLocalization.choose(
+                    english: "Weekly challenges and club matches appear here.",
+                    norwegian: "Ukens utfordring og klubboppgjør dukker opp her."))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            if others > 0 {
+                Text(ATHLTHLocalization.choose(english: "\(others) more running or planned",
+                                               norwegian: "\(others) til pågår eller er planlagt"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthPlanCard(radius: 24)
     }
 
-    private var timing: String {
-        let now = Date()
-        if challenge.startsAt > now {
-            return ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ")
-                + challenge.startsAt.formatted(.dateTime.day().month(.abbreviated))
+    private func current(_ challenge: CommunityGroupChallengeRecord) -> some View {
+        let counts = challenge.targetValue > 0 && challenge.metric != .fastestTime
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                ATHLTHClubKicker(text: challenge.challengeKind == "weekly"
+                    ? ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring")
+                    : ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"))
+                Spacer()
+                Text(challenge.clubTiming())
+                    .font(.footnote)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(challenge.title)
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                if counts {
+                    Text("\(Text(amount(progress)).font(.headline)) / \(amount(challenge.targetValue))")
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
+            if counts {
+                Capsule().fill(theme.mint)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { size in
+                            Capsule().fill(theme.gradient)
+                                .frame(width: size.size.width * min(max(progress / challenge.targetValue, 0), 1))
+                        }
+                    }
+                    .frame(height: 7)
+                    .accessibilityHidden(true)
+            }
         }
-        let days = max(Calendar.current.dateComponents([.day], from: now, to: challenge.endsAt).day ?? 0, 0)
-        if days == 0 { return ATHLTHLocalization.choose(english: "Last day", norwegian: "Siste dag") }
-        return days == 1
-            ? ATHLTHLocalization.choose(english: "1 day left", norwegian: "1 dag igjen")
-            : ATHLTHLocalization.choose(english: "\(days) days left", norwegian: "\(days) dager igjen")
+        .contentShape(.rect)
     }
 
     private func amount(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(value == value.rounded() ? 0 : 1)))
+    }
+}
+
+extension CommunityGroupChallengeRecord {
+    /// «3 dager igjen», or the day it starts.
+    func clubTiming(now: Date = Date(), calendar: Calendar = .current) -> String {
+        if startsAt > now {
+            return ATHLTHLocalization.choose(english: "Starts ", norwegian: "Starter ")
+                + startsAt.formatted(.dateTime.day().month(.abbreviated))
+        }
+        let days = max(calendar.dateComponents([.day], from: now, to: endsAt).day ?? 0, 0)
+        if days == 0 { return ATHLTHLocalization.choose(english: "Last day", norwegian: "Siste dag") }
+        return days == 1
+            ? ATHLTHLocalization.choose(english: "1 day left", norwegian: "1 dag igjen")
+            : ATHLTHLocalization.choose(english: "\(days) days left", norwegian: "\(days) dager igjen")
     }
 }
 

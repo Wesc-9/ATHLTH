@@ -39,13 +39,31 @@ final class CommunityClubNavigationTests: XCTestCase {
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Challenges"), .challenges)
     }
 
-    func testUnifiedActivitySectionsAndLegacyLinks() {
-        XCTAssertEqual(CommunityClubActivitySection.allCases, [.calendar, .events, .challenges, .log])
-        XCTAssertEqual(CommunityGroupsTab.activities.primaryTab, .events)
-        XCTAssertEqual(CommunityGroupsTab.activities.activitySection, .log)
-        XCTAssertEqual(CommunityGroupsTab.challenges.primaryTab, .events)
-        XCTAssertEqual(CommunityGroupsTab.challenges.activitySection, .challenges)
-        XCTAssertEqual(CommunityGroupsTab.events.activitySection, .calendar)
+    func testEveryLinkStillLeadsToItsContent() {
+        XCTAssertNil(CommunityGroupsTab.overview.page)
+        XCTAssertNil(CommunityGroupsTab.chat.page)
+        XCTAssertNil(CommunityGroupsTab.events.page)
+        XCTAssertEqual(CommunityGroupsTab.activities.page, .log)
+        XCTAssertEqual(CommunityGroupsTab.challenges.page, .competitions)
+        XCTAssertEqual(CommunityGroupsTab.members.page, .about)
+        for tab in CommunityGroupsTab.allCases {
+            XCTAssertTrue(CommunityGroupsTab.visibleTabs.contains(tab.primaryTab), tab.rawValue)
+            XCTAssertEqual(tab.primaryTab, tab.page == nil ? tab : .overview)
+        }
+        XCTAssertEqual(Set(CommunityGroupsTab.allCases.compactMap(\.page)), Set(CommunityClubPage.allCases))
+    }
+
+    func testANewSessionStartsOnTheChosenDayButNeverInThePast() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 16, minute: 30)))
+        let soon = now.addingTimeInterval(3_600)
+        let friday = try XCTUnwrap(calendar.date(byAdding: .day, value: 3, to: now))
+        let yesterday = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: now))
+        XCTAssertEqual(CommunityClubCalendarPolicy.suggestedStart(on: now, now: now, calendar: calendar), soon)
+        XCTAssertEqual(CommunityClubCalendarPolicy.suggestedStart(on: yesterday, now: now, calendar: calendar), soon)
+        XCTAssertEqual(CommunityClubCalendarPolicy.suggestedStart(on: friday, now: now, calendar: calendar),
+                       friday.addingTimeInterval(3_600))
     }
 
     func testCalendarWeekCrossesMonthBoundaryAndStartsMonday() throws {

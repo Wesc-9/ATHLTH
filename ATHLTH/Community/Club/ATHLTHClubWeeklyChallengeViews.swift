@@ -12,6 +12,8 @@ struct ATHLTHClubWeeklyCover: View {
     var photo: UIImage?
     let theme: CommunityClubTheme
     let caption: String
+    /// Replaces the goal, for example with how far the club has come.
+    var goal: String?
     var detail: String?
     var minHeight: CGFloat = 150
 
@@ -32,7 +34,7 @@ struct ATHLTHClubWeeklyCover: View {
             }
             Spacer(minLength: 6)
             HStack(spacing: 8) {
-                Label(ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric), systemImage: item.metric.icon)
+                Label(goal ?? ATHLTHClubWeeklyGoal.text(item.target, metric: item.metric), systemImage: item.metric.icon)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(theme.forest)
                     .padding(.horizontal, 11)
@@ -65,11 +67,27 @@ struct ATHLTHClubWeeklyCover: View {
                     .athlthBoundedFill()
             } else if let artwork = item.artwork {
                 ATHLTHClubWeeklyPicture(artwork: artwork).id(artwork)
+            } else if let own = item.image, !own.isEmpty {
+                ATHLTHArtworkImage(reference: own).athlthBoundedFill()
             }
             LinearGradient(colors: [.black.opacity(0.78), .black.opacity(0.50), .black.opacity(0.12)],
                            startPoint: .leading, endPoint: .trailing)
         }
         .accessibilityHidden(true)
+    }
+}
+
+extension ATHLTHClubWeeklyCover {
+    /// A weekly challenge that exists, with how far the club has come.
+    init(challenge: CommunityGroupChallengeRecord, progress: Double, theme: CommunityClubTheme) {
+        let item = ATHLTHClubWeeklyItem(
+            id: challenge.id.uuidString, title: challenge.title, summary: challenge.summary,
+            metric: challenge.metric, target: challenge.targetValue, image: challenge.imageURL)
+        let done = progress.formatted(.number.precision(.fractionLength(progress == progress.rounded() ? 0 : 1)))
+        let target = ATHLTHClubWeeklyGoal.text(challenge.targetValue, metric: challenge.metric)
+        self.init(item: item, theme: theme, caption: tr("Weekly challenge", "Ukens utfordring"),
+                  goal: tr("\(done) of \(target)", "\(done) av \(target)"),
+                  detail: challenge.clubTiming())
     }
 }
 
@@ -139,16 +157,7 @@ private struct ATHLTHClubWeeklyBottomButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                if busy { ProgressView().tint(.white) } else { Image(systemName: symbol) }
-                Text(title).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .font(.headline)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(theme.gradient, in: .rect(cornerRadius: 18))
-            .contentShape(.rect(cornerRadius: 18))
+            ATHLTHClubBottomLabel(title: title, symbol: symbol, theme: theme, busy: busy)
         }
         .buttonStyle(.plain)
         .disabled(busy)
