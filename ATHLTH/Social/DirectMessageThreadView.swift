@@ -12,7 +12,6 @@ struct DirectMessageThreadView: View {
     @EnvironmentObject private var challengeStore: ChallengeStore
     @EnvironmentObject private var notifications: ATHLTHNotificationStore
     @EnvironmentObject private var social: SocialStore
-    @EnvironmentObject private var realtimeSocial: ATHLTHRealtimeSocialStore
 
     let friend: SocialProfileCard
 
@@ -69,7 +68,7 @@ struct DirectMessageThreadView: View {
             )
 
             VStack(spacing: 0) {
-                threadHero
+                ThreadPresenceScope { presence in threadHero(presence) }
                     .frame(
                         maxWidth: .infinity
                     )
@@ -368,12 +367,12 @@ struct DirectMessageThreadView: View {
 
     // Reuse server-authorized presence, never infer that an absent status
     // means someone is offline or expose a non-mutual follower's activity.
-    private var friendPresence: Color? {
+    private func friendPresence(_ realtime: ATHLTHRealtimeSocialStore) -> Color? {
         guard social.followerIDs.contains(friend.userID), social.followingIDs.contains(friend.userID),
               currentConversation?.requestStatus == .accepted,
               ATHLTHNetworkAvailability.permitsNetworkAttempt else { return nil }
-        if realtimeSocial.isTrainingNow(friend.userID) { return .orange }
-        if realtimeSocial.isOnline(friend.userID) { return .green }
+        if realtime.isTrainingNow(friend.userID) { return .orange }
+        if realtime.isOnline(friend.userID) { return .green }
         return nil
     }
 
@@ -460,12 +459,13 @@ struct DirectMessageThreadView: View {
         .accessibilityIdentifier("athlth-thread-next-workout")
     }
 
-    private var threadHero: some View {
-        ATHLTHConversationHero(
+    private func threadHero(_ realtime: ATHLTHRealtimeSocialStore) -> some View {
+        let presence = friendPresence(realtime)
+        return ATHLTHConversationHero(
             title:
                 friend.resolvedName,
             subtitle:
-                threadStatusText,
+                threadStatusText(realtime),
             solidBackground: ATHLTHPlanDesign.surface,
             compactCentered: true,
             onBack: {
@@ -480,8 +480,8 @@ struct DirectMessageThreadView: View {
                 size: 34
             )
             .overlay {
-                Circle().stroke(friendPresence ?? ATHLTHTheme.card,
-                                lineWidth: friendPresence == nil ? 1.4 : 2)
+                Circle().stroke(presence ?? ATHLTHTheme.card,
+                                lineWidth: presence == nil ? 1.4 : 2)
             }
         } trailing: {
             Menu {
@@ -595,7 +595,7 @@ struct DirectMessageThreadView: View {
         }
     }
 
-    private var threadStatusText: String {
+    private func threadStatusText(_ realtime: ATHLTHRealtimeSocialStore) -> String {
         if isIncomingRequest {
             return ATHLTHLocalization.choose(
                 english:
@@ -614,8 +614,8 @@ struct DirectMessageThreadView: View {
             )
         }
 
-        if friendPresence != nil {
-            return realtimeSocial.isTrainingNow(friend.userID)
+        if friendPresence(realtime) != nil {
+            return realtime.isTrainingNow(friend.userID)
                 ? ATHLTHLocalization.choose(english: "Training now", norwegian: "Trener nå")
                 : ATHLTHLocalization.choose(english: "Online", norwegian: "Pålogget")
         }
@@ -690,187 +690,189 @@ struct DirectMessageThreadView: View {
                     }
 
                     ForEach(Array(timeline.enumerated()), id: \.element.id) { index, item in
-                        if index == 0 || !Calendar.current.isDate(timeline[index - 1].createdAt, inSameDayAs: item.createdAt) {
-                            HStack(spacing: 10) {
-                                Rectangle().fill(ATHLTHTheme.border).frame(height: 1)
-                                Text(item.createdAt.formatted(date: .abbreviated, time: .omitted))
-                                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                                Rectangle().fill(ATHLTHTheme.border).frame(height: 1)
-                            }.padding(.vertical, 8)
-                        }
-                        switch item {
-                        case .message(let message):
-                            let details = renderMemo.details(for: message) {
-                                let workouts = renderMemo.workoutMessages(for: message)
-                                return ThreadMessageDetails(
-                                    inviteResponse: plannedInviteResponse(for: message, in: workouts),
-                                    agreedWorkout: latestSharedWorkout(for: message, in: workouts),
-                                    lifecycleUpdate: latestWorkoutLifecycle(for: message, in: workouts),
-                                    workoutChangeDecision: workoutChangeDecision(for: message, in: workouts),
-                                    challengeChangeResponse: proposalResponse(for: message, in: renderMemo.challengeMessages)
-                                )
+                        // Exactly one view per element: with a varying count the
+                        // lazy stack has to run every row on each update.
+                        VStack(spacing: 6) {
+                            if index == 0 || !Calendar.current.isDate(timeline[index - 1].createdAt, inSameDayAs: item.createdAt) {
+                                HStack(spacing: 10) {
+                                    Rectangle().fill(ATHLTHTheme.border).frame(height: 1)
+                                    Text(item.createdAt.formatted(date: .abbreviated, time: .omitted))
+                                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                    Rectangle().fill(ATHLTHTheme.border).frame(height: 1)
+                                }.padding(.vertical, 8)
                             }
-                            let challengeID = message.attachmentKind == .challenge
-                                ? (message.sourceObjectID ?? renderMemo.snapshot(message, as: ATHLTHChallenge.self)?.id)
-                                : nil
-                            MessageBubble(
-                                message: message,
-                                endsMessageGroup: index + 1 == timeline.count || !timeline[index + 1].continuesTextGroup(after: message),
-                                roomPhase: sharedRoomPhase(for: message),
-                                replyOriginal: renderMemo.original(for: message),
-                                onReaction: { reaction in updateReaction(message, reaction: reaction) },
-                                onJumpToReply: { id in
-                                    let anchor = "message:" + id.uuidString
-                                    guard let index = fullTimeline.firstIndex(where: { $0.id == anchor }) else { return }
-                                    visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
-                                    Task { @MainActor in
-                                        await Task.yield()
-                                        guard self.conversationID == conversationID else { return }
-                                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(anchor, anchor: .center) }
-                                    }
-                                },
-                                renderMemo: renderMemo,
-                                linkedChallenge: challengeID.flatMap { renderMemo.challenge(id: $0) },
-                                friend: friend,
-                                currentUserID:
-                                    messaging
-                                        .currentUserID,
-                                currentUserProfile:
-                                    ownProfile,
-                                onSaveAttachment: {
-                                    saveAttachment(message)
-                                },
-                                onPreviewAttachment: {
-                                    selectedPreviewAttachment = message
-                                },
-                                inviteResponse: details.inviteResponse,
-                                respondingToInvite: respondingToPlannedInviteID == message.id,
-                                onRespondToInvite: { accept in
-                                    respondToPlannedInvite(message, accept: accept)
-                                },
-                                onWithdrawInvite: { withdrawPlannedInvite(message) },
-                                agreedWorkout: details.agreedWorkout,
-                                lifecycleUpdate: details.lifecycleUpdate,
-                                workoutChangeDecision: details.workoutChangeDecision,
-                                reviewingWorkoutChange: respondingToWorkoutProposalID ==
-                                    message.id,
-                                onProposeWorkoutChange: {
-                                    workoutInvitationForProposal = message
-                                },
-                                onReviewWorkoutChange: { approve in
-                                    reviewWorkoutProposal(message, approve: approve)
-                                },
-                                respondingToChallenge: respondingToChallengeID ==
-                                    message.sourceObjectID,
-                                onRespondToChallenge: { challenge, accept in
-                                    respondToThreadChallenge(challenge, accept: accept)
-                                },
-                                onOpenChallenge: { id in
-                                    openChallengeDetails(id)
-                                },
-                                cancellingChallenge: cancellingChallengeID ==
-                                    message.sourceObjectID,
-                                onCancelChallenge: { challenge in
-                                    cancelSharedChallenge(challenge)
-                                },
-                                challengeChangeResponse: details.challengeChangeResponse,
-                                respondingToProposal: respondingToProposalID ==
-                                    message.id,
-                                onReviewProposal: { accept in
-                                    reviewChallengeChange(message, accept: accept)
+                            switch item {
+                            case .message(let message):
+                                let details = renderMemo.details(for: message) {
+                                    let workouts = renderMemo.workoutMessages(for: message)
+                                    return ThreadMessageDetails(
+                                        inviteResponse: plannedInviteResponse(for: message, in: workouts),
+                                        agreedWorkout: latestSharedWorkout(for: message, in: workouts),
+                                        lifecycleUpdate: latestWorkoutLifecycle(for: message, in: workouts),
+                                        workoutChangeDecision: workoutChangeDecision(for: message, in: workouts),
+                                        challengeChangeResponse: proposalResponse(for: message, in: renderMemo.challengeMessages)
+                                    )
                                 }
-                            )
-                            .modifier(ThreadReplySwipeModifier(
-                                enabled: currentConversation?.requestStatus == .accepted &&
-                                    message.attachmentKindRaw == nil && message.deletedAt == nil &&
-                                    message.body?.isEmpty == false,
-                                onReply: { beginReply(to: message) }
-                            ))
-                            .contextMenu {
-                                if currentConversation?.requestStatus == .accepted && message.supportsReactions {
-                                    Menu(ATHLTHLocalization.choose(english: "React", norwegian: "Reager"), systemImage: "face.smiling") {
-                                        ForEach(DirectMessageReaction.allCases, id: \.self) { reaction in
-                                            Button {
-                                                updateReaction(message, reaction: reaction)
-                                            } label: {
-                                                Text(reaction.rawValue + "  " + reaction.accessibilityTitle)
+                                let challengeID = message.attachmentKind == .challenge
+                                    ? (message.sourceObjectID ?? renderMemo.snapshot(message, as: ATHLTHChallenge.self)?.id)
+                                    : nil
+                                MessageBubble(
+                                    message: message,
+                                    endsMessageGroup: index + 1 == timeline.count || !timeline[index + 1].continuesTextGroup(after: message),
+                                    roomPhase: sharedRoomPhase(for: message),
+                                    replyOriginal: renderMemo.original(for: message),
+                                    onReaction: { reaction in updateReaction(message, reaction: reaction) },
+                                    onJumpToReply: { id in
+                                        let anchor = "message:" + id.uuidString
+                                        guard let index = fullTimeline.firstIndex(where: { $0.id == anchor }) else { return }
+                                        visibleMessageCount = max(visibleMessageCount, fullTimeline.count - index)
+                                        Task { @MainActor in
+                                            await Task.yield()
+                                            guard self.conversationID == conversationID else { return }
+                                            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(anchor, anchor: .center) }
+                                        }
+                                    },
+                                    renderMemo: renderMemo,
+                                    linkedChallenge: challengeID.flatMap { renderMemo.challenge(id: $0) },
+                                    friend: friend,
+                                    currentUserID:
+                                        messaging
+                                            .currentUserID,
+                                    currentUserProfile:
+                                        ownProfile,
+                                    onSaveAttachment: {
+                                        saveAttachment(message)
+                                    },
+                                    onPreviewAttachment: {
+                                        selectedPreviewAttachment = message
+                                    },
+                                    inviteResponse: details.inviteResponse,
+                                    respondingToInvite: respondingToPlannedInviteID == message.id,
+                                    onRespondToInvite: { accept in
+                                        respondToPlannedInvite(message, accept: accept)
+                                    },
+                                    onWithdrawInvite: { withdrawPlannedInvite(message) },
+                                    agreedWorkout: details.agreedWorkout,
+                                    lifecycleUpdate: details.lifecycleUpdate,
+                                    workoutChangeDecision: details.workoutChangeDecision,
+                                    reviewingWorkoutChange: respondingToWorkoutProposalID ==
+                                        message.id,
+                                    onProposeWorkoutChange: {
+                                        workoutInvitationForProposal = message
+                                    },
+                                    onReviewWorkoutChange: { approve in
+                                        reviewWorkoutProposal(message, approve: approve)
+                                    },
+                                    respondingToChallenge: respondingToChallengeID ==
+                                        message.sourceObjectID,
+                                    onRespondToChallenge: { challenge, accept in
+                                        respondToThreadChallenge(challenge, accept: accept)
+                                    },
+                                    onOpenChallenge: { id in
+                                        openChallengeDetails(id)
+                                    },
+                                    cancellingChallenge: cancellingChallengeID ==
+                                        message.sourceObjectID,
+                                    onCancelChallenge: { challenge in
+                                        cancelSharedChallenge(challenge)
+                                    },
+                                    challengeChangeResponse: details.challengeChangeResponse,
+                                    respondingToProposal: respondingToProposalID ==
+                                        message.id,
+                                    onReviewProposal: { accept in
+                                        reviewChallengeChange(message, accept: accept)
+                                    }
+                                )
+                                .modifier(ThreadReplySwipeModifier(
+                                    enabled: currentConversation?.requestStatus == .accepted &&
+                                        message.attachmentKindRaw == nil && message.deletedAt == nil &&
+                                        message.body?.isEmpty == false,
+                                    onReply: { beginReply(to: message) }
+                                ))
+                                .contextMenu {
+                                    if currentConversation?.requestStatus == .accepted && message.supportsReactions {
+                                        Menu(ATHLTHLocalization.choose(english: "React", norwegian: "Reager"), systemImage: "face.smiling") {
+                                            ForEach(DirectMessageReaction.allCases, id: \.self) { reaction in
+                                                Button {
+                                                    updateReaction(message, reaction: reaction)
+                                                } label: {
+                                                    Text(reaction.rawValue + "  " + reaction.accessibilityTitle)
+                                                }
+                                            }
+                                            if message.reaction(for: session.profile.userID) != nil {
+                                                Button(role: .destructive) { updateReaction(message, reaction: nil) } label: {
+                                                    Label(ATHLTHLocalization.choose(english: "Remove reaction", norwegian: "Fjern reaksjon"), systemImage: "xmark.circle")
+                                                }
                                             }
                                         }
-                                        if message.reaction(for: session.profile.userID) != nil {
-                                            Button(role: .destructive) { updateReaction(message, reaction: nil) } label: {
-                                                Label(ATHLTHLocalization.choose(english: "Remove reaction", norwegian: "Fjern reaksjon"), systemImage: "xmark.circle")
-                                            }
-                                        }
                                     }
-                                }
-                                if message.deletedAt == nil,
-                                   let body = message.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Button {
-                                        UIPasteboard.general.string = body
-                                    } label: {
-                                        Label(ATHLTHLocalization.choose(english: "Copy text", norwegian: "Kopier tekst"), systemImage: "doc.on.doc")
-                                    }
-                                    if currentConversation?.requestStatus == .accepted {
+                                    if message.deletedAt == nil,
+                                       let body = message.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                         Button {
-                                            beginReply(to: message)
+                                            UIPasteboard.general.string = body
                                         } label: {
-                                            Label(ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"), systemImage: "arrowshape.turn.up.left")
+                                            Label(ATHLTHLocalization.choose(english: "Copy text", norwegian: "Kopier tekst"), systemImage: "doc.on.doc")
                                         }
-                                    }
-                                }
-                                if message.senderID == messaging.currentUserID,
-                                   message.attachmentKindRaw == nil,
-                                   message.deletedAt == nil,
-                                   message.readAt == nil {
-                                    Button(role: .destructive) {
-                                        Task {
-                                            if !(await messaging.retractTextMessage(message)) {
-                                                undoSendError = messaging.errorMessage ?? ATHLTHLocalization.choose(english: "The message can no longer be withdrawn.", norwegian: "Meldingen kan ikke lenger trekkes tilbake.")
+                                        if currentConversation?.requestStatus == .accepted {
+                                            Button {
+                                                beginReply(to: message)
+                                            } label: {
+                                                Label(ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"), systemImage: "arrowshape.turn.up.left")
                                             }
                                         }
-                                    } label: {
-                                        Label(ATHLTHLocalization.choose(english: "Undo send", norwegian: "Angre sending"), systemImage: "arrow.uturn.backward")
+                                    }
+                                    if message.senderID == messaging.currentUserID,
+                                       message.attachmentKindRaw == nil,
+                                       message.deletedAt == nil,
+                                       message.readAt == nil {
+                                        Button(role: .destructive) {
+                                            Task {
+                                                if !(await messaging.retractTextMessage(message)) {
+                                                    undoSendError = messaging.errorMessage ?? ATHLTHLocalization.choose(english: "The message can no longer be withdrawn.", norwegian: "Meldingen kan ikke lenger trekkes tilbake.")
+                                                }
+                                            }
+                                        } label: {
+                                            Label(ATHLTHLocalization.choose(english: "Undo send", norwegian: "Angre sending"), systemImage: "arrow.uturn.backward")
+                                        }
                                     }
                                 }
-                            }
-                            .id(item.id)
 
-                        case .challengeInvite(let challenge, let invitedAt):
-                            ThreadChallengeTimelineRow(
-                                challenge: challenge,
-                                friend: friend,
-                                currentUserID: session.profile.userID,
-                                invitedAt: invitedAt,
-                                responding: respondingToChallengeID == challenge.id,
-                                onAccept: {
-                                    respondToThreadChallenge(challenge, accept: true)
-                                },
-                                onDecline: {
-                                    respondToThreadChallenge(challenge, accept: false)
-                                },
-                                onDetails: {
-                                    openChallengeDetails(challenge.id)
-                                },
-                                cancelling: cancellingChallengeID == challenge.id,
-                                onCancel: {
-                                    cancelSharedChallenge(challenge)
+                            case .challengeInvite(let challenge, let invitedAt):
+                                ThreadChallengeTimelineRow(
+                                    challenge: challenge,
+                                    friend: friend,
+                                    currentUserID: session.profile.userID,
+                                    invitedAt: invitedAt,
+                                    responding: respondingToChallengeID == challenge.id,
+                                    onAccept: {
+                                        respondToThreadChallenge(challenge, accept: true)
+                                    },
+                                    onDecline: {
+                                        respondToThreadChallenge(challenge, accept: false)
+                                    },
+                                    onDetails: {
+                                        openChallengeDetails(challenge.id)
+                                    },
+                                    cancelling: cancellingChallengeID == challenge.id,
+                                    onCancel: {
+                                        cancelSharedChallenge(challenge)
+                                    }
+                                )
+                            case .challengeEvent(let event):
+                                NavigationLink {
+                                    ChallengeDetailView(
+                                        challengeID:
+                                            event.challengeID
+                                    )
+                                } label: {
+                                    ThreadChallengeLifecycleEventRow(
+                                        event: event
+                                    )
                                 }
-                            )
-                            .id(item.id)
-                        case .challengeEvent(let event):
-                            NavigationLink {
-                                ChallengeDetailView(
-                                    challengeID:
-                                        event.challengeID
-                                )
-                            } label: {
-                                ThreadChallengeLifecycleEventRow(
-                                    event: event
-                                )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                            .id(item.id)
                         }
+                        .id(item.id)
                     }
                 }
                 .scrollTargetLayout()
@@ -2088,7 +2090,8 @@ struct DirectMessageThreadView: View {
                 }
 
                 pollTick += 1
-                if pollTick.isMultiple(of: 15) && !threadScroll.isScrolling {
+                if pollTick.isMultiple(of: 15) && !threadScroll.isScrolling &&
+                    messaging.messages(in: id).contains(where: { $0.attachmentKind == .challenge }) {
                     await social
                         .refreshChallenges(
                             challengeStore:
@@ -2949,6 +2952,13 @@ struct DirectMessageThreadView: View {
             break
         }
     }
+}
+
+private struct ThreadPresenceScope<Content: View>: View {
+    @EnvironmentObject private var realtime: ATHLTHRealtimeSocialStore
+    let content: (ATHLTHRealtimeSocialStore) -> Content
+
+    var body: some View { content(realtime) }
 }
 
 private struct ThreadChallengeDetailsDestination: Identifiable {
