@@ -43,7 +43,7 @@ struct ATHLTHEvenGrid: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let plan = plan(width: bounds.width, subviews: subviews)
+        let plan = self.plan(width: bounds.width, subviews: subviews)
         var y = bounds.minY
         for (row, height) in plan.rowHeights.enumerated() {
             for column in 0..<plan.columns {
