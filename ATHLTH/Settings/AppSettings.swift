@@ -851,7 +851,7 @@ final class AppSettingsStore: ObservableObject {
                 : .twelveHour)
 
         appearance = .light
-        profileVisibility = ProfileVisibility(rawValue: defaults.string(forKey: "settings.profileVisibility") ?? "") ?? .publicProfile
+        profileVisibility = ProfileVisibility(rawValue: defaults.string(forKey: "settings.profileVisibility") ?? "") ?? .friends
         // Friends is the default for new summaries. Never widen an existing
         // explicit audience, especially Private, during an update.
         let activityVisibilityKey = "settings.defaultActivityVisibility"

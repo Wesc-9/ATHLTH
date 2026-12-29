@@ -231,7 +231,8 @@ struct SocialPrivacySettings: Codable, Equatable, Hashable {
     static func fallback(userID: UUID) -> SocialPrivacySettings {
         SocialPrivacySettings(
             userID: userID,
-            profileVisibility: "public",
+            // A new profile starts with friends, the same as on the server.
+            profileVisibility: "friends",
             discoverable: true,
             allowFriendRequests: true,
             allowDirectMessages: "requests",

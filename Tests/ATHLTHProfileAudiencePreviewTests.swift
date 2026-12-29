@@ -42,8 +42,24 @@ final class ATHLTHProfileAudiencePreviewTests: XCTestCase {
         XCTAssertEqual(friend.sharedProfile?.selection, ["showcase:empty"])
     }
 
+    @MainActor
+    func testANewProfileStartsWithFriendsAndCanBeFound() throws {
+        let privacy = SocialPrivacySettings.fallback(userID: owner)
+        XCTAssertEqual(privacy.profileVisibility, "friends")
+        XCTAssertTrue(privacy.discoverable)
+        XCTAssertTrue(privacy.allowFriendRequests)
+        let name = "athlth.newProfile.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(settings.profileVisibility, .friends)
+        settings.profileVisibility = .publicProfile
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).profileVisibility, .publicProfile)
+    }
+
     func testOthersSeeOnlyMostTrainedAndNothingOnAFriendsProfile() {
         var privacy = SocialPrivacySettings.fallback(userID: owner)
+        privacy.profileVisibility = "public"
         let visitor = profile().previewed(as: .publicViewer, privacy: privacy)
         XCTAssertEqual(visitor.sharedProfile?.allowed, [ATHLTHProfileSharedSection.mostTrained.rawValue])
         privacy.profileVisibility = "friends"
