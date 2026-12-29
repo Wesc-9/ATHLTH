@@ -582,6 +582,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     @State private var presence: [RoomPresence] = []
     @State private var history: [RoomRevision] = []
     @State private var unreadRoomMessages = 0
+    @State private var latestUnreadRoomText: String?
     @State private var reviewedRecipe: ATHLTHLobbyRecipeReview?
     @State private var currentRecipeReview: ATHLTHLobbyRecipeReview?
     @State private var reviewedAccount: UUID?
@@ -1366,6 +1367,12 @@ struct TrainTogetherLiveDraftRoomView: View {
                 lobbyStatus(draft)
                 togetherParticipants(draft, showAvatars: false)
             }
+            if draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID) {
+                TrainTogetherChatRow(name: name(otherID(draft)), profile: social.profile(for: otherID(draft)),
+                    preview: unreadRoomMessages > 0 ? latestUnreadRoomText : nil, unread: unreadRoomMessages) {
+                    selectedTab = .chat
+                }
+            }
             Divider()
             togetherMeeting(workout, draft: draft)
             togetherShortcuts
@@ -1483,7 +1490,7 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     private var togetherShortcuts: some View {
         HStack(spacing: 8) {
-            ForEach([RoomTab.chat, .participants, .settings], id: \.self) { tab in
+            ForEach([RoomTab.participants, .settings], id: \.self) { tab in
                 Button { selectedTab = tab } label: {
                     ATHLTHLobbyShortcutLabel(title: tabTitle(tab), symbol: tabIcon(tab),
                         detail: tab == .participants ? ATHLTHLocalization.choose(english: "\(live.draft.map { 1 + (partnerAccepted($0) ? 1 : 0) } ?? 0) of 2", norwegian: "\(live.draft.map { 1 + (partnerAccepted($0) ? 1 : 0) } ?? 0) av 2") : nil,
@@ -2518,19 +2525,11 @@ struct TrainTogetherLiveDraftRoomView: View {
                 if finalResults != orderedResults { finalResults = orderedResults }
                 if finalResultsSessionID != sessionID { finalResultsSessionID = sessionID }
             }
-            if selectedTab != .chat, !isRoomCancelled {
-                let cursor = ATHLTHLobbyReadCursor.lastRead(room: sourceWorkoutID, viewer: owner, competition: false)
-                if let messages: [TrainTogetherRoomMessage] = try? await client.from("social_workout_room_messages")
-                    .select("id,source_workout_id,sender_id,body,created_at")
-                    .eq("source_workout_id", value: sourceWorkoutID)
-                    .neq("sender_id", value: owner)
-                    .gt("created_at", value: ISO8601DateFormatter().string(from: cursor))
-                    .order("created_at", ascending: false).limit(100).execute().value,
-                    !Task.isCancelled, session.profile.userID == owner, client.auth.currentUser?.id == owner,
-                    selectedTab != .chat {
-                    let latestCursor = ATHLTHLobbyReadCursor.lastRead(room: sourceWorkoutID, viewer: owner, competition: false)
-                    unreadRoomMessages = messages.filter { $0.createdAt > latestCursor }.count
-                }
+            if selectedTab != .chat, !isRoomCancelled,
+               let unread = await TrainTogetherRoomUnread.load(sourceID: sourceWorkoutID, viewer: owner),
+               session.profile.userID == owner, selectedTab != .chat {
+                unreadRoomMessages = unread.count
+                latestUnreadRoomText = unread.latest
             }
             if roomDataError != nil { roomDataError = nil }
             if let sessionID = matchingSession?.id {
@@ -3018,6 +3017,26 @@ private struct TrainTogetherRoomMessage: Identifiable, Codable, Equatable {
         case sourceWorkoutID = "source_workout_id"
         case senderID = "sender_id"
         case createdAt = "created_at"
+    }
+}
+
+/// Unread texts from the partner in the workout chat, for the chat rows.
+enum TrainTogetherRoomUnread {
+    @MainActor static func load(sourceID: UUID, viewer: UUID) async -> (count: Int, latest: String?)? {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == viewer else { return nil }
+        let cursor = ATHLTHLobbyReadCursor.lastRead(room: sourceID, viewer: viewer, competition: false)
+        guard let rows: [TrainTogetherRoomMessage] = try? await client.from("social_workout_room_messages")
+            .select("id,source_workout_id,sender_id,body,created_at")
+            .eq("source_workout_id", value: sourceID)
+            .neq("sender_id", value: viewer)
+            .gt("created_at", value: ISO8601DateFormatter().string(from: cursor))
+            .order("created_at", ascending: false).limit(100).execute().value,
+            !Task.isCancelled, client.auth.currentUser?.id == viewer else { return nil }
+        // Read the cursor again: the chat may have been opened meanwhile.
+        let latestCursor = ATHLTHLobbyReadCursor.lastRead(room: sourceID, viewer: viewer, competition: false)
+        let unread = rows.filter { $0.createdAt > latestCursor }
+        return (unread.count, unread.first?.body)
     }
 }
 

@@ -19,6 +19,56 @@ struct SocialWorkoutProgress: Codable, Hashable {
     }
 }
 
+/// The clear way into the workout chat with the training partner, used both in
+/// the lobby and during the workout.
+struct TrainTogetherChatRow: View {
+    let name: String
+    let profile: SocialProfileCard?
+    var preview: String? = nil
+    var unread = 0
+    let action: () -> Void
+
+    private var firstName: String { name.split(separator: " ").first.map(String.init) ?? name }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if let profile {
+                    SocialAvatar(profile: profile, size: 36)
+                } else {
+                    Text(String(name.prefix(1)).uppercased()).font(.headline)
+                        .frame(width: 36, height: 36)
+                        .background(ATHLTHTrainTogetherDesign.surface, in: Circle())
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ATHLTHLocalization.choose(english: "Chat with \(firstName)", norwegian: "Chat med \(firstName)"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                    Text(preview ?? ATHLTHLocalization.choose(english: "Only the two of you see it", norwegian: "Bare dere to ser den"))
+                        .font(.caption)
+                        .foregroundStyle(preview == nil ? Color.secondary : ATHLTHTrainTogetherDesign.ink)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if unread > 0 {
+                    Text(unread > 99 ? "99+" : String(unread))
+                        .font(.caption2.bold().monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.red, in: Capsule())
+                }
+                Image(systemName: "bubble.left.fill").foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-train-together-chat")
+    }
+}
+
 struct TrainTogetherStatusStrip: View {
     @EnvironmentObject private var social: SocialStore
     @EnvironmentObject private var mirroring: WorkoutMirroringStore
@@ -38,6 +88,8 @@ struct TrainTogetherStatusStrip: View {
     @State private var sharedSourceID: UUID?
     @State private var chatLookupComplete = false
     @State private var sharedRoomWithdrawn = false
+    @State private var unreadChat = 0
+    @State private var latestChat: String?
     @Environment(\.scenePhase) private var scenePhase
 
     private var sessionID: UUID? { social.recordingWorkoutSessionID }
@@ -177,21 +229,21 @@ struct TrainTogetherStatusStrip: View {
                         Label(tr("Overview", "Oversikt"), systemImage: "list.bullet.rectangle")
                             .font(.caption.weight(.medium))
                     }.buttonStyle(.plain)
-                    Button { roomDestination = .chat } label: {
-                        if participants.count > 2 {
+                    if participants.count > 2 {
+                        Button { roomDestination = .chat } label: {
                             Image(systemName: "bubble.left.and.bubble.right")
                                 .font(.title3.weight(.medium))
                                 .frame(width: 34, height: 34)
                                 .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
-                        } else {
-                            avatar(partner, size: 34)
-                                .overlay(alignment: .bottomTrailing) {
-                                    Image(systemName: "bubble.left.fill").font(.system(size: 9))
-                                        .foregroundStyle(.white).padding(3)
-                                        .background(ATHLTHTheme.accentDeep, in: Circle())
-                                }
-                        }
-                    }.buttonStyle(.plain).accessibilityLabel(tr("Open chat", "Åpne chat"))
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Open chat", "Åpne chat"))
+                    }
+                }
+                if participants.count == 2 {
+                    TrainTogetherChatRow(name: partner.displayNameSnapshot,
+                        profile: social.profile(for: partner.userID),
+                        preview: unreadChat > 0 ? latestChat : nil, unread: unreadChat) {
+                        roomDestination = .chat
+                    }
                 }
                 if let clock = activeClock, let accepted = clock.respondedAt,
                    let duration = clock.payload.duration, (5...7200).contains(duration), let fetched = clockFetchedAt {
@@ -235,6 +287,8 @@ struct TrainTogetherStatusStrip: View {
                 sharedSourceID = nil
                 chatLookupComplete = false
                 sharedRoomWithdrawn = false
+                unreadChat = 0
+                latestChat = nil
                 incomingCollaboration = 0
                 activeClock = nil
                 clockFetchedAt = nil
@@ -267,6 +321,8 @@ struct TrainTogetherStatusStrip: View {
                                 }
                             } else { chatLookupComplete = true }
                         }
+                        // Roughly every ten seconds is enough for the badge.
+                        if collaborationCycle % 3 == 1 { await refreshUnreadChat() }
                     }
                     do { try await Task.sleep(for: .seconds(3)) } catch { break }
                 }
@@ -301,6 +357,9 @@ struct TrainTogetherStatusStrip: View {
                 guard reactionNotice != nil else { return }
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
                 reactionNotice = nil
+            }
+            .onChange(of: roomDestination) { _, destination in
+                if destination == nil { Task { await refreshUnreadChat() } }
             }
             .sheet(item: $roomDestination) { destination in
                 if let source = sharedSourceID, !sharedRoomWithdrawn, participants.count == 2 {
@@ -356,6 +415,14 @@ struct TrainTogetherStatusStrip: View {
                 }
             }
         }
+    }
+
+    @MainActor private func refreshUnreadChat() async {
+        guard let source = sharedSourceID, let user = social.currentUserID,
+              let unread = await TrainTogetherRoomUnread.load(sourceID: source, viewer: user),
+              sharedSourceID == source, social.currentUserID == user else { return }
+        if unreadChat != unread.count { unreadChat = unread.count }
+        if latestChat != unread.latest { latestChat = unread.latest }
     }
 
     @MainActor private func refreshIncomingCollaboration(_ id: UUID) async {
