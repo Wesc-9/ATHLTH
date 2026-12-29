@@ -20,27 +20,8 @@ struct TrainTogetherCreatorLobbyView: View {
     @State private var confirmingCancellation = false
     @State private var reminderInFlight: Set<UUID> = []
     @State private var roomDestination: ATHLTHReadyRoomDestination?
-    @State private var readyTab: ReadyTab = .overview
-    @State private var lobbyWidth: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
     @State private var lobbyOffline = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var showsLobbyRail: Bool {
-        ATHLTHDeviceRole.isIPad && ATHLTHStudioWorkspaceLayout.usesDetailRail(width: lobbyWidth, accessibility: dynamicTypeSize.isAccessibilitySize)
-    }
-
-    private enum ReadyTab: String, CaseIterable {
-        case overview, exercises, participants, ready
-        var title: String {
-            switch self {
-            case .overview: ATHLTHLocalization.choose(english: "Overview", norwegian: "Oversikt")
-            case .exercises: ATHLTHLocalization.choose(english: "Exercises", norwegian: "Øvelser")
-            case .participants: ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere")
-            case .ready: ATHLTHLocalization.choose(english: "Ready", norwegian: "Klar")
-            }
-        }
-    }
 
     private var canPrepare: Bool {
         session?.resolvedWorkoutPhase == .planned && !hasStarted && session?.coordinatedStartAt == nil
@@ -251,11 +232,25 @@ struct TrainTogetherCreatorLobbyView: View {
         }
     }
 
+    /// One page, like the two-person shared room: status and your ready button
+    /// first, then people, the workout and the meeting point. No tabs.
     private var legacyReadyLobby: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
             ATHLTHLobbyPage {
                     lobbyStatus
+                    if session?.lobbyClosed == false, !hasStarted, let startAt = session?.coordinatedStartAt {
+                        countdownCard(
+                            startAt: startAt
+                        )
+                    } else if canPrepare {
+                        actionCard
+                    }
+                    ATHLTHLobbyParticipantManagement {
+                        ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
+                            if index > 0 { Divider() }
+                            participantRow(person)
+                        }
+                    }
                     if let workout = session?.invitePayload?.workout {
                         ATHLTHLobbyScheduleCard(
                             date: workout.scheduledStart,
@@ -265,50 +260,16 @@ struct TrainTogetherCreatorLobbyView: View {
                             workoutTitle: workout.title,
                             environment: Optional(ATHLTHPlannedWorkoutMetrics.sharedLocationTitle(for: workout.resolvedWorkoutBlocks, defaultIndoor: workout.trainTogetherIndoor))
                         )
-                    }
-                    ATHLTHLobbyPeopleCard(markers: participants.filter { $0.state != .declined }.map { person in
-                        .workout(person: person, profile: social.profile(for: person.userID),
-                            state: companion.liveStates.first { $0.sessionID == sessionID && $0.userID == person.userID },
-                            targetKilometers: session?.invitePayload?.workout.targetDistanceKilometers)
-                    })
-                    Group {
-                        if showsLobbyRail {
-                            Color.clear.frame(height: 1).accessibilityHidden(true)
-                        } else {
-                            ATHLTHLobbyTabs(tabs: ReadyTab.allCases, selection: $readyTab, title: { $0.title })
-                        }
-                    }
-                    .id("ready-lobby-navigation")
-                    if readyTab == .participants {
-                        ATHLTHLobbyParticipantManagement {
-                            ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
-                                if index > 0 { Divider() }
-                                participantRow(person)
-                            }
-                        }
-                    }
-                    if readyTab == .exercises, let workout = session?.invitePayload?.workout {
-                        ATHLTHLobbyExerciseCard(workout: workout, routes: appSession.savedRoutes) {
+                        ATHLTHLobbyExerciseCard(workout: workout, routes: appSession.savedRoutes, collapsible: true) {
                             EmptyView()
                         }
                     }
-                    if (readyTab == .overview || readyTab == .exercises),
-                       let room = session, room.invitePayload?.workout.plannedGroupLobbyID != nil {
+                    if let room = session, room.invitePayload?.workout.plannedGroupLobbyID != nil {
                         ATHLTHPlannedGroupRecipeCard(room: room, participants: participants)
                     }
-
-                    if session?.lobbyClosed == false, !hasStarted, let startAt = session?.coordinatedStartAt {
-                        countdownCard(
-                            startAt: startAt
-                        )
-                    } else if readyTab == .ready && canPrepare {
-                        actionCard
-                    }
-                    if (readyTab == .overview || readyTab == .ready), session?.invitePayload?.resolvedParticipationMode == .physical,
+                    if session?.invitePayload?.resolvedParticipationMode == .physical,
                        let meeting = session?.invitePayload?.workout.meetingPoint {
-                        if readyTab == .overview {
-                            ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
-                        }
+                        ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)
                         if let draft = sharedDraft.draft, draft.cancelledAt == nil,
                            draft.isPhysical, draft.workout?.meetingPoint == meeting,
                            let user = social.currentUserID, user == draft.ownerID,
@@ -320,35 +281,6 @@ struct TrainTogetherCreatorLobbyView: View {
                                 .id("\(draft.sourceWorkoutID.uuidString)-\(draft.meetingCheckInRevision)")
                         }
                     }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if canPrepare, (!creatorReady || everyoneReady) {
-                    ATHLTHLobbyApprovalAction(
-                        title: everyoneReady ? ATHLTHLocalization.choose(english: "Ready to start", norwegian: "Klar til start") :
-                            ATHLTHLocalization.choose(english: "Confirm ready", norwegian: "Bekreft at du er klar"),
-                        subtitle: ATHLTHLocalization.choose(english: "Recording and start", norwegian: "Opptaksenhet og oppstart")) {
-                            readyTab = .ready
-                            proxy.scrollTo("ready-lobby-navigation", anchor: .top)
-                        }
-                }
-            }
-            .safeAreaInset(edge: .leading, spacing: 0) {
-                if showsLobbyRail {
-                    ATHLTHLobbyNavigationRail(tabs: ReadyTab.allCases, selection: $readyTab,
-                        title: { $0.title }, icon: { tab in
-                            switch tab {
-                            case .overview: "square.grid.2x2"
-                            case .exercises: "list.bullet.rectangle"
-                            case .participants: "person.2"
-                            case .ready: "checkmark.circle"
-                            }
-                        }, onNavigate: { proxy.scrollTo("ready-lobby-navigation", anchor: .top) })
-                        .frame(width: 190)
-                }
-            }
-            }
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
-                if ATHLTHDeviceRole.isIPad { lobbyWidth = width }
             }
             .navigationTitle(
                 ATHLTHLocalization.choose(
@@ -365,17 +297,13 @@ struct TrainTogetherCreatorLobbyView: View {
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Close lobby (keep invitation)", norwegian: "Lukk lobby (behold invitasjonen)"))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(ATHLTHReadyRoomDestination.allCases) { destination in
-                            Button { roomDestination = destination } label: {
-                                Label(destination.title, systemImage: destination.icon)
-                            }
-                        }
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Shared room", norwegian: "Felleslobby"), systemImage: "rectangle.grid.1x2")
+                    // Everything else in the shared room is already on this page.
+                    Button { roomDestination = .chat } label: {
+                        Label(ATHLTHLocalization.choose(english: "Workout chat", norwegian: "Øktchat"),
+                              systemImage: "bubble.left.and.bubble.right")
                             .labelStyle(.iconOnly)
                     }
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Open shared room", norwegian: "Åpne felleslobby"))
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Open workout chat", norwegian: "Åpne øktchat"))
                     .disabled(isStarting || session?.invitePayload?.workout.id == nil)
                 }
                 if canPrepare && session?.creatorID == social.currentUserID {

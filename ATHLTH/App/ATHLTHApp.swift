@@ -1953,8 +1953,15 @@ struct AppRootView: View {
         default: throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture
         }
         guard expected == envelope.kind else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
-        let workout = try await social.authorizeRelayedSharedStart(workout: saved, sourceID: sourceID,
+        let (workout, roomID) = try await social.authorizeRelayedSharedStart(workout: saved, sourceID: sourceID,
             lobbyID: envelope.sharedLobbySessionID, device: device, ownerID: owner, routes: appSession.savedRoutes)
+        // A room opened above is released again if the recording never starts.
+        var didRecord = false
+        defer {
+            if !didRecord, envelope.sharedLobbySessionID == nil, roomID != nil {
+                Task { await social.markCurrentJoinedWorkoutLaunchFailed() }
+            }
+        }
         guard appSession.signedIn, appSession.profile.userID == owner, !Task.isCancelled,
               appSession.standalonePlannedSessions.contains(where: { $0.id == localID && $0.cancelledAt == nil }),
               appSession.recordedTimes(for: localID)?.endedAt == nil else {
@@ -2008,13 +2015,14 @@ struct AppRootView: View {
                 trackingMode: .advanced, selectedFriends: [], audioCoach: coach, advancedConfiguration: advanced,
                 session: appSession, settings: settings, social: social, strengthWorkout: strengthWorkout,
                 watchConnection: watchConnection, spotify: spotifyPlayback, relayRequestID: requestID,
-                joinedLobbySessionID: envelope.sharedLobbySessionID)
+                joinedLobbySessionID: roomID)
             guard started else { throw ATHLTHWorkoutCaptureAdmission.Rejection.requiresDedicatedActivityCapture }
             showingRelayedStrengthWorkout = true
         }
         // Recording has started. A failed receipt must not trigger another
         // HealthKit start; existing relay reconciliation owns delivery.
-        if envelope.sharedLobbySessionID != nil, appSession.profile.userID == owner {
+        didRecord = true
+        if roomID != nil, appSession.profile.userID == owner {
             _ = await social.confirmCurrentJoinedWorkoutStarted()
         }
     }

@@ -2508,7 +2508,8 @@ final class SocialStore: ObservableObject {
     /// Reading a lobby or receiving a relay cannot by itself claim a recorder.
     func authorizeRelayedSharedStart(workout: PlannedSession, sourceID: UUID,
                                      lobbyID: UUID?, device: WorkoutCaptureDevice,
-                                     ownerID: UUID, routes: [TrainingRoute]) async throws -> PlannedSession {
+                                     ownerID: UUID, routes: [TrainingRoute]) async throws
+        -> (workout: PlannedSession, roomID: UUID?) {
         func rejection() -> NSError {
             NSError(domain: "ATHLTH.SharedRelay", code: 409,
                 userInfo: [NSLocalizedDescriptionKey: ATHLTHLocalization.choose(
@@ -2545,6 +2546,24 @@ final class SocialStore: ObservableObject {
         let local = await LobbyPaceGoal.localLaunchWorkout(recipe, userID: ownerID, routes: routes)
         guard currentUserID == ownerID, !Task.isCancelled,
               currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil else { throw rejection() }
+        if lobbyID == nil, !draft.isPhysical, draft.bothApproved, draft.proposedStart == nil {
+            // "Hver for seg" sent from iPad: open or join the shared room here,
+            // so both results end up together. Check the route before joining.
+            let route = routes.first { $0.id == approved.routeID }
+            guard approved.routeID == nil || route != nil ||
+                    RunEnvironment.forPlannedSession(local) == .treadmill else { throw rejection() }
+            var shared = approved
+            if draft.ownerID == ownerID {
+                shared.gearIDs = workout.gearIDs
+                shared.spotifyPlaylist = workout.spotifyPlaylist
+                shared.spotifyAutoplayOnStart = workout.spotifyAutoplayOnStart
+            }
+            shared.spotifyIntervalTrack = nil
+            let payload = SocialWorkoutInvitePayload(workout: shared, route: route,
+                participationMode: .remote, maxParticipants: 2, startIndependently: true)
+            guard let roomID = await startMySharedRecording(payload: payload, device: device) else { throw rejection() }
+            return (local, roomID)
+        }
         if let lobbyID {
             try await refreshWorkoutLobby(sessionID: lobbyID, promoteToActive: false)
             guard currentUserID == ownerID, !Task.isCancelled,
@@ -2569,7 +2588,7 @@ final class SocialStore: ObservableObject {
                   currentJoinedWorkoutSessionID == nil, recordingWorkoutSessionID == nil,
                   !sessions.contains(where: { $0.status == .active && $0.invitePayload?.workout.id == sourceID }) else { throw rejection() }
         }
-        return local
+        return (local, lobbyID)
     }
 
     func confirmCurrentJoinedWorkoutStarted() async -> Bool {

@@ -763,6 +763,15 @@ struct TrainTogetherLiveDraftRoomView: View {
             (paceLoaded && !paceGate.permitsCoordinatedStart && (paceProposal?.needsResponse(from: session.profile.userID) == true || paceMode == "hidden"))
     }
 
+    /// Only my approval of the shown workout is missing: no date or pace
+    /// question is open, so the lobby page can approve without a detour.
+    private var canApproveInPlace: Bool {
+        guard needsApprovalAction, !hasEnteredWorkoutExecution, let draft = live.draft,
+              draft.proposedStart == nil, paceLoaded, paceGate.permitsCoordinatedStart,
+              isOwner || partnerAccepted(draft) else { return false }
+        return !(isOwner ? draft.ownerApproved : draft.partnerApproved) && invitationStatusError == nil
+    }
+
     private var canJoinStartedWorkout: Bool {
         guard !openedFromReady, !isOwner, let draft = live.draft, let room = matchingSession,
               let invite = matchingInvite, draft.partnerID == session.profile.userID,
@@ -797,7 +806,11 @@ struct TrainTogetherLiveDraftRoomView: View {
     /// the other one the same day, also after the first has finished.
     private func canStartOwnRecording(_ draft: TrainTogetherLiveDraft) -> Bool {
         let me = session.profile.userID
-        guard !ATHLTHDeviceRole.isIPad, !openedFromReady, !draft.isPhysical, !isRoomCancelled,
+        // iPad does not record itself; it sends the start to the paired iPhone.
+        if ATHLTHDeviceRole.isIPad {
+            guard let kind = live.workout?.kind, [.running, .walking, .strength].contains(kind) else { return false }
+        }
+        guard !openedFromReady, !draft.isPhysical, !isRoomCancelled,
               draft.cancelledAt == nil, draft.ownerID == me || draft.partnerID == me,
               draft.bothApproved, draft.proposedStart == nil, paceLoaded, paceGate.permitsCoordinatedStart,
               partnerAccepted(draft), !live.isWithdrawn(sourceWorkoutID),
@@ -832,7 +845,7 @@ struct TrainTogetherLiveDraftRoomView: View {
 
     @MainActor private func startOwnRecording(device: WorkoutCaptureDevice) async {
         guard !startingOwnRecording, !openingReady, !convertingToSolo, !cancellingLobby else { return }
-        if device == .appleWatch && !watchConnection.isVerifiedForLiveLaunch {
+        if device == .appleWatch && !ATHLTHDeviceRole.isIPad && !watchConnection.isVerifiedForLiveLaunch {
             roomDataError = tr("Apple Watch is not ready.", "Apple Watch er ikke klar.")
             return
         }
@@ -844,6 +857,10 @@ struct TrainTogetherLiveDraftRoomView: View {
         guard session.profile.userID == owner, let draft = live.draft, canStartOwnRecording(draft),
               var approved = live.workout, let local = ownLocalWorkout(draft) else {
             roomDataError = tr("The workout changed. Review it before starting.", "Økten er endret. Se over den før du starter.")
+            return
+        }
+        if ATHLTHDeviceRole.isIPad {
+            await sendOwnStartToPhone(local, kind: approved.kind, device: device)
             return
         }
         if draft.ownerID == owner {
@@ -860,6 +877,27 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
         social.requestSharedRoomLaunch(workoutID: local.id, sessionID: roomID, device: device)
         dismiss()
+    }
+
+    /// Only a reference is sent. The iPhone reads the approved workout again
+    /// and opens the shared room before it records.
+    @MainActor private func sendOwnStartToPhone(_ local: PlannedSession, kind: WorkoutKind,
+                                                 device: WorkoutCaptureDevice) async {
+        let relayKind: WorkoutDeviceRelayKind = kind == .strength ? .strength : (kind == .walking ? .walk : .run)
+        var envelope = WorkoutDeviceRelayEnvelope(
+            kind: relayKind, target: WorkoutDeviceRelayTarget(captureDevice: device),
+            workoutPayload: SocialWorkoutInvitePayload(workout: TrainTogetherLiveDraftStore.invitationSnapshot(local)),
+            watchAudioCoach: nil, ghostTargetDurationSeconds: nil, ghostUpdates: nil,
+            spotifyPlaylist: nil, spotifyAutoplay: false, gearIDs: [])
+        envelope.version = 3
+        envelope.standaloneSessionID = local.id
+        envelope.sharedLobbySourceID = sourceWorkoutID
+        do {
+            try await WorkoutDeviceRelayStore.shared.enqueue(envelope)
+            roomDataError = tr("Sent to your iPhone. Open ATHLTH there.", "Sendt til iPhonen din. Åpne ATHLTH der.")
+        } catch {
+            roomDataError = error.localizedDescription
+        }
     }
 
     private var canTrainSolo: Bool {
@@ -920,7 +958,6 @@ struct TrainTogetherLiveDraftRoomView: View {
         do {
             try await messaging.respondToPlannedInvitation(invitation, accept: accept, session: session)
             await live.refresh(sourceWorkoutID, quiet: true)
-            if accept, let draft = live.draft, partnerAccepted(draft) { selectedTab = .approvals }
         } catch is CancellationError {
             return
         } catch { invitationStatusError = error.localizedDescription }
@@ -1160,15 +1197,17 @@ struct TrainTogetherLiveDraftRoomView: View {
             Button(tr("Start on iPhone", "Start på iPhone")) {
                 Task { await startOwnRecording(device: .iPhone) }
             }
-            if watchConnection.isVerifiedForLiveLaunch {
+            if ATHLTHDeviceRole.isIPad || watchConnection.isVerifiedForLiveLaunch {
                 Button(tr("Start on Apple Watch", "Start på Apple Watch")) {
                     Task { await startOwnRecording(device: .appleWatch) }
                 }
             }
             Button(tr("Cancel", "Avbryt"), role: .cancel) {}
         } message: {
-            Text(tr("Recording starts right away. Your partner starts their own when it suits them.",
-                    "Opptaket starter med en gang. Den andre starter sitt eget når det passer."))
+            Text(ATHLTHDeviceRole.isIPad
+                 ? tr("iPad sends the workout to your iPhone, which records it.", "iPaden sender økten til iPhonen din, som tar opp.")
+                 : tr("Recording starts right away. Your partner starts their own when it suits them.",
+                      "Opptaket starter med en gang. Den andre starter sitt eget når det passer."))
         }
         .confirmationDialog(tr("Cancel the shared workout?", "Avlyse fellesøkten?"), isPresented: $confirmingLobbyCancellation, titleVisibility: .visible) {
             Button(tr("Cancel for everyone", "Avlys for alle"), role: .destructive) {
@@ -1663,6 +1702,14 @@ struct TrainTogetherLiveDraftRoomView: View {
                 } else if readinessContent != nil {
                     // The ready adapter already owns device selection and start.
                     EmptyView()
+                } else if canApproveInPlace {
+                    togetherAction(tr("Approve this workout", "Godkjenn denne økten"), icon: "checkmark.seal") {
+                        Task { await live.approve(basedOn: draft.revision) }
+                    }
+                    .disabled(live.isWorking)
+                    .accessibilityIdentifier("athlth-train-together-approve-here")
+                    Button(tr("See approval details", "Se detaljer for godkjenning")) { selectedTab = .approvals }
+                        .font(.caption.weight(.semibold)).foregroundStyle(accent).frame(minHeight: 40)
                 } else if needsApprovalAction && (isOwner || partnerAccepted(draft)) {
                     togetherAction(tr("Review and approve", "Til godkjenning"), icon: "checkmark.seal") { selectedTab = .approvals }
                 } else if startsOwn {
@@ -1699,7 +1746,16 @@ struct TrainTogetherLiveDraftRoomView: View {
                         togetherAction(tr("Join workout", "Bli med på økten"), icon: "person.2.fill") {
                             Task { await openGuestLobby() }
                         }.disabled(joiningGuestLobby)
+                        if !draft.isPhysical, let room = matchingSession,
+                           room.invitePayload?.startIndependently != true {
+                            Text(tr("\(name(otherID(draft))) is waiting to start at the same time as you.",
+                                    "\(name(otherID(draft))) venter på å starte samtidig med deg."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                } else if isWaitingForPartnerApproval(draft) {
+                    Label(tr("Waiting for \(name(otherID(draft))) to approve.", "Venter på at \(name(otherID(draft))) godkjenner."), systemImage: "clock")
+                        .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 44)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 4)
@@ -1707,6 +1763,12 @@ struct TrainTogetherLiveDraftRoomView: View {
             .frame(maxWidth: .infinity)
             .background(ATHLTHTrainTogetherDesign.canvas)
         }
+    }
+
+    private func isWaitingForPartnerApproval(_ draft: TrainTogetherLiveDraft) -> Bool {
+        let mine = isOwner ? draft.ownerApproved : draft.partnerApproved
+        return mine && !draft.bothApproved && draft.proposedStart == nil && !hasEnteredWorkoutExecution &&
+            matchingSession?.resolvedWorkoutPhase != .completed && partnerAccepted(draft)
     }
 
     private func togetherAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -1718,11 +1780,21 @@ struct TrainTogetherLiveDraftRoomView: View {
         }.buttonStyle(.plain)
     }
 
+    private var menuTabs: [RoomTab] {
+        guard let draft = live.draft else { return [] }
+        var tabs: [RoomTab] = []
+        if !draft.bothApproved || needsApprovalAction { tabs.append(.approvals) }
+        if partnerAccepted(draft) { tabs.append(.collaboration) }
+        if !history.isEmpty { tabs.append(.history) }
+        if hasEnteredWorkoutExecution || matchingSession?.resolvedWorkoutPhase == .completed { tabs.append(.recap) }
+        return tabs
+    }
+
     private var togetherMenu: some View {
         Menu {
             // Participants, settings and chat are on the lobby page itself, and
             // pull-to-refresh replaces a refresh item.
-            ForEach([RoomTab.approvals, .collaboration, .history, .recap], id: \.self) { tab in
+            ForEach(menuTabs, id: \.self) { tab in
                 Button(tabTitle(tab), systemImage: tabIcon(tab)) { selectedTab = tab }
             }
             Divider()

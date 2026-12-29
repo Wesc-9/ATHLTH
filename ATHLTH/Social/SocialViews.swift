@@ -3779,17 +3779,13 @@ struct WorkoutInviteLaunchSheet: View {
                     .disabled(isUndoingReady || (isStarting && !canUndoReady))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(ATHLTHReadyRoomDestination.allCases) { destination in
-                            Button { roomDestination = destination } label: {
-                                Label(destination.title, systemImage: destination.icon)
-                            }
-                        }
-                    } label: {
-                        Label(ATHLTHLocalization.choose(english: "Shared room", norwegian: "Felleslobby"), systemImage: "rectangle.grid.1x2")
+                    // Everything else in the shared room is already on this page.
+                    Button { roomDestination = .chat } label: {
+                        Label(ATHLTHLocalization.choose(english: "Workout chat", norwegian: "Øktchat"),
+                              systemImage: "bubble.left.and.bubble.right")
                             .labelStyle(.iconOnly)
                     }
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Open shared room", norwegian: "Åpne felleslobby"))
+                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Open workout chat", norwegian: "Åpne øktchat"))
                     .disabled(isStarting || isUndoingReady || ownParticipant?.state != .accepted)
                 }
             }
