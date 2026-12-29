@@ -275,7 +275,7 @@ struct ATHLTHCoachRouteGeneratorView: View {
                 guard let id = weatherRouteID, let item = selected, item.id == id else { return }
                 let weather = CommunityEventWeatherStore()
                 await weather.load(latitude: item.start.latitude, longitude: item.start.longitude,
-                                   startsAt: Date(), includeDaylight: true)
+                                   startsAt: Date())
                 guard !Task.isCancelled, weatherRouteID == id, selectedID == id else { return }
                 routeWeatherSnapshot = weather.forecastUnavailable ? nil : weather.snapshot
                 routeWeatherLoading = false
@@ -994,11 +994,12 @@ struct ATHLTHCoachRouteGeneratorView: View {
                         Label("Mye vind ved startstedet. Vurder eksponerte strekninger.", systemImage: "wind")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("Prognose fra Open-Meteo, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise.").font(.caption2).foregroundStyle(.secondary)
+                    Text("Dette er en prognose, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise.").font(.caption2).foregroundStyle(.secondary)
+                    ATHLTHAppleWeatherCredit()
                 } else { Text("Værprognosen er ikke tilgjengelig.").font(.caption).foregroundStyle(.secondary) }
             } else {
                 Button("Sjekk vær nå") { routeWeatherSnapshot = nil; routeWeatherLoading = true; weatherRouteID = item.id }.buttonStyle(.borderless)
-                Text("Startstedets koordinater sendes til værtjenesten ved aktivt valg.").font(.caption2).foregroundStyle(.secondary)
+                Text("Omtrentlig startsted sendes til Apple når du velger dette.").font(.caption2).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 5)
     }

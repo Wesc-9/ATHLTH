@@ -32109,18 +32109,18 @@
         }
       }
     },
-    "Hent informasjon ved behov. Vær bruker omtrentlige rutepunkter hos Open-Meteo. Stedssøk bruker rutens områder i Apple Kart.": {
+    "Hent informasjon ved behov. Omtrentlige rutepunkter sendes til Apple for vær. Stedssøk bruker rutens områder i Apple Kart.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Load information when you need it. Weather uses approximate route points from Open-Meteo. Place search uses the route's areas in Apple Maps."
+            "value": "Load information when you need it. Approximate route points are sent to Apple for weather. Place search uses the route's areas in Apple Maps."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hent informasjon ved behov. Vær bruker omtrentlige rutepunkter hos Open-Meteo. Stedssøk bruker rutens områder i Apple Kart."
+            "value": "Hent informasjon ved behov. Omtrentlige rutepunkter sendes til Apple for vær. Stedssøk bruker rutens områder i Apple Kart."
           }
         }
       }
@@ -32157,18 +32157,18 @@
         }
       }
     },
-    "Open-Meteo · Modellberegnet vær ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget.": {
+    "Været ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open-Meteo · Modeled current weather at selected points, not a forecast for the whole workout. Sunset does not guarantee light conditions along the terrain."
+            "value": "The weather at selected points now, not a forecast for the whole workout. Sunset does not guarantee light conditions along the terrain."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open-Meteo · Modellberegnet vær ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget."
+            "value": "Været ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget."
           }
         }
       }
@@ -34045,18 +34045,18 @@
         }
       }
     },
-    "Prognose fra Open-Meteo, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise.": {
+    "Dette er en prognose, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Forecast from Open-Meteo, not confirmed conditions along the route. Consider ice, snow and daylight before you leave."
+            "value": "This is a forecast, not confirmed conditions along the route. Consider ice, snow and daylight before you leave."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prognose fra Open-Meteo, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise."
+            "value": "Dette er en prognose, ikke bekreftede forhold langs ruten. Vurder is, snø og dagslys før avreise."
           }
         }
       }
@@ -34093,18 +34093,18 @@
         }
       }
     },
-    "Startstedets koordinater sendes til værtjenesten ved aktivt valg.": {
+    "Omtrentlig startsted sendes til Apple når du velger dette.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The starting point's coordinates are sent to the weather service only when you choose this."
+            "value": "The approximate starting point is sent to Apple when you choose this."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Startstedets koordinater sendes til værtjenesten ved aktivt valg."
+            "value": "Omtrentlig startsted sendes til Apple når du velger dette."
           }
         }
       }

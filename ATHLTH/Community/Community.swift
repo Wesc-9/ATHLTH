@@ -2993,6 +2993,7 @@ struct CommunityEventDetailView: View {
                                 )
                                 .padding(.top, 2)
                             }
+                            ATHLTHAppleWeatherCredit()
                         } else if eventWeather
                                     .isLoading {
                             ProgressView()

@@ -322,10 +322,19 @@ struct ExploreRouteStartRow: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ATHLTHTheme.primaryText)
                         // Always one line, so the card keeps its height.
-                        Text(weather?.summary ?? ATHLTHLocalization.choose(
-                            english: "Weather and places along route", norwegian: "Vær og steder langs ruten"))
-                            .font(.caption)
-                            .foregroundStyle(ATHLTHTheme.mutedText)
+                        HStack(spacing: 6) {
+                            Text(weather?.summary ?? ATHLTHLocalization.choose(
+                                english: "Weather and places along route", norwegian: "Vær og steder langs ruten"))
+                            if weather != nil {
+                                // Apple's mark belongs next to its weather.
+                                Text(verbatim: ATHLTHAppleWeatherCredit.markText)
+                                    .font(.caption2)
+                                    .fixedSize()
+                                    .accessibilityLabel("Apple Weather")
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHTheme.mutedText)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

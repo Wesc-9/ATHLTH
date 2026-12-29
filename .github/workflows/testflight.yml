@@ -803,6 +803,10 @@ jobs:
             echo "Signed iOS app Private Cloud Compute entitlement verified."
           fi
           /usr/libexec/PlistBuddy -c "Print :com.apple.developer.healthkit.background-delivery" "$IOS_ENT" | grep -qx "true"
+          if [ "$GITHUB_REF_NAME" = "release/v3.4.4" ]; then
+            /usr/libexec/PlistBuddy -c "Print :com.apple.developer.weatherkit" "$IOS_ENT" | grep -qx "true"
+            echo "Signed iOS app WeatherKit entitlement verified."
+          fi
           /usr/libexec/PlistBuddy -c "Print :com.apple.developer.applesignin:0" "$IOS_ENT" | grep -qx "Default"
           /usr/libexec/PlistBuddy -c "Print :com.apple.developer.healthkit" "$WATCH_ENT" | grep -qx "true"
           /usr/libexec/PlistBuddy -c "Print :com.apple.security.application-groups:0" "$IOS_ENT" | grep -qx "group.com.wesc9.athlth"

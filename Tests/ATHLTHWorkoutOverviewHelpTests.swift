@@ -1,3 +1,5 @@
+import CoreLocation
+import WeatherKit
 import XCTest
 @testable import ATHLTH
 
@@ -102,16 +104,27 @@ final class ATHLTHWorkoutOverviewHelpTests: XCTestCase {
         XCTAssertNil(ATHLTHPlannedWorkoutWeather.hour(for: evening.addingTimeInterval(-9 * 86_400), now: now, calendar: calendar))
     }
 
+    func testAPositionIsRoundedBeforeItIsSent() {
+        let home = CLLocationCoordinate2D(latitude: 59.41237, longitude: 9.06891)
+        let sent = ATHLTHAppleWeather.approximate(home)
+        XCTAssertEqual(sent.latitude, 59.41, accuracy: 0.000_01)
+        XCTAssertEqual(sent.longitude, 9.07, accuracy: 0.000_01)
+        // Places in the same square share one request, south and west too.
+        XCTAssertEqual(ATHLTHAppleWeather.key(home), "5941,907")
+        XCTAssertEqual(ATHLTHAppleWeather.key(CLLocationCoordinate2D(latitude: -33.8568, longitude: -70.6483)), "-3386,-7065")
+    }
+
     @MainActor
-    func testTheRightHourIsRead() throws {
-        let json = """
-        {"hourly":{"time":[1800000000,1800003600],"temperature_2m":[3.2,4.6],"weather_code":[3,61],
-        "precipitation_probability":[10,null],"wind_speed_10m":[2.1,6.4]}}
-        """
-        let weather = try XCTUnwrap(ATHLTHPlannedWorkoutWeatherLoader.parse(
-            Data(json.utf8), hour: now.addingTimeInterval(3_600)))
-        XCTAssertEqual(weather, ATHLTHPlannedWorkoutWeather(
-            temperatureCelsius: 4.6, weatherCode: 61, precipitationPercent: nil, windMetersPerSecond: 6.4))
-        XCTAssertNil(ATHLTHPlannedWorkoutWeatherLoader.parse(Data(json.utf8), hour: now.addingTimeInterval(7_200)))
+    func testEventsOutsideTheForecastAreNotAskedFor() {
+        XCTAssertTrue(CommunityEventWeatherStore.hasForecast(for: now.addingTimeInterval(86_400), now: now))
+        XCTAssertFalse(CommunityEventWeatherStore.hasForecast(for: now.addingTimeInterval(-10_000), now: now))
+        XCTAssertFalse(CommunityEventWeatherStore.hasForecast(for: now.addingTimeInterval(12 * 86_400), now: now))
+    }
+
+    func testWeatherIsNamedInTheAppsLanguage() {
+        XCTAssertEqual(ATHLTHSkyCondition(.heavyRain), .rain)
+        XCTAssertEqual(ATHLTHSkyCondition(.mostlyClear), .clear)
+        XCTAssertEqual(ATHLTHSkyCondition(.wintryMix), .sleet)
+        XCTAssertFalse(ATHLTHSkyCondition.snow.title.isEmpty)
     }
 }

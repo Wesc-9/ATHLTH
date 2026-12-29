@@ -10,6 +10,8 @@
     </array>
     <key>com.apple.developer.private-cloud-compute</key>
     <true/>
+    <key>com.apple.developer.weatherkit</key>
+    <true/>
     <key>com.apple.developer.associated-domains</key>
     <array>
         <string>applinks:athlth.com</string>

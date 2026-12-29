@@ -2642,16 +2642,18 @@ struct AroundYouExploreView: View {
         let sources = [
             elevation.isTerrainEstimate ? ATHLTHLocalization.choose(
                 english: "Terrain estimate · Kartverket", norwegian: "Terrengestimat · Kartverket") : nil,
-            isPublicTrailRoute(route) ? publicTrailDiscovery.attribution : nil,
-            ATHLTHLocalization.choose(english: "Weather: Open-Meteo", norwegian: "Vær: Open-Meteo")
+            isPublicTrailRoute(route) ? publicTrailDiscovery.attribution : nil
         ].compactMap { $0 }
         return VStack(alignment: .leading, spacing: 3) {
             if !facts.isEmpty {
                 Text(facts.joined(separator: " · "))
                     .font(.caption)
             }
-            Text(sources.joined(separator: " · "))
-                .font(.caption2)
+            if !sources.isEmpty {
+                Text(sources.joined(separator: " · "))
+                    .font(.caption2)
+            }
+            ATHLTHAppleWeatherCredit()
         }
         .foregroundStyle(ATHLTHTheme.mutedText)
         .fixedSize(horizontal: false, vertical: true)
@@ -4318,19 +4320,9 @@ enum ExploreRouteConditionsPolicy {
     }
 }
 
-private struct ExploreRouteWeather: Decodable {
-    struct Current: Decodable {
-        let temperature_2m: Double?
-        let wind_speed_10m: Double?
-        let precipitation: Double?
-        let is_day: Int?
-    }
-    struct Daily: Decodable {
-        let sunset: [Double?]?
-    }
-    let current: Current?
-    let daily: Daily?
-    let timezone: String?
+private struct ExploreRouteWeather {
+    let now: ATHLTHWeatherMoment
+    let sunset: Date?
 }
 
 @MainActor
@@ -4339,6 +4331,7 @@ private struct ExploreRouteConditionsView: View {
     let route: TrainingRoute
     let allowNetwork: Bool
     @State private var weather: [ExploreRouteWeather] = []
+    @State private var weatherZone: TimeZone?
     @State private var places: [Place] = []
     @State private var weatherError = false
     @State private var placesError = false
@@ -4362,7 +4355,7 @@ private struct ExploreRouteConditionsView: View {
             List {
                 Section {
                     Text(route.title).font(.headline)
-                    Text("Hent informasjon ved behov. Vær bruker omtrentlige rutepunkter hos Open-Meteo. Stedssøk bruker rutens områder i Apple Kart.")
+                    Text("Hent informasjon ved behov. Omtrentlige rutepunkter sendes til Apple for vær. Stedssøk bruker rutens områder i Apple Kart.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Vær og dagslys") {
@@ -4375,8 +4368,9 @@ private struct ExploreRouteConditionsView: View {
                         weatherRow(entry.element, index: entry.offset)
                     }
                     if !weather.isEmpty {
-                        Text("Open-Meteo · Modellberegnet vær ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget.")
+                        Text("Været ved utvalgte punkter nå, ikke en prognose for hele økten. Solnedgang er ikke en garanti for lysforhold langs terrenget.")
                             .font(.caption2).foregroundStyle(.secondary)
+                        ATHLTHAppleWeatherCredit()
                     }
                 }
                 Section("Fasiliteter nær ruten") {
@@ -4415,29 +4409,20 @@ private struct ExploreRouteConditionsView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(weather.count == 1 ? ATHLTHLocalization.choose(english: "Route area", norwegian: "Ruteområdet") : index == 0 ? "Start" : index == weather.count - 1 ? ATHLTHLocalization.choose(english: "Finish", norwegian: "Mål") : ATHLTHLocalization.choose(english: "Halfway", norwegian: "Midtveis"))
                 .font(.subheadline.weight(.semibold))
-            if let current = value.current {
-                HStack(spacing: 14) {
-                    if let temperature = current.temperature_2m {
-                        Label(String(format: "%.0f °C", temperature), systemImage: "thermometer")
-                    }
-                    if let wind = current.wind_speed_10m {
-                        Label(String(format: "%.1f m/s", wind), systemImage: "wind")
-                    }
-                    if let precipitation = current.precipitation {
-                        Label(String(format: "%.1f mm", precipitation), systemImage: "drop")
-                    }
-                }.font(.caption)
-                if let isDay = current.is_day {
-                    Text(isDay == 1 ? ATHLTHLocalization.choose(english: "Daylight now", norwegian: "Dagslys nå") : ATHLTHLocalization.choose(english: "Dark now", norwegian: "Mørkt nå")).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 14) {
+                Label(String(format: "%.0f °C", value.now.temperatureCelsius), systemImage: "thermometer")
+                Label(String(format: "%.1f m/s", value.now.windMetersPerSecond), systemImage: "wind")
+                if let precipitation = value.now.precipitationMillimetersPerHour {
+                    Label(String(format: ATHLTHLocalization.choose(english: "%.1f mm/h", norwegian: "%.1f mm/t"), precipitation),
+                          systemImage: "drop")
                 }
-            }
-            if let values = value.daily?.sunset, let sunset = values.first ?? nil, sunset.isFinite, sunset > 0 {
-                let date = Date(timeIntervalSince1970: sunset)
-                let zone = value.timezone.flatMap { TimeZone(identifier: $0) }
+            }.font(.caption)
+            Text(value.now.isDaylight ? ATHLTHLocalization.choose(english: "Daylight now", norwegian: "Dagslys nå") : ATHLTHLocalization.choose(english: "Dark now", norwegian: "Mørkt nå")).font(.caption).foregroundStyle(.secondary)
+            if let date = value.sunset {
                 let formatter = DateFormatter()
-                let _ = configure(formatter, zone: zone)
+                let _ = configure(formatter, zone: weatherZone)
                 Text(ATHLTHLocalization.choose(english: "Sunset: ", norwegian: "Solnedgang: ") + formatter.string(from: date)).font(.caption)
-                if date > Date(), value.current?.is_day == 1 {
+                if date > Date(), value.now.isDaylight {
                     Text(ATHLTHLocalization.choose(english: "About \(max(0, Int(date.timeIntervalSinceNow / 60))) min until sunset", norwegian: "Ca. \(max(0, Int(date.timeIntervalSinceNow / 60))) min til solnedgang"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -4461,42 +4446,23 @@ private struct ExploreRouteConditionsView: View {
         weatherError = false
         weather = []
         defer { if !Task.isCancelled { weatherLoading = false } }
-        // Round to roughly a kilometre: no exact private start/end coordinates.
-        let locale = Locale(identifier: "en_US_POSIX")
-        func coordinates(_ values: [Double]) -> String {
-            values.map { String(format: "%.2f", locale: locale, $0) }.joined(separator: ",")
-        }
-        var url = URLComponents(string: "https://api.open-meteo.com/v1/forecast")
-        url?.queryItems = [
-            URLQueryItem(name: "latitude", value: coordinates(points.map(\.latitude))),
-            URLQueryItem(name: "longitude", value: coordinates(points.map(\.longitude))),
-            URLQueryItem(name: "current", value: "temperature_2m,wind_speed_10m,precipitation,is_day"),
-            URLQueryItem(name: "daily", value: "sunset"),
-            URLQueryItem(name: "wind_speed_unit", value: "ms"),
-            URLQueryItem(name: "timezone", value: "auto"),
-            URLQueryItem(name: "timeformat", value: "unixtime"),
-            URLQueryItem(name: "forecast_days", value: "1")
-        ]
-        guard let endpoint = url?.url else { weatherError = true; return }
-        do {
-            var request = URLRequest(url: endpoint)
-            request.timeoutInterval = 15
-            let (data, response) = try await URLSession.shared.data(for: request)
+        // Every point is rounded to roughly a kilometre before it is sent.
+        var loaded: [ExploreRouteWeather] = []
+        for point in points {
+            guard let result = await ATHLTHAppleWeather.nowWithSunset(at: point) else { break }
             guard !Task.isCancelled else { return }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                weatherError = true; return
-            }
-            let decoder = JSONDecoder()
-            if let values = try? decoder.decode([ExploreRouteWeather].self, from: data) {
-                weather = values
-            } else {
-                weather = [try decoder.decode(ExploreRouteWeather.self, from: data)]
-            }
-            weatherError = weather.isEmpty
-        } catch {
-            guard !Task.isCancelled else { return }
-            weatherError = true
+            loaded.append(ExploreRouteWeather(now: result.now, sunset: result.sunset))
         }
+        guard !Task.isCancelled else { return }
+        // Start, halfway and finish are told apart by position: all or none.
+        guard loaded.count == points.count else { weatherError = true; return }
+        // The sun sets in the route's own time zone, not the phone's.
+        let start = ATHLTHAppleWeather.approximate(points[0])
+        let places = try? await CLGeocoder().reverseGeocodeLocation(
+            CLLocation(latitude: start.latitude, longitude: start.longitude))
+        guard !Task.isCancelled else { return }
+        weatherZone = places?.first?.timeZone
+        weather = loaded
     }
 
     private func categoryTitle(_ category: String) -> String {

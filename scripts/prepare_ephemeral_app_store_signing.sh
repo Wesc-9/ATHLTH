@@ -475,6 +475,17 @@ if required not in groups:
         "then Save/Assign. Regenerate the profile after the assignment."
     )
 print(f"Verified {required} in the provisioning profile for {identifier}.")
+# Stop here, not after the archive, when the App ID lacks WeatherKit.
+with open("ATHLTH/Resources/ATHLTH.entitlements", "rb") as handle:
+    wants_weather = plistlib.load(handle).get("com.apple.developer.weatherkit", False)
+if identifier == "com.wesc9.athlth" and wants_weather:
+    if profile.get("Entitlements", {}).get("com.apple.developer.weatherkit") is not True:
+        raise SystemExit(
+            "Provisioning profile for com.wesc9.athlth does not grant WeatherKit. "
+            "In Apple Developer > Identifiers > com.wesc9.athlth, enable WeatherKit "
+            "under both Capabilities and App Services, then Save."
+        )
+    print("Verified WeatherKit in the provisioning profile for com.wesc9.athlth.")
 PY
   local uuid
   uuid="$(/usr/libexec/PlistBuddy -c "Print :UUID" "$plist")"
