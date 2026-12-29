@@ -7891,11 +7891,23 @@ struct ATHLTHSwipeBackEnabler: UIViewControllerRepresentable {
 
             navigationController?
                 .interactivePopGestureRecognizer?
-                .delegate = nil
+                .delegate = ATHLTHSwipeBackDelegate.shared
             navigationController?
                 .interactivePopGestureRecognizer?
                 .isEnabled = true
         }
+    }
+}
+
+/// Screens without a navigation bar lose the system's edge swipe. The delegate
+/// stays alive after they close and never starts a pop on a root screen, which
+/// would leave navigation frozen.
+private final class ATHLTHSwipeBackDelegate: NSObject, UIGestureRecognizerDelegate {
+    static let shared = ATHLTHSwipeBackDelegate()
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let navigation = gestureRecognizer.view?.next as? UINavigationController else { return false }
+        return navigation.viewControllers.count > 1 && navigation.transitionCoordinator == nil
     }
 }
 

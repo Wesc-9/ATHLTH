@@ -152,6 +152,8 @@ struct DirectMessageThreadView: View {
             for: .tabBar
         )
         .athlthHideCoachDock()
+        // The navigation bar is hidden, so bring back the edge swipe to the inbox.
+        .background { ATHLTHSwipeBackEnabler().frame(width: 0, height: 0) }
         .safeAreaInset(edge: .bottom) {
             bottomBar
         }
@@ -3050,6 +3052,8 @@ private struct ThreadHorizontalReplyPan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            // A drag from the screen edge goes back; it never starts a reply.
+            guard pan.location(in: nil).x - pan.translation(in: nil).x > 30 else { return false }
             let velocity = pan.velocity(in: pan.view)
             return ATHLTHDirectMessagePresentationPolicy.canBeginReplyPan(x: Double(velocity.x), y: Double(velocity.y))
         }
