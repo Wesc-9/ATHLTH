@@ -1,0 +1,60 @@
+name: Keep TestFlight in the Mac queue
+
+# GitHub cancels a job after 15 minutes without a free Mac, and that limit cannot
+# be changed. This queues the same run once more, so it waits 30 minutes in all.
+# It never touches a run where a Mac started: a real failure is left alone.
+on:
+  push:
+    branches:
+      - release/v3.4.4
+    paths:
+      - .github/testflight-trigger
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Queue once more when no Mac was free
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          run=''
+          for _ in {1..20}; do
+            run=$(gh api "$api/workflows/testflight.yml/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[0].id // empty' || true)
+            [[ "$run" =~ ^[0-9]+$ ]] && break
+            sleep 15
+          done
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "TestFlight run $run"
+          while true; do
+            state=$(gh api "$api/runs/$run" --jq '[.status, .run_attempt] | @tsv' || true)
+            status=$(cut -f1 <<< "$state")
+            attempt=$(cut -f2 <<< "$state")
+            # A Mac has started, so there is nothing left to wait for.
+            started=$(gh api "$api/runs/$run/jobs" --jq '[.jobs[] | select(.name == "testflight") | .steps[]?] | length' || true)
+            if [[ "$started" =~ ^[1-9][0-9]*$ ]]; then
+              echo 'A Mac has started.'
+              exit 0
+            fi
+            if [ "$status" = 'completed' ]; then
+              lost=$(gh api "$api/runs/$run/jobs" --jq '[.jobs[] | select(.name == "testflight" and .conclusion == "cancelled" and (.steps | length) == 0)] | length')
+              if [ "$attempt" != '1' ] || [ "$lost" != '1' ]; then
+                echo "::notice::Finished without a new attempt (attempt $attempt)."
+                exit 0
+              fi
+              current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+              test "$current" = "$GITHUB_SHA"
+              gh api --method POST "$api/runs/$run/rerun-failed-jobs"
+              echo 'No Mac was free. Queued for 15 more minutes.'
+              exit 0
+            fi
+            sleep 20
+          done

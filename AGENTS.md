@@ -6,6 +6,7 @@
 - 2026-12-29: That attempt (run 52557186271) stopped at a Swift compile error in the club match result card, and nothing was uploaded. The fix and one retry fulfil the same owner request: internal-only build 181, exact previous head d6b608e229e676de9174521d143e47001f57438e, first attempt only, same protections.
 - 2026-12-29: The retry (run 52569075382) never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head 84882840082c9c952506b7424c3655600a184150, first attempt only, same protections.
 - 2026-12-29: Run 52572252779 never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head 79fa29b48df0257eff76cce7b8e3c6daacc1ce0e, same protections.
+- 2026-12-29: Run 52575867848 never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head d7055d19a69aa7e0ad0ea8e3dbd6cee164cf0b3d, same protections. GitHub cancels a job after 15 minutes without a free Mac; testflight-mac-queue.yml queues the same run once more (30 minutes in all) only when no step ran.
 
 ---
 
