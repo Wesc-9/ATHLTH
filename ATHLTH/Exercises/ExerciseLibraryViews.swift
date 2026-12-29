@@ -1358,8 +1358,8 @@ struct ExerciseLibraryView: View {
                                                     itemID: entry.id.uuidString,
                                                     title: library.libraryRowName(entry),
                                                     subtitle: [
-                                                        entry.bodyPart.map(library.localizedBodyPartTitle),
-                                                        ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle)
+                                                        entry.shownBodyPart.map(library.localizedBodyPartTitle),
+                                                        (entry.isOpenStrength ? nil : ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle))
                                                     ]
                                                     .compactMap { $0 }
                                                     .joined(separator: " · "),
@@ -2248,8 +2248,8 @@ struct ExerciseLibraryView: View {
             itemID: entry.id.uuidString,
             title: library.libraryRowName(entry),
             subtitle: [
-                entry.bodyPart.map(library.localizedBodyPartTitle),
-                ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle)
+                entry.shownBodyPart.map(library.localizedBodyPartTitle),
+                (entry.isOpenStrength ? nil : ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle))
             ]
                 .compactMap { $0 }
                 .joined(separator: " · "),
@@ -2373,7 +2373,7 @@ struct ExerciseLibraryView: View {
             .multilineTextAlignment(.leading)
 
             Text(
-                entry.bodyPart.map(library.localizedBodyPartTitle)
+                entry.shownBodyPart.map(library.localizedBodyPartTitle)
                     ?? entry.category ?? ""
             )
             .font(compact ? .caption2 : .caption)
@@ -2438,8 +2438,8 @@ struct ExerciseLibraryView: View {
 
                 Text(
                     [
-                        entry.bodyPart.map(library.localizedBodyPartTitle),
-                        ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle)
+                        entry.shownBodyPart.map(library.localizedBodyPartTitle),
+                        (entry.isOpenStrength ? nil : ExerciseLibraryStore.browseEquipment(entry).first.map(library.localizedEquipmentTitle))
                     ]
                     .compactMap { $0 }
                     .joined(separator: " · ")
@@ -2764,9 +2764,10 @@ struct ExerciseDetailView: View {
 
                     Text(
                         [
-                            currentEntry.bodyPart.map(library.localizedBodyPartTitle),
+                            currentEntry.shownBodyPart.map(library.localizedBodyPartTitle),
                             currentEntry.difficulty.map(library.localizedDifficultyTitle),
-                            currentEntry.exercise.equipment.first.map(library.localizedEquipmentTitle)
+                            currentEntry.isOpenStrength ? nil
+                                : currentEntry.exercise.equipment.first.map(library.localizedEquipmentTitle)
                         ]
                         .compactMap { $0 }
                         .joined(separator: " · ")
@@ -3163,7 +3164,7 @@ struct ExerciseDetailView: View {
                     itemID: currentEntry.id.uuidString,
                     title: library.localizedExerciseName(currentEntry),
                     subtitle: [
-                        currentEntry.bodyPart.map(library.localizedBodyPartTitle),
+                        currentEntry.shownBodyPart.map(library.localizedBodyPartTitle),
                         currentEntry.exercise.equipment.first.map(library.localizedEquipmentTitle)
                     ].compactMap { $0 }.joined(separator: " · "),
                     icon: "dumbbell.fill"
@@ -5112,4 +5113,11 @@ private struct ATHLTHExerciseVideoPlayer: View {
             loadedURL = nil
         }
     }
+}
+
+private extension ExerciseLibraryEntry {
+    /// Free strength training is an open session for the whole body, not an
+    /// abdominal exercise with equipment. Filtering still uses the catalog.
+    var isOpenStrength: Bool { sourceIdentifier == "athlth-native-free-strength-training" }
+    var shownBodyPart: String? { isOpenStrength ? "Full body" : bodyPart }
 }
