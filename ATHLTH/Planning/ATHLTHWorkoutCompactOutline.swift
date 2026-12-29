@@ -265,15 +265,7 @@ enum ATHLTHBasicFormatProjection {
                 let execution = members.expandedForExecution()
                 let efforts = execution.filter { $0.kind == .run && !$0.isActiveRecovery }
                 let pauses = execution.filter(\.isRestOrActiveRecovery)
-                if let seconds = efforts.first?.durationSeconds, !efforts.isEmpty,
-                   efforts.allSatisfy({ $0.durationSeconds == seconds }) {
-                    title = "\(efforts.count) × " + duration(seconds) + " " + tr("intervals", "intervall")
-                } else if let meters = efforts.first?.distanceMeters, !efforts.isEmpty,
-                          efforts.allSatisfy({ $0.distanceMeters == meters && $0.durationSeconds == nil }) {
-                    title = "\(efforts.count) × " + ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(meters)
-                } else {
-                    title = kind.title
-                }
+                title = ATHLTHIntervalNaming.title(executedSteps: execution)
                 var parts = ["\(efforts.count) " + tr("efforts", "drag"), "\(pauses.count) " + tr("recoveries", "pauser")]
                 if let seconds = ATHLTHWorkoutDurationEstimator.previewSeconds(for: members) { parts.append(duration(seconds)) }
                 detail = parts.joined(separator: " · ")

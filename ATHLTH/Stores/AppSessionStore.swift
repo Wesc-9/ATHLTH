@@ -6074,6 +6074,13 @@ final class AppSessionStore: ObservableObject {
         return copy.id
     }
 
+    /// The coach can offer the same workout again. It is kept only once.
+    func hasSavedWorkout(title: String, notes: String, minutes: Int) -> Bool {
+        savedWorkoutTemplates.contains {
+            $0.title == title && ($0.notes ?? "") == notes && $0.durationMinutes == minutes
+        }
+    }
+
     /// Update the exact saved template rather than generating duplicate entries.
     /// Existing source attribution and the template identifier are preserved.
     @discardableResult

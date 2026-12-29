@@ -509,3 +509,29 @@ enum ATHLTHIntervalRecipeEditing {
         }
     }
 }
+
+/// One name for the same interval everywhere: "4 × 4 intervaller",
+/// "20 × 30 sek intervaller" or "6 × 400 m intervaller".
+enum ATHLTHIntervalNaming {
+    static func title(for members: [WorkoutTemplateBlock]) -> String {
+        title(executedSteps: members.expandedForExecution())
+    }
+
+    static func title(executedSteps: [WorkoutTemplateBlock]) -> String {
+        let efforts = executedSteps.filter { !$0.isRestOrActiveRecovery }
+        let word = ATHLTHLocalization.choose(english: "intervals", norwegian: "intervaller")
+        guard let first = efforts.first else { return WorkoutBlockGroupKind.intervals.title }
+        if let seconds = first.durationSeconds, seconds.isFinite, seconds > 0,
+           efforts.allSatisfy({ $0.durationSeconds == seconds }) {
+            // The one everybody knows by its short name.
+            let length = efforts.count == 4 && Int(seconds.rounded()) == 240
+                ? "4" : ATHLTHWorkoutDurationEstimator.conciseDuration(seconds)
+            return "\(efforts.count) × " + length + " " + word
+        }
+        if let meters = first.distanceMeters, meters.isFinite, meters > 0,
+           efforts.allSatisfy({ $0.distanceMeters == meters && $0.durationSeconds == nil }) {
+            return "\(efforts.count) × " + ATHLTHPlannedRunStepEditor.readOnlyRouteDistance(meters) + " " + word
+        }
+        return "\(efforts.count) " + word
+    }
+}

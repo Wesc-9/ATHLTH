@@ -2245,6 +2245,7 @@ struct RecoveryCoachView: View {
                 if let proposal = message.proposal, message.role == .assistant {
                     ATHLTHCoachProposalCard(
                         proposal: proposal,
+                        isSaved: isSavedWorkout(proposal),
                         onAdd: {
                             selectedCoachProposal = proposal
                             proposalActionNotice = nil
@@ -2259,6 +2260,7 @@ struct RecoveryCoachView: View {
                             selectedCoachProposal = proposal
                             proposalActionNotice = nil
                             if proposal.isWorkout {
+                                guard !isSavedWorkout(proposal) else { return }
                                 if let workout = ATHLTHCoachProposalBridge.validatedWorkout(proposal,
                                     library: exerciseLibrary.selectableExercises) {
                                     _ = session.saveSharedWorkout(workout)
@@ -2313,6 +2315,11 @@ struct RecoveryCoachView: View {
             maxWidth: .infinity
         )
         }
+    }
+
+    private func isSavedWorkout(_ proposal: RecoveryCoachProposal) -> Bool {
+        proposal.isWorkout && session.hasSavedWorkout(
+            title: String(proposal.title.prefix(110)), notes: proposal.summary, minutes: proposal.durationMinutes)
     }
 
     private func contextualActions(for answer: RecoveryCoachMessage) -> [ATHLTHCoachFollowUpAction] {

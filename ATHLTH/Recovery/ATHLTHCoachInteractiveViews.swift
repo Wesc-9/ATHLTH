@@ -112,6 +112,8 @@ struct ATHLTHCoachStarterActions: View {
 
 struct ATHLTHCoachProposalCard: View {
     let proposal: RecoveryCoachProposal
+    /// The workout is already in My workouts; the card says so itself.
+    var isSaved = false
     let onAdd: () -> Void
     let onSave: () -> Void
 
@@ -131,18 +133,25 @@ struct ATHLTHCoachProposalCard: View {
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
                 .tracking(0.6)
                 Spacer()
-                Button(action: onSave) {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(width: 34, height: 34)
-                        .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                if isSaved {
+                    Label(tr("In My workouts", "I Mine økter"), systemImage: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .frame(minHeight: 34)
+                } else {
+                    Button(action: onSave) {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 34, height: 34)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        proposal.isWorkout ? tr("Save in My Workouts", "Lagre i Mine økter") :
+                            tr("Save in My Plans", "Lagre i Mine planer")
+                    )
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    proposal.isWorkout ? tr("Save in My Workouts", "Lagre i Mine økter") :
-                        tr("Save in My Plans", "Lagre i Mine planer")
-                )
             }
             Text(proposal.title)
                 .font(.headline)

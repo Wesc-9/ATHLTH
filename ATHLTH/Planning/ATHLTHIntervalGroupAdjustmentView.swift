@@ -116,7 +116,7 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ATHLTHWorkoutContentCard(
-                        title: scopedRecovery.map { $0 ? tr("Edit recoveries", "Rediger pauser") : tr("Edit efforts", "Rediger drag") } ?? WorkoutBlockGroupKind.intervals.title,
+                        title: scopedRecovery.map { $0 ? tr("Edit recoveries", "Rediger pauser") : tr("Edit efforts", "Rediger drag") } ?? ATHLTHIntervalNaming.title(for: draft),
                         category: tr("Workout format", "Treningsformat"),
                         summary: scopedRecovery == nil ? tr(
                             "Set the structure, effort and recovery targets.",
@@ -125,6 +125,13 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         metrics: ATHLTHWorkoutContentMetric.format(.intervals, members: draft), formatMembers: draft
                     ) {
                         ATHLTHWorkoutFormatArtwork(kind: .intervals, size: 88)
+                    }
+                    if !canSaveRecipe {
+                        Label(tr("Reduce the number of efforts to fit this workout.", "Reduser antall drag for å få plass i økten."),
+                              systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
                     }
                     ATHLTHStepExtrasSummary(blocks: draft, target: .group(groupID))
 
@@ -284,95 +291,17 @@ struct ATHLTHIntervalGroupAdjustmentView: View {
                         dismiss()
                     }
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Done", "Ferdig")) {
+                        onSave(ATHLTHIntervalCardioExercise.bindingMissingReferences(
+                            draft, entries: exerciseLibrary.selectableExercises))
+                        dismiss()
+                    }
+                    .disabled(!canSaveRecipe)
+                    .accessibilityIdentifier("interval-picker-done")
+                }
             }
             .modifier(ATHLTHStepExtrasAccess(blocks: $draft, target: .group(groupID)))
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !canSaveRecipe {
-                        Text(tr("Reduce the number of steps to fit this workout.", "Reduser antall deløkter for å få plass i økten."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if scopedRecovery == nil {
-                    HStack {
-                        Label("\(rounds) " + tr("efforts", "drag"), systemImage: "repeat")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ink)
-                        Spacer()
-                        Menu {
-                            ForEach(1...roundLimit, id: \.self) { count in
-                                Button {
-                                    rounds = count
-                                } label: {
-                                    if count == rounds { Label("\(count)", systemImage: "checkmark") }
-                                    else { Text("\(count)") }
-                                }
-                            }
-                        } label: {
-                            Label(tr("Change", "Endre"), systemImage: "chevron.up.chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(bronze)
-                                .frame(minHeight: 44)
-                        }
-                        .accessibilityLabel(tr("Number of efforts", "Antall drag"))
-                    }
-                    }
-                    if !settingsOnly && showsIndividualSteps {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            ForEach(Array(visibleSteps.enumerated()), id: \.element.editorDragID) { index, step in
-                                Button {
-                                    selectedStep = step
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Text("\(index + 1)")
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(bronze)
-                                        Text(step.isRestOrActiveRecovery ? tr("Recovery", "Pause") : tr("Effort", "Drag"))
-                                            .font(.caption.weight(.medium))
-                                        if let seconds = step.durationSeconds {
-                                            Text(ATHLTHWorkoutDurationEstimator.conciseDuration(seconds))
-                                                .font(.caption2)
-                                        } else if let meters = step.distanceMeters {
-                                            Text("\(Int(meters)) m")
-                                                .font(.caption2)
-                                        }
-                                    }
-                                    .foregroundStyle(ink)
-                                    .padding(.horizontal, 10)
-                                    .frame(minHeight: 44)
-                                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 12))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("interval-picker-selected-steps")
-                    }
-                    HStack {
-                        Text(scopedRecovery == false ? "\(rounds) " + tr("efforts", "drag") : "\(rounds - (finalRecovery ? 0 : 1)) " + tr("recoveries", "pauser"))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(bronze)
-                        Spacer()
-                        Button {
-                            onSave(ATHLTHIntervalCardioExercise.bindingMissingReferences(
-                                draft, entries: exerciseLibrary.selectableExercises))
-                            dismiss()
-                        } label: {
-                            Text(tr("Done", "Ferdig"))
-                                .font(.subheadline.weight(.semibold))
-                                .frame(minWidth: 90, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(ATHLTHTheme.accentDeep)
-                        .accessibilityIdentifier("interval-picker-done")
-                        .disabled(!canSaveRecipe)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background((advancedColors ? ATHLTHAdvancedWorkoutPalette.canvas : ATHLTHPlanDesign.canvas))
-            }
         }
         .onChange(of: draft) { _, recipe in onDraftChange?(recipe) }
         .onChange(of: rounds) { _, _ in refreshDraft() }

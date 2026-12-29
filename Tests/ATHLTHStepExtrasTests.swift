@@ -101,6 +101,30 @@ final class ATHLTHStepExtrasTests: XCTestCase {
         XCTAssertTrue(removed.allSatisfy { $0.assessmentMethod == nil && $0.assessmentScope == nil })
     }
 
+    func testReviewNamesTheIntervalAndListsItsPauses() throws {
+        typealias Model = ATHLTHWorkoutReviewModel
+        let source = try XCTUnwrap(fourByFour)
+        let steps = ATHLTHUnifiedWorkout.editorBlocks(from: source.plannedSession())
+        let interval = try XCTUnwrap(Model.items(for: steps).first(where: \.isInterval))
+        XCTAssertTrue(ATHLTHIntervalNaming.title(executedSteps: interval.steps).hasPrefix("4 × 4 inter"))
+        let lines = Model.intervalLines(for: interval, all: false)
+        XCTAssertEqual(lines.map(\.isPause), [false, true, false, true, false, true, false])
+        XCTAssertEqual(lines.map(\.detail), ["4 min", "2 min", "4 min", "2 min", "4 min", "2 min", "4 min"])
+        XCTAssertTrue(Model.detail(for: interval).contains("3 pau"))
+    }
+
+    func testLongUniformSeriesIsTwoLinesUntilOpened() throws {
+        typealias Model = ATHLTHWorkoutReviewModel
+        let group = UUID()
+        let series = (0..<10).flatMap { _ in
+            [step("Drag", .main, seconds: 30, group: group), step("Pause", .recovery, kind: .rest, seconds: 30, group: group)]
+        }
+        let interval = try XCTUnwrap(Model.items(for: series).first)
+        XCTAssertEqual(Model.intervalLines(for: interval, all: false).count, 2)
+        XCTAssertEqual(Model.intervalLines(for: interval, all: true).count, interval.steps.count)
+        XCTAssertTrue(ATHLTHIntervalNaming.title(for: series).hasPrefix("10 × 30 se"))
+    }
+
     func testDayBeforeReminderSaysTomorrow() {
         let previous = ATHLTHLocalization.isNorwegian
         let start = Date().addingTimeInterval(48 * 3_600)

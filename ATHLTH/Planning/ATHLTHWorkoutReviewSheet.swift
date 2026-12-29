@@ -125,6 +125,7 @@ struct ATHLTHWorkoutReviewSheet: View {
     private func overviewCard(_ metrics: [Metric], sections: [ATHLTHWorkoutReviewModel.Section]) -> some View {
         let rest = ATHLTHWorkoutSelectionOverview.metrics(for: blocks)
         let muscles = muscleText, equipment = equipmentText
+        let hasTimes = (rest.activeSeconds ?? 0) > 0 && (rest.restSeconds ?? 0) > 0
         return VStack(alignment: .leading, spacing: 15) {
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -142,14 +143,15 @@ struct ATHLTHWorkoutReviewSheet: View {
                             .minimumScaleFactor(0.75)
                     }
                     .lineLimit(1)
-                    // The length is the widest text, so it keeps its own width
-                    // while the others share the rest.
-                    .frame(maxWidth: metric.id == metrics.first?.id ? nil : .infinity, alignment: .leading)
+                    // Up to three share the row equally. With more, the length
+                    // is the widest text and keeps its own width.
+                    .frame(maxWidth: metrics.count > 3 && metric.id == metrics.first?.id ? nil : .infinity, alignment: .leading)
                     .layoutPriority(metric.id == metrics.first?.id ? 1 : 0)
                     .accessibilityElement(children: .combine)
                 }
             }
             phaseBar(sections)
+            if hasTimes || !muscles.isEmpty || !equipment.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
                 if let active = rest.activeSeconds, let pause = rest.restSeconds, pause > 0, active > 0 {
                     fact("timer", tr("Time", "Tid"),
@@ -158,6 +160,7 @@ struct ATHLTHWorkoutReviewSheet: View {
                 }
                 if !muscles.isEmpty { fact("figure.strengthtraining.traditional", tr("Trains", "Trener"), muscles) }
                 if !equipment.isEmpty { fact("dumbbell", tr("Equipment", "Utstyr"), equipment) }
+            }
             }
         }
         .padding(16)
