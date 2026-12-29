@@ -49,6 +49,26 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertEqual(["owner", "admin", "contributor", "member"].filter(ATHLTHClubMemberRole.leadsMatches), ["owner", "admin"])
     }
 
+    func testAPostFromTheClubNamesTheClub() throws {
+        func item(_ headline: String) throws -> CommunityGroupActivityRecord {
+            let row = """
+            {"id":"\(UUID())","group_id":"\(UUID())","kind":"announcement","entity_id":"\(UUID())",
+             "headline":"\(headline)","detail":"Hei","created_at":"2027-01-10T05:00:00Z"}
+            """
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            return try decoder.decode(CommunityGroupActivityRecord.self, from: Data(row.utf8))
+        }
+        let club = ATHLTHClubActivityLine.make(try item("New club post"), profile: nil, announcement: nil,
+                                               event: nil, weeklyChallenge: false, clubName: "Testklubben")
+        XCTAssertEqual(club.actor, "Testklubben")
+        XCTAssertTrue(club.isFromClub)
+        let person = ATHLTHClubActivityLine.make(try item("New group update"), profile: nil, announcement: nil,
+                                                 event: nil, weeklyChallenge: false, clubName: "Testklubben")
+        XCTAssertNotEqual(person.actor, "Testklubben")
+        XCTAssertFalse(person.isFromClub)
+    }
+
     func testThePeriodSaysWhatMatters() throws {
         let now = try day(5, 1)
         let texts = [coach(from: try day(4, 1), to: nil), coach(from: try day(4, 1), to: try day(7, 1)),

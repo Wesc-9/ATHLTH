@@ -9,6 +9,8 @@ struct ATHLTHClubActivityLine: Identifiable {
     let subtitle: String?
     let symbol: String
     let avatar: SocialProfileCard?
+    /// Written in the name of the club, so its picture is shown.
+    var isFromClub = false
     var id: UUID { item.id }
 
     static func make(
@@ -16,7 +18,8 @@ struct ATHLTHClubActivityLine: Identifiable {
         profile: SocialProfileCard?,
         announcement: CommunityGroupAnnouncementRecord?,
         event: CommunityGroupEventRecord?,
-        weeklyChallenge: Bool
+        weeklyChallenge: Bool,
+        clubName: String? = nil
     ) -> ATHLTHClubActivityLine {
         let name = profile?.resolvedName
         let handle: String? = profile.map {
@@ -39,6 +42,12 @@ struct ATHLTHClubActivityLine: Identifiable {
                         ATHLTHLocalization.choose(english: "joined the club", norwegian: "ble med i klubben"),
                         ATHLTHLocalization.choose(english: "New member", norwegian: "Nytt medlem"),
                         "person.badge.plus", avatar: true)
+        case "announcement" where announcement?.isFromClub == true || item.headline == "New club post":
+            var post = line(clubName ?? ATHLTHLocalization.choose(english: "The club", norwegian: "Klubben"),
+                            ATHLTHLocalization.choose(english: "wrote a post", norwegian: "skrev et innlegg"),
+                            (announcement?.body ?? item.detail).map { "«" + $0 + "»" }, "text.bubble")
+            post.isFromClub = true
+            return post
         case "announcement":
             return line(name ?? member,
                         ATHLTHLocalization.choose(english: "wrote a post", norwegian: "skrev et innlegg"),
@@ -85,6 +94,7 @@ struct ATHLTHClubTimelineRow: View {
     let line: ATHLTHClubActivityLine
     let time: String
     let theme: CommunityClubTheme
+    var club: CommunityGroupRecord?
     let showsConnector: Bool
     let cheerCount: Int
     let cheered: Bool
@@ -93,7 +103,9 @@ struct ATHLTHClubTimelineRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 4) {
-                if let avatar = line.avatar {
+                if line.isFromClub, let club {
+                    CommunityGroupIdentityAvatar(group: club, size: 40)
+                } else if let avatar = line.avatar {
                     CommunityGroupProfileAvatar(profile: avatar, size: 40)
                 } else {
                     Image(systemName: line.symbol)

@@ -1130,9 +1130,13 @@ struct CommunityGroupAnnouncementRecord:
     let pinnedAt: Date?
     let createdAt: Date
     let updatedAt: Date
+    /// Written by an owner or admin in the name of the club.
+    var asClub: Bool? = nil
+    var isFromClub: Bool { asClub == true }
 
     enum CodingKeys: String, CodingKey {
         case id
+        case asClub = "as_club"
         case groupID = "group_id"
         case authorID = "author_id"
         case body
@@ -1220,6 +1224,7 @@ enum ATHLTHClubActivityPresentation {
         switch headline {
         case "New member joined": return "Nytt medlem i klubben"
         case "New group update": return "Ny klubboppdatering"
+        case "New club post": return "Nytt innlegg fra klubben"
         default:
             if headline.hasPrefix("New event: ") {
                 return "Nytt arrangement: " + String(headline.dropFirst("New event: ".count))
@@ -1663,11 +1668,13 @@ private struct CommunityGroupAnnouncementInsert: Encodable {
     let groupID: UUID
     let authorID: UUID
     let body: String
+    let asClub: Bool
 
     enum CodingKeys: String, CodingKey {
         case groupID = "group_id"
         case authorID = "author_id"
         case body
+        case asClub = "as_club"
     }
 }
 
@@ -3954,11 +3961,13 @@ final class CommunityGroupStore: ObservableObject {
 
     func postAnnouncement(
         groupID: UUID,
-        body: String
+        body: String,
+        asClub: Bool = false
     ) async -> Bool {
         guard let userID = currentUserID,
               let group = group(for: groupID),
-              canPublishUpdates(group)
+              canPublishUpdates(group),
+              !asClub || canManage(group)
         else {
             return false
         }
@@ -3978,7 +3987,8 @@ final class CommunityGroupStore: ObservableObject {
                     CommunityGroupAnnouncementInsert(
                         groupID: groupID,
                         authorID: userID,
-                        body: String(clean.prefix(1200))
+                        body: String(clean.prefix(1200)),
+                        asClub: asClub
                     )
                 )
                 .execute()
@@ -5596,6 +5606,7 @@ struct CommunityGroupDetailView: View {
     @State private var showingNotificationSettings = false
     @State private var updateDraft = ""
     @State private var postingUpdate = false
+    @State private var choseClubAsSender = false
     @State private var expandedPostComments: Set<UUID> = []
     @State private var announcementCommentDrafts: [UUID: String] = [:]
     @State private var postingAnnouncementCommentID: UUID?
@@ -5920,7 +5931,8 @@ struct CommunityGroupDetailView: View {
                 profile: item.actorID.flatMap { groups.profileCard(for: $0) },
                 announcement: post,
                 event: item.entityID.flatMap { eventsByID[$0] },
-                weeklyChallenge: item.entityID.map(weeklyIDs.contains) ?? false
+                weeklyChallenge: item.entityID.map(weeklyIDs.contains) ?? false,
+                clubName: currentGroup.name
             ))
         }
         return lines
@@ -6003,7 +6015,7 @@ struct CommunityGroupDetailView: View {
         let cheers = hub.cheers[line.item.id] ?? []
         VStack(alignment: .leading, spacing: 0) {
             ATHLTHClubTimelineRow(
-                line: line, time: time, theme: currentGroup.clubTheme,
+                line: line, time: time, theme: currentGroup.clubTheme, club: currentGroup,
                 showsConnector: !isLast && post == nil,
                 cheerCount: cheers.count,
                 cheered: cheers.contains(session.profile.userID),
@@ -6613,15 +6625,8 @@ struct CommunityGroupDetailView: View {
                     Button(ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"),
                            systemImage: "qrcode") { showingShareClub = true }
                 }
-                if groups.canManage(currentGroup) {
-                    Button(ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"),
-                           systemImage: "person.badge.plus") { showingHubInvite = true }
-                    Button(ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"),
-                           systemImage: "gearshape") { showingGroupSettings = true }
-                    Button(ATHLTHLocalization.choose(english: "View as a member", norwegian: "Se som medlem"),
-                           systemImage: "eye") { startMemberPreview() }
-                }
-                if groups.canCreateGroupContent(currentGroup) {
+                // The owner and admins have these under «Styring».
+                if groups.canCreateGroupContent(currentGroup) && !groups.canManage(currentGroup) {
                     Button(ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"),
                            systemImage: "calendar.badge.plus") { showingCreateEvent = true }
                     Button(ATHLTHLocalization.choose(english: "Create challenge", norwegian: "Opprett utfordring"),
@@ -6851,9 +6856,56 @@ struct CommunityGroupDetailView: View {
         }.padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
     }
 
+    private var writesAsClub: Bool { choseClubAsSender && groups.canManage(currentGroup) }
+
+    private var ownName: String {
+        groups.profileCard(for: session.profile.userID)?.resolvedName
+            ?? ATHLTHLocalization.choose(english: "Yourself", norwegian: "Deg selv")
+    }
+
+    /// The owner and admins choose who the post is from.
+    private var senderMenu: some View {
+        Menu {
+            Picker(ATHLTHLocalization.choose(english: "Write as", norwegian: "Skriv som"), selection: $choseClubAsSender) {
+                Label(ownName, systemImage: "person.crop.circle").tag(false)
+                Label(currentGroup.name, systemImage: "person.3").tag(true)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(ATHLTHLocalization.choose(english: "Writing as", norwegian: "Skriver som"))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                Text(writesAsClub ? currentGroup.name : ownName)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .accessibilityHidden(true)
+            }
+            .font(.footnote)
+            .frame(minHeight: 36)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 4)
+        .disabled(postingUpdate)
+    }
+
     private var referenceClubComposer: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if groups.canManage(currentGroup) { senderMenu }
+            composerRow
+        }
+        .padding(12)
+        .athlthPlanCard(radius: 24)
+    }
+
+    private var composerRow: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            if let me = groups.profileCard(for: session.profile.userID) {
+            if writesAsClub {
+                CommunityGroupIdentityAvatar(group: currentGroup, size: 44)
+            } else if let me = groups.profileCard(for: session.profile.userID) {
                 CommunityGroupProfileAvatar(profile: me, size: 44)
             }
             TextField(
@@ -6881,8 +6933,6 @@ struct CommunityGroupDetailView: View {
                 .accessibilityLabel(ATHLTHLocalization.choose(english: "Publish post", norwegian: "Publiser innlegg"))
             }
         }
-        .padding(12)
-        .athlthPlanCard(radius: 24)
     }
 
     private func postReferenceClubUpdate() {
@@ -6902,6 +6952,7 @@ struct CommunityGroupDetailView: View {
 
         updateDraft = ""
         updateComposerFocused = false
+        let asClub = writesAsClub
 
         Task {
             postingUpdate = true
@@ -6910,7 +6961,8 @@ struct CommunityGroupDetailView: View {
                 await groups
                     .postAnnouncement(
                         groupID: group.id,
-                        body: body
+                        body: body,
+                        asClub: asClub
                     )
 
             postingUpdate = false
@@ -6955,7 +7007,9 @@ struct CommunityGroupDetailView: View {
             spacing: 9
         ) {
             HStack(spacing: 9) {
-                if let author {
+                if update.isFromClub {
+                    CommunityGroupIdentityAvatar(group: currentGroup, size: 39)
+                } else if let author {
                     CommunityGroupProfileAvatar(
                         profile: author,
                         size: 39
@@ -6987,6 +7041,7 @@ struct CommunityGroupDetailView: View {
                 ) {
                     HStack(spacing: 5) {
                         Text(
+                            update.isFromClub ? currentGroup.name :
                             author?
                                 .resolvedName ??
                             ATHLTHLocalization
@@ -7020,7 +7075,11 @@ struct CommunityGroupDetailView: View {
                     }
 
                     // Not a running clock: that lays out the page every second.
-                    Text(ATHLTHClubLogSection.relative(update.createdAt))
+                    // Those who run the club see which of them wrote it.
+                    Text(ATHLTHClubLogSection.relative(update.createdAt)
+                         + (update.isFromClub && groups.canManage(currentGroup) && author != nil
+                            ? " · " + ATHLTHLocalization.choose(english: "by ", norwegian: "av ") + (author?.resolvedName ?? "")
+                            : ""))
                     .font(.caption2)
                     .foregroundStyle(
                         ATHLTHTheme
