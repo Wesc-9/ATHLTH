@@ -21,6 +21,20 @@ final class ATHLTHVoiceCoachTests: XCTestCase {
     }
 
     @MainActor
+    func testSiriGivesWarningsToEveryoneAndAnswersOnlyWithAccess() async {
+        let danger = await ATHLTHSpokenQuestion.answer(to: "Jeg har brystsmerter", norwegian: true, allowed: false)
+        XCTAssertTrue(danger.contains("113"))
+        let locked = await ATHLTHSpokenQuestion.answer(to: "Hvor lenge bør jeg hvile?", norwegian: true, allowed: false)
+        XCTAssertTrue(locked.contains("logg inn"))
+        let empty = await ATHLTHSpokenQuestion.answer(to: "  ", norwegian: false, allowed: true)
+        XCTAssertTrue(empty.contains("did not hear"))
+    }
+
+    func testTheAppOffersNoMoreShortcutsThanAppleAllows() {
+        XCTAssertLessThanOrEqual(ATHLTHAppShortcuts.appShortcuts.count, 10)
+    }
+
+    @MainActor
     func testChosenCoachLanguageDecidesTheSpokenLanguage() {
         XCTAssertTrue(ATHLTHVoiceCoachTurn.isNorwegian(.norwegian))
         XCTAssertFalse(ATHLTHVoiceCoachTurn.isNorwegian(.english))

@@ -180,7 +180,7 @@ final class ATHLTHVoiceCoachTurn: NSObject, ObservableObject, AVSpeechSynthesize
         }
     }
 
-    private static func reply(to question: String, norwegian: Bool) async throws -> String {
+    static func reply(to question: String, norwegian: Bool) async throws -> String {
         if let warning = ATHLTHVoiceCoachSafety.warning(for: question, norwegian: norwegian) { return warning }
         if let smallTalk = ATHLTHCoachSmallTalk.reply(to: question, appIsNorwegian: norwegian) { return smallTalk.text }
         return try await ATHLTHPrivateHealthInsights.coach(

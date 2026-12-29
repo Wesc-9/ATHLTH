@@ -245,6 +245,7 @@ struct ATHLTHResumePhoneWorkoutIntent: AppIntent {
     }
 }
 
+/// Apple allows ten. Everything else is still found in the Shortcuts app.
 struct ATHLTHAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -269,10 +270,15 @@ struct ATHLTHAppShortcuts: AppShortcutsProvider {
         )
 
         AppShortcut(
-            intent: ATHLTHSportSetupIntent(),
-            phrases: ["Open workout categories in \(.applicationName)", "Åpne treningsformer i \(.applicationName)"],
-            shortTitle: "Workout categories",
-            systemImageName: "sportscourt"
+            intent: ATHLTHAskCoachIntent(),
+            phrases: [
+                "Ask the coach in \(.applicationName)",
+                "Ask \(.applicationName)",
+                "Spør coachen i \(.applicationName)",
+                "Spør \(.applicationName)"
+            ],
+            shortTitle: "Ask your coach",
+            systemImageName: "mic"
         )
 
         AppShortcut(

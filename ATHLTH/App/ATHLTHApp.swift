@@ -478,12 +478,19 @@ private struct ATHLTHSceneRootView: View {
         })
     }
 
+    private var mayAskCoachBySiri: Bool {
+        appSession.signedIn && !appSession.previewModeEnabled && appSession.canAccess(.audioCoach)
+    }
+
     private var scenePreferences: AnyView {
         AnyView(sceneLifecycle
         .onChange(of: settings.workoutSetupPreference) { _, _ in
             guard appSession.signedIn, !appSession.previewModeEnabled else { return }
             watchConnection.sendAccountIdentity(appSession.profile.userID, workoutSetupMode: settings.workoutSetupPreference.rawValue)
             Task { await accountService.syncWorkoutSetup(session: appSession, settings: settings) }
+        }
+        .onChange(of: mayAskCoachBySiri, initial: true) { _, allowed in
+            UserDefaults.standard.set(allowed, forKey: ATHLTHSpokenQuestion.accessKey)
         }
         .onChange(of: settings.motionQuestions) { _, _ in
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)

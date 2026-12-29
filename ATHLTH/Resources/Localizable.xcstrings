@@ -37816,6 +37816,46 @@
           }
         }
       }
+    },
+    "Ask your coach": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spør coachen"
+          }
+        }
+      }
+    },
+    "Ask about training, technique or recovery and hear the answer.": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spør om trening, teknikk eller restitusjon, og hør svaret."
+          }
+        }
+      }
+    },
+    "Question": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spørsmål"
+          }
+        }
+      }
+    },
+    "What are you wondering?": {
+      "localizations": {
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hva lurer du på?"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

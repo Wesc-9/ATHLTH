@@ -159,9 +159,13 @@ struct ATHLTHAirPodsSettingsView: View {
     }
 
     private var askRow: some View {
-        PremiumSettingsRow(icon: "mic", iconTint: ATHLTHTheme.accentDeep, title: tr("Ask your coach", "Spør coachen"),
-            subtitle: tr("Tap the button in your workout and speak. The microphone is off otherwise.",
-                         "Trykk på knappen i økten og snakk. Mikrofonen er ellers av.")) { EmptyView() }
+        NavigationLink { ATHLTHAskCoachSetupView() } label: {
+            PremiumSettingsRow(icon: "mic", iconTint: ATHLTHTheme.accentDeep, title: tr("Ask your coach", "Spør coachen"),
+                subtitle: tr("Hold an AirPod, or tap the button in your workout",
+                             "Hold inne på AirPod-en, eller trykk på knappen i økten")) { chevron }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-airpods-ask-coach")
     }
 
     @ViewBuilder
