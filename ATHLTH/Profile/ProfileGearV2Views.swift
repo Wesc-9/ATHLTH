@@ -377,6 +377,8 @@ struct ProfileGearShoeArtwork: View {
             }
             layer(Self.layerNames[1])
         }
+        // Up to four coloured layers become one picture while scrolling.
+        .drawingGroup()
     }
 
     private func layer(_ name: String) -> some View {
@@ -713,7 +715,12 @@ struct ProfileGearTile: View {
         .padding(6)
         .padding(.bottom, 2)
         .frame(maxWidth: .infinity)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background {
+            // Shadow the plain shape, not the pictures and names on it.
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: ATHLTHGearStage.midnight.opacity(0.07), radius: 8, y: 4)
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(
@@ -722,7 +729,6 @@ struct ProfileGearTile: View {
                         startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 0.8)
         }
-        .shadow(color: ATHLTHGearStage.midnight.opacity(0.07), radius: 8, y: 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.name), \(item.category.shortTitle)")
     }

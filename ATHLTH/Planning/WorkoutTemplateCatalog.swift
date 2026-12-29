@@ -5038,7 +5038,6 @@ struct WorkoutTemplateBuilderView: View {
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @EnvironmentObject private var settings: AppSettingsStore
-    @EnvironmentObject private var strengthHistoryStore: StrengthWorkoutStore
 
     @State private var title = ""
     @State private var blocks: [WorkoutTemplateBlock] = []
@@ -7258,7 +7257,7 @@ struct WorkoutTemplateBuilderView: View {
                 ATHLTHExerciseReferenceResolver.key(block.title) == ATHLTHExerciseReferenceResolver.key(entry.exercise.name)
             }
         }.map(\.id)) : []
-        let history = historyAllowed ? strengthHistoryStore.workoutHistory : []
+        let history = historyAllowed ? (ATHLTHWorkoutRecordingArbiter.strength?.workoutHistory ?? []) : []
         let token = UUID()
         workbenchCoachRecoveryRequest = token
         Task { @MainActor in
@@ -9321,7 +9320,7 @@ struct WorkoutTemplateBuilderView: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityAddTraits(.isHeader)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: studioDynamicType.isAccessibilitySize ? 280 : 145), spacing: 9)], spacing: 9) {
+            ATHLTHEvenGrid(minimumWidth: studioDynamicType.isAccessibilitySize ? 280 : 145) {
                 if initialActivity == nil {
                     basicAddAction(title: tr("Running and walking", "Løping og gå"),
                         detail: tr("Normal, treadmill and incline", "Normal, tredemølle og stigning"),
@@ -9633,10 +9632,12 @@ struct WorkoutTemplateBuilderView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 106, alignment: .topLeading)
-            .background(
-                ATHLTHPlanDesign.surface,
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-            )
+            .background {
+                // Shadow the plain shape, not every label and symbol on it.
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(ATHLTHPlanDesign.surface)
+                    .shadow(color: ATHLTHTheme.accentDeep.opacity(0.035), radius: 3, x: 0, y: 2)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(
@@ -9645,7 +9646,6 @@ struct WorkoutTemplateBuilderView: View {
                     )
                     .allowsHitTesting(false)
             }
-            .shadow(color: ATHLTHTheme.accentDeep.opacity(0.035), radius: 3, x: 0, y: 2)
             .contentShape(RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(ATHLTHOverviewActionPressStyle())
@@ -13287,7 +13287,8 @@ struct WorkoutTemplateBuilderView: View {
         .background {
             // Cover the home-indicator area too, so cards never show below the bar.
             Group {
-                if usesAdvancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { Rectangle().fill(.regularMaterial) }
+                // Solid: blurring the cards behind it cost time in every frame.
+                if usesAdvancedColors { ATHLTHAdvancedWorkoutPalette.canvas } else { studioBackground }
             }
             .ignoresSafeArea(edges: .bottom)
         }
