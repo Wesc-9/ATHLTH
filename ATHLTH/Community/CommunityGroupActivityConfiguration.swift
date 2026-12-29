@@ -120,8 +120,8 @@ struct CommunityGroupActivityConfiguration:
             switch mode {
             case .free:
                 return distanceKilometers.map {
-                    String(format: "Free ride · %.1f km", $0)
-                } ?? "Free ride"
+                    String(format: ATHLTHLocalization.choose(english: "Free ride · %.1f km", norwegian: "Fri sykkeltur · %.1f km"), $0)
+                } ?? ATHLTHLocalization.choose(english: "Free ride", norwegian: "Fri sykkeltur")
             case .route:
                 return route.map {
                     String(
@@ -136,7 +136,7 @@ struct CommunityGroupActivityConfiguration:
             }
 
         case "strength":
-            var parts: [String] = ["Strength"]
+            var parts: [String] = [ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")]
 
             if let strengthDurationMinutes {
                 parts.append("\(strengthDurationMinutes) min")
@@ -145,7 +145,9 @@ struct CommunityGroupActivityConfiguration:
             if let count = strengthExercises?.count,
                count > 0 {
                 parts.append(
-                    "\(count) exercise\(count == 1 ? "" : "s")"
+                    ATHLTHLocalization.choose(
+                        english: "\(count) exercise\(count == 1 ? "" : "s")",
+                        norwegian: "\(count) øvelse\(count == 1 ? "" : "r")")
                 )
             }
 

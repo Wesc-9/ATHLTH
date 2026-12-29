@@ -1355,7 +1355,7 @@ enum CommunityGroupChallengeMetric: String, Codable, CaseIterable, Identifiable 
         switch self {
         case .distanceKM: return ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse")
         case .workouts: return ATHLTHLocalization.choose(english: "Workouts", norwegian: "Økter")
-        case .activeMinutes: return "Active Minutes"
+        case .activeMinutes: return ATHLTHLocalization.choose(english: "Active Minutes", norwegian: "Aktive minutter")
         case .fastestTime: return ATHLTHLocalization.choose(english: "Fastest Time", norwegian: "Raskeste tid")
         case .strengthVolume: return ATHLTHLocalization.choose(english: "Total Volume", norwegian: "Totalt volum")
         case .heaviestWeight: return ATHLTHLocalization.choose(english: "Heaviest Weight", norwegian: "Tyngste vekt")
@@ -1366,9 +1366,9 @@ enum CommunityGroupChallengeMetric: String, Codable, CaseIterable, Identifiable 
     var unit: String {
         switch self {
         case .distanceKM: return "km"
-        case .workouts: return "workouts"
+        case .workouts: return ATHLTHLocalization.choose(english: "workouts", norwegian: "økter")
         case .activeMinutes: return "min"
-        case .fastestTime: return "time"
+        case .fastestTime: return ATHLTHLocalization.choose(english: "time", norwegian: "tid")
         case .strengthVolume: return "kg"
         case .heaviestWeight: return "kg"
         case .strengthReps: return "reps"
@@ -1500,20 +1500,6 @@ struct CommunityGroupInviteRecord: Codable, Hashable {
         case status
         case createdAt = "created_at"
         case respondedAt = "responded_at"
-    }
-}
-
-struct CommunityGroupNotificationPreferenceRecord: Codable, Hashable {
-    let groupID: UUID
-    let userID: UUID
-    let mode: String
-    let updatedAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case groupID = "group_id"
-        case userID = "user_id"
-        case mode
-        case updatedAt = "updated_at"
     }
 }
 
@@ -2452,11 +2438,6 @@ final class CommunityGroupStore: ObservableObject {
             $0.groupID == groupID &&
             $0.status == "pending"
         }
-    }
-
-    func notificationMode(in groupID: UUID) -> String {
-        notificationPreferencesByGroup[groupID]?.mode
-            ?? "all"
     }
 
     func pinnedAnnouncement(
@@ -4429,24 +4410,37 @@ final class CommunityGroupStore: ObservableObject {
         }
     }
 
+    func notificationChoices(in groupID: UUID) -> ATHLTHClubNotificationChoices {
+        notificationPreferencesByGroup[groupID]?.choices ?? ATHLTHClubNotificationChoices()
+    }
+
     func setGroupNotificationMode(
         groupID: UUID,
         mode: String
     ) async -> Bool {
+        guard ["all", "muted"].contains(mode) else { return false }
+        var choices = notificationChoices(in: groupID)
+        choices.muted = mode == "muted"
+        return await saveNotificationChoices(choices, groupID: groupID)
+    }
+
+    /// Stored on the account, so the choices are the same on every device.
+    func saveNotificationChoices(
+        _ choices: ATHLTHClubNotificationChoices,
+        groupID: UUID
+    ) async -> Bool {
         guard let userID = currentUserID,
-              joinedGroupIDs.contains(groupID),
-              ["all", "muted"].contains(mode)
+              joinedGroupIDs.contains(groupID)
         else {
             return false
         }
 
-        let record =
-            CommunityGroupNotificationPreferenceRecord(
-                groupID: groupID,
-                userID: userID,
-                mode: mode,
-                updatedAt: Date()
-            )
+        let record = CommunityGroupNotificationPreferenceRecord(
+            groupID: groupID,
+            userID: userID,
+            choices: choices,
+            updatedAt: Date()
+        )
 
         do {
             try await client
@@ -4457,8 +4451,8 @@ final class CommunityGroupStore: ObservableObject {
                 )
                 .execute()
 
-            notificationPreferencesByGroup[groupID] =
-                record
+            guard currentUserID == userID else { return false }
+            notificationPreferencesByGroup[groupID] = record
             return true
         } catch {
             reportError(error)
@@ -5010,7 +5004,7 @@ final class CommunityGroupStore: ObservableObject {
             try await client
                 .rpc(
                     featureAsWeekly
-                        ? "create_community_group_weekly_challenge_v1"
+                        ? "create_community_group_weekly_challenge_v2"
                         : "create_community_group_challenge_v2",
                     params:
                         CommunityGroupChallengeCreateV2Params(
@@ -5387,7 +5381,7 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
     case members = "Members"
 
     static let visibleTabs: [CommunityGroupsTab] = [
-        .overview, .chat, .events, .members
+        .overview, .chat, .events
     ]
 
     /// Legacy event, challenge and activity deep links still resolve to their
@@ -5395,6 +5389,8 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
     var primaryTab: Self {
         switch self {
         case .activities, .challenges: return .events
+        // About the club is a page of its own, opened from the menu.
+        case .members: return .overview
         default: return self
         }
     }
@@ -5453,6 +5449,13 @@ struct CommunityGroupDetailView: View {
     @State private var activitySection: CommunityClubActivitySection
     @State private var clubCalendarDay = Date()
     @State private var calendarEventStart: Date?
+    @State private var showingAbout: Bool
+    @State private var aboutSheet: ClubAboutSheet?
+
+    private enum ClubAboutSheet: String, Identifiable {
+        case notifications, settings
+        var id: String { rawValue }
+    }
 
     init(
         group: CommunityGroupRecord,
@@ -5462,6 +5465,7 @@ struct CommunityGroupDetailView: View {
         _selectedTab = State(initialValue: initialTab.primaryTab)
         _tabIndicator = State(initialValue: initialTab.primaryTab)
         _activitySection = State(initialValue: initialTab.activitySection)
+        _showingAbout = State(initialValue: initialTab == .members)
     }
     @Environment(\.scenePhase) private var receiptScenePhase
     @State private var groupReadReceipts: [UUID: [String]] = [:]
@@ -5495,6 +5499,7 @@ struct CommunityGroupDetailView: View {
     @State private var postingAnnouncementCommentID: UUID?
     @FocusState private var updateComposerFocused: Bool
     @StateObject private var hub = ATHLTHClubHubModel()
+    @StateObject private var weekly = ATHLTHClubWeeklyPlanModel()
     @State private var contentLoaded = false
     @State private var attendanceSaving = false
     @State private var showingClubChallenge = false
@@ -5560,10 +5565,8 @@ struct CommunityGroupDetailView: View {
                                         overview
                                     case .activities, .events, .challenges:
                                         clubActivity
-                                    case .chat:
+                                    case .chat, .members:
                                         EmptyView()
-                                    case .members:
-                                        clubInformation
                                     }
                                 } else {
                                     if !currentGroup.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -5589,6 +5592,7 @@ struct CommunityGroupDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .tint(clubForest)
+        .navigationDestination(isPresented: $showingAbout) { clubAboutPage }
         .athlthContentReporting($reportTarget)
         .sheet(isPresented: $showingShareClub) { ATHLTHClubShareSheet(club: currentGroup) }
         .confirmationDialog(
@@ -5614,10 +5618,7 @@ struct CommunityGroupDetailView: View {
             )
         }
         .sheet(isPresented: $showingCreateWeeklyChallenge) {
-            CommunityGroupChallengeCreateView(
-                group: currentGroup,
-                isWeeklyChallenge: true
-            )
+            ATHLTHClubWeeklyChallengeView(group: currentGroup, weekly: weekly)
         }
         .modifier(ATHLTHClubChallengeFlow(clubID: group.id, isPresented: $showingClubChallenge))
         .fullScreenCover(isPresented: $showingCreateCompetition) {
@@ -5718,6 +5719,7 @@ struct CommunityGroupDetailView: View {
                     group.id
                 )
                 contentLoaded = true
+                await weekly.load(groupID: group.id)
                 await hub.load(groupID: group.id, userID: session.profile.userID)
             }
         }
@@ -5871,23 +5873,36 @@ struct CommunityGroupDetailView: View {
                     if open { openFeedPosts.remove(post.id) } else { openFeedPosts.insert(post.id) }
                 }
             } label: {
-                HStack(spacing: 12) {
-                    Label("\(likes)", systemImage: "heart")
-                    Label("\(comments)", systemImage: "bubble.left")
+                HStack(spacing: 16) {
+                    postCount(likes, symbol: "heart")
+                    postCount(comments, symbol: "bubble.left")
                     Text(open
                          ? ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")
                          : ATHLTHLocalization.choose(english: "Reply", norwegian: "Svar"))
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .frame(minHeight: 36)
+                .frame(minHeight: 44)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(ATHLTHLocalization.choose(
+                english: "\(likes) likes, \(comments) replies. \(open ? "Close" : "Reply")",
+                norwegian: "\(likes) liker, \(comments) svar. \(open ? "Lukk" : "Svar")"))
             if open {
                 referenceGroupPostCard(post, isPinned: post.pinnedAt != nil)
             }
         }
+    }
+
+    /// The number is never squeezed away by its icon or by the text beside it.
+    private func postCount(_ value: Int, symbol: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+            Text(value.formatted()).monospacedDigit()
+        }
+        .lineLimit(1)
+        .fixedSize()
     }
 
     private var clubFeedCard: some View {
@@ -5994,15 +6009,12 @@ struct CommunityGroupDetailView: View {
                         icon: "trophy.fill", challenges: weekly, planned: false
                     )
                 }
-                if groups.canPublishUpdates(currentGroup) {
-                    Button { showingCreateWeeklyChallenge = true } label: {
-                        Label(ATHLTHLocalization.choose(english: "Create weekly challenge", norwegian: "Opprett ukesutfordring"), systemImage: "plus.circle")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }.buttonStyle(.plain)
-                        .foregroundStyle(clubForest)
-                        .padding(8).athlthPlanCard()
-                }
+                ATHLTHClubWeeklyPlanCard(
+                    plan: weekly.plan,
+                    taken: ATHLTHClubWeeklyCalendar.taken(by: groups.challenges(in: group.id)),
+                    theme: currentGroup.clubTheme,
+                    onOpen: groups.canPublishUpdates(currentGroup) ? { showingCreateWeeklyChallenge = true } : nil
+                )
                 challenges
             case .log:
                 clubActivityFeed
@@ -6035,11 +6047,30 @@ struct CommunityGroupDetailView: View {
         }
     }
 
+    private var clubAboutPage: some View {
+        ScrollView {
+            clubInformation
+                .padding(14)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHPremiumCanvas())
+        .navigationTitle(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(item: $aboutSheet) { sheet in
+            switch sheet {
+            case .notifications: CommunityGroupNotificationSettingsView(group: currentGroup)
+            case .settings: CommunityGroupManagementView(group: currentGroup)
+            }
+        }
+    }
+
     private var clubInformation: some View {
         let members = groups.members(in: group.id)
         return VStack(alignment: .leading, spacing: 15) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"))
+                Text(currentGroup.name)
                     .font(.system(.title2, design: .serif).weight(.semibold))
                 if !currentGroup.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(currentGroup.summary)
@@ -6106,12 +6137,12 @@ struct CommunityGroupDetailView: View {
                         subtitle: ATHLTHLocalization.choose(english: "Roles and assignments", norwegian: "Roller og ansvarsområder"))
                 }.buttonStyle(.plain)
                 Divider()
-                Button { showingNotificationSettings = true } label: {
+                Button { aboutSheet = .notifications } label: {
                     clubResourceRow("bell", title: ATHLTHLocalization.choose(english: "Notifications", norwegian: "Varslinger"), subtitle: nil)
                 }.buttonStyle(.plain)
                 if groups.canManage(currentGroup) {
                     Divider()
-                    Button { showingGroupSettings = true } label: {
+                    Button { aboutSheet = .settings } label: {
                         clubResourceRow("gearshape", title: ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"), subtitle: nil)
                     }.buttonStyle(.plain)
                 }
@@ -6284,6 +6315,8 @@ struct CommunityGroupDetailView: View {
                     }
                 }
                 Divider()
+                Button(ATHLTHLocalization.choose(english: "About the club", norwegian: "Om klubben"),
+                       systemImage: "info.circle") { showingAbout = true }
                 Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
                        systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     clubExit = .init(club: currentGroup, mode: .leave)
@@ -6366,11 +6399,6 @@ struct CommunityGroupDetailView: View {
             // Wait for the first load so cards don't pop in one by one.
             if contentLoaded || groups.membersByGroup[group.id] != nil {
                 nextSessionCard
-                ATHLTHClubRankingCard(
-                    theme: currentGroup.clubTheme,
-                    rows: rankingRows,
-                    isViewer: { $0 == session.profile.userID }
-                )
                 if let challenge = featuredClubChallenge ?? nextGroupChallenge {
                     ATHLTHClubChallengeProgressCard(
                         group: currentGroup,
@@ -6384,6 +6412,11 @@ struct CommunityGroupDetailView: View {
                 if groups.canPublishUpdates(currentGroup) {
                     referenceClubComposer
                 }
+                ATHLTHClubRankingCard(
+                    theme: currentGroup.clubTheme,
+                    rows: rankingRows,
+                    isViewer: { $0 == session.profile.userID }
+                )
                 ATHLTHClubRecordsCard(
                     hub: hub,
                     theme: currentGroup.clubTheme,
@@ -7364,27 +7397,10 @@ struct CommunityGroupDetailView: View {
         }
     }
 
-    private var featuredClubChallenge:
-        CommunityGroupChallengeRecord? {
-        guard
-            let featuredID =
-                currentGroup.featuredChallengeID,
-            let challenge =
-                groups.challenges(in: group.id)
-                    .first(
-                        where: {
-                            $0.id == featuredID
-                        }
-                    ),
-            challenge.challengeKind == "weekly",
-            challenge.status != "draft",
-            challenge.status != "cancelled",
-            challenge.endsAt >= Date()
-        else {
-            return nil
-        }
-
-        return challenge
+    /// The weekly challenge that runs now, otherwise the one that comes next.
+    private var featuredClubChallenge: CommunityGroupChallengeRecord? {
+        ATHLTHClubWeeklyCalendar.featured(
+            groups.challenges(in: group.id), chosen: currentGroup.featuredChallengeID, now: Date())
     }
 
 
@@ -9086,89 +9102,6 @@ struct CommunityGroupProfileAvatar: View {
     }
 }
 
-struct CommunityGroupNotificationSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var groups: CommunityGroupStore
-
-    let group: CommunityGroupRecord
-
-    @State private var enabled = true
-    @State private var saving = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Group notifications") {
-                    Toggle(
-                        "Notifications",
-                        isOn: $enabled
-                    )
-
-                    Text(
-                        enabled
-                            ? ATHLTHLocalization.choose(english: "Receive Club post, chat, event and challenge notifications.", norwegian: "Få varsler om innlegg, chat, arrangementer og utfordringer i klubben.")
-                            : ATHLTHLocalization.choose(english: "Group activity notifications are off.", norwegian: "Varsler om aktivitet i gruppen er av.")
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Section {
-                    Label(
-                        "Direct @mentions use your global Mentions setting in Settings → Notifications. Turning this group off does not disable a direct mention.",
-                        systemImage: "at"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("Notifications")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(
-                    placement: .confirmationAction
-                ) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                }
-            }
-            .onAppear {
-                enabled =
-                    groups.notificationMode(
-                        in: group.id
-                    ) != "muted"
-            }
-            .onChange(of: enabled) {
-                oldValue,
-                newValue in
-
-                guard oldValue != newValue else {
-                    return
-                }
-
-                Task {
-                    saving = true
-                    let saved =
-                        await groups.setGroupNotificationMode(
-                            groupID: group.id,
-                            mode:
-                                newValue
-                                    ? "all"
-                                    : "muted"
-                        )
-                    saving = false
-
-                    if !saved {
-                        enabled = oldValue
-                    }
-                }
-            }
-            .disabled(saving)
-        }
-    }
-}
-
 struct CommunityGroupInviteMemberView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var groups: CommunityGroupStore
@@ -9830,7 +9763,7 @@ struct CommunityGroupMembersView: View {
     }
 }
 
-private struct CommunityContentCoverPicker: View {
+struct CommunityContentCoverPicker: View {
     @Binding var selectedPhoto: PhotosPickerItem?
     @Binding var imageData: Data?
     @Binding var selectedArtwork:
@@ -9846,8 +9779,8 @@ private struct CommunityContentCoverPicker: View {
     var body: some View {
         let photoButtonTitle =
             imageData == nil
-                ? "Upload Photo"
-                : "Change Photo"
+                ? ATHLTHLocalization.choose(english: "Upload photo", norwegian: "Last opp bilde")
+                : ATHLTHLocalization.choose(english: "Change photo", norwegian: "Bytt bilde")
 
         return VStack(
             alignment: .leading,
@@ -9920,7 +9853,7 @@ private struct CommunityContentCoverPicker: View {
     
             }
 
-            Text("ATHLTH images")
+            Text(ATHLTHLocalization.choose(english: "ATHLTH images", norwegian: "Bilder fra ATHLTH"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(
                     ATHLTHTheme.mutedText
@@ -12480,23 +12413,6 @@ struct CommunityGroupChallengeCreateView: View {
         CommunityGroupStore
 
     let group: CommunityGroupRecord
-    let isWeeklyChallenge: Bool
-
-    init(group: CommunityGroupRecord, isWeeklyChallenge: Bool = false) {
-        self.group = group
-        self.isWeeklyChallenge = isWeeklyChallenge
-        if isWeeklyChallenge {
-            _goalPreset = State(initialValue: .mostCompletions)
-            _metric = State(initialValue: .workouts)
-            _target = State(initialValue: "5")
-            _title = State(
-                initialValue: ATHLTHLocalization.choose(
-                    english: "Weekly workout goal",
-                    norwegian: "Ukens treningsmål"
-                )
-            )
-        }
-    }
 
     @State private var title = ""
     @State private var summary = ""
@@ -12546,7 +12462,7 @@ struct CommunityGroupChallengeCreateView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if groups.canManage(group) && !isWeeklyChallenge {
+                if groups.canManage(group) {
                     Section {
                         Button {
                             showingTemplatePicker = true
@@ -12689,40 +12605,26 @@ struct CommunityGroupChallengeCreateView: View {
                     .lineLimit(2...5)
                 }
 
-                if !isWeeklyChallenge {
-                    CommunityGroupActivityEditor(
-                        draft: $activityDraft
-                    )
-                    .onChange(
-                        of: activityDraft.activityType
-                    ) { _, type in
-                        if type == "strength" {
-                            goalPreset = .strengthVolume
-                            target = "5000"
-                        } else if [
-                            CommunityGroupChallengeGoalPreset
-                                .strengthVolume,
-                            .heaviestWeight,
-                            .strengthReps
-                        ].contains(goalPreset) {
-                            goalPreset = .mostDistance
-                            target = "100"
-                        }
-    
-                        applyGoalPreset(goalPreset)
+                CommunityGroupActivityEditor(
+                    draft: $activityDraft
+                )
+                .onChange(
+                    of: activityDraft.activityType
+                ) { _, type in
+                    if type == "strength" {
+                        goalPreset = .strengthVolume
+                        target = "5000"
+                    } else if [
+                        CommunityGroupChallengeGoalPreset
+                            .strengthVolume,
+                        .heaviestWeight,
+                        .strengthReps
+                    ].contains(goalPreset) {
+                        goalPreset = .mostDistance
+                        target = "100"
                     }
-                } else {
-                    Section {
-                        Label(
-                            ATHLTHLocalization.choose(
-                                english: "Simple Club-wide goals: total workouts, distance or training minutes. Route challenges are created with New challenge.",
-                                norwegian: "Enkle mål for hele klubben: antall økter, distanse eller treningsminutter. Ruteutfordringer opprettes via Ny utfordring."
-                            ),
-                            systemImage: "trophy.fill"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
+
+                    applyGoalPreset(goalPreset)
                 }
 
                 Section("Goal") {
@@ -12995,23 +12897,21 @@ struct CommunityGroupChallengeCreateView: View {
                     )
                 }
 
-                if !isWeeklyChallenge {
-                    CommunityGroupChallengeAdvancedEditor(
-                        group: group,
-                        options: $challengeOptions,
-                        cohostIDs:
-                            $challengeCohostIDs,
-                        routeSelected:
-                            activityDraft.mode ==
-                                .route &&
-                            (
-                                activityDraft
-                                    .selectedRoute != nil ||
-                                activityDraft
-                                    .selectedRouteSnapshot != nil
-                            )
-                    )
-                }
+                CommunityGroupChallengeAdvancedEditor(
+                    group: group,
+                    options: $challengeOptions,
+                    cohostIDs:
+                        $challengeCohostIDs,
+                    routeSelected:
+                        activityDraft.mode ==
+                            .route &&
+                        (
+                            activityDraft
+                                .selectedRoute != nil ||
+                            activityDraft
+                                .selectedRouteSnapshot != nil
+                        )
+                )
 
                 Section {
                     Label(
@@ -13023,15 +12923,10 @@ struct CommunityGroupChallengeCreateView: View {
                 }
             }
             .navigationTitle(
-                isWeeklyChallenge
-                    ? ATHLTHLocalization.choose(
-                        english: "Weekly Club challenge",
-                        norwegian: "Ukens utfordring"
-                    )
-                    : ATHLTHLocalization.choose(
-                        english: "New Club challenge",
-                        norwegian: "Ny utfordring"
-                    )
+                ATHLTHLocalization.choose(
+                    english: "New Club challenge",
+                    norwegian: "Ny utfordring"
+                )
             )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -13268,8 +13163,7 @@ struct CommunityGroupChallengeCreateView: View {
             return
         }
 
-        let configuration: CommunityGroupActivityConfiguration? =
-            isWeeklyChallenge ? nil : activityDraft.configuration
+        let configuration = activityDraft.configuration
 
         Task {
             saving = true
@@ -13292,8 +13186,7 @@ struct CommunityGroupChallengeCreateView: View {
                 advancedOptions:
                     challengeOptions,
                 cohostIDs:
-                    Array(challengeCohostIDs),
-                featureAsWeekly: isWeeklyChallenge
+                    Array(challengeCohostIDs)
             )
 
             saving = false
@@ -13310,14 +13203,6 @@ struct CommunityGroupChallengeCreateView: View {
 
     private var suggestedGoalPresets:
         [CommunityGroupChallengeGoalPreset] {
-        if isWeeklyChallenge {
-            return [
-                .mostCompletions,
-                .mostDistance,
-                .mostActiveMinutes
-            ]
-        }
-
         switch activityDraft.activityType {
         case "strength":
             return [
@@ -13340,10 +13225,6 @@ struct CommunityGroupChallengeCreateView: View {
     }
 
     private var goalNeedsTarget: Bool {
-        if isWeeklyChallenge && goalPreset == .mostCompletions {
-            return true
-        }
-
         switch goalPreset {
         case .mostDistance,
              .mostActiveMinutes,
@@ -13392,18 +13273,7 @@ struct CommunityGroupChallengeCreateView: View {
         metric = preset.metric
         challengeOptions.scoringMode = preset.scoringMode
 
-        if isWeeklyChallenge {
-            switch preset {
-            case .mostCompletions, .completeTarget:
-                target = "5"
-            case .mostDistance:
-                target = "25"
-            case .mostActiveMinutes:
-                target = "150"
-            default:
-                target = "5"
-            }
-        } else if !goalNeedsTarget {
+        if !goalNeedsTarget {
             target = "1"
         } else if targetValue == nil ||
                     (targetValue ?? 0) <= 0 {

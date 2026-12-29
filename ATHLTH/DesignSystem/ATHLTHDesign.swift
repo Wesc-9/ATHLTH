@@ -1133,16 +1133,16 @@ enum ATHLTHStandardArtwork: String, CaseIterable, Identifiable, Codable, Hashabl
         switch self {
         case .sprint: return "Sprint"
         case .walking: return ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing")
-        case .mountain: return "Mountain"
+        case .mountain: return ATHLTHLocalization.choose(english: "Mountain", norwegian: "Fjell")
         case .progress: return ATHLTHLocalization.choose(english: "Progress", norwegian: "Fremgang")
-        case .relax: return "Relax"
+        case .relax: return ATHLTHLocalization.choose(english: "Relax", norwegian: "Ro")
         case .running: return ATHLTHLocalization.choose(english: "Running", norwegian: "Løping")
         case .strength: return ATHLTHLocalization.choose(english: "Strength", norwegian: "Styrke")
         case .endurance: return ATHLTHLocalization.choose(english: "Endurance", norwegian: "Utholdenhet")
         case .recovery: return ATHLTHLocalization.choose(english: "Recovery", norwegian: "Restitusjon")
         case .consistency: return ATHLTHLocalization.choose(english: "Consistency", norwegian: "Kontinuitet")
         case .event: return ATHLTHLocalization.choose(english: "Event", norwegian: "Arrangement")
-        case .adventure: return "Adventure"
+        case .adventure: return ATHLTHLocalization.choose(english: "Adventure", norwegian: "Eventyr")
         }
     }
 

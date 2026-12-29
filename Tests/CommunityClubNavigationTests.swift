@@ -29,9 +29,12 @@ final class CommunityClubNavigationTests: XCTestCase {
     func testClubSectionsHaveDirectDestinations() {
         XCTAssertEqual(
             CommunityGroupsTab.visibleTabs,
-            [.overview, .chat, .events, .members]
+            [.overview, .chat, .events]
         )
-        XCTAssertEqual(Set(CommunityGroupsTab.visibleTabs).count, 4)
+        XCTAssertEqual(Set(CommunityGroupsTab.visibleTabs).count, 3)
+        // About the club opens from the menu, on top of the overview.
+        XCTAssertEqual(CommunityGroupsTab(rawValue: "Members"), .members)
+        XCTAssertEqual(CommunityGroupsTab.members.primaryTab, .overview)
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Events"), .events)
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Challenges"), .challenges)
     }
