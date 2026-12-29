@@ -7,6 +7,7 @@
 - 2026-12-29: The retry (run 52569075382) never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head 84882840082c9c952506b7424c3655600a184150, first attempt only, same protections.
 - 2026-12-29: Run 52572252779 never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head 79fa29b48df0257eff76cce7b8e3c6daacc1ce0e, same protections.
 - 2026-12-29: Run 52575867848 never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head d7055d19a69aa7e0ad0ea8e3dbd6cee164cf0b3d, same protections. GitHub cancels a job after 15 minutes without a free Mac; testflight-mac-queue.yml queues the same run once more (30 minutes in all) only when no step ran.
+- 2026-12-29: 3.4.4 build 181 was uploaded to Apple (internal-only, TestFlight run 52579025711, commit a2cfbed). The one-time request is used up. The app tests had not run on this code; run them now. Any later upload needs a new build number (182 or later), new owner authorization and the ordinary gates.
 
 ---
 
