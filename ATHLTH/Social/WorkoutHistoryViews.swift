@@ -471,7 +471,7 @@ struct WorkoutHistoryDetailView: View {
                 ATHLTHWorkoutShareButton(payload: .init(workout: workout,
                     averageHeartRate: healthDetail.averageHeartRate, completedSets: expandedStrengthLog?.totalCompletedSets,
                     route: summaryRoute, shareRoute: shareRoute, bestKilometer: kilometerSplits.map(\.durationSeconds).min(),
-                    partners: social.acceptedTrainingPartnerNames(for: workout.id), maximumHeartRate: healthDetail.maxHeartRate))
+                    partners: social.acceptedTrainingPartnerNames(for: workout.id, startedAt: workout.startDate), maximumHeartRate: healthDetail.maxHeartRate))
             }
         }
         .task(id: workout.id) {
@@ -1366,8 +1366,9 @@ struct PostWorkoutReviewView: View {
                         completedSets: completedStrengthLog?.totalCompletedSets,
                         shareRoute: completionShareRoute, elevationGain: replayContext?.elevationGainMeters,
                         bestKilometer: completionHealthDistanceSplits.map(\.durationSeconds).min(),
-                        partners: social.acceptedTrainingPartnerNames(for: workout.id)),
+                        partners: social.acceptedTrainingPartnerNames(for: workout.id, startedAt: workout.startDate)),
                         prominent: true)
+                    ATHLTHSharedWorkoutComparisonCard(workoutID: workout.id, startedAt: workout.startDate)
                     if let trainedRoute {
                         ATHLTHKeepTrainedRouteCard(route: trainedRoute, owner: session.profile.userID) {
                             self.trainedRoute = nil

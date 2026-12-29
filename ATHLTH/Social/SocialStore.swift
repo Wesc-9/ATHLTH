@@ -356,11 +356,27 @@ final class SocialStore: ObservableObject {
         preparedQuickTrainFriendIDs = nil
     }
 
-    func acceptedTrainingPartnerNames(for workoutID: UUID) -> [String] {
-        guard let session = workoutSessions.first(where: {
-            $0.creatorID == currentUserID &&
-            $0.sourceWorkoutID == workoutID
-        }) else {
+    /// The shared workout a recording belongs to, for either athlete. The
+    /// organizer's room stores the recorded workout; the other athlete is
+    /// matched on the start of their own recording.
+    func sharedWorkoutSession(forRecorded workoutID: UUID, startedAt: Date? = nil) -> SocialWorkoutSessionRecord? {
+        guard let currentUserID else { return nil }
+        if let own = workoutSessions.first(where: {
+            $0.creatorID == currentUserID && $0.sourceWorkoutID == workoutID
+        }) {
+            return own
+        }
+        guard let startedAt else { return nil }
+        let mine = Set(workoutParticipants.filter { participant in
+            participant.userID == currentUserID &&
+            (participant.state == .accepted || participant.state == .creator) &&
+            participant.workoutStartedAt.map { abs($0.timeIntervalSince(startedAt)) <= 180 } == true
+        }.map(\.sessionID))
+        return workoutSessions.first { mine.contains($0.id) }
+    }
+
+    func acceptedTrainingPartnerNames(for workoutID: UUID, startedAt: Date? = nil) -> [String] {
+        guard let session = sharedWorkoutSession(forRecorded: workoutID, startedAt: startedAt) else {
             return []
         }
 
@@ -368,7 +384,7 @@ final class SocialStore: ObservableObject {
             .filter {
                 $0.sessionID == session.id &&
                 $0.userID != currentUserID &&
-                $0.state == .accepted
+                ($0.state == .accepted || $0.state == .creator)
             }
             .map(\.displayNameSnapshot)
     }
@@ -3050,12 +3066,15 @@ final class SocialStore: ObservableObject {
                 $0.sourceWorkoutID == workout.id
             } ?? linkedSession
 
+            // The invited athlete names the organizer too.
+            let namedSession = resolvedSession
+                ?? sharedWorkoutSession(forRecorded: workout.id, startedAt: workout.startDate)
             let acceptedPartners: [SocialWorkoutParticipantRecord]
-            if let resolvedSession {
+            if let namedSession {
                 acceptedPartners = workoutParticipants.filter {
-                    $0.sessionID == resolvedSession.id &&
+                    $0.sessionID == namedSession.id &&
                     $0.userID != currentUserID &&
-                    $0.state == .accepted
+                    ($0.state == .accepted || $0.state == .creator)
                 }
             } else {
                 acceptedPartners = []

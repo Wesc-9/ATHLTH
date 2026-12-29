@@ -505,7 +505,7 @@ struct HomeActivityRunDetailView: View {
                 .init(icon: "heart", label: tr("Average HR", "Snittpuls"), value: averageHeartRateText),
                 .init(icon: isTreadmillWorkout ? "heart.fill" : "mountain.2", label: isTreadmillWorkout ? tr("Max HR", "Makspuls") : tr("Elevation gain", "Høydemeter"), value: isTreadmillWorkout ? maxHeartRateText : (ascentText ?? "—"))
             ])
-            let partners = social.acceptedTrainingPartnerNames(for: workout.id)
+            let partners = social.acceptedTrainingPartnerNames(for: workout.id, startedAt: workout.startDate)
             if !partners.isEmpty {
                 Label(tr("Trained with ", "Trent sammen med ") + partners.joined(separator: ", "), systemImage: "person.2.fill")
                     .font(.subheadline.weight(.semibold))

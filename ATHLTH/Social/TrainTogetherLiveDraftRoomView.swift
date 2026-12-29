@@ -626,6 +626,7 @@ struct TrainTogetherLiveDraftRoomView: View {
     var initiallyShowsWorkout = false
     var initiallyShowsCollaboration = false
     var initiallyShowsParticipants = false
+    var initiallyShowsRecap = false
     var onOpenReady: (() -> Void)? = nil
     var onStartSolo: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var onResumeWorkout: (() -> Void)? = nil
@@ -1221,6 +1222,7 @@ struct TrainTogetherLiveDraftRoomView: View {
             else if initiallyShowsWorkout { selectedTab = .overview }
             else if initiallyShowsCollaboration { selectedTab = .collaboration }
             else if initiallyShowsParticipants { selectedTab = .participants }
+            else if initiallyShowsRecap { selectedTab = .recap }
             await live.watch(sourceWorkoutID)
         }
         .task(id: scenePhase == .active ? sourceWorkoutID : nil) {
@@ -3140,6 +3142,71 @@ private struct TrainTogetherRoomMessage: Identifiable, Codable, Equatable {
 }
 
 /// Unread texts from the partner in the workout chat, for the chat rows.
+/// After a shared workout: the way from the finish screen to the comparison.
+struct ATHLTHSharedWorkoutComparisonCard: View {
+    @EnvironmentObject private var social: SocialStore
+    let workoutID: UUID
+    let startedAt: Date
+    @State private var sourceID: UUID?
+    @State private var showing = false
+
+    private var room: SocialWorkoutSessionRecord? {
+        social.sharedWorkoutSession(forRecorded: workoutID, startedAt: startedAt)
+    }
+
+    private var partnerName: String? {
+        guard let room else { return nil }
+        return social.workoutParticipants.first {
+            $0.sessionID == room.id && $0.userID != social.currentUserID &&
+            $0.state != .declined
+        }?.displayNameSnapshot
+    }
+
+    var body: some View {
+        Group {
+            if let sourceID, let partnerName {
+                Button { showing = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "chart.bar.fill").font(.title3)
+                            .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ATHLTHLocalization.choose(english: "Compare with \(partnerName)",
+                                                           norwegian: "Sammenlign med \(partnerName)"))
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHTrainTogetherDesign.ink)
+                            Text(ATHLTHLocalization.choose(english: "Both results side by side.",
+                                                           norwegian: "Begge resultatene side om side."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                    .background(ATHLTHTrainTogetherDesign.accentSoft, in: RoundedRectangle(cornerRadius: 16))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-review-compare-shared")
+                .sheet(isPresented: $showing) {
+                    NavigationStack {
+                        TrainTogetherLiveDraftRoomView(sourceWorkoutID: sourceID,
+                            initiallyShowsRecap: true, showsClose: true)
+                    }
+                }
+            }
+        }
+        .task(id: room?.id) {
+            sourceID = nil
+            // Only two-person shared rooms have a comparison to open.
+            guard let source = room?.invitePayload?.workout.id else { return }
+            let draft = TrainTogetherLiveDraftStore()
+            await draft.refresh(source)
+            guard !Task.isCancelled, draft.draft != nil, !draft.isWithdrawn(source) else { return }
+            sourceID = source
+        }
+    }
+}
+
 enum TrainTogetherRoomUnread {
     @MainActor static func load(sourceID: UUID, viewer: UUID) async -> (count: Int, latest: String?)? {
         let client = SupabaseEnvironment.client

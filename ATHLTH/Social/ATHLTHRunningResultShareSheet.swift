@@ -21,7 +21,7 @@ struct ATHLTHRunningResultShareSheet: View {
             elevationGain: elevationGainMeters,
             bestKilometer: ATHLTHRunningResultInsights.bestKilometer(highlights)?.durationSeconds,
             phase: intervalPerformance.map { $0.title + " · " + String($0.workSteps.count) + " " + ATHLTHLocalization.choose(english: "efforts", norwegian: "drag") },
-            partners: social.acceptedTrainingPartnerNames(for: workout.id)
+            partners: social.acceptedTrainingPartnerNames(for: workout.id, startedAt: workout.startDate)
         ))
     }
 }

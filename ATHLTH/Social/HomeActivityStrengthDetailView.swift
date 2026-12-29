@@ -160,7 +160,7 @@ struct HomeActivityStrengthDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ATHLTHWorkoutShareButton(payload: .init(workout: workout,
                     completedSets: resolvedStrengthWorkout?.totalCompletedSets, route: summaryRoute,
-                    partners: social.acceptedTrainingPartnerNames(for: workout.id)))
+                    partners: social.acceptedTrainingPartnerNames(for: workout.id, startedAt: workout.startDate)))
             }
         }
         .task(id: resolvedStrengthWorkout) { refreshSummary() }
