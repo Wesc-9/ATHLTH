@@ -13,20 +13,26 @@ final class ATHLTHAccountPlanDocumentsTests: XCTestCase {
             tags: [], createdAt: today, updatedAt: today, startDate: today)
     }
 
-    func testNewPlanSavesReusableCopyUnlessOptedOut() throws {
+    func testNewPlanSavesReusableCopyOnlyWhenAsked() throws {
         let suite = "AccountPlanDocuments.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let session = AppSessionStore(defaults: defaults)
         let source = plan(owner: session.profile.userID)
         XCTAssertTrue(session.addTrainingPlan(source))
+        XCTAssertTrue(session.planTemplates.isEmpty)
+        session.savePlanToLibrary(source)
         XCTAssertEqual(session.planTemplates.count, 1)
         session.savePlanToLibrary(source)
         XCTAssertEqual(session.planTemplates.count, 1)
         XCTAssertNil(session.planTemplates.first?.startDate)
         XCTAssertTrue(session.deactivateTrainingPlan(source.id))
-        XCTAssertTrue(session.addTrainingPlan(plan(owner: session.profile.userID), saveToLibrary: false))
+        let second = plan(owner: session.profile.userID)
+        XCTAssertTrue(session.addTrainingPlan(second))
         XCTAssertEqual(session.planTemplates.count, 1)
+        XCTAssertTrue(session.deactivateTrainingPlan(second.id))
+        XCTAssertTrue(session.addTrainingPlan(plan(owner: session.profile.userID), saveToLibrary: true))
+        XCTAssertEqual(session.planTemplates.count, 2)
     }
 
     func testLibraryDocumentImportsWithoutBecomingActiveOrDuplicating() throws {
@@ -139,7 +145,7 @@ final class ATHLTHAccountPlanDocumentsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let session = AppSessionStore(defaults: defaults)
         let source = plan(owner: session.profile.userID)
-        XCTAssertTrue(session.addTrainingPlan(source))
+        XCTAssertTrue(session.addTrainingPlan(source, saveToLibrary: true))
         let savedID = try XCTUnwrap(session.planTemplates.first?.id)
         XCTAssertTrue(session.updateTrainingPlan(
             planID: source.id, title: "Edited plan", summary: "Updated",

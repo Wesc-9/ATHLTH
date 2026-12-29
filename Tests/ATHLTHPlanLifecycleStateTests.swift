@@ -131,7 +131,7 @@ final class ATHLTHPlanLifecycleStateTests: XCTestCase {
             scheduledStart: nil, durationMinutes: 45, targetDistanceKilometers: 5,
             targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: "Keep")
         source.weeks[0].days[0].sessions = [workout]
-        XCTAssertTrue(store.addTrainingPlan(source))
+        XCTAssertTrue(store.addTrainingPlan(source, saveToLibrary: true))
         let original = try XCTUnwrap(store.trainingPlan(withID: source.id))
         let anchor = try XCTUnwrap(original.startDate)
         let weekday = (Calendar.current.component(.weekday, from: anchor) + 5) % 7 + 1

@@ -1950,10 +1950,12 @@ final class AppSessionStore: ObservableObject {
         )
     }
 
+    /// The plan goes in the calendar. A reusable copy is made only when the
+    /// athlete asks for one, never as a side effect.
     @discardableResult
     func addTrainingPlan(
         _ source: TrainingPlan,
-        saveToLibrary: Bool = true
+        saveToLibrary: Bool = false
     ) -> Bool {
         let isNew = trainingPlan(withID: source.id) == nil
         let plan = normalizedTrainingPlan(source)
@@ -2885,7 +2887,7 @@ final class AppSessionStore: ObservableObject {
         seedSuggestedWeek: Bool,
         structuredWorkoutsByDay: [Int: ATHLTHPlanStructuredWorkoutBlueprint] = [:],
         weekDayEdits: [Int: ATHLTHPlanWeekDayEdit] = [:],
-        saveToLibrary: Bool = true
+        saveToLibrary: Bool = false
     ) -> TrainingPlan? {
         let resolvedWeekCount =
             min(max(weekCount, 1), 52)
@@ -5315,7 +5317,7 @@ final class AppSessionStore: ObservableObject {
         persistPlanTemplates()
     }
 
-    /// A plan saved by default remains usable after the athlete fills its weeks.
+    /// A copy the athlete saved stays usable after the plan's weeks are filled.
     /// Explicitly deleted copies and opt-outs must never be recreated by editing.
     private func refreshLinkedLibraryCopy(_ source: TrainingPlan) {
         let tag = "saved-source:" + source.id.uuidString
