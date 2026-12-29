@@ -93,6 +93,28 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertEqual(ATHLTHClubGuideRole(role: "unknown", isCoach: false), .member)
     }
 
+    func testTheFirstStepsOfANewClub() throws {
+        XCTAssertEqual(ATHLTHClubGettingStarted.finished(hasPicture: false, members: 1, sessions: 0, hasWeekly: false), [])
+        XCTAssertEqual(ATHLTHClubGettingStarted.finished(hasPicture: true, members: 2, sessions: 1, hasWeekly: true),
+                       Set(ATHLTHClubStep.allCases))
+        XCTAssertEqual(ATHLTHClubGettingStarted.finished(hasPicture: false, members: 3, sessions: 0, hasWeekly: true),
+                       [.members, .weekly])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "club-steps-\(UUID())"))
+        let club = UUID(), account = UUID()
+        XCTAssertFalse(ATHLTHClubGettingStarted.isDone(club: club, userID: account, defaults: defaults))
+        ATHLTHClubGettingStarted.finish(club: club, userID: account, defaults: defaults)
+        XCTAssertTrue(ATHLTHClubGettingStarted.isDone(club: club, userID: account, defaults: defaults))
+        XCTAssertFalse(ATHLTHClubGettingStarted.isDone(club: club, userID: UUID(), defaults: defaults))
+    }
+
+    func testAFinishedWeekTellsHowItWent() {
+        XCTAssertEqual(ATHLTHClubActivityLine.challengeResult(nil), "")
+        XCTAssertEqual(ATHLTHClubActivityLine.challengeResult("42 / 40"), "42 / 40")
+        let each = ATHLTHClubActivityLine.challengeResult("5 / 8 members")
+        XCTAssertTrue(each.hasPrefix("5 "))
+        XCTAssertFalse(each.contains("members"))
+    }
+
     func testAPostFromTheClubNamesTheClub() throws {
         func item(_ headline: String) throws -> CommunityGroupActivityRecord {
             let row = """

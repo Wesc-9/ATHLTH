@@ -272,6 +272,9 @@ struct ATHLTHClubWeeklyCard: View {
     let progress: Double
     /// How many have reached a goal that each member has alone.
     let finishers: Int
+    /// Set for members, who can take part every week without signing up.
+    var joinsEveryWeek: Binding<Bool>?
+    var savingJoin = false
     /// Set for those who can start and plan weekly challenges.
     let onPlan: (() -> Void)?
 
@@ -286,6 +289,24 @@ struct ATHLTHClubWeeklyCard: View {
                     current(challenge)
                 }
                 .buttonStyle(.plain)
+                if let joinsEveryWeek, challenge.challengeKind == "weekly" {
+                    Divider()
+                    Toggle(isOn: joinsEveryWeek) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ATHLTHLocalization.choose(english: "Join every week", norwegian: "Bli med hver uke"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(ATHLTHLocalization.choose(
+                                english: "Your workouts count without signing up each time",
+                                norwegian: "Øktene dine teller uten at du melder deg på hver gang"))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(theme.emerald)
+                    .disabled(savingJoin)
+                }
             }
             if let onPlan {
                 Button(action: onPlan) {

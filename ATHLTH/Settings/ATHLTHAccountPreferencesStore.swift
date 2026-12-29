@@ -78,7 +78,8 @@ enum ATHLTHAccountPreferenceKeys {
         "spotifyMusicPresets",
         "spotifyRecentSongs",
         "calendarSyncEnabled",
-        "clubTrainingDaysDone"
+        "clubTrainingDaysDone",
+        "clubGettingStartedDone"
     ]
 
     /// Stored once per phone until now.

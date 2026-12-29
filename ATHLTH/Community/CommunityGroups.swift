@@ -1109,12 +1109,15 @@ struct CommunityGroupMemberRecord: Codable, Hashable {
     let userID: UUID
     let role: String
     let joinedAt: Date
+    /// Takes part in every weekly challenge without signing up.
+    var autoJoinWeekly: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case groupID = "group_id"
         case userID = "user_id"
         case role
         case joinedAt = "joined_at"
+        case autoJoinWeekly = "auto_join_weekly"
     }
 }
 
@@ -1229,6 +1232,9 @@ enum ATHLTHClubActivityPresentation {
             if headline.hasPrefix("New event: ") {
                 return "Nytt arrangement: " + String(headline.dropFirst("New event: ".count))
             }
+            if headline.hasPrefix("Weekly challenge finished: ") {
+                return "Ukens utfordring er ferdig: " + String(headline.dropFirst("Weekly challenge finished: ".count))
+            }
             if headline.hasPrefix("New challenge: ") {
                 return "Ny utfordring: " + String(headline.dropFirst("New challenge: ".count))
             }
@@ -1244,7 +1250,7 @@ enum ATHLTHClubActivityPresentation {
         switch kind {
         case "member_joined": return "person.badge.plus"
         case "event_created": return "calendar"
-        case "challenge_created": return "flag.checkered"
+        case "challenge_created", "challenge_finished": return "flag.checkered"
         case "announcement": return "megaphone"
         default: return "bolt"
         }
@@ -2566,6 +2572,29 @@ final class CommunityGroupStore: ObservableObject {
     /// How many have reached a goal that each member has alone.
     func challengeFinishers(_ challenge: CommunityGroupChallengeRecord) -> Int {
         challenge.isGoalPerMember ? challenge.finishers(challengeWorkouts).count : 0
+    }
+
+    func joinsEveryWeek(_ groupID: UUID) -> Bool {
+        guard let userID = currentUserID else { return false }
+        return membersByGroup[groupID]?.first { $0.userID == userID }?.autoJoinWeekly == true
+    }
+
+    /// Joins the weekly challenges from now on, also one that already runs.
+    func setJoinsEveryWeek(_ enabled: Bool, groupID: UUID) async -> Bool {
+        struct Params: Encodable { let p_group_id: UUID; let p_enabled: Bool }
+        guard let userID = currentUserID else { return false }
+        do {
+            try await client
+                .rpc("set_club_weekly_auto_join", params: Params(p_group_id: groupID, p_enabled: enabled))
+                .execute()
+        } catch {
+            return false
+        }
+        guard currentUserID == userID, var members = membersByGroup[groupID],
+              let index = members.firstIndex(where: { $0.userID == userID }) else { return true }
+        members[index].autoJoinWeekly = enabled
+        membersByGroup[groupID] = members
+        return true
     }
 
     func search(_ query: String) async {
@@ -5616,6 +5645,9 @@ struct CommunityGroupDetailView: View {
     @StateObject private var weekly = ATHLTHClubWeeklyPlanModel()
     @State private var contentLoaded = false
     @State private var asksTrainingDays = false
+    @State private var savingWeeklyJoin = false
+    @State private var weeklyJoinFailed = false
+    @State private var hidesGettingStarted = false
     @State private var showingTrainingDays = false
     @State private var attendanceSaving = false
     @State private var openFeedPosts: Set<UUID> = []
@@ -6238,6 +6270,7 @@ struct CommunityGroupDetailView: View {
         let requests = groups.joinRequests(in: group.id).count
         let isPublic = currentGroup.visibility == "public"
         return VStack(alignment: .leading, spacing: 14) {
+            gettingStartedCard
             if requests > 0 {
                 NavigationLink {
                     CommunityGroupMembersView(group: currentGroup, managementMode: true)
@@ -6329,6 +6362,41 @@ struct CommunityGroupDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// The first steps of a new club, until they are done or put away.
+    @ViewBuilder
+    private var gettingStartedCard: some View {
+        let account = session.profile.userID
+        let done = finishedClubSteps
+        let isPutAway = hidesGettingStarted || ATHLTHClubGettingStarted.isDone(club: group.id, userID: account)
+        if contentLoaded && !isPutAway && done.count < ATHLTHClubStep.allCases.count {
+            ATHLTHClubGettingStartedCard(
+                done: done, theme: currentGroup.clubTheme,
+                onOpen: openClubStep,
+                onClose: {
+                    ATHLTHClubGettingStarted.finish(club: group.id, userID: account)
+                    withAnimation(.easeOut(duration: 0.2)) { hidesGettingStarted = true }
+                })
+        }
+    }
+
+    private var finishedClubSteps: Set<ATHLTHClubStep> {
+        let hasWeekly = groups.challenges(in: group.id).contains { $0.challengeKind == "weekly" }
+        return ATHLTHClubGettingStarted.finished(
+            hasPicture: currentGroup.imageURL?.isEmpty == false,
+            members: groups.members(in: group.id).count,
+            sessions: groups.events(in: group.id).count,
+            hasWeekly: hasWeekly || weekly.plan != nil)
+    }
+
+    private func openClubStep(_ step: ATHLTHClubStep) {
+        switch step {
+        case .picture: showingGroupSettings = true
+        case .members: showingHubInvite = true
+        case .session: showingCreateEvent = true
+        case .weekly: creating = .weekly
         }
     }
 
@@ -6774,6 +6842,13 @@ struct CommunityGroupDetailView: View {
             }
         }
         .task(id: group.id) { await groups.loadOwnerOffer(group.id) }
+        .alert(ATHLTHLocalization.choose(english: "Could not save the choice", norwegian: "Kunne ikke lagre valget"),
+               isPresented: $weeklyJoinFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(ATHLTHLocalization.choose(english: "Check your connection and try again.",
+                                           norwegian: "Sjekk nettet og prøv igjen."))
+        }
     }
 
     @ViewBuilder
@@ -6786,9 +6861,25 @@ struct CommunityGroupDetailView: View {
                 challenge: current,
                 progress: current.map { groups.challengeProgress($0) } ?? 0,
                 finishers: current.map { groups.challengeFinishers($0) } ?? 0,
+                joinsEveryWeek: isMember && !isMemberPreview ? weeklyJoinBinding : nil,
+                savingJoin: savingWeeklyJoin,
                 onPlan: canPublish ? { creating = .weekly } : nil
             )
         }
+    }
+
+    private var weeklyJoinBinding: Binding<Bool> {
+        Binding(
+            get: { groups.joinsEveryWeek(group.id) },
+            set: { enabled in
+                guard !savingWeeklyJoin else { return }
+                savingWeeklyJoin = true
+                Task {
+                    let saved = await groups.setJoinsEveryWeek(enabled, groupID: group.id)
+                    savingWeeklyJoin = false
+                    weeklyJoinFailed = !saved
+                }
+            })
     }
 
     /// What the club wants everyone to see first.

@@ -73,6 +73,12 @@ struct ATHLTHClubActivityLine: Identifiable {
                             ? ATHLTHLocalization.choose(english: "New weekly challenge", norwegian: "Ny ukesutfordring")
                             : ATHLTHLocalization.choose(english: "New challenge", norwegian: "Ny utfordring"),
                         title(after: "New challenge: "), "flag")
+        case "challenge_finished":
+            let result = challengeResult(item.detail)
+            return line(nil,
+                        ATHLTHLocalization.choose(english: "Weekly challenge finished", norwegian: "Ukens utfordring er ferdig"),
+                        [title(after: "Weekly challenge finished: "), result].filter { !$0.isEmpty }.joined(separator: " · "),
+                        "flag.checkered")
         case "competition_created":
             return line(nil,
                         ATHLTHLocalization.choose(english: "Competition created", norwegian: "Konkurranse opprettet"),
@@ -86,6 +92,21 @@ struct ATHLTHClubActivityLine: Identifiable {
             return line(nil, ATHLTHClubActivityPresentation.localizedHeadline(item.headline),
                         item.detail, ATHLTHClubActivityPresentation.icon(kind: item.kind))
         }
+    }
+}
+
+extension ATHLTHClubActivityLine {
+    /// «42 / 40», or how many made it when each member had an own goal.
+    static func challengeResult(_ detail: String?) -> String {
+        guard let detail else { return "" }
+        let suffix = " members"
+        guard detail.hasSuffix(suffix) else {
+            return ATHLTHLocalization.choose(english: detail, norwegian: detail.replacingOccurrences(of: ".", with: ","))
+        }
+        let counts = String(detail.dropLast(suffix.count))
+        return ATHLTHLocalization.choose(
+            english: counts.replacingOccurrences(of: " / ", with: " of ") + " reached the goal",
+            norwegian: counts.replacingOccurrences(of: " / ", with: " av ") + " nådde målet")
     }
 }
 
