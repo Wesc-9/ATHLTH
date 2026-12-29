@@ -9953,6 +9953,8 @@ struct CommunityGroupEventCreateView: View {
                                 )
                             }
 
+                            ATHLTHClubPopularDays(group: group, date: $startsAt)
+
                             eventDivider
 
                             HStack(spacing: 12) {

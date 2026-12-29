@@ -49,6 +49,20 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertEqual(["owner", "admin", "contributor", "member"].filter(ATHLTHClubMemberRole.leadsMatches), ["owner", "admin"])
     }
 
+    func testPopularDaysHelpWhenASessionIsPlanned() throws {
+        typealias Policy = ATHLTHClubPopularDayPolicy
+        XCTAssertEqual(Policy.top([1, 0, 4, 0, 4, 2, 0]).map(\.day), [3, 5, 6])
+        XCTAssertTrue(Policy.top([0, 0, 0, 0, 0, 0, 0]).isEmpty)
+        XCTAssertTrue(Policy.top([]).isEmpty)
+        // Friday 1 January 2027.
+        let now = try day(1, 1)
+        XCTAssertEqual(Policy.weekday(of: now, calendar: oslo), 5)
+        XCTAssertEqual(Policy.next(1, keeping: try day(1, 20, hour: 18), now: now, calendar: oslo), try day(1, 4, hour: 18))
+        XCTAssertEqual(Policy.next(5, keeping: try day(1, 20, hour: 18), now: now, calendar: oslo), try day(1, 1, hour: 18))
+        XCTAssertEqual(Policy.next(5, keeping: try day(1, 20, hour: 9), now: now, calendar: oslo), try day(1, 8, hour: 9))
+        XCTAssertEqual(Policy.next(7, keeping: now, now: now, calendar: oslo), try day(1, 3))
+    }
+
     func testTheRoleGuideFollowsTheRules() {
         func allowed(_ role: ATHLTHClubGuideRole, _ create: Bool = false) -> Set<ATHLTHClubAbility> {
             Set(ATHLTHClubAbility.allCases.filter { $0.isAllowed(for: role, membersCreate: create) })

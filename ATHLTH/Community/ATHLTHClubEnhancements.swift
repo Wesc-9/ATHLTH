@@ -128,6 +128,75 @@ struct ATHLTHClubPlanningCard: View {
     }
 }
 
+/// The weekdays most members prefer, for the one who plans a session.
+enum ATHLTHClubPopularDayPolicy {
+    /// At most three, the most popular first. Days nobody chose are left out.
+    static func top(_ counts: [Int]) -> [(day: Int, count: Int)] {
+        let chosen = counts.prefix(7).enumerated().filter { $0.element > 0 }.map { (day: $0.offset + 1, count: $0.element) }
+        return Array(chosen.sorted { $0.count != $1.count ? $0.count > $1.count : $0.day < $1.day }.prefix(3))
+    }
+
+    /// 1 is Monday and 7 is Sunday.
+    static func weekday(of date: Date, calendar: Calendar) -> Int {
+        (calendar.component(.weekday, from: date) + 5) % 7 + 1
+    }
+
+    /// The next such weekday that has not passed, at the time already chosen.
+    static func next(_ day: Int, keeping date: Date, now: Date, calendar: Calendar) -> Date {
+        let clock = calendar.dateComponents([.hour, .minute], from: date)
+        let match = DateComponents(hour: clock.hour, minute: clock.minute, second: 0, weekday: day % 7 + 1)
+        return calendar.nextDate(after: now, matching: match, matchingPolicy: .nextTime) ?? date
+    }
+}
+
+struct ATHLTHClubPopularDays: View {
+    @EnvironmentObject private var groups: CommunityGroupStore
+    let group: CommunityGroupRecord
+    @Binding var date: Date
+    @State private var counts: [Int] = []
+
+    var body: some View {
+        let days = ATHLTHClubPopularDayPolicy.top(counts)
+        VStack(alignment: .leading, spacing: 7) {
+            if !days.isEmpty {
+                Text(ATHLTHLocalization.choose(english: "Members prefer", norwegian: "Medlemmene foretrekker"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(days, id: \.day) { item in chip(item.day, count: item.count) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: group.id) {
+            // The session can be planned just as well without it.
+            if let summary = await groups.clubPlanningSummary(group), !Task.isCancelled { counts = summary.dayCounts }
+        }
+    }
+
+    private func chip(_ day: Int, count: Int) -> some View {
+        let calendar = Calendar.current
+        let selected = ATHLTHClubPopularDayPolicy.weekday(of: date, calendar: calendar) == day
+        return Button {
+            date = ATHLTHClubPopularDayPolicy.next(day, keeping: date, now: Date(), calendar: calendar)
+        } label: {
+            Text(calendar.standaloneWeekdaySymbols[day % 7].capitalized + " · \(count)")
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(selected ? Color.white : ATHLTHPlanDesign.ink)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(selected ? group.clubTheme.emerald : group.clubTheme.emerald.opacity(0.08), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(ATHLTHLocalization.choose(english: "Moves the session to this weekday", norwegian: "Flytter økten til denne ukedagen"))
+    }
+}
+
 @MainActor
 enum ATHLTHClubReminders {
     struct Reminder {
