@@ -10,6 +10,8 @@ struct DirectTrainTogetherSetup: Equatable {
     var indoor: Bool
     var meetingPoint: PlannedWorkoutMeetingPoint?
     var reminderMinutesBefore: Int
+    /// My own choice, not a rule for the other athlete.
+    var showsWeights: Bool
 }
 
 struct DirectTrainTogetherPartner: Equatable {
@@ -224,6 +226,21 @@ struct DirectTrainTogetherSetupContent: View, Equatable {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 56)
+        .background { ATHLTHSetupStyle.cardBackground(radius: 20) }
+        Toggle(isOn: $draft.showsWeights) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ATHLTHLocalization.choose(english: "Show my weights", norwegian: "Vis vekten min"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Text(ATHLTHLocalization.choose(
+                    english: "Your friend sees your weights and reps while you train. You can turn it off at any time.",
+                    norwegian: "Vennen ser vekt og reps mens du trener. Du kan slå det av når som helst."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+        }
+        .tint(ATHLTHPlanDesign.accentInk)
+        .padding(16)
         .background { ATHLTHSetupStyle.cardBackground(radius: 20) }
         TrainTogetherRulesMenu(rules: draft.rules, expanded: $rulesExpanded) { draft.rules = $0 }
             .padding(16)

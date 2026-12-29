@@ -223,11 +223,34 @@ enum TrainTogetherAgreedCompetition {
         case "volume": ATHLTHLocalization.choose(english: "Most volume", norwegian: "Størst volum")
         case "weight": ATHLTHLocalization.choose(english: "Heaviest lift", norwegian: "Tyngste løft")
         case "distance": ATHLTHLocalization.choose(english: "Longest distance", norwegian: "Lengst distanse")
+        case "teamVolume": ATHLTHLocalization.choose(english: "Shared volume", norwegian: "Felles volum")
+        case "teamReps": ATHLTHLocalization.choose(english: "Shared repetitions", norwegian: "Felles repetisjoner")
+        case "teamDistance": ATHLTHLocalization.choose(english: "Shared distance", norwegian: "Felles distanse")
         default: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse")
         }
     }
 
-    static func payload(_ metric: String) -> SharedWorkoutActionPayload? {
+    /// The targets to choose from. Empty when the athletes compete.
+    static func targets(_ metric: String?) -> [Double] {
+        switch metric {
+        case "teamVolume": [1_000, 2_500, 5_000, 10_000, 20_000]
+        case "teamReps": [100, 200, 300, 500, 1_000]
+        case "teamDistance": [3_000, 5_000, 10_000, 15_000, 20_000]
+        default: []
+        }
+    }
+
+    static func targetText(_ target: Double, metric: String) -> String {
+        TrainTogetherLiveScore.text(target, basis: metric == "teamDistance" ? "distance" : metric == "teamReps" ? "reps" : "volume")
+    }
+
+    static func payload(_ metric: String, target: Double? = nil) -> SharedWorkoutActionPayload? {
+        if let first = targets(metric).first {
+            let distance = metric == "teamDistance"
+            return SharedWorkoutActionPayload(title: title(metric), metric: "cooperative", target: target ?? first,
+                competitionCardioBasis: distance ? "distance" : nil, wholeWorkout: distance ? nil : true,
+                teamBasis: distance ? nil : metric == "teamReps" ? "reps" : "volume")
+        }
         guard ["reps", "volume", "weight", "distance"].contains(metric) else { return nil }
         return SharedWorkoutActionPayload(title: title(metric), metric: metric,
             competitionCardioBasis: metric == "distance" ? "distance" : nil,
@@ -280,7 +303,7 @@ struct TrainTogetherRulesMenu: View {
     }
     private var competitions: [Option] {
         [Option(value: "", title: tr("None", "Ingen"))] +
-            ["reps", "volume", "weight", "distance"].map {
+            ["reps", "volume", "weight", "distance", "teamVolume", "teamReps", "teamDistance"].map {
                 Option(value: $0, title: TrainTogetherAgreedCompetition.title($0))
             }
     }
@@ -289,7 +312,13 @@ struct TrainTogetherRulesMenu: View {
         var parts = [rules.oneAtATime ? orders[1].title : orders[0].title]
         if let pace = paces.first(where: { $0.value == rules.setPace }) { parts.append(pace.title) }
         if rules.newExercises == "organizer" { parts.append(tr("Organiser adds exercises", "Arrangøren legger til øvelser")) }
-        if let metric = rules.competitionMetric { parts.append(TrainTogetherAgreedCompetition.title(metric)) }
+        if let metric = rules.competitionMetric { 
+            var title = TrainTogetherAgreedCompetition.title(metric)
+            if let target = rules.competitionTarget {
+                title += " " + TrainTogetherAgreedCompetition.targetText(target, metric: metric)
+            }
+            parts.append(title)
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -356,6 +385,27 @@ struct TrainTogetherRulesMenu: View {
                         : tr("Starts when both train. You each confirm your result.", "Starter når begge trener. Dere bekrefter hvert deres resultat."),
                     options: competitions, value: rules.competitionMetric ?? "") {
                     $0.competitionMetric = $1.isEmpty ? nil : $1
+                    let targets = TrainTogetherAgreedCompetition.targets($0.competitionMetric)
+                    $0.competitionTarget = targets.isEmpty ? nil : targets[targets.count / 2]
+                    if $0.competitionMetric == nil || !targets.isEmpty { $0.loserPicks = nil }
+                }
+                if let metric = rules.competitionMetric {
+                    let targets = TrainTogetherAgreedCompetition.targets(metric)
+                    if targets.isEmpty {
+                        row(tr("The loser picks", "Taperen velger"),
+                            tr("The one who loses picks the next exercise.", "Den som taper, velger neste øvelse."),
+                            options: [Option(value: "", title: tr("Off", "Av")), Option(value: "on", title: tr("On", "På"))],
+                            value: rules.loserPicks == true ? "on" : "") {
+                            $0.loserPicks = $1.isEmpty ? nil : true
+                        }
+                    } else {
+                        row(tr("Target", "Mål"), tr("You reach it together.", "Dere når det sammen."),
+                            options: targets.map {
+                                Option(value: String($0), title: TrainTogetherAgreedCompetition.targetText($0, metric: metric))
+                            }, value: String(rules.competitionTarget ?? targets[0])) {
+                            $0.competitionTarget = Double($1)
+                        }
+                    }
                 }
                 Text(tr("Sets, new exercises and competition apply when there are two of you.",
                         "Sett, nye øvelser og konkurranse gjelder når dere er to."))

@@ -3063,7 +3063,8 @@ final class SocialStore: ObservableObject {
         pulseSamples: [ATHLTHRunningHeartRatePoint] = [],
         maximumHeartRateBPM: Double? = nil,
         route: [CLLocation] = [],
-        homes: [CLLocation] = []
+        homes: [CLLocation] = [],
+        showsWeight: Bool = true
     ) async -> Bool {
         guard let currentUserID else { return false }
 
@@ -3137,6 +3138,7 @@ final class SocialStore: ObservableObject {
                 workout: workout,
                 includeHealthData: false
             )
+            if !showsWeight { metadata.removeValue(forKey: "volume_kg") }
             if !workout.isSports, workout.activity == .running, let ownerID = self.currentUserID,
                let ghost = ATHLTHGhostFeedResultStore.result(workoutID: workout.id, userID: ownerID) {
                 metadata["activity_subtype"] = ghost.metadataValue
@@ -3552,9 +3554,31 @@ final class SocialStore: ObservableObject {
         }
     }
 
+    private static func strengthRecordKey(_ record: StrengthRepPersonalRecord) -> String {
+        "strength-rep-pr-\(record.sourceWorkoutID.uuidString)-\(record.reps)-" +
+            "\(Int((record.weightKilograms * 10).rounded()))"
+    }
+
+    /// A record post names the weight, so it follows the choice made for its
+    /// workout. A hidden record stays as a private post and is never shared
+    /// again by the automatic sharing.
+    func setStrengthRecordsVisible(_ visible: Bool, records: [StrengthRepPersonalRecord]) async {
+        guard !records.isEmpty, let privacy, privacy.shareStrengthPRs,
+              let configured = ProfileVisibility(rawValue: privacy.strengthPRsVisibility),
+              configured != .privateOnly else { return }
+        if !visible { await publishStrengthRepPersonalRecords(records, as: .privateOnly) }
+        do {
+            try await service.setActivityVisibility(visible ? configured : .privateOnly,
+                                                    eventKeys: records.map(Self.strengthRecordKey))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func publishStrengthRepPersonalRecords(
         _ records: [StrengthRepPersonalRecord],
-        visibility: ProfileVisibility = .friends
+        visibility: ProfileVisibility = .friends,
+        as forcedVisibility: ProfileVisibility? = nil
     ) async {
         guard let scope = workoutLobbyRefreshScope else { return }
         guard let configuredVisibility = privacy.flatMap({
@@ -3570,11 +3594,7 @@ final class SocialStore: ObservableObject {
             guard scope.permits(workoutLobbyRefreshScope, isCancelled: Task.isCancelled) else { return }
             do {
                 try await service.publishActivity(
-                    eventKey:
-                        "strength-rep-pr-" +
-                        "\(record.sourceWorkoutID.uuidString)-" +
-                        "\(record.reps)-" +
-                        "\(Int((record.weightKilograms * 10).rounded()))",
+                    eventKey: Self.strengthRecordKey(record),
                     kind: "personal_record",
                     title: "New \(record.reps)-rep PR · \(record.exerciseName)",
                     subtitle: record.value,
@@ -3586,7 +3606,7 @@ final class SocialStore: ObservableObject {
                         "verification": "manual",
                         "source_workout_id": record.sourceWorkoutID.uuidString
                     ],
-                    visibility: configuredVisibility
+                    visibility: forcedVisibility ?? configuredVisibility
                 )
             } catch {
                 errorMessage = error.localizedDescription

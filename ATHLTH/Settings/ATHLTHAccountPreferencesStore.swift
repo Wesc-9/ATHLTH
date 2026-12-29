@@ -88,6 +88,7 @@ enum ATHLTHAccountPreferenceKeys {
         "settings.appearance",
         "settings.defaultActivityVisibility",
         "settings.hideRouteStartAndEnd",
+        "settings.showsWeightInFeed",
         "settings.lastRunAdvancedSetup",
         "settings.lastWalkAdvancedSetup",
         "settings.lastStrengthAdvancedSetup",

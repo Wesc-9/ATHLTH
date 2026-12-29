@@ -1143,8 +1143,13 @@ struct TrainTogetherRules: Codable, Hashable {
     var setPace: String? = nil
     /// Nil lets both suggest new exercises. "organizer" only the organizer.
     var newExercises: String? = nil
-    /// Nil is no competition. "reps", "volume", "weight" or "distance".
+    /// Nil is no competition. "reps", "volume", "weight" or "distance", or a
+    /// target you reach together: "teamVolume", "teamReps" or "teamDistance".
     var competitionMetric: String? = nil
+    /// Kilograms, repetitions or metres for a shared target.
+    var competitionTarget: Double? = nil
+    /// The one who loses picks the next exercise.
+    var loserPicks: Bool? = nil
 }
 
 struct PlannedWorkoutMeetingPoint: Codable, Hashable {

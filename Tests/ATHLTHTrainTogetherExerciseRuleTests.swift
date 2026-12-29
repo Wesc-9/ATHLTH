@@ -84,4 +84,34 @@ final class ATHLTHTrainTogetherExerciseRuleTests: XCTestCase {
         XCTAssertEqual(TrainTogetherAgreedCompetition.payload("distance")?.competitionCardioBasis, "distance")
         XCTAssertNil(TrainTogetherAgreedCompetition.payload("unknown"))
     }
+
+    private func liveSet(_ number: Int, reps: Int?, kilograms: Double?, counts: Bool = true, sides: Int = 1) -> SocialWorkoutLiveSetSnapshot {
+        SocialWorkoutLiveSetSnapshot(number: number, reps: reps, weightKilograms: kilograms, completed: true,
+                                     counts: counts, sides: sides)
+    }
+
+    private func score(_ basis: String, _ sets: [SocialWorkoutLiveSetSnapshot]) -> Double? {
+        TrainTogetherLiveScore.value(basis: basis, exercises: [
+            SocialWorkoutLiveExerciseSnapshot(name: "Squat", exerciseIndex: 0, current: true, sets: sets)
+        ], distance: nil, occurrence: nil)
+    }
+
+    func testLiveScoreCountsWorkingSetsAndNeverGuessesHiddenNumbers() {
+        let sets = [liveSet(1, reps: 10, kilograms: 20, counts: false), liveSet(2, reps: 8, kilograms: 100),
+                    liveSet(3, reps: 6, kilograms: 10, sides: 2)]
+        XCTAssertEqual(score("reps", sets), 14)
+        XCTAssertEqual(score("volume", sets), 920)
+        XCTAssertEqual(score("weight", sets), 100)
+        XCTAssertNil(score("volume", [liveSet(1, reps: nil, kilograms: nil)]))
+        XCTAssertEqual(score("volume", []), 0)
+    }
+
+    func testSharedTargetIsOneOfTheServerMetrics() {
+        let volume = TrainTogetherAgreedCompetition.payload("teamVolume", target: 5_000)
+        XCTAssertEqual(volume?.metric, "cooperative")
+        XCTAssertEqual(volume?.target, 5_000)
+        XCTAssertEqual(volume.flatMap(TrainTogetherLiveScore.basis), "volume")
+        XCTAssertEqual(TrainTogetherAgreedCompetition.payload("teamDistance").flatMap(TrainTogetherLiveScore.basis), "distance")
+        XCTAssertTrue(TrainTogetherAgreedCompetition.targets("reps").isEmpty)
+    }
 }

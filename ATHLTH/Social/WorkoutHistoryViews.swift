@@ -1326,6 +1326,7 @@ struct PostWorkoutReviewView: View {
 
     @State private var trainedRoute: TrainingRoute?
     @State private var visibility: ProfileVisibility = .privateOnly
+    @State private var showsWeight = true
     @State private var descriptionText = ""
     @State private var reviewName: String? = nil
     @State private var nameDraft = ""
@@ -1472,6 +1473,27 @@ struct PostWorkoutReviewView: View {
                             ))
                             .font(.caption)
                             .foregroundStyle(.secondary)
+
+                            if visibility != .privateOnly, hasSharedWeight {
+                                Divider()
+                                Toggle(isOn: $showsWeight) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(ATHLTHLocalization.choose(english: "Show weights", norwegian: "Vis vekt"))
+                                            .font(.subheadline.weight(.semibold))
+                                        Text(showsWeight
+                                            ? ATHLTHLocalization.choose(
+                                                english: "The others see how many kilos you lifted.",
+                                                norwegian: "De andre ser hvor mange kilo du løftet.")
+                                            : ATHLTHLocalization.choose(
+                                                english: "The others see the workout without kilos and strength records.",
+                                                norwegian: "De andre ser økten uten kilo og styrkerekorder."))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .tint(ATHLTHPlanDesign.accentInk)
+                                .accessibilityIdentifier("athlth-review-show-weights")
+                            }
                         }
                     }
 
@@ -4774,7 +4796,10 @@ struct PostWorkoutReviewView: View {
             )
     }
 
+    private var hasSharedWeight: Bool { (workout.strengthTotalVolumeKilograms ?? 0) > 0 }
+
     private func loadExistingReview() async {
+        showsWeight = settings.showsWeightInFeed
         if workout.isSports {
             selectedSportCategory = ATHLTHSportCategory.load(userID: session.profile.userID)[workout.id.uuidString] ?? workout.sportCategory
         }
@@ -4815,6 +4840,10 @@ struct PostWorkoutReviewView: View {
 
             if let existingVisibility = ProfileVisibility(rawValue: activity.visibility) {
                 visibility = existingVisibility
+            }
+
+            if hasSharedWeight, visibility != .privateOnly {
+                showsWeight = activity.metadata?["volume_kg"] != nil
             }
 
             if let caption = activity.metadata?["caption"] {
@@ -4881,8 +4910,16 @@ struct PostWorkoutReviewView: View {
             pulseSamples: completionMeasuredPulse,
             maximumHeartRateBPM: session.onboardingProfile?.maximumHeartRateBPM.map(Double.init),
             route: completionRoute,
-            homes: ATHLTHRouteHomePrivacyPolicy.homePoints(in: session.savedRoutes)
+            homes: ATHLTHRouteHomePrivacyPolicy.homePoints(in: session.savedRoutes),
+            showsWeight: showsWeight
         )
+        if reviewSaved, visibility != .privateOnly, hasSharedWeight {
+            if settings.showsWeightInFeed != showsWeight { settings.showsWeightInFeed = showsWeight }
+            if let log = completedStrengthLog {
+                await social.setStrengthRecordsVisible(showsWeight, records: strengthWorkoutStore.repPersonalRecords
+                    .filter { $0.sourceWorkoutID == log.id })
+            }
+        }
 
         let mediaSaved =
             await uploadSelectedPhotos()

@@ -489,6 +489,8 @@ final class AppSettingsStore: ObservableObject {
     @Published var defaultActivityVisibility: ProfileVisibility { didSet { persist() } }
     @Published var shareTrainingPresence: Bool { didSet { persist() } }
     @Published var hideRouteStartAndEnd: Bool { didSet { persist() } }
+    /// The latest choice when sharing a strength workout.
+    @Published var showsWeightInFeed: Bool { didSet { persist() } }
 
     @Published var trainingDeviceProvider: TrainingDeviceProvider { didSet { persist() } }
     @Published var preferredWorkoutCapture: WorkoutCapturePreference { didSet { persist() } }
@@ -843,6 +845,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(resolvedActivityVisibility.rawValue, forKey: activityVisibilityKey)
         shareTrainingPresence = defaults.object(forKey: "settings.shareTrainingPresence") as? Bool ?? false
         hideRouteStartAndEnd = defaults.object(forKey: "settings.hideRouteStartAndEnd") as? Bool ?? true
+        showsWeightInFeed = defaults.object(forKey: "settings.showsWeightInFeed") as? Bool ?? true
 
         let resolvedProvider: TrainingDeviceProvider
         if let storedProvider = defaults.string(
@@ -1340,6 +1343,7 @@ final class AppSettingsStore: ObservableObject {
         take(\.appearance)
         take(\.defaultActivityVisibility)
         take(\.hideRouteStartAndEnd)
+        take(\.showsWeightInFeed)
         take(\.lastRunAdvancedSetup)
         take(\.lastWalkAdvancedSetup)
         take(\.lastStrengthAdvancedSetup)
@@ -1408,6 +1412,7 @@ final class AppSettingsStore: ObservableObject {
         defaults.set(defaultActivityVisibility.rawValue, forKey: "settings.defaultActivityVisibility")
         defaults.set(shareTrainingPresence, forKey: "settings.shareTrainingPresence")
         defaults.set(hideRouteStartAndEnd, forKey: "settings.hideRouteStartAndEnd")
+        defaults.set(showsWeightInFeed, forKey: "settings.showsWeightInFeed")
 
         defaults.set(trainingDeviceProvider.rawValue, forKey: "settings.trainingDeviceProvider")
         defaults.set(preferredWorkoutCapture.rawValue, forKey: "settings.preferredWorkoutCapture")

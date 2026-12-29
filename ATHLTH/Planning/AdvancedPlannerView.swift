@@ -3541,6 +3541,7 @@ struct SessionEditorView: View {
     @State private var showingAllTrainingPartners = false
     @State private var allowInviteeExercises = false
     @State private var trainTogetherRules = TrainTogetherRules()
+    @State private var showsMyWeights = false
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
     @State private var directSetupIndoor = false
@@ -4520,6 +4521,11 @@ struct SessionEditorView: View {
                 paceMode: "none",
                 paceSeconds: nil
             )
+            if showsMyWeights {
+                // The lobby shows the stored choice, also if this fails.
+                _ = await SharedWorkoutDetailConsentStore.setSharesDetails(
+                    true, sourceID: bound.id, userID: session.profile.userID)
+            }
             let conversationID = try await messaging.openConversation(
                 with: partnerID
             )
@@ -5103,13 +5109,15 @@ struct SessionEditorView: View {
             name: directSetupName, scheduledTime: scheduledTime,
             collaborative: allowInviteeExercises, rules: trainTogetherRules,
             physical: physicalMeetup, indoor: directSetupIndoor,
-            meetingPoint: meetingPoint, reminderMinutesBefore: reminderMinutesBefore)
+            meetingPoint: meetingPoint, reminderMinutesBefore: reminderMinutesBefore,
+            showsWeights: showsMyWeights)
     }
 
     private func applyDirectSetup(_ setup: DirectTrainTogetherSetup) {
         if directSetupName != setup.name { directSetupName = setup.name }
         if scheduledTime != setup.scheduledTime { scheduledTime = setup.scheduledTime }
         if allowInviteeExercises != setup.collaborative { allowInviteeExercises = setup.collaborative }
+        if showsMyWeights != setup.showsWeights { showsMyWeights = setup.showsWeights }
         if trainTogetherRules != setup.rules { trainTogetherRules = setup.rules }
         if physicalMeetup != setup.physical { physicalMeetup = setup.physical }
         if directSetupIndoor != setup.indoor { directSetupIndoor = setup.indoor }
@@ -7903,6 +7911,7 @@ struct SessionEditorView: View {
         let openScratchID: UUID?
         let openScratchType: ATHLTHPlannedWorkoutType?
         var rules: TrainTogetherRules? = nil
+        var showsWeights: Bool? = nil
     }
 
     private var directSetupStorageKey: String { draftStorageKey + ".directSetup" }
@@ -7917,7 +7926,7 @@ struct SessionEditorView: View {
             meeting: physicalMeetup ? meetingPoint : nil, reminder: reminderMinutesBefore,
             openScratchID: keepOpenComposer ? scratchTimelineDraftID : nil,
             openScratchType: keepOpenComposer ? selectedScratchWorkoutType : nil,
-            rules: trainTogetherRules)
+            rules: trainTogetherRules, showsWeights: showsMyWeights)
         if let data = try? JSONEncoder().encode(checkpoint) {
             UserDefaults.standard.set(data, forKey: directSetupStorageKey)
         }
@@ -7935,6 +7944,7 @@ struct SessionEditorView: View {
         selectedPartnerID = checkpoint.partnerID ?? directPartnerID
         allowInviteeExercises = checkpoint.collaborative
         trainTogetherRules = checkpoint.rules ?? TrainTogetherRules()
+        showsMyWeights = checkpoint.showsWeights == true
         physicalMeetup = checkpoint.physical
         directSetupIndoor = checkpoint.indoor
         meetingPoint = checkpoint.meeting

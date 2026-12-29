@@ -943,6 +943,17 @@ final class SupabaseSocialService: Sendable {
             .execute()
     }
 
+    func setActivityVisibility(_ visibility: ProfileVisibility, eventKeys: [String]) async throws {
+        guard let currentUserID else { throw SocialServiceError.notAuthenticated }
+        guard !eventKeys.isEmpty else { return }
+        try await client
+            .from("social_activities")
+            .update(["visibility": visibility.rawValue])
+            .eq("actor_id", value: currentUserID)
+            .in("event_key", values: eventKeys)
+            .execute()
+    }
+
     func deleteActivity(_ activityID: UUID) async throws {
         guard currentUserID != nil else {
             throw SocialServiceError.notAuthenticated

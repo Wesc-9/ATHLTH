@@ -1113,6 +1113,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         lobbyStatus(draft)
                         togetherParticipants(draft)
                         recapCard(draft)
+                        recapDetails(draft)
                         if let active = matchingSession, hasEnteredWorkoutExecution,
                            partnerAccepted(draft), draft.cancelledAt == nil {
                             SharedWorkoutActionPanel(context: .init(sourceID: sourceWorkoutID, sessionID: active.id,
@@ -1525,6 +1526,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 lobbyStatus(draft)
                 togetherParticipants(draft)
                 recapCard(draft)
+                recapDetails(draft)
             } else if let active = matchingSession, hasEnteredWorkoutExecution {
                 lobbyStatus(draft)
                 liveOverview(draft, active: active)
@@ -1533,6 +1535,11 @@ struct TrainTogetherLiveDraftRoomView: View {
             } else {
                 lobbyStatus(draft)
                 togetherParticipants(draft, showAvatars: false)
+                if draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID), isOwner || partnerAccepted(draft),
+                   workout.kind != .running, workout.kind != .walking {
+                    TrainTogetherDetailSharingToggle(sourceID: sourceWorkoutID, userID: session.profile.userID,
+                                                     partnerName: name(otherID(draft)))
+                }
             }
             if draft.cancelledAt == nil, !live.isWithdrawn(sourceWorkoutID) {
                 TrainTogetherChatRow(name: name(otherID(draft)), profile: social.profile(for: otherID(draft)),
@@ -2453,6 +2460,24 @@ struct TrainTogetherLiveDraftRoomView: View {
         }
     }
 
+    /// Both athletes' sets, with the weights each of them has chosen to show.
+    @ViewBuilder private func recapDetails(_ draft: TrainTogetherLiveDraft) -> some View {
+        if let active = matchingSession, active.resolvedWorkoutPhase == .completed, draft.cancelledAt == nil,
+           let me = (social.activeWorkoutParticipants + social.workoutParticipants).first(where: {
+               $0.sessionID == active.id && $0.userID == session.profile.userID }),
+           let start = me.workoutStartedAt {
+            let end = me.workoutFinishedAt ?? .distantFuture
+            let source = draft.sourceWorkoutID
+            TrainTogetherSummarySharing(sessionID: active.id, sourceID: source, userID: me.userID,
+                partnerName: name(otherID(draft)),
+                matches: { log in
+                    guard log.plannedSessionID == source, let finished = log.endedAt else { return false }
+                    return log.startedAt <= end && finished >= start
+                })
+                .id(active.id)
+        }
+    }
+
     private func recapDistance(_ meters: Double?) -> String {
         guard let meters, meters.isFinite, meters >= 0 else { return "—" }
         return (meters / 1000).formatted(.number.precision(.fractionLength(2))) + " km"
@@ -3282,7 +3307,12 @@ struct ATHLTHSharedWorkoutComparisonCard: View {
     }
 
     var body: some View {
-        Group {
+        // Loading needs a view on screen, and a workout alone needs no space.
+        if room != nil { content }
+    }
+
+    private var content: some View {
+        VStack(spacing: 10) {
             if let sourceID, let partnerName {
                 Button { showing = true } label: {
                     HStack(spacing: 12) {
@@ -3311,6 +3341,12 @@ struct ATHLTHSharedWorkoutComparisonCard: View {
                         TrainTogetherLiveDraftRoomView(sourceWorkoutID: sourceID,
                             initiallyShowsRecap: true, showsClose: true)
                     }
+                }
+                if let room, let user = social.currentUserID {
+                    TrainTogetherSummarySharing(sessionID: room.id, sourceID: sourceID, userID: user,
+                        partnerName: partnerName,
+                        matches: { $0.id == workoutID || $0.healthMetrics.healthKitWorkoutUUID == workoutID },
+                        showsComparison: false)
                 }
             }
         }

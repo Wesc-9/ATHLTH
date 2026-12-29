@@ -142,6 +142,30 @@ do $test$ begin
  or exists(select 1 from public.workout_social_reactions) or exists(select 1 from public.social_workout_live_states)
  then raise exception 'Private collaboration leaked to outsider'; end if;
 end $test$;
+-- The summary: hidden weights stay hidden after the workout, and the athlete
+-- can still choose to show them there.
+reset role;
+set local session_replication_role=replica;
+update public.social_workout_participants set workout_finished_at=now() where session_id='31710000-0000-0000-0000-000000000011';
+update public.social_workout_sessions set status='completed',workout_phase='completed',ended_at=now() where id='31710000-0000-0000-0000-000000000011';
+set local session_replication_role=origin;
+set local role authenticated;
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000001';
+select public.set_shared_workout_detail_preferences('31710000-0000-0000-0000-000000000011',false,null);
+update public.social_workout_live_states set payload=jsonb_set(payload,'{exercises,0,sets,0,weightKilograms}','115') where user_id=auth.uid();
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000002';
+do $summary$ begin
+ if exists(select 1 from public.social_workout_live_states where user_id='31710000-0000-0000-0000-000000000001'
+ and (payload#>'{exercises,0,sets,0}') ? 'weightKilograms') then raise exception 'Hidden weight leaked in the summary'; end if;
+end $summary$;
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000001';
+select public.set_shared_workout_detail_preferences('31710000-0000-0000-0000-000000000011',true,null);
+update public.social_workout_live_states set payload=jsonb_set(payload,'{exercises,0,sets,0,weightKilograms}','115') where user_id=auth.uid();
+set local request.jwt.claim.sub='31710000-0000-0000-0000-000000000002';
+do $summary$ begin
+ if (select payload#>>'{exercises,0,sets,0,weightKilograms}' from public.social_workout_live_states
+ where user_id='31710000-0000-0000-0000-000000000001') is distinct from '115' then raise exception 'Weight not shown after opting in from the summary'; end if;
+end $summary$;
 reset role;
 rollback;
 select 'Shared workout collaboration regressions passed' as result;

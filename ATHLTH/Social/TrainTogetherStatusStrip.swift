@@ -193,7 +193,7 @@ struct TrainTogetherStatusStrip: View {
               let part = TrainTogetherExerciseRule.partPartnerIsStillDoing(
                 mine: mine.payload.progressItems ?? [], partner: theirs.payload.progressItems ?? [])
         else { return nil }
-        let name = partner.displayNameSnapshot.split(separator: " ").first.map(String.init) ?? partner.displayNameSnapshot
+        let name = firstName(partner)
         return tr("\(name) is still doing \(part). Wait before you continue.",
                   "\(name) holder fortsatt på med \(part). Vent før du går videre.")
     }
@@ -567,6 +567,12 @@ struct TrainTogetherStatusStrip: View {
     /// Requests, the competition and what can be added while two train together.
     @ViewBuilder
     private func sharedAdditions(sessionID: UUID, partner: SocialWorkoutParticipantRecord) -> some View {
+        if partner.isTraining, let payload = livePayload(partner.userID) {
+            Button { roomDestination = .overview } label: {
+                TrainTogetherPartnerNowRow(name: firstName(partner), payload: payload)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
         if let incomingRequest {
             Button { roomDestination = .collaboration } label: {
                 stripRow(tr("\(partner.displayNameSnapshot) suggests: \(incomingRequest.payload.title)",
@@ -576,9 +582,15 @@ struct TrainTogetherStatusStrip: View {
         }
         if let activeCompetition {
             Button { roomDestination = .collaboration } label: {
-                stripRow(tr("Competition: \(activeCompetition.payload.title)",
-                            "Konkurranse: \(activeCompetition.payload.title)"),
-                         icon: "trophy", trailing: tr("Result", "Resultat"))
+                if let basis = TrainTogetherLiveScore.basis(activeCompetition.payload) {
+                    TrainTogetherLiveScoreCard(action: activeCompetition, basis: basis,
+                        partnerName: firstName(partner), own: livePayload(social.currentUserID),
+                        partner: livePayload(partner.userID))
+                } else {
+                    stripRow(tr("Competition: \(activeCompetition.payload.title)",
+                                "Konkurranse: \(activeCompetition.payload.title)"),
+                             icon: "trophy", trailing: tr("Result", "Resultat"))
+                }
             }.buttonStyle(.plain)
         }
         if let partnerBehindText {
@@ -592,7 +604,24 @@ struct TrainTogetherStatusStrip: View {
                 allowsExercise: rules.newExercises != "organizer" || sharedSession?.creatorID == context.userID) {
                 Task { await refreshIncomingCollaboration(sessionID) }
             }
+            if livePayload(context.userID)?.exercises?.isEmpty == false {
+                TrainTogetherDetailSharingToggle(sourceID: context.sourceID, userID: context.userID,
+                                                 partnerName: firstName(partner))
+            }
         }
+    }
+
+    private func firstName(_ person: SocialWorkoutParticipantRecord) -> String {
+        person.displayNameSnapshot.split(separator: " ").first.map(String.init) ?? person.displayNameSnapshot
+    }
+
+    /// The latest progress from this recording, never from an earlier one.
+    private func livePayload(_ userID: UUID?) -> SocialWorkoutLivePayload? {
+        guard let userID, let person = participants.first(where: { $0.userID == userID }) else { return nil }
+        return companion.liveStates.first {
+            $0.sessionID == person.sessionID && $0.userID == userID &&
+                $0.updatedAt >= (person.workoutStartedAt ?? .distantFuture)
+        }?.payload
     }
 
     private func stripRow(_ title: String, icon: String, trailing: String) -> some View {
@@ -614,12 +643,12 @@ struct TrainTogetherStatusStrip: View {
     @MainActor private func startAgreedCompetition(_ actions: [SharedWorkoutAction],
         context: SharedWorkoutActionContext, id: UUID) async {
         guard let session = sharedSession, let metric = rules.competitionMetric,
-              let payload = TrainTogetherAgreedCompetition.payload(metric),
+              let payload = TrainTogetherAgreedCompetition.payload(metric, target: rules.competitionTarget),
               participants.first(where: { $0.userID == context.userID })?.isTraining == true else { return }
         if let existing = actions.first(where: { $0.id == id }) {
             guard existing.status == "pending", existing.recipientID == context.userID,
                   existing.senderID == session.creatorID, existing.kind == "competition",
-                  existing.payload.metric == metric else { return }
+                  existing.payload.metric == payload.metric, existing.payload.target == payload.target else { return }
             try? await SharedWorkoutActionAPI.respond(context, action: existing, status: "accepted")
         } else if session.creatorID == context.userID {
             _ = try? await SharedWorkoutActionAPI.propose(context, kind: "competition", payload: payload, id: id)
@@ -763,6 +792,9 @@ struct SocialWorkoutLiveSetSnapshot:
     var plannedWeightKilograms: Double? = nil
     var durationSeconds: Int? = nil
     var resolved: Bool? = nil
+    /// False for warm-up. Nil from older versions.
+    var counts: Bool? = nil
+    var sides: Int? = nil
 }
 
 struct SocialWorkoutLiveExerciseSnapshot:
@@ -1104,23 +1136,9 @@ final class SocialWorkoutCompanionStore:
         return Array(newest.reversed())
     }
 
-    func publishStrength(
-        sessionID: UUID,
-        userID: UUID,
-        displayName: String,
-        workout: StrengthWorkoutLog,
-        currentExerciseIndex: Int,
-        currentSetIndex: Int,
-        isResting: Bool,
-        heartRateBPM: Double? = nil
-    ) async {
-        guard client.auth.currentUser?.id == userID else { return }
-        async let detailConsent = SharedWorkoutDetailConsentStore.canShare(sessionID: sessionID, userID: userID)
-        async let pulseConsent = SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
-        let (allowed, pulseAllowed) = await (detailConsent, pulseConsent)
-        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
-        let exercises =
-            workout
+    static func exerciseSnapshots(_ workout: StrengthWorkoutLog, currentExerciseIndex: Int,
+                                  currentSetIndex: Int, details: Bool) -> [SocialWorkoutLiveExerciseSnapshot] {
+        workout
                 .exercises
                 .enumerated()
                 .map {
@@ -1146,16 +1164,19 @@ final class SocialWorkoutCompanionStore:
                                         number:
                                             set.setNumber,
                                         reps:
-                                            allowed ? set.completedReps : nil,
+                                            details ? set.completedReps : nil,
                                         weightKilograms:
-                                            allowed ? set.completedWeightKilograms : nil,
+                                            details ? set.completedWeightKilograms : nil,
                                         completed: set.isCompleted,
                                         setID: set.id,
                                         current: index == currentExerciseIndex && setIndex == currentSetIndex && !set.isCompleted,
-                                        plannedReps: allowed ? set.plannedReps : nil,
-                                        plannedWeightKilograms: allowed ? set.plannedWeightKilograms : nil,
-                                        durationSeconds: allowed ? set.completedDurationSeconds : nil,
-                                        resolved: set.isResolved
+                                        plannedReps: details ? set.plannedReps : nil,
+                                        plannedWeightKilograms: details ? set.plannedWeightKilograms : nil,
+                                        durationSeconds: details ? set.completedDurationSeconds : nil,
+                                        resolved: set.isResolved,
+                                        counts: set.countsTowardTrainingLoad &&
+                                            exercise.isEmbeddedRunningInterval != true,
+                                        sides: set.perSide == true ? 2 : 1
                                     )
                                 },
                         occurrenceID: exercise.sharedOccurrenceID,
@@ -1168,6 +1189,25 @@ final class SocialWorkoutCompanionStore:
                             exercise.sets.allSatisfy { $0.resolvedTargetKind == .reps || $0.resolvedTargetKind == .time }
                     )
                 }
+    }
+
+    func publishStrength(
+        sessionID: UUID,
+        userID: UUID,
+        displayName: String,
+        workout: StrengthWorkoutLog,
+        currentExerciseIndex: Int,
+        currentSetIndex: Int,
+        isResting: Bool,
+        heartRateBPM: Double? = nil
+    ) async {
+        guard client.auth.currentUser?.id == userID else { return }
+        async let detailConsent = SharedWorkoutDetailConsentStore.canShare(sessionID: sessionID, userID: userID)
+        async let pulseConsent = SharedWorkoutDetailConsentStore.canSharePulse(sessionID: sessionID, userID: userID)
+        let (allowed, pulseAllowed) = await (detailConsent, pulseConsent)
+        guard !Task.isCancelled, client.auth.currentUser?.id == userID else { return }
+        let exercises = Self.exerciseSnapshots(workout, currentExerciseIndex: currentExerciseIndex,
+                                               currentSetIndex: currentSetIndex, details: allowed)
 
         let currentExercise =
             workout.exercises.indices
@@ -1228,7 +1268,7 @@ final class SocialWorkoutCompanionStore:
                         nil,
                     elapsedSeconds:
                         max(
-                            Date()
+                            (workout.endedAt ?? Date())
                                 .timeIntervalSince(
                                     workout
                                         .startedAt
@@ -2602,6 +2642,7 @@ struct SharedWorkoutDetailConsentCard: View {
 struct SharedWorkoutExerciseOverview: View {
     let states: [SocialWorkoutLiveStateRecord]
     let viewerID: UUID
+    var finished = false
     @StateObject private var reactions = WorkoutSocialReactionStore()
     @State private var selectedAthleteID: UUID?
     private var contextID: UUID? { states.first?.sessionID }
@@ -2686,7 +2727,7 @@ struct SharedWorkoutExerciseOverview: View {
                 // Interval indices are local to each timeline. Never match
                 // two stages by index when athletes may edit their own plans.
                 ForEach(stageStates) { state in
-                    let stale = Date().timeIntervalSince(state.updatedAt) > 20
+                    let stale = !finished && Date().timeIntervalSince(state.updatedAt) > 20
                     let items = state.payload.progressItems ?? []
                     VStack(alignment: .leading, spacing: 9) {
                         HStack {
@@ -2729,7 +2770,7 @@ struct SharedWorkoutExerciseOverview: View {
                         Text(row.name).font(.subheadline.weight(.semibold))
                         ForEach(row.entries) { entry in
                             let state = entry.state, exercise = entry.exercise
-                            let stale = Date().timeIntervalSince(state.updatedAt) > 20
+                            let stale = !finished && Date().timeIntervalSince(state.updatedAt) > 20
                             DisclosureGroup {
                                 ForEach(exercise.sets, id: \.number) { set in
                                     HStack(spacing: 8) {
@@ -2870,6 +2911,8 @@ struct SharedWorkoutActionPayload: Codable, Equatable {
     var automaticCardioConsent: SharedCardioAutomaticConsent? = nil
     /// Every working set of the workout counts, not one linked exercise.
     var wholeWorkout: Bool? = nil
+    /// What a shared target adds up: "volume" or "reps".
+    var teamBasis: String? = nil
 }
 
 struct SharedWorkoutAction: Codable, Equatable, Identifiable {
@@ -3084,6 +3127,10 @@ struct SharedWorkoutActionPanel: View {
             $0.groupID == nil && $0.isEmbeddedRunningInterval != true &&
             $0.sharedOccurrenceID.map { occurrences.contains($0) } == true
         }
+    }
+    private var loserPicks: Bool {
+        social.workoutSessions.first { $0.id == context.sessionID }?
+            .invitePayload?.workout.sharedRules.loserPicks == true
     }
     private var maySuggestExercise: Bool {
         guard let room = social.workoutSessions.first(where: { $0.id == context.sessionID }) else { return true }
@@ -3407,7 +3454,9 @@ struct SharedWorkoutActionPanel: View {
                             SharedWorkoutMiniScoreCard(action: action, userID: context.userID,
                                 mayReport: ownWorkout != nil || context.sessionID != nil,
                                 recordedSuggestion: recordedScore(action),
-                                recordingSessionID: context.sessionID)
+                                recordingSessionID: context.sessionID,
+                                loserPicks: loserPicks,
+                                onPick: ownWorkout != nil ? { showingExercisePicker = true } : nil)
                         }
                     }
                 }
@@ -3559,7 +3608,7 @@ struct SharedWorkoutActionPanel: View {
     }
 
     private func recordedScore(_ action: SharedWorkoutAction) -> Double? {
-        if action.payload.wholeWorkout == true, let metric = action.payload.metric {
+        if action.payload.wholeWorkout == true, let metric = action.payload.teamBasis ?? action.payload.metric {
             let sets = (ownWorkout?.exercises ?? [])
                 .filter { $0.isEmbeddedRunningInterval != true }.flatMap(\.sets)
             guard !sets.isEmpty, sets.allSatisfy(\.isResolved) else { return nil }
@@ -3803,6 +3852,8 @@ struct SharedWorkoutMiniScoreCard: View {
     let mayReport: Bool
     var recordedSuggestion: Double? = nil
     var recordingSessionID: UUID? = nil
+    var loserPicks = false
+    var onPick: (() -> Void)? = nil
     @State private var cardioSuggestion: Double?
     @State private var rows: [SharedWorkoutMiniScore] = []
     @State private var raw = ""
@@ -3817,6 +3868,15 @@ struct SharedWorkoutMiniScoreCard: View {
         guard let number, number.isFinite, (0...1_000_000).contains(number),
               action.payload.metric != "reps" || number.rounded() == number else { return nil }
         return number
+    }
+    /// True when I lost, false when I won, nil for a draw or a shared target.
+    private var lost: Bool? {
+        guard let own, let other, action.payload.metric != "cooperative" else { return nil }
+        let target = action.payload.target ?? 0
+        let precise = action.payload.metric == "precision"
+        let mine = precise ? -abs(own.value - target) : own.value
+        let theirs = precise ? -abs(other.value - target) : other.value
+        return mine == theirs ? nil : mine < theirs
     }
     private var outcome: String? {
         guard let own, let other else { return nil }
@@ -3838,6 +3898,20 @@ struct SharedWorkoutMiniScoreCard: View {
                     VStack { Text(tr("Partner", "Partner")).font(.caption); Text(other.value.formatted()).font(.title3.bold()) }
                 }
                 Label(outcome, systemImage: "trophy.fill").foregroundStyle(ATHLTHTrainTogetherDesign.accent).font(.subheadline.weight(.semibold))
+                if loserPicks, let lost {
+                    if lost, let onPick {
+                        Text(tr("You agreed that the loser picks. Your partner accepts it before it is added for both.",
+                                "Dere avtalte at taperen velger. Den andre godtar før øvelsen legges til hos begge."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(action: onPick) {
+                            Label(tr("Pick the next exercise", "Velg neste øvelse"), systemImage: "plus")
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                        }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
+                    } else if !lost {
+                        Text(tr("Your partner picks the next exercise.", "Den andre velger neste øvelse."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             } else if let own {
                 Text(tr("Your result: ", "Ditt resultat: ") + own.value.formatted()).font(.subheadline)
                 Text(tr("Waiting for the other result.", "Venter på den andres resultat.")).font(.caption).foregroundStyle(.secondary)

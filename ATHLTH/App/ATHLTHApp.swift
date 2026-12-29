@@ -5365,7 +5365,9 @@ struct AppRootView: View {
                     )
             }
 
-            if stillCurrent(), social.privacy?.shareStrengthPRs == true, privacy.shareStrengthPRs {
+            // A record names the weight. It waits while the athlete hides weights.
+            if stillCurrent(), settings.showsWeightInFeed,
+               social.privacy?.shareStrengthPRs == true, privacy.shareStrengthPRs {
                 await social
                     .publishStrengthRepPersonalRecords(
                         strengthWorkout
