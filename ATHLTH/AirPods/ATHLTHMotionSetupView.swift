@@ -271,8 +271,8 @@ struct ATHLTHMotionSetupView: View {
             return setup.answer == nil
                 ? tr("Hold still until the coach has finished, and then answer.",
                      "Hold hodet i ro til coachen er ferdig med å snakke, og svar så.")
-                : tr("This is how you answer Audio Coach during strength workouts.",
-                     "Slik svarer du Audio Coach i styrkeøkter.")
+                : tr("This is how you answer Audio Coach during your workouts.",
+                     "Slik svarer du Audio Coach under økten.")
         case .stopped(let problem):
             return problemText(problem).message
         }
@@ -346,7 +346,7 @@ struct ATHLTHMotionSetupView: View {
             guard let data = try? JSONEncoder().encode(calibration) else { return }
             storedCalibration = data
             savedNow = true
-            watchConnection.updateWatchHeadCalibration(calibration, ownerID: owner)
+            watchConnection.updateWatchMotion(ownerID: owner)
         }
     }
 

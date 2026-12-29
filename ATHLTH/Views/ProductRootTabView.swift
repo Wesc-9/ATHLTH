@@ -3605,7 +3605,8 @@ struct ATHLTHHomeView: View {
                 WatchSharedLobbyReference(sourceWorkoutID: $0.sharedSourceSessionID ?? $0.id,
                     title: $0.title, scheduledStart: $0.scheduledStart)
             },
-            headCalibration: ATHLTHCoachQuestionListener.savedCalibration(owner: owner))
+            headCalibration: ATHLTHCoachQuestionListener.savedCalibration(owner: owner),
+            motionQuestions: ATHLTHCoachQuestionListener.questionsForWatch(owner: owner))
         watchConnection.sendTodayWorkouts(transfers, dashboard: dashboard)
     }
 

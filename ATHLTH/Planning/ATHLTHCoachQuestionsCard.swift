@@ -19,6 +19,9 @@ struct ATHLTHCoachQuestionsCard: View {
     }
 
     private var questions: [ATHLTHCoachQuestion] { draft.coachQuestions ?? [] }
+    private var activity: ATHLTHQuestionActivity {
+        draft.standardActivity == nil || draft.standardActivity?.includesStrength == true ? .strength : .running
+    }
     private var motionOn: Bool { motionOwner == session.profile.userID.uuidString }
     private var motionReady: Bool {
         ATHLTHCoachQuestionListener.savedCalibration(in: storedCalibration, owner: session.profile.userID) != nil
@@ -42,8 +45,8 @@ struct ATHLTHCoachQuestionsCard: View {
                     Text(tr("Questions", "Spørsmål"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(ink)
-                    Text(tr("Strength workouts. Nod for yes, shake your head for no.",
-                            "Styrkeøkter. Nikk for ja, rist på hodet for nei."))
+                    Text(tr("In addition to the ones you have chosen in ATHLTH Motion.",
+                            "I tillegg til dem du har valgt i ATHLTH Motion."))
                         .font(.caption)
                         .foregroundStyle(dim)
                 }
@@ -64,7 +67,8 @@ struct ATHLTHCoachQuestionsCard: View {
         .overlay { RoundedRectangle(cornerRadius: 20).stroke(ATHLTHTheme.planGoldRule, lineWidth: 0.8) }
         .accessibilityIdentifier("athlth-coach-questions")
         .sheet(item: $editing) { question in
-            ATHLTHCoachQuestionEditor(question: question, isNew: !questions.contains { $0.id == question.id }) { updated in
+            ATHLTHCoachQuestionEditor(question: question, isNew: !questions.contains { $0.id == question.id },
+                                      activity: activity) { updated in
                 var list = questions
                 if let index = list.firstIndex(where: { $0.id == updated.id }) {
                     list[index] = updated
@@ -92,16 +96,20 @@ struct ATHLTHCoachQuestionsCard: View {
     private var addMenu: some View {
         Menu {
             Section(tr("Suggestions", "Forslag")) {
-                ForEach(ATHLTHCoachQuestion.suggestions) { suggestion in
+                ForEach(ATHLTHMotionQuestions.suggestions(
+                    for: activity,
+                    besides: questions + ATHLTHCoachQuestionListener.everyWorkoutQuestions.filter(\.enabled)
+                )) { suggestion in
                     Button(suggestion.spokenText(reps: nil)) {
                         var value = suggestion
                         value.id = UUID()
+                        value.enabled = true
                         draft.coachQuestions = questions + [value]
                     }
                 }
             }
             Button(tr("Write my own", "Lag mitt eget"), systemImage: "square.and.pencil") {
-                editing = ATHLTHCoachQuestion(moment: .restStart, text: "")
+                editing = ATHLTHCoachQuestion(moment: activity == .strength ? .restStart : .distance, text: "")
             }
         } label: {
             Image(systemName: "plus.circle.fill")
@@ -162,7 +170,7 @@ struct ATHLTHCoachQuestionsCard: View {
                     Text(question.spokenText(reps: nil))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(ink)
-                    Text(question.moment.title + " · " + tr("Yes", "Ja") + ": " + question.yes.action.title)
+                    Text(question.whenText + " · " + tr("Yes", "Ja") + ": " + question.yes.action.title)
                         .font(.caption)
                         .foregroundStyle(dim)
                 }
@@ -183,80 +191,6 @@ struct ATHLTHCoachQuestionsCard: View {
             ))
             .labelsHidden()
             .tint(gold)
-        }
-    }
-}
-
-/// Three steps: when, what to ask, and what each answer does.
-private struct ATHLTHCoachQuestionEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @State var question: ATHLTHCoachQuestion
-    let isNew: Bool
-    let onSave: (ATHLTHCoachQuestion) -> Void
-    let onDelete: () -> Void
-
-    private func tr(_ english: String, _ norwegian: String) -> String {
-        ATHLTHLocalization.choose(english: english, norwegian: norwegian)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(tr("1. When", "1. Når")) {
-                    Picker(tr("Ask", "Spør"), selection: $question.moment) {
-                        ForEach(ATHLTHCoachQuestion.Moment.allCases) { Text($0.title).tag($0) }
-                    }
-                }
-                Section {
-                    TextField(tr("Question", "Spørsmål"), text: $question.text, axis: .vertical)
-                        .lineLimit(1...3)
-                } header: {
-                    Text(tr("2. What to ask", "2. Hva skal den spørre om"))
-                } footer: {
-                    Text(tr("Write {reps} to say the reps of the set you just did.",
-                            "Skriv {reps} for å si antall reps i settet du nettopp tok."))
-                }
-                reaction(tr("3. If yes", "3. Hvis ja"), $question.yes)
-                reaction(tr("If no", "Hvis nei"), $question.no)
-                if !isNew {
-                    Section {
-                        Button(tr("Delete question", "Slett spørsmål"), role: .destructive) {
-                            onDelete()
-                            dismiss()
-                        }
-                    }
-                }
-            }
-            .navigationTitle(tr("Question", "Spørsmål"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Cancel", "Avbryt")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save", "Lagre")) {
-                        var value = question
-                        value.text = String(value.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
-                        onSave(value)
-                        dismiss()
-                    }
-                    .disabled(question.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-
-    private func reaction(_ title: String, _ value: Binding<ATHLTHCoachQuestion.Reaction>) -> some View {
-        Section(title) {
-            Picker(tr("Do this", "Gjør dette"), selection: value.action) {
-                ForEach(ATHLTHCoachQuestion.Action.allCases) { Text($0.title).tag($0) }
-            }
-            if value.wrappedValue.action == .say {
-                TextField(tr("Sentence", "Setning"), text: Binding(
-                    get: { value.wrappedValue.message ?? "" },
-                    set: { value.wrappedValue.message = String($0.prefix(160)) }
-                ), axis: .vertical)
-            }
         }
     }
 }

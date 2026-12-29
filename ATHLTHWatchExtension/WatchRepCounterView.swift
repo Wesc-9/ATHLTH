@@ -232,18 +232,29 @@ struct WatchMotionSettingsView: View {
 
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
+    /// Shows what the phone has chosen until it is changed here.
+    private var answersBinding: Binding<Bool> {
+        Binding(get: { headAnswers || WatchHeadGestureSampler.isOn(owner: WatchRouteStore.shared.companionAccountID) },
+                set: { headAnswers = $0 })
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Toggle("ATHLTH Motion", isOn: $enabled)
+                Toggle(tr("Nod and shake to answer", "Nikk og rist for å svare"), isOn: answersBinding)
+                Text(tr("With AirPods. The questions are chosen on your iPhone: AirPods → ATHLTH Motion.",
+                        "Med AirPods. Spørsmålene velges på iPhone: AirPods → ATHLTH Motion."))
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
+                if answersBinding.wrappedValue {
+                    Button(tr("Calibrate head gestures", "Kalibrer hodebevegelser")) { showingHeadCalibration = true }
+                        .sheet(isPresented: $showingHeadCalibration) { WatchHeadCalibrationView() }
+                }
+                Toggle(tr("Count repetitions", "Tell repetisjoner"), isOn: $enabled)
                 Toggle(tr("Automatic reps", "Automatisk repetisjonstelling"), isOn: $automatic)
                     .disabled(!enabled)
                 if enabled {
                     Toggle(tr("Hands-free flow · beta", "Berøringsfri flyt · beta"), isOn: $handsFree)
-                    Toggle(tr("AirPods answers · beta", "AirPods-svar · beta"), isOn: $headAnswers)
                     if headAnswers {
-                        Button(tr("Calibrate head gestures", "Kalibrer hodebevegelser")) { showingHeadCalibration = true }
-                            .sheet(isPresented: $showingHeadCalibration) { WatchHeadCalibrationView() }
                         Text(tr("Nod acknowledges count. Double tap still saves.", "Nikk godkjenner antall. Dobbeltrykk lagrer fortsatt."))
                             .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
                     }
@@ -1026,6 +1037,43 @@ enum WatchHeadGestureSampler {
            let value = try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: data),
            value.owner == owner.uuidString, value.routeUID == route, value.ready { return value }
         return phoneCalibration(owner: owner)
+    }
+
+    /// ATHLTH Motion follows the phone until the athlete chooses on the Watch.
+    static func isOn(owner: UUID?) -> Bool {
+        if let choice = UserDefaults.standard.object(forKey: WatchMotionPreferences.headAnswersKey) as? Bool {
+            return choice
+        }
+        return owner != nil && everyWorkoutQuestions(owner: owner) != nil
+    }
+
+    /// Nil when ATHLTH Motion is off on the phone.
+    static func everyWorkoutQuestions(owner: UUID?) -> [ATHLTHCoachQuestion]? {
+        guard let owner, let dashboard = WatchRouteStore.shared.homeDashboard,
+              dashboard.ownerID == owner else { return nil }
+        return dashboard.motionQuestions
+    }
+
+    /// Answers given while running or walking.
+    static func listenWhileMoving(window: ATHLTHMovingHeadWindow,
+                                  valid: @MainActor () -> Bool) async -> ATHLTHMotionAnswer? {
+        let motion = CMHeadphoneMotionManager()
+        guard valid(), motion.isDeviceMotionAvailable,
+              CMHeadphoneMotionManager.authorizationStatus() != .denied,
+              CMHeadphoneMotionManager.authorizationStatus() != .restricted else { return nil }
+        motion.startDeviceMotionUpdates()
+        defer { motion.stopDeviceMotionUpdates() }
+        var detector = window
+        var previous: Double?
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        while !Task.isCancelled && valid() && ProcessInfo.processInfo.systemUptime < deadline {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
+            guard valid(), let reading = motion.deviceMotion, previous != reading.timestamp else { continue }
+            previous = reading.timestamp
+            if let answer = detector.ingest(timestamp: reading.timestamp, pitch: reading.attitude.pitch,
+                                            yaw: reading.attitude.yaw) { return answer }
+        }
+        return nil
     }
 
     static func phoneCalibration(owner: UUID) -> ATHLTHMotionCalibration? {

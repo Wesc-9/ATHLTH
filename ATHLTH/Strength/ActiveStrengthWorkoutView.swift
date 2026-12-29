@@ -74,6 +74,7 @@ struct ActiveStrengthWorkoutView: View {
     @State private var coachQuestionTask: Task<Void, Never>?
     @State private var coachQuestionMoment: String?
     @State private var askedCoachQuestions: Set<String> = []
+    @State private var setDoneTask: Task<Void, Never>?
     @StateObject private var strengthCoach =
         StrengthAudioCoachSpeaker()
     @State private var restCueTask:
@@ -696,6 +697,7 @@ struct ActiveStrengthWorkoutView: View {
                 statusCoachTask?.cancel()
                 coachQuestionTask?.cancel()
                 coachQuestionMoment = nil
+                setDoneTask?.cancel()
 
                 strengthCoach.stop()
 
@@ -868,9 +870,17 @@ struct ActiveStrengthWorkoutView: View {
     }
 
     @inline(never)
+    private func workoutMotionContent() -> AnyView {
+        AnyView(
+            workoutObservationContent()
+                .onChange(of: setInProgress, initial: true) { askWhenSetIsDone() }
+        )
+    }
+
+    @inline(never)
     private func workoutNavigationContent() -> AnyView {
         AnyView(NavigationStack {
-            workoutObservationContent()
+            workoutMotionContent()
         })
     }
 
@@ -2503,8 +2513,8 @@ struct ActiveStrengthWorkoutView: View {
         guard appSession.signedIn, !appSession.previewModeEnabled,
               ATHLTHCoachQuestionListener.isEnabled(owner: owner),
               let workout = strength.activeWorkout, workout.captureDevice == .iPhone,
-              let coach = workout.advancedConfiguration?.audioCoach, coach.enabled,
-              let all = coach.coachQuestions?.filter(\.enabled), !all.isEmpty else { return }
+              let coach = workout.advancedConfiguration?.audioCoach, coach.enabled else { return }
+        let all = motionQuestions(coach)
         // A rest has two moments: when it starts and halfway through.
         let moments: [ATHLTHCoachQuestion.Moment] = moment == .restStart ? [.restStart, .restHalfway] : [moment]
         guard all.contains(where: { moments.contains($0.moment) }) else { return }
@@ -2533,7 +2543,7 @@ struct ActiveStrengthWorkoutView: View {
                 for question in all where question.moment == stage {
                     let key = "\(workout.id):\(question.id):\(sets):\(exerciseIndex)"
                     guard !askedCoachQuestions.contains(key),
-                          await waitForQuietCoach(valid: valid),
+                          await waitForQuietCoach(valid: valid), await ATHLTHMotionMusic.canAsk(question),
                           let calibration = ATHLTHCoachQuestionListener.calibration(owner: owner)
                     else { continue }
                     askedCoachQuestions.insert(key)
@@ -2560,6 +2570,69 @@ struct ActiveStrengthWorkoutView: View {
         }
     }
 
+    /// The questions of this workout and the ones asked in every workout.
+    private func motionQuestions(_ coach: StrengthAudioCoachConfiguration) -> [ATHLTHCoachQuestion] {
+        ATHLTHMotionQuestions.active(for: .strength, workout: coach.coachQuestions,
+                                     everyWorkout: ATHLTHCoachQuestionListener.everyWorkoutQuestions)
+    }
+
+    /// Changes when another set begins, so the question about the last one stops.
+    private var setInProgress: String? {
+        guard let workout = strength.activeWorkout, workout.captureDevice == .iPhone,
+              !strength.isResting, !strength.isManuallyPaused,
+              let set = strength.currentSet, !set.isResolved, set.resolvedTargetKind == .reps else { return nil }
+        let started = strength.currentSetEffortClock?.startedAt.timeIntervalSince1970 ?? 0
+        return "\(workout.id):\(set.id):\(started)"
+    }
+
+    /// Asks whether the set is done, so it can be logged without the phone.
+    /// Only a clear yes to that question logs it.
+    @MainActor
+    private func askWhenSetIsDone() {
+        setDoneTask?.cancel()
+        setDoneTask = nil
+        let owner = appSession.profile.userID
+        guard let inProgress = setInProgress,
+              appSession.signedIn, !appSession.previewModeEnabled,
+              ATHLTHCoachQuestionListener.isEnabled(owner: owner),
+              let set = strength.currentSet,
+              let coach = strength.activeWorkout?.advancedConfiguration?.audioCoach, coach.enabled,
+              let question = motionQuestions(coach).first(where: { $0.moment == .setDone }) else { return }
+        let delay = ATHLTHSetDonePolicy.firstQuestion(
+            reps: strength.draftReps, bothSides: set.perSide == true,
+            tempoSeconds: ATHLTHRepMotionTempoTarget.seconds(set.plannedTempo),
+            startedByAthlete: strength.currentSetEffortClock != nil
+        )
+        func valid() -> Bool {
+            !Task.isCancelled && setInProgress == inProgress && !strengthCoach.speechPaused
+                && appSession.profile.userID == owner
+        }
+        setDoneTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            for _ in 0..<ATHLTHSetDonePolicy.attempts {
+                guard await waitForQuietCoach(valid: valid),
+                      let calibration = ATHLTHCoachQuestionListener.calibration(owner: owner) else { return }
+                let text = question.spokenText(reps: strength.draftReps)
+                strengthCoach.speak(english: text, norwegian: text, configuration: coach,
+                                    cueKind: .strengthSet, rememberForReplay: false)
+                if await waitForQuietCoach(valid: valid),
+                   let answer = await ATHLTHCoachQuestionListener.listen(
+                       window: calibration.responseWindow(), valid: valid), valid() {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    let reaction = answer == .yes ? question.yes : question.no
+                    if reaction.action == .nothing {
+                        strengthCoach.speak(english: "Okay.", norwegian: "Greit.", configuration: coach,
+                                            cueKind: .strengthSet, rememberForReplay: false)
+                    } else {
+                        react(reaction, coach: coach)
+                    }
+                }
+                guard valid() else { return }
+                do { try await Task.sleep(for: .seconds(ATHLTHSetDonePolicy.asksAgainAfter)) } catch { return }
+            }
+        }
+    }
+
     @MainActor
     private func waitForQuietCoach(valid: @MainActor () -> Bool) async -> Bool {
         do { try await Task.sleep(for: .milliseconds(600)) } catch { return false }
@@ -2582,6 +2655,29 @@ struct ActiveStrengthWorkoutView: View {
             break
         case .say:
             if let message = reaction.message, !message.isEmpty { say(message, message) }
+        case .completeSet:
+            guard !strength.isResting, strength.currentSet?.isResolved == false else { return }
+            strength.completeCurrentDraftSet()
+            // Usually the finished set or the rest is announced anyway.
+            if !strength.isResting && !coach.announceSetComplete { say("Logged.", "Registrert.") }
+        case .readStatus:
+            guard let workout = strength.activeWorkout else { return }
+            func status(_ norwegian: Bool) -> String {
+                ATHLTHStrengthCoachStatusMessage.make(
+                    completedSets: workout.totalCompletedSets,
+                    totalSets: workout.exercises.reduce(0) { $0 + $1.sets.count },
+                    exerciseName: strength.currentExercise?.exercise.displayName,
+                    restEndsAt: strength.restEndsAt, norwegian: norwegian)
+            }
+            say(status(false), status(true))
+        case .startMusic, .stopMusic, .nextSong:
+            ATHLTHMotionMusic.perform(reaction.action)
+        case .quiet:
+            say("Okay, I will be quiet.", "Greit, da er jeg stille.")
+            Task { @MainActor in
+                _ = await waitForQuietCoach(valid: { strength.activeWorkout != nil })
+                strengthCoach.setSpeechPaused(true)
+            }
         case .addRest:
             guard strength.isResting else { return }
             strength.addRest(seconds: 30)

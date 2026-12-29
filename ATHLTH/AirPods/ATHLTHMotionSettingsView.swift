@@ -38,6 +38,7 @@ struct ATHLTHMotionSettingsView: View {
         Binding(get: { isOn }, set: { on in
             guard available else { return }
             enabledOwner = on ? session.profile.userID.uuidString : ""
+            watchConnection.updateWatchMotion(ownerID: session.profile.userID)
         })
     }
 
@@ -59,6 +60,7 @@ struct ATHLTHMotionSettingsView: View {
             if isOn {
                 setupCard
                 answers
+                ATHLTHMotionQuestionsSection()
             }
             ATHLTHSettingsGroup(title: "Apple Watch") {
                 PremiumSettingsCard {
@@ -87,7 +89,7 @@ struct ATHLTHMotionSettingsView: View {
                             titleVisibility: .visible) {
             Button(tr("Delete", "Slett"), role: .destructive) {
                 storedCalibration = Data()
-                watchConnection.updateWatchHeadCalibration(nil, ownerID: session.profile.userID)
+                watchConnection.updateWatchMotion(ownerID: session.profile.userID)
             }
         } message: {
             Text(tr("Audio Coach cannot ask questions until you set it up again.",
@@ -159,9 +161,6 @@ struct ATHLTHMotionSettingsView: View {
                 answer("arrow.up.and.down", tr("Yes", "Ja"), tr("Nod once", "Nikk én gang"))
                 answer("arrow.left.and.right", tr("No", "Nei"), tr("Shake once", "Rist én gang"))
             }
-            Text(tr("You choose the questions in Audio Coach when you make a strength workout.",
-                    "Spørsmålene velger du i Audio Coach når du lager en styrkeøkt."))
-                .font(.caption).foregroundStyle(ATHLTHTheme.mutedText).padding(.horizontal, 16)
         }
     }
 

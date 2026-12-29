@@ -829,6 +829,7 @@ final class IPhoneWorkoutStore:
         remember: Bool,
         generation: UUID
     )?
+    private let motionQuestions = ATHLTHRunQuestionRunner()
     private var coachCueQueue = ATHLTHCoachCueQueue()
     private var heldCoachCueTask: Task<Void, Never>?
     private var criticalCountdownEndsAt: Date?
@@ -3839,6 +3840,7 @@ final class IPhoneWorkoutStore:
 
     private func resetRouteRuntime() {
         audioCoachRollingKilometer.reset()
+        motionQuestions.stop()
         plannedRouteLocations = []
         plannedRouteCumulativeMeters = []
         plannedRouteGeometryMeters = 0
@@ -5623,6 +5625,44 @@ final class IPhoneWorkoutStore:
         )
     }
 
+    /// Yes and no questions answered with the head. See ATHLTH Motion.
+    private func evaluateMotionQuestions(
+        _ workout: PhoneWorkout, configuration: WatchAudioCoachConfiguration
+    ) {
+        guard let owner = accountID, !coachSpeechPaused, workout.resumedAt != nil,
+              workout.structuredWorkoutComplete != true else { return }
+        let elapsed = workout.elapsed(at: Date())
+        let share = workout.routeProgressPercent.map { $0 / 100 } ??
+            workout.structuredRunningWorkout?.finishedShare(
+                distanceMeters: workout.distanceMeters, elapsedSeconds: elapsed,
+                stepIndex: workout.structuredStepIndex ?? 0)
+        let id = workout.id
+        motionQuestions.update(
+            workoutID: id.uuidString, owner: owner, workoutQuestions: configuration.coachQuestions,
+            progress: .init(distanceMeters: workout.distanceMeters, elapsedSeconds: elapsed, fraction: share),
+            host: .init(
+                isQuiet: { [weak self] in
+                    guard let self else { return false }
+                    return !self.speechSynthesizer.isSpeaking && self.localSpeechWatchdog == nil &&
+                        (self.criticalCountdownEndsAt.map { Date() >= $0 } ?? true)
+                },
+                mayAsk: { [weak self] in
+                    guard let self, let current = self.active, current.id == id else { return false }
+                    return current.resumedAt != nil && !self.coachSpeechPaused &&
+                        current.audioCoachConfiguration?.enabled == true
+                },
+                say: { [weak self] english, norwegian in
+                    guard let self, let settings = self.active?.audioCoachConfiguration else { return }
+                    self.speak(self.localizedCoachPhrase(english: english, norwegian: norwegian,
+                                                         configuration: settings),
+                               configuration: settings, priority: .structuredStep, rememberForReplay: false)
+                },
+                readStatus: { [weak self] in self?.announceCoachStatusNow() },
+                beQuiet: { [weak self] in self?.setCoachSpeechPaused(true) }
+            )
+        )
+    }
+
     private func evaluateCoachAnnouncements(
         _ workout: PhoneWorkout
     ) {
@@ -5632,6 +5672,8 @@ final class IPhoneWorkoutStore:
         else {
             return
         }
+        // After the other messages of this moment.
+        defer { evaluateMotionQuestions(workout, configuration: configuration) }
 
         if workout.structuredRunningWorkout?.soloGhostRace == true,
            configuration.ghostUpdatesEnabled != false,

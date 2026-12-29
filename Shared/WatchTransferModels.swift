@@ -1729,6 +1729,8 @@ struct WatchHomeDashboardTransfer: Codable, Hashable {
     /// How the athlete nods and shakes, learned on the phone, so the same
     /// setup is not needed again on the Watch.
     var headCalibration: ATHLTHMotionCalibration? = nil
+    /// What to ask in every workout. Nil when ATHLTH Motion is off on the phone.
+    var motionQuestions: [ATHLTHCoachQuestion]? = nil
 
     func isCurrent(for owner: UUID?, now: Date = Date()) -> Bool {
         owner == ownerID && Calendar.current.isDate(updatedAt, inSameDayAs: now)

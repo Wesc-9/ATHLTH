@@ -32,6 +32,38 @@ enum ATHLTHCoachQuestionListener {
         UserDefaults.standard.string(forKey: enabledOwnerKey) == owner.uuidString
     }
 
+    /// The questions chosen in ATHLTH Motion, asked in every workout.
+    static var everyWorkoutQuestions: [ATHLTHCoachQuestion] {
+        ATHLTHMotionQuestions.decode(UserDefaults.standard.data(forKey: ATHLTHMotionQuestions.storageKey))
+            ?? ATHLTHMotionQuestions.standard
+    }
+
+    /// Nil when ATHLTH Motion is off, which also turns it off on the Watch.
+    static func questionsForWatch(owner: UUID) -> [ATHLTHCoachQuestion]? {
+        isEnabled(owner: owner) ? everyWorkoutQuestions.filter(\.enabled) : nil
+    }
+
+    /// Answers given while running or walking.
+    static func listenWhileMoving(window: ATHLTHMovingHeadWindow,
+                                  valid: @MainActor () -> Bool) async -> ATHLTHMotionAnswer? {
+        let motion = CMHeadphoneMotionManager()
+        guard valid(), motion.isDeviceMotionAvailable,
+              CMHeadphoneMotionManager.authorizationStatus() == .authorized else { return nil }
+        motion.startDeviceMotionUpdates()
+        defer { motion.stopDeviceMotionUpdates() }
+        var detector = window
+        var previous: Double?
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        while !Task.isCancelled && valid() && ProcessInfo.processInfo.systemUptime < deadline {
+            do { try await Task.sleep(for: .milliseconds(40)) } catch { return nil }
+            guard valid(), let reading = motion.deviceMotion, previous != reading.timestamp else { continue }
+            previous = reading.timestamp
+            if let answer = detector.ingest(timestamp: reading.timestamp, pitch: reading.attitude.pitch,
+                                            yaw: reading.attitude.yaw) { return answer }
+        }
+        return nil
+    }
+
     /// The same listening in workouts and when trying a question in Settings.
     /// `onSample` also tells whether an answer can be given now.
     static func listen(window: ATHLTHMotionResponseWindow,

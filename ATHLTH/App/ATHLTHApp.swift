@@ -399,6 +399,8 @@ private struct ATHLTHSceneRootView: View {
             RecoverySorenessStore.configureAccount(appSession.signedIn ? appSession.profile.userID : nil)
             profileGear.switchAccount(appSession.signedIn && !appSession.previewModeEnabled ? appSession.profile.userID : nil)
             ATHLTHMetricDeliveryObserver.install()
+            ATHLTHMotionMusic.player = spotifyPlayback
+            ATHLTHMotionMusic.settings = settings
             applyResourcePolicyIfNeeded()
             installBackgroundRefreshHandlersIfNeeded()
             watchConnection.setCurrentAccount(
@@ -482,6 +484,12 @@ private struct ATHLTHSceneRootView: View {
             guard appSession.signedIn, !appSession.previewModeEnabled else { return }
             watchConnection.sendAccountIdentity(appSession.profile.userID, workoutSetupMode: settings.workoutSetupPreference.rawValue)
             Task { await accountService.syncWorkoutSetup(session: appSession, settings: settings) }
+        }
+        .onChange(of: settings.motionQuestions) { _, _ in
+            audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)
+            if appSession.signedIn {
+                watchConnection.updateWatchMotion(ownerID: appSession.profile.userID)
+            }
         }
         .onChange(of: settings.audioCoachGroups) { _, _ in
             audioCoachAccountSync.scheduleSync(session: appSession, settings: settings)

@@ -315,6 +315,16 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var coachQuestionTask: Task<Void, Never>?
     private var coachQuestionMoment: String?
     private var askedCoachQuestions: Set<String> = []
+    private var runQuestionSchedule = ATHLTHQuestionSchedule()
+    private var runQuestionWorkout: Date?
+    private var waitingRunQuestions: [ATHLTHCoachQuestion] = []
+    private var runQuestionTask: Task<Void, Never>?
+    private var setDoneKey: String?
+    private var setDoneAttempts = 0
+    private var setDoneAskAt = Date.distantFuture
+    private var setDoneTask: Task<Void, Never>?
+    /// The counting screen has its own review, so nothing else asks then.
+    var countingScreenIsOpen = false
     private var strengthRestCoachTask:
         Task<Void, Never>?
     private var countdownPriorityEndsAt: Date?
@@ -6583,6 +6593,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                     self.evaluateCriticalCountToStrengthRest()
                     self.evaluateCriticalStrengthGroupCountdown()
                     self.announceStrengthEMOMMinuteIfDue(now: now)
+                    self.askWhenSetIsDone(now: now)
                     self.advanceEmbeddedHybridIntervalIfNeeded(at: now)
                 }
                 if self.kind == .running || self.kind == .walking {
@@ -6965,6 +6976,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         else {
             return
         }
+        // After the other messages of this moment.
+        defer { evaluateRunQuestions() }
 
         if structuredRunningWorkout?.soloGhostRace == true,
            audioCoachConfiguration.ghostUpdatesEnabled != false,
@@ -9652,10 +9665,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         coachQuestionMoment = momentKey
         coachQuestionTask?.cancel()
         coachQuestionTask = nil
-        guard audioCoachConfiguration.enabled,
-              UserDefaults.standard.bool(forKey: WatchMotionPreferences.headAnswersKey),
-              let all = audioCoachConfiguration.coachQuestions?.filter(\.enabled),
+        guard audioCoachConfiguration.enabled, WatchHeadGestureSampler.isOn(owner: motionHeadOwnerID),
               let snapshot = strengthSession else { return }
+        let all = motionQuestions(for: .strength)
         let moments: [ATHLTHCoachQuestion.Moment] = moment == .restStart ? [.restStart, .restHalfway] : [moment]
         guard all.contains(where: { moments.contains($0.moment) }) else { return }
         let halfway = restEndsAt.map { Date().addingTimeInterval($0.timeIntervalSinceNow / 2) }
@@ -9681,7 +9693,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 }
                 for question in all where question.moment == stage {
                     let key = "\(snapshot.workoutID):\(question.id):\(snapshot.completedSets):\(snapshot.exerciseIndex)"
-                    guard !self.askedCoachQuestions.contains(key), valid(),
+                    guard !self.askedCoachQuestions.contains(key), valid(), await self.canAskAboutMusic(question),
                           let owner = self.motionHeadOwnerID,
                           let route = WatchHeadGestureSampler.routeUID,
                           let calibration = WatchHeadGestureSampler.calibration(owner: owner, route: route)
@@ -9718,12 +9730,44 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     }
 
     private func react(to reaction: ATHLTHCoachQuestion.Reaction) {
-        guard let snapshot = strengthSession else { return }
         switch reaction.action {
-        case .nothing:
-            break
         case .say:
             if let message = reaction.message, !message.isEmpty { speak(message) }
+            return
+        case .readStatus:
+            announceCoachStatusNow()
+            return
+        case .startMusic:
+            WatchRouteStore.shared.sendSpotifyCommand(.resume)
+            return
+        case .stopMusic:
+            WatchRouteStore.shared.sendSpotifyCommand(.pause)
+            return
+        case .nextSong:
+            WatchRouteStore.shared.sendSpotifyCommand(.next)
+            return
+        case .quiet:
+            speak(coachPhrase(english: "Okay, I will be quiet.", norwegian: "Greit, da er jeg stille."),
+                  priority: .structuredStep, forceLocal: true, rememberForReplay: false)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(4))
+                self?.setCoachSpeechPaused(true)
+            }
+            return
+        case .nothing, .completeSet, .startNext, .addRest, .readAllExercises, .readNextExercise:
+            break
+        }
+        guard let snapshot = strengthSession else {
+            // A short word on a run, so the athlete knows the answer was heard.
+            speak(coachPhrase(english: "Okay.", norwegian: "Greit."), priority: .structuredStep,
+                  forceLocal: true, rememberForReplay: false)
+            return
+        }
+        switch reaction.action {
+        case .nothing, .say, .readStatus, .startMusic, .stopMusic, .nextSong, .quiet:
+            break
+        case .completeSet:
+            if !snapshot.isResting && !snapshot.currentExerciseComplete { completeStrengthSet() }
         case .addRest:
             if snapshot.isResting { addStrengthRest(seconds: 30) }
         case .readAllExercises:
@@ -9744,6 +9788,136 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 startOrResumeTimedStrengthSet()
             } else {
                 startStrengthSet()
+            }
+        }
+    }
+
+    /// The questions of this workout and the ones asked in every workout.
+    private func motionQuestions(for activity: ATHLTHQuestionActivity) -> [ATHLTHCoachQuestion] {
+        ATHLTHMotionQuestions.active(
+            for: activity, workout: audioCoachConfiguration.coachQuestions,
+            everyWorkout: WatchHeadGestureSampler.everyWorkoutQuestions(owner: motionHeadOwnerID) ?? [])
+    }
+
+    /// Music is controlled through the phone, and only when Spotify is there.
+    private func canAskAboutMusic(_ question: ATHLTHCoachQuestion) async -> Bool {
+        guard question.isAboutMusic else { return true }
+        // The phone answers in a moment. Without it, nothing is offered.
+        WatchRouteStore.shared.requestSpotifyPlaybackState()
+        do { try await Task.sleep(for: .seconds(2)) } catch { return false }
+        let spotify = WatchRouteStore.shared.spotifyPlaybackState
+        return spotify.isConfigured && spotify.isConnected && question.isUseful(musicIsPlaying: spotify.isPlaying)
+    }
+
+    /// Asks one question and waits for a nod or a shake. Nil without an answer.
+    private func askWithHead(_ question: ATHLTHCoachQuestion, text: String, moving: Bool,
+                             valid: @MainActor () -> Bool) async -> ATHLTHMotionAnswer? {
+        guard let owner = motionHeadOwnerID, let route = WatchHeadGestureSampler.routeUID,
+              let calibration = WatchHeadGestureSampler.calibration(owner: owner, route: route),
+              await canAskAboutMusic(question) else { return nil }
+        var prompt: UUID?
+        for _ in 0..<200 where prompt == nil && valid() {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+            prompt = speakCoachQuestion(text)
+        }
+        guard let prompt else { return nil }
+        defer { cancelMotionHeadQuestion(prompt) }
+        for _ in 0..<120 where valid() && !motionHeadQuestionFinished(prompt) {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+        }
+        let answer: ATHLTHMotionAnswer?
+        if moving {
+            answer = await WatchHeadGestureSampler.listenWhileMoving(window: calibration.movingWindow()) {
+                valid() && self.motionHeadQuestionFinished(prompt)
+            }
+        } else {
+            answer = await WatchHeadGestureSampler.listen(window: calibration.responseWindow()) {
+                valid() && self.motionHeadQuestionFinished(prompt)
+            }?.answer
+        }
+        guard let answer, valid() else { return nil }
+        WKInterfaceDevice.current().play(.success)
+        return answer
+    }
+
+    /// Questions during a run or walk, one at a time.
+    private func evaluateRunQuestions() {
+        guard kind == .running || kind == .walking, state == .running, !coachSpeechPaused, !automaticPauseActive,
+              let started = startedAt, WatchHeadGestureSampler.isOn(owner: motionHeadOwnerID),
+              WatchHeadGestureSampler.routeUID != nil else { return }
+        if runQuestionWorkout != started {
+            runQuestionTask?.cancel()
+            runQuestionTask = nil
+            runQuestionWorkout = started
+            runQuestionSchedule = ATHLTHQuestionSchedule()
+            waitingRunQuestions = []
+        }
+        let share = usesOutdoorGPS && routeProgressPercent != nil
+            ? routeProgressPercent.map { $0 / 100 }
+            : structuredRunningWorkout?.finishedShare(
+                distanceMeters: distanceMeters, elapsedSeconds: elapsedTime, stepIndex: structuredStepIndex)
+        waitingRunQuestions.append(contentsOf: runQuestionSchedule.due(
+            motionQuestions(for: .running),
+            at: .init(distanceMeters: distanceMeters, elapsedSeconds: elapsedTime, fraction: share)))
+        guard runQuestionTask == nil, !waitingRunQuestions.isEmpty else { return }
+        runQuestionTask = Task { @MainActor [weak self] in
+            while let self, self.runQuestionWorkout == started, !Task.isCancelled,
+                  !self.waitingRunQuestions.isEmpty {
+                let question = self.waitingRunQuestions.removeFirst()
+                let answer = await self.askWithHead(question, text: question.spokenText(reps: nil), moving: true) {
+                    !Task.isCancelled && self.state == .running && self.runQuestionWorkout == started &&
+                        !self.coachSpeechPaused
+                }
+                if let answer { self.react(to: answer == .yes ? question.yes : question.no) }
+            }
+            guard let self, self.runQuestionWorkout == started, !Task.isCancelled else { return }
+            self.runQuestionTask = nil
+        }
+    }
+
+    /// Asks whether the set is done, so a nod can log it. Checked once a
+    /// second together with the other deadlines of the workout.
+    private func askWhenSetIsDone(now: Date) {
+        guard let set = strengthSession, set.targetKindRaw == "reps", set.inputMode != .iPhone,
+              set.isEmbeddedRunningInterval != true, !set.isResting, !set.currentExerciseComplete,
+              set.setCount > 0, !strengthActionPending, !countingScreenIsOpen, !coachSpeechPaused,
+              WatchHeadGestureSampler.isOn(owner: motionHeadOwnerID), WatchHeadGestureSampler.routeUID != nil
+        else {
+            // Not cancelled here: saving the set also ends up here.
+            setDoneKey = nil
+            return
+        }
+        let key = "\(set.workoutID):\(set.exerciseIndex):\(set.setIndex):\(set.setEffortStartedAt?.timeIntervalSince1970 ?? 0)"
+        if key != setDoneKey {
+            setDoneTask?.cancel()
+            setDoneTask = nil
+            setDoneKey = key
+            setDoneAttempts = 0
+            setDoneAskAt = (set.setEffortStartedAt ?? now).addingTimeInterval(ATHLTHSetDonePolicy.firstQuestion(
+                reps: set.draftReps, bothSides: set.isUnilateral == true,
+                tempoSeconds: ATHLTHRepMotionTempoTarget.seconds(set.motionRepPlanTempo),
+                startedByAthlete: set.setEffortStartedAt != nil))
+        }
+        guard now >= setDoneAskAt, setDoneTask == nil, setDoneAttempts < ATHLTHSetDonePolicy.attempts,
+              coachQuestionHold == nil, motionHeadQuestion == nil,
+              let question = motionQuestions(for: .strength).first(where: { $0.moment == .setDone }) else { return }
+        setDoneAttempts += 1
+        setDoneTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let answer = await self.askWithHead(question, text: question.spokenText(reps: set.draftReps), moving: false) {
+                !Task.isCancelled && self.state == .running && self.setDoneKey == key &&
+                    !self.countingScreenIsOpen && !self.coachSpeechPaused
+            }
+            guard !Task.isCancelled, self.setDoneKey == key else { return }
+            self.setDoneTask = nil
+            self.setDoneAskAt = Date().addingTimeInterval(ATHLTHSetDonePolicy.asksAgainAfter)
+            guard let answer else { return }
+            let reaction = answer == .yes ? question.yes : question.no
+            if reaction.action == .nothing {
+                self.speak(self.coachPhrase(english: "Okay.", norwegian: "Greit."), priority: .structuredStep,
+                           forceLocal: true, rememberForReplay: false)
+            } else {
+                self.react(to: reaction)
             }
         }
     }

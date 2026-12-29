@@ -13,6 +13,8 @@ struct ATHLTHAudioCoachAccountSnapshot: Codable, Hashable {
     // Optional for cloud snapshots from versions with only one default.
     var activityStandards: [String: WatchAudioCoachConfiguration]?
     var preferredProfileIDs: [String: String]?
+    /// What ATHLTH Motion asks in every workout.
+    var motionQuestions: [ATHLTHCoachQuestion]?
     var editedAt: Date
 
     @MainActor
@@ -25,6 +27,7 @@ struct ATHLTHAudioCoachAccountSnapshot: Codable, Hashable {
         activeProfileID = settings.activeAudioCoachProfileID
         activityStandards = settings.audioCoachActivityStandards.isEmpty ? nil : settings.audioCoachActivityStandards
         preferredProfileIDs = settings.audioCoachPreferredProfileIDs.isEmpty ? nil : settings.audioCoachPreferredProfileIDs
+        motionQuestions = settings.motionQuestions
         editedAt = settings.audioCoachEditedAt
     }
 }
@@ -176,8 +179,9 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                         if acknowledged != localHash {
                             preserve(local, name: "audioCoachSyncConflictLocal", userID: userID)
                         }
-                        settings.applyAccountAudioCoach(remote)
+                        settings.applyAccountAudioCoach(remote, sameAccount: true)
                         acknowledge(remoteHash, userID: userID)
+                        if remote.motionQuestions == nil && settings.motionQuestions != nil { pendingSync = true }
                     case .upload:
                         if acknowledged != remoteHash {
                             preserve(remote, name: "audioCoachSyncConflictRemote", userID: userID)
@@ -199,6 +203,7 @@ final class ATHLTHAudioCoachAccountSyncStore: ObservableObject {
                     local.activeProfileID = nil
                     local.activityStandards = nil
                     local.preferredProfileIDs = nil
+                    local.motionQuestions = nil
                     local.editedAt = Date()
                     settings.applyAccountAudioCoach(local)
                 }

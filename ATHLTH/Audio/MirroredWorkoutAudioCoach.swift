@@ -111,6 +111,10 @@ final class MirroredWorkoutAudioCoach:
     private var announcedStart = false
     private var announcedPhoneConnection = false
     private var finished = false
+    private let motionQuestions = ATHLTHRunQuestionRunner()
+    private var latestSnapshot: WatchWorkoutLiveSnapshot?
+    /// The athlete asked for quiet with a nod. Lasts for this workout.
+    private var quietForWorkout = false
 
     override init() {
         super.init()
@@ -149,6 +153,9 @@ final class MirroredWorkoutAudioCoach:
         announcedStart = false
         announcedPhoneConnection = false
         finished = false
+        motionQuestions.stop()
+        latestSnapshot = nil
+        quietForWorkout = false
         workoutStartedAt = nil
         pendingLocalSpokenEvent = nil
         pendingLocalReplay = nil
@@ -311,6 +318,8 @@ final class MirroredWorkoutAudioCoach:
             announceMeasuredZoneIfNeeded(snapshot)
             announceRoutineIfNeeded(snapshot, customDue: customDue)
             announceSmartCoachIfNeeded(snapshot)
+            latestSnapshot = snapshot
+            if runningSteps { evaluateMotionQuestions(snapshot) }
         }
 
         if snapshot.state == .completed {
@@ -340,6 +349,46 @@ final class MirroredWorkoutAudioCoach:
         } else if snapshot.state == .failed {
             finished = true
         }
+    }
+
+    /// AirPods connected to the iPhone answer for a workout on the Watch too.
+    private func evaluateMotionQuestions(_ snapshot: WatchWorkoutLiveSnapshot) {
+        guard let owner = snapshot.accountOwnerID, let startedAt = snapshot.startedAt, !quietForWorkout else { return }
+        motionQuestions.update(
+            workoutID: "watch:\(owner.uuidString):\(startedAt.timeIntervalSince1970)", owner: owner,
+            workoutQuestions: configuration.coachQuestions,
+            progress: .init(distanceMeters: snapshot.distanceMeters, elapsedSeconds: snapshot.elapsedTime,
+                            fraction: snapshot.routeProgressPercent.map { $0 / 100 } ?? snapshot.runningOverallProgress),
+            host: .init(
+                isQuiet: { [weak self] in
+                    guard let self else { return false }
+                    return !self.synthesizer.isSpeaking && self.localSpeechWatchdog == nil &&
+                        (self.priorityCountdownUntil.map { Date() >= $0 } ?? true)
+                },
+                mayAsk: { [weak self] in
+                    guard let self, let latest = self.latestSnapshot else { return false }
+                    return self.configuration.enabled && !self.finished && !self.quietForWorkout &&
+                        self.lastState == .running && latest.startedAt == startedAt &&
+                        Date().timeIntervalSince(latest.capturedAt) < 20
+                },
+                say: { [weak self] english, norwegian in
+                    guard let self else { return }
+                    self.speak(self.phrase(english: english, norwegian: norwegian),
+                               priority: .structuredStep, rememberForReplay: false)
+                },
+                readStatus: { [weak self] in
+                    guard let self, let latest = self.latestSnapshot else { return }
+                    let status = self.routinePhrase(latest, excluding: [])
+                    self.speak(status.isEmpty ? self.phrase(english: "The workout is running.",
+                                                            norwegian: "Økten er i gang.") : status,
+                               priority: .structuredStep, rememberForReplay: false)
+                },
+                beQuiet: { [weak self] in
+                    self?.quietForWorkout = true
+                    self?.cueQueue.reset()
+                }
+            )
+        )
     }
 
     /// Play a bounded, Watch-authored strength cue without starting another
@@ -478,6 +527,9 @@ final class MirroredWorkoutAudioCoach:
         receivedStrengthCueIDs.removeAll()
         coachReplayMemory.reset()
         onLastSpokenCoachMessage?(nil)
+        motionQuestions.stop()
+        latestSnapshot = nil
+        quietForWorkout = false
         configuration = .disabled
         nextDistanceMeters = nil
         nextTimeSeconds = nil
@@ -1362,7 +1414,8 @@ final class MirroredWorkoutAudioCoach:
         }
         guard !text.isEmpty,
               configuration.enabled,
-              !finished
+              !finished,
+              !quietForWorkout || priority >= .routeCritical
         else {
             return
         }

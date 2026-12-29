@@ -302,6 +302,8 @@ struct WatchActiveWorkoutView: View {
             WatchMotionSetSheet(original: request.snapshot, beginsCounting: request.starts)
                 .environmentObject(workoutManager)
                 .environmentObject(motionPresentation)
+                .onAppear { workoutManager.countingScreenIsOpen = true }
+                .onDisappear { workoutManager.countingScreenIsOpen = false }
         }
         .background(
             Group {

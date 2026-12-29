@@ -762,6 +762,20 @@ final class AppSettingsStore: ObservableObject {
 
     @Published var spotifyConnected: Bool { didSet { persist() } }
 
+    /// The questions ATHLTH Motion asks in every workout. Nil until the
+    /// athlete changes something, so improved standard questions still arrive.
+    @Published var motionQuestions: [ATHLTHCoachQuestion]? {
+        didSet {
+            guard !isInitializing, motionQuestions != oldValue else { return }
+            if let motionQuestions, let data = try? JSONEncoder().encode(motionQuestions) {
+                defaults.set(data, forKey: ATHLTHMotionQuestions.storageKey)
+            } else {
+                defaults.removeObject(forKey: ATHLTHMotionQuestions.storageKey)
+            }
+            audioCoachDidChange()
+        }
+    }
+
     private let defaults: UserDefaults
     private var isInitializing = true
     private var isApplyingRemoteAudioCoach = false
@@ -777,7 +791,9 @@ final class AppSettingsStore: ObservableObject {
 
     /// Reconcile account-owned audio settings without treating an incoming
     /// cloud snapshot as a new local edit or changing a live workout snapshot.
-    func applyAccountAudioCoach(_ snapshot: ATHLTHAudioCoachAccountSnapshot) {
+    /// An older version of the app does not know the questions. When it has
+    /// saved the same account, they are kept here and sent up again.
+    func applyAccountAudioCoach(_ snapshot: ATHLTHAudioCoachAccountSnapshot, sameAccount: Bool = false) {
         isApplyingRemoteAudioCoach = true
         defer { isApplyingRemoteAudioCoach = false }
         var draft = AudioCoachDraft()
@@ -790,6 +806,7 @@ final class AppSettingsStore: ObservableObject {
         audioCoachProfiles = snapshot.profiles
         audioCoachSavedRuleSets = snapshot.savedRuleSets
         activeAudioCoachProfileID = snapshot.activeProfileID
+        motionQuestions = snapshot.motionQuestions ?? (sameAccount ? motionQuestions : nil)
         audioCoachEditedAt = snapshot.editedAt
         defaults.set(snapshot.editedAt, forKey: "settings.audioCoach.lastLocalEdit.v1")
     }
@@ -1305,6 +1322,7 @@ final class AppSettingsStore: ObservableObject {
                 forKey: "settings.spotifyConnected"
             ) as? Bool ?? false
 
+        motionQuestions = ATHLTHMotionQuestions.decode(defaults.data(forKey: ATHLTHMotionQuestions.storageKey))
         audioCoachEditedAt = defaults.object(
             forKey: "settings.audioCoach.lastLocalEdit.v1"
         ) as? Date ?? .distantPast

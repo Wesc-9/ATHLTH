@@ -726,6 +726,9 @@ enum WorkoutLaunchCoordinator {
         spotify: SpotifyPlaybackStore,
         captureDevice: WorkoutCaptureDevice = .iPhone
     ) {
+        // «Shall I start the music?» plays the workout's own list.
+        ATHLTHMotionMusic.workoutPlaylist = workout.spotifyPlaylist ??
+            session.trainingPlan(containingSessionID: workout.id)?.spotifyPlaylist
         // Spotify App Remote runs in the iPhone app; it cannot choose the
         // Watch's Bluetooth audio target. Launching here can resume a remote
         // Spotify Connect speaker instead of the athlete's headphones.
@@ -764,6 +767,7 @@ enum WorkoutLaunchCoordinator {
         spotify: SpotifyPlaybackStore,
         captureDevice: WorkoutCaptureDevice = .iPhone
     ) {
+        ATHLTHMotionMusic.workoutPlaylist = playlist
         // Never start iPhone Spotify App Remote for a Watch-owned workout.
         // Music on Watch is controlled locally in the installed Spotify app.
         guard ATHLTHSpotifyWorkoutOutputPolicy.mayAutoplayFromIPhone(for: captureDevice),

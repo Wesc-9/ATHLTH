@@ -1212,11 +1212,15 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         sendWatchPayload(latestTodaySnapshot, kind: .todayWorkout)
     }
 
-    /// The Watch can use the head setup made on the phone right away.
-    func updateWatchHeadCalibration(_ calibration: ATHLTHMotionCalibration?, ownerID: UUID) {
-        guard latestTodaySnapshot.dashboard?.ownerID == ownerID,
-              latestTodaySnapshot.dashboard?.headCalibration != calibration else { return }
+    /// The Watch uses the head setup and the questions chosen on the phone.
+    func updateWatchMotion(ownerID: UUID) {
+        guard latestTodaySnapshot.dashboard?.ownerID == ownerID else { return }
+        let calibration = ATHLTHCoachQuestionListener.savedCalibration(owner: ownerID)
+        let questions = ATHLTHCoachQuestionListener.questionsForWatch(owner: ownerID)
+        guard latestTodaySnapshot.dashboard?.headCalibration != calibration ||
+              latestTodaySnapshot.dashboard?.motionQuestions != questions else { return }
         latestTodaySnapshot.dashboard?.headCalibration = calibration
+        latestTodaySnapshot.dashboard?.motionQuestions = questions
         latestTodaySnapshot.updatedAt = Date()
         sendWatchPayload(latestTodaySnapshot, kind: .todayWorkout)
     }
