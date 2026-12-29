@@ -6987,7 +6987,6 @@ struct WorkoutTemplateBuilderView: View {
                             simplePlannedWorkoutComposer
                             activeWorkoutExtrasSection
                             workoutGearSection
-                            overviewCoachActions
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -7996,60 +7995,55 @@ struct WorkoutTemplateBuilderView: View {
         .accessibilityIdentifier("athlth-ipad-workbench-phase-overview")
     }
 
+    /// Small Coach buttons under the main button at the bottom of the overview.
     @ViewBuilder
     private var overviewCoachActions: some View {
         if session.signedIn {
-            HStack(spacing: 9) {
-                if blocks.isEmpty {
-                    coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles", primary: true) {
-                        openWorkbenchCoach()
-                    }
-                    .accessibilityIdentifier("athlth-studio-universal-coach")
-                } else {
-                    coachActionTile(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles", primary: false) {
-                        openWorkbenchCoach()
-                    }
-                    .accessibilityIdentifier("athlth-studio-universal-coach")
-                    coachActionTile(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal", primary: true) {
-                        openWorkbenchCoach(improving: true)
-                    }
-                    .accessibilityIdentifier("athlth-studio-review-coach")
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { overviewCoachButtons }
+                VStack(spacing: 0) { overviewCoachButtons }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private func coachActionTile(_ title: String, symbol: String, primary: Bool, action: @escaping () -> Void) -> some View {
+    @ViewBuilder
+    private var overviewCoachButtons: some View {
+        coachSmallButton(tr("Build with Coach", "Bygg med Coach"), symbol: "sparkles") {
+            openWorkbenchCoach()
+        }
+        .accessibilityIdentifier("athlth-studio-universal-coach")
+        if !blocks.isEmpty {
+            coachSmallButton(tr("Improve with Coach", "Forbedre med Coach"), symbol: "checkmark.seal") {
+                openWorkbenchCoach(improving: true)
+            }
+            .accessibilityIdentifier("athlth-studio-review-coach")
+        }
+    }
+
+    private func coachSmallButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button {
             UISelectionFeedbackGenerator().selectionChanged()
             action()
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .medium))
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.caption.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .opacity(0.65)
-                    .accessibilityHidden(true)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            .foregroundStyle(primary ? Color.white : ATHLTHPlanDesign.accentInk)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(primary ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.selectedSurface,
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .background(ATHLTHPlanDesign.selectedSurface, in: Capsule())
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(ATHLTHPlanDesign.outline.opacity(primary ? 0.3 : 0.8), lineWidth: 0.8)
-                    .allowsHitTesting(false)
+                Capsule().strokeBorder(ATHLTHPlanDesign.outline.opacity(0.8), lineWidth: 0.8)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            // Looks small, but keeps the full height for a finger.
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
         .buttonStyle(ATHLTHOverviewActionPressStyle())
     }
@@ -8196,7 +8190,6 @@ struct WorkoutTemplateBuilderView: View {
                     if !studioAdvanced {
                         activeWorkoutExtrasSection
                         workoutGearSection
-                        overviewCoachActions
                     }
                     if draftNotice {
                         Label(tr("Recovered saved draft", "Gjenopprettet lagret utkast"),
@@ -8652,12 +8645,15 @@ struct WorkoutTemplateBuilderView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if blocks.exceedsExecutionLimit {
-                    Text([WorkoutTemplateBlock].executionLimitMessage)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(ATHLTHTheme.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding()
-                        .background(ATHLTHTheme.card)
+                    VStack(spacing: 4) {
+                        Text([WorkoutTemplateBlock].executionLimitMessage)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ATHLTHTheme.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !studioAdvanced { overviewCoachActions }
+                    }
+                    .padding()
+                    .background(ATHLTHTheme.card)
                 } else if studioAdvanced {
                     // Only the overview can save, invite or launch recording.
                     EmptyView()
@@ -8670,7 +8666,9 @@ struct WorkoutTemplateBuilderView: View {
                                 .padding(.horizontal, 12)
                         }
                         quickStartFooter(canSave, requiresDetailedExecution, prepareQuickStartSnapshot)
+                        overviewCoachActions
                     }
+                    .background { studioBackground.ignoresSafeArea(edges: .bottom) }
                 } else {
                     saveBar
                 }
@@ -13274,6 +13272,8 @@ struct WorkoutTemplateBuilderView: View {
                 }
                 .disabled(!canSave || collaborationInviteSending)
             }
+            overviewCoachActions
+                .padding(.top, -4)
             if planDayNavigation != nil {
                 planDayNavigationBar
             }
