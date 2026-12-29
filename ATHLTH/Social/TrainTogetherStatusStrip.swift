@@ -69,6 +69,36 @@ struct TrainTogetherChatRow: View {
     }
 }
 
+/// Unread messages in the workout chat, for recordings without a shared room.
+enum SocialWorkoutChatUnread {
+    private struct Row: Decodable {
+        let body: String?
+        let createdAt: Date
+        enum CodingKeys: String, CodingKey {
+            case body
+            case createdAt = "created_at"
+        }
+    }
+
+    @MainActor static func load(sessionID: UUID, viewer: UUID) async -> (count: Int, latest: String?)? {
+        let client = SupabaseEnvironment.client
+        guard client.auth.currentUser?.id == viewer else { return nil }
+        let cursor = ATHLTHLobbyReadCursor.lastRead(room: sessionID, viewer: viewer, competition: false)
+        guard let rows: [Row] = try? await client.from("social_workout_messages")
+            .select("body,created_at")
+            .eq("session_id", value: sessionID)
+            .neq("sender_id", value: viewer)
+            .in("kind", values: ["text", "reaction"])
+            .gt("created_at", value: ISO8601DateFormatter().string(from: cursor))
+            .order("created_at", ascending: false).limit(100).execute().value,
+            !Task.isCancelled, client.auth.currentUser?.id == viewer else { return nil }
+        // Read the cursor again: the chat may have been opened meanwhile.
+        let latestCursor = ATHLTHLobbyReadCursor.lastRead(room: sessionID, viewer: viewer, competition: false)
+        let unread = rows.filter { $0.createdAt > latestCursor }
+        return (unread.count, unread.first?.body)
+    }
+}
+
 /// One tap sends, so nobody needs the keyboard in the middle of a set or a run.
 struct TrainTogetherQuickReplies: View {
     var disabled = false
@@ -272,7 +302,16 @@ struct TrainTogetherStatusStrip: View {
                                 .font(.title3.weight(.medium))
                                 .frame(width: 34, height: 34)
                                 .background(ATHLTHTrainTogetherDesign.accentSoft, in: Circle())
-                        }.buttonStyle(.plain).accessibilityLabel(tr("Open chat", "Åpne chat"))
+                                .overlay(alignment: .topTrailing) {
+                                    if unreadChat > 0 {
+                                        Text("\(unreadChat)").font(.caption2.bold()).foregroundStyle(.white)
+                                            .padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(Color.red, in: Capsule())
+                                            .offset(x: 6, y: -6)
+                                    }
+                                }
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(tr("Open chat", "Åpne chat") + (unreadChat > 0 ? " · \(unreadChat)" : ""))
                     }
                 }
                 if participants.count == 2 {
@@ -486,9 +525,15 @@ struct TrainTogetherStatusStrip: View {
     }
 
     @MainActor private func refreshUnreadChat() async {
-        guard let source = sharedSourceID, let user = social.currentUserID,
-              let unread = await TrainTogetherRoomUnread.load(sourceID: source, viewer: user),
-              sharedSourceID == source, social.currentUserID == user else { return }
+        guard chatLookupComplete, !sharedRoomWithdrawn, let id = sessionID,
+              let user = social.currentUserID else { return }
+        let unread: (count: Int, latest: String?)?
+        if let source = sharedSourceID, participants.count == 2 {
+            unread = await TrainTogetherRoomUnread.load(sourceID: source, viewer: user)
+        } else {
+            unread = await SocialWorkoutChatUnread.load(sessionID: id, viewer: user)
+        }
+        guard let unread, sessionID == id, social.currentUserID == user else { return }
         if unreadChat != unread.count { unreadChat = unread.count }
         if latestChat != unread.latest { latestChat = unread.latest }
     }
@@ -947,23 +992,16 @@ final class SocialWorkoutCompanionStore:
     }
 
     private func loadChat(sessionID: UUID) async throws -> [SocialWorkoutMessageRecord] {
-        try await client
-                    .from(
-                        "social_workout_messages"
-                    )
-                    .select()
-                    .eq(
-                        "session_id",
-                        value:
-                            sessionID
-                    )
-                    .order(
-                        "created_at",
-                        ascending: true
-                    )
-                    .limit(100)
-                    .execute()
-                    .value
+        // Newest first from the server, so a long chat never hides new messages.
+        let newest: [SocialWorkoutMessageRecord] = try await client
+            .from("social_workout_messages")
+            .select()
+            .eq("session_id", value: sessionID)
+            .order("created_at", ascending: false)
+            .limit(100)
+            .execute()
+            .value
+        return Array(newest.reversed())
     }
 
     func publishStrength(
@@ -1375,6 +1413,20 @@ final class SocialWorkoutCompanionStore:
     }
 }
 
+/// The workout chat opened from a notification.
+struct ATHLTHWorkoutChatDestination: View {
+    @EnvironmentObject private var social: SocialStore
+    let sessionID: UUID
+
+    var body: some View {
+        SocialWorkoutCompanionSheet(sessionID: sessionID, chatOnly: true, embedded: true)
+            .task(id: sessionID) {
+                // Needed to send under your own name; never takes over the active workout.
+                try? await social.refreshWorkoutLobby(sessionID: sessionID, promoteToActive: false)
+            }
+    }
+}
+
 struct SocialWorkoutCompanionSheet:
     View
 {
@@ -1392,6 +1444,8 @@ struct SocialWorkoutCompanionSheet:
     let sessionID: UUID
     var progressOnly = false
     var chatOnly = false
+    /// Set when the sheet is pushed inside an existing navigation stack.
+    var embedded = false
 
     private var ownParticipant:
         SocialWorkoutParticipantRecord? {
@@ -1412,7 +1466,29 @@ struct SocialWorkoutCompanionSheet:
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded {
+                content
+            } else {
+                NavigationStack { content }
+            }
+        }
+        .onChange(of: companion.messages.last?.createdAt, initial: true) { _, date in
+            guard !progressOnly, let user = social.currentUserID else { return }
+            ATHLTHLobbyReadCursor.markRead(room: sessionID, viewer: user, competition: false, through: date)
+        }
+        .task(id: scenePhase == .active ? sessionID : nil) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                if scenePhase == .active {
+                    await companion.refresh(sessionID: sessionID, includeChat: !progressOnly)
+                }
+                do { try await Task.sleep(for: .seconds(3)) } catch { break }
+            }
+        }
+    }
+
+    private var content: some View {
             GeometryReader { geometry in
                 let wide = geometry.size.width >= 760 && !dynamicTypeSize.isAccessibilitySize
                 ScrollView {
@@ -1452,26 +1528,18 @@ struct SocialWorkoutCompanionSheet:
                     placement:
                         .confirmationAction
                 ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Done",
-                            norwegian: "Ferdig"
-                        )
-                    ) {
-                        dismiss()
+                    if !embedded {
+                        Button(
+                            ATHLTHLocalization.choose(
+                                english: "Done",
+                                norwegian: "Ferdig"
+                            )
+                        ) {
+                            dismiss()
+                        }
                     }
                 }
             }
-        }
-        .task(id: scenePhase == .active ? sessionID : nil) {
-            guard scenePhase == .active else { return }
-            while !Task.isCancelled {
-                if scenePhase == .active {
-                    await companion.refresh(sessionID: sessionID, includeChat: !progressOnly)
-                }
-                do { try await Task.sleep(for: .seconds(3)) } catch { break }
-            }
-        }
     }
 
     private func liveProgressSection(wide: Bool) -> some View {
@@ -1862,33 +1930,6 @@ struct SocialWorkoutCompanionSheet:
 
                     Spacer()
 
-                    Menu {
-                        ForEach(
-                            [
-                                "👊",
-                                "🔥",
-                                "👏",
-                                "💪"
-                            ],
-                            id: \.self
-                        ) { reaction in
-                            Button(reaction) {
-                                sendReaction(
-                                    reaction
-                                )
-                            }
-                        }
-                    } label: {
-                        Image(
-                            systemName:
-                                "face.smiling"
-                        )
-                        .frame(
-                            width: 34,
-                            height: 34
-                        )
-                    }
-
                     Button {
                         requestLocation()
                     } label: {
@@ -1934,6 +1975,14 @@ struct SocialWorkoutCompanionSheet:
                                 message
                             )
                         }
+                    }
+                }
+
+                TrainTogetherQuickReplies(disabled: ownParticipant == nil) { option in
+                    if TrainTogetherQuickReplies.reactions.contains(option) {
+                        sendReaction(option)
+                    } else {
+                        sendPhrase(option)
                     }
                 }
 
@@ -2071,6 +2120,15 @@ struct SocialWorkoutCompanionSheet:
                     participant
                         .displayNameSnapshot
             )
+        }
+    }
+
+    /// Sends a ready-made phrase without touching what is being typed.
+    private func sendPhrase(_ text: String) {
+        guard let userID = social.currentUserID, let participant = ownParticipant else { return }
+        Task {
+            await companion.sendText(text, sessionID: sessionID, senderID: userID,
+                                     displayName: participant.displayNameSnapshot)
         }
     }
 
