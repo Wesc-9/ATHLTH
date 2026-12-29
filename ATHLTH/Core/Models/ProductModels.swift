@@ -1289,6 +1289,10 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     /// Optional for historical snapshots. Legacy workouts permit solo training.
     var trainTogetherAllowsSolo: Bool? = nil
     var permitsTrainTogetherSolo: Bool { trainTogetherAllowsSolo != false }
+    /// Shared exercise order. Nil is free order; a string so that a later rule
+    /// never stops an older version from reading the workout.
+    var trainTogetherExerciseRule: String? = nil
+    var waitsForTrainingPartners: Bool { trainTogetherExerciseRule == "oneAtATime" }
 
     func detachedTrainTogetherWorkout() -> PlannedSession {
         var copy = self
@@ -1298,6 +1302,7 @@ struct PlannedSession: Identifiable, Codable, Hashable {
         copy.allowInviteeExercises = nil
         copy.trainTogetherAllowsSolo = nil
         copy.trainTogetherIndoor = nil
+        copy.trainTogetherExerciseRule = nil
         copy.sharedSourceOwnerID = nil
         copy.sharedSourceSessionID = nil
         return copy

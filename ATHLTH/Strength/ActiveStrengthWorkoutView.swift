@@ -38,6 +38,8 @@ struct ActiveStrengthWorkoutView: View {
 
     @StateObject private var socialCompanion =
         SocialWorkoutCompanionStore()
+    @State private var partnerSteps: [TrainTogetherPartnerSteps]?
+    @State private var releasedPartnerHolds: Set<UUID> = []
     @State private var showingFinishConfirmation = false
     @State private var localFinishInProgress = false
     private var finishInProgress: Bool {
@@ -205,6 +207,12 @@ struct ActiveStrengthWorkoutView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     TrainTogetherStatusStrip()
+                    if let hold = partnerHold(workout) {
+                        TrainTogetherPartnerWaitCard(names: hold.names) {
+                            releasedPartnerHolds.insert(hold.id)
+                            strength.advanceHeldForPartner = false
+                        }
+                    }
                     focusedStrengthContent(workout: workout, exercise: exercise)
                 }
                 .frame(maxWidth: 720)
@@ -952,10 +960,70 @@ struct ActiveStrengthWorkoutView: View {
         )
     }
 
+    /// "One exercise at a time" for Train Together.
+    private var exerciseRuleSessionID: UUID? {
+        guard let id = social.recordingWorkoutSessionID,
+              social.workoutSessions.first(where: { $0.id == id })?
+                .invitePayload?.workout.waitsForTrainingPartners == true
+        else { return nil }
+        return id
+    }
+
+    /// Who I am waiting for before the next exercise, if anyone.
+    private func partnerHold(_ workout: StrengthWorkoutLog) -> (id: UUID, names: [String])? {
+        guard exerciseRuleSessionID != nil, let partners = partnerSteps,
+              workout.captureDevice == .iPhone,
+              workout.exercises.indices.contains(strength.currentExerciseIndex) else { return nil }
+        let current = strength.currentExerciseIndex
+        let mine = workout.exercises.enumerated().map { index, exercise in
+            TrainTogetherExerciseStep(
+                index: index,
+                groupID: exercise.groupID,
+                occurrenceID: exercise.sharedOccurrenceID,
+                done: exercise.isCompleted ||
+                    (!exercise.sets.isEmpty && exercise.sets.allSatisfy(\.isResolved))
+            )
+        }
+        let waiting = TrainTogetherExerciseRule.partnersStillWorking(
+            mine: mine, currentIndex: current, partners: partners
+        )
+        guard !waiting.isEmpty else { return nil }
+        let start = TrainTogetherExerciseRule.block(containing: current, in: mine).lowerBound
+        let id = workout.exercises[start].id
+        guard !releasedPartnerHolds.contains(id) else { return nil }
+        return (id, waiting.map(\.name))
+    }
+
+    private var isWaitingForTrainingPartner: Bool {
+        strength.activeWorkout.map { partnerHold($0) != nil } ?? false
+    }
+
+    @inline(never)
+    private func workoutPartnerRuleContent() -> AnyView {
+        AnyView(
+            workoutSharedSessionContent()
+            .background {
+                if let id = exerciseRuleSessionID {
+                    TrainTogetherPartnerStepsMonitor(sessionID: id, partners: $partnerSteps)
+                }
+            }
+            .onChange(of: exerciseRuleSessionID) { _, _ in
+                partnerSteps = nil
+                releasedPartnerHolds = []
+            }
+            .onChange(of: isWaitingForTrainingPartner, initial: true) { _, waiting in
+                strength.advanceHeldForPartner = waiting
+            }
+            .onAppear { strength.advanceHeldForPartner = isWaitingForTrainingPartner }
+            // Nothing may stay held once this screen is gone.
+            .onDisappear { strength.advanceHeldForPartner = false }
+        )
+    }
+
     @inline(never)
     private func workoutTopInsetContent() -> AnyView {
         AnyView(
-            workoutSharedSessionContent()
+            workoutPartnerRuleContent()
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let workout = strength.activeWorkout, !finishInProgress,
                    presentedCompletedWorkoutID == nil, activeSummaryWorkoutID != workout.id {
@@ -2508,6 +2576,10 @@ struct ActiveStrengthWorkoutView: View {
         case .startNext:
             if strength.currentExerciseAllSetsCompleted {
                 guard strength.hasNextExercise else { return }
+                guard !strength.advanceHeldForPartner else {
+                    say("Waiting for your training partner.", "Venter på treningspartneren.")
+                    return
+                }
                 strength.moveToNextExercise()
             }
             if strength.isResting { _ = strength.skipRest() }
@@ -3796,6 +3868,7 @@ struct ActiveStrengthWorkoutView: View {
                 .background(ATHLTHTheme.champagne, in: Capsule())
             }
             .buttonStyle(.plain)
+            .disabled(isWaitingForTrainingPartner)
         }
         .padding(14)
         .background(
@@ -3865,7 +3938,7 @@ struct ActiveStrengthWorkoutView: View {
             ATHLTHInProgressWorkoutSummaryView(
                 totals: totals, rows: liveRows, metrics: metrics, upcoming: upcoming,
                 onAdd: { showingExerciseLibrary = true },
-                onStartNext: strength.hasNextExercise && strength.currentExerciseAllSetsCompleted && !strength.isManuallyPaused ? {
+                onStartNext: strength.hasNextExercise && strength.currentExerciseAllSetsCompleted && !strength.isManuallyPaused && !isWaitingForTrainingPartner ? {
                     strength.moveToNextExercise()
                     activeSummaryWorkoutID = nil
                 } : nil,
@@ -6941,7 +7014,7 @@ struct ActiveStrengthWorkoutView: View {
                 ATHLTHLiveWorkoutBottomDock(
                     mode: .strengthExerciseRest,
                     subtitle: strength.nextPendingExercise?.exercise.name,
-                    primaryDisabled: !strength.hasNextExercise,
+                    primaryDisabled: !strength.hasNextExercise || isWaitingForTrainingPartner,
                     onPrimary: { strength.moveToNextExercise() },
                     onSecondary: { strength.addRest(seconds: 30) },
                     detailsCollapsed: hiddenStrengthDockWorkoutID == workout.id,
@@ -6953,7 +7026,7 @@ struct ActiveStrengthWorkoutView: View {
                 ATHLTHLiveWorkoutBottomDock(
                     mode: .strengthNextExercise,
                     subtitle: strength.nextPendingExercise?.exercise.name,
-                    primaryDisabled: !strength.hasNextExercise,
+                    primaryDisabled: !strength.hasNextExercise || isWaitingForTrainingPartner,
                     onPrimary: { strength.moveToNextExercise() },
                     onSecondary: { showingExerciseQueue = true },
                     detailsCollapsed: hiddenStrengthDockWorkoutID == workout.id,
@@ -8085,6 +8158,7 @@ struct ActiveStrengthWorkoutView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .disabled(isWaitingForTrainingPartner)
                         .accessibilityHint(ATHLTHLocalization.choose(
                             english: "Finish resting and open set one in the next exercise.",
                             norwegian: "Avslutt pausen og åpne første sett i neste øvelse."

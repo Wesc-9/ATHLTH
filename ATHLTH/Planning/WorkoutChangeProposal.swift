@@ -90,6 +90,7 @@ enum WorkoutChangeComparison {
                   key != "sharedSourceSessionID",
                   key != "invitedPartnerID",
                   key != "allowInviteeExercises",
+                  key != "trainTogetherExerciseRule",
                   key != "gearIDs", key != "spotifyPlaylist",
                   key != "spotifyAutoplayOnStart",
                   signature(before[key]) != signature(after[key])

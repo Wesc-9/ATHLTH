@@ -3543,6 +3543,7 @@ struct SessionEditorView: View {
     @State private var showingAllTrainingPartners = false
     @State private var showsPartnerLine = false
     @State private var allowInviteeExercises = false
+    @State private var trainTogetherOneAtATime = false
     @State private var directPartnerID: UUID?
     @State private var directSetupName = ""
     @State private var directSetupIndoor = false
@@ -3754,6 +3755,7 @@ struct SessionEditorView: View {
         _meetingPoint = State(initialValue: workout.meetingPoint)
         _physicalMeetup = State(initialValue: workout.trainTogetherMode != .sameWorkout)
         _allowInviteeExercises = State(initialValue: workout.allowInviteeExercises == true)
+        _trainTogetherOneAtATime = State(initialValue: workout.waitsForTrainingPartners)
         _reminderMinutesBefore = State(initialValue: workout.reminderMinutesBefore ?? 0)
         _plannedExercises = State(initialValue: workout.exercises)
         _selectedRunningWorkouts = State(
@@ -4484,6 +4486,10 @@ struct SessionEditorView: View {
         workout.trainTogetherMode = invitePhysical ? .physical : .sameWorkout
         workout.invitedPartnerID = partnerID
         workout.allowInviteeExercises = inviteCollaborative
+        if inlinePlan == nil || directPartnerID != nil {
+            workout.trainTogetherExerciseRule = trainTogetherOneAtATime
+                ? TrainTogetherExerciseRule.oneAtATime : nil
+        }
         workout.trainTogetherAllowsSolo = nil
         workout.trainTogetherIndoor = directPartnerID != nil
             ? ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(for: draft.resolvedWorkoutBlocks, defaultIndoor: draft.trainTogetherIndoor ?? directSetupIndoor)
@@ -4627,6 +4633,8 @@ struct SessionEditorView: View {
         // Planned group creation defaults to collaboration; direct entry
         // respects the organizer's existing locked/collaborative choice.
         workout.allowInviteeExercises = directPartnerID == nil || allowInviteeExercises
+        workout.trainTogetherExerciseRule = trainTogetherOneAtATime
+            ? TrainTogetherExerciseRule.oneAtATime : nil
         workout.trainTogetherIndoor = directPartnerID != nil
             ? ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(for: draft.resolvedWorkoutBlocks, defaultIndoor: draft.trainTogetherIndoor ?? directSetupIndoor)
             : draft.trainTogetherIndoor
@@ -5064,6 +5072,7 @@ struct SessionEditorView: View {
             directSetupName: $directSetupName,
             scheduledTime: $scheduledTime,
             allowInviteeExercises: $allowInviteeExercises,
+            oneAtATime: $trainTogetherOneAtATime,
             physicalMeetup: $physicalMeetup,
             directSetupIndoor: $directSetupIndoor,
             meetingPoint: $meetingPoint,
@@ -5102,6 +5111,7 @@ struct SessionEditorView: View {
         @Binding var directSetupName: String
         @Binding var scheduledTime: Date
         @Binding var allowInviteeExercises: Bool
+        @Binding var oneAtATime: Bool
         @Binding var physicalMeetup: Bool
         @Binding var directSetupIndoor: Bool
         @Binding var meetingPoint: PlannedWorkoutMeetingPoint?
@@ -5153,6 +5163,21 @@ struct SessionEditorView: View {
                                     subtitle: ATHLTHLocalization.choose(english: "You can both add and change exercises.", norwegian: "Begge kan legge til og endre øvelser."),
                                     icon: "person.2", selected: allowInviteeExercises) {
                         allowInviteeExercises = true
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "Strength exercises", norwegian: "Styrkeøvelser")) {
+                HStack(spacing: 8) {
+                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Free order", norwegian: "Fritt"),
+                                    subtitle: ATHLTHLocalization.choose(english: "Each takes them in any order.", norwegian: "Hver tar dem i egen rekkefølge."),
+                                    icon: "shuffle", selected: !oneAtATime) {
+                        oneAtATime = false
+                    }
+                    ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "One at a time", norwegian: "Én av gangen"),
+                                    subtitle: ATHLTHLocalization.choose(english: "Next when both are done.", norwegian: "Neste når begge er ferdige."),
+                                    icon: "hourglass", selected: oneAtATime) {
+                        oneAtATime = true
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -5814,6 +5839,7 @@ struct SessionEditorView: View {
                                 prepared.trainTogetherMode = source.trainTogetherMode
                                 prepared.invitedPartnerID = source.invitedPartnerID
                                 prepared.allowInviteeExercises = source.allowInviteeExercises
+                                prepared.trainTogetherExerciseRule = source.trainTogetherExerciseRule
                                 prepared.trainTogetherIndoor = updated.trainTogetherIndoor ?? source.trainTogetherIndoor
                                 prepared.trainTogetherAllowsSolo = source.trainTogetherAllowsSolo
                             }
@@ -6713,6 +6739,16 @@ struct SessionEditorView: View {
                 Text(ATHLTHLocalization.choose(
                     english: "Send locked workout", norwegian: "Send låst økt"
                 )).tag(false)
+            }
+            .pickerStyle(.segmented)
+            .disabled(collaborationInvitationSent)
+
+            Picker(
+                ATHLTHLocalization.choose(english: "Strength exercises", norwegian: "Styrkeøvelser"),
+                selection: $trainTogetherOneAtATime
+            ) {
+                Text(ATHLTHLocalization.choose(english: "Free order", norwegian: "Fri rekkefølge")).tag(false)
+                Text(ATHLTHLocalization.choose(english: "One at a time", norwegian: "Én øvelse av gangen")).tag(true)
             }
             .pickerStyle(.segmented)
             .disabled(collaborationInvitationSent)
@@ -7702,6 +7738,7 @@ struct SessionEditorView: View {
         meetingPoint = workout.meetingPoint
         physicalMeetup = workout.trainTogetherMode != .sameWorkout
         allowInviteeExercises = workout.allowInviteeExercises == true
+        trainTogetherOneAtATime = workout.waitsForTrainingPartners
         reminderMinutesBefore = workout.reminderMinutesBefore ?? 0
 
         // Copy the structure from an existing workout, not its calendar
@@ -7825,6 +7862,10 @@ struct SessionEditorView: View {
                 : selectedPartnerID == nil ? nil : allowInviteeExercises
         )
         prepared.spotifyIntervalTrack = selectedSpotifyIntervalTrack
+        prepared.trainTogetherExerciseRule = onPreparedWorkout != nil
+            ? initialSourceWorkout?.trainTogetherExerciseRule
+            : (selectedPartnerID != nil && trainTogetherOneAtATime
+                ? TrainTogetherExerciseRule.oneAtATime : nil)
         if directPartnerID != nil || initialSourceWorkout?.trainTogetherIndoor != nil {
             prepared.trainTogetherIndoor = ATHLTHPlannedWorkoutMetrics.sharedIndoorFlag(
                 for: prepared.resolvedWorkoutBlocks, defaultIndoor: initialSourceWorkout?.trainTogetherIndoor ?? directSetupIndoor)
@@ -8176,6 +8217,7 @@ struct SessionEditorView: View {
         // Optional for compatibility with setup-only checkpoints.
         let openScratchID: UUID?
         let openScratchType: ATHLTHPlannedWorkoutType?
+        var oneAtATime: Bool? = nil
     }
 
     private var directSetupStorageKey: String { draftStorageKey + ".directSetup" }
@@ -8189,7 +8231,8 @@ struct SessionEditorView: View {
             physical: physicalMeetup, indoor: directSetupIndoor,
             meeting: physicalMeetup ? meetingPoint : nil, reminder: reminderMinutesBefore,
             openScratchID: keepOpenComposer ? scratchTimelineDraftID : nil,
-            openScratchType: keepOpenComposer ? selectedScratchWorkoutType : nil)
+            openScratchType: keepOpenComposer ? selectedScratchWorkoutType : nil,
+            oneAtATime: trainTogetherOneAtATime)
         if let data = try? JSONEncoder().encode(checkpoint) {
             UserDefaults.standard.set(data, forKey: directSetupStorageKey)
         }
@@ -8206,6 +8249,7 @@ struct SessionEditorView: View {
         scheduledTime = checkpoint.time
         selectedPartnerID = checkpoint.partnerID ?? directPartnerID
         allowInviteeExercises = checkpoint.collaborative
+        trainTogetherOneAtATime = checkpoint.oneAtATime == true
         physicalMeetup = checkpoint.physical
         directSetupIndoor = checkpoint.indoor
         meetingPoint = checkpoint.meeting

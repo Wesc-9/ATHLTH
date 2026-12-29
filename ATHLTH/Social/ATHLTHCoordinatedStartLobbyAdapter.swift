@@ -1130,6 +1130,9 @@ struct ATHLTHGroupLobbyWorkoutDetails<Recipe: View>: View {
         ATHLTHLobbyExerciseCard(workout: workout, routes: routes + [payload.route].compactMap { $0 }, collapsible: true) {
             EmptyView()
         }
+        if workout.waitsForTrainingPartners {
+            TrainTogetherExerciseRuleCard(waits: true, canChange: false) { _ in }
+        }
         recipe
         if payload.resolvedParticipationMode == .physical, let meeting = workout.meetingPoint {
             ATHLTHLobbyMeetingMapCard(name: meeting.name, latitude: meeting.latitude, longitude: meeting.longitude)

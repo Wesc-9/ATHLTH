@@ -1725,7 +1725,7 @@ final class StrengthWorkoutStore: ObservableObject {
                 workout.advancedConfiguration?.inputMode == .iPhone,
               workout.continuesAfterRestByItself else { return }
         if currentExerciseAllSetsCompleted {
-            guard hasNextExercise else { return }
+            guard hasNextExercise, !advanceHeldForPartner else { return }
             moveToNextExercise()
         }
         if isResting { guard skipRest() else { return } }
@@ -6323,7 +6323,12 @@ final class StrengthWorkoutStore: ObservableObject {
         return true
     }
 
+    /// Set by the live view while "one exercise at a time" waits for the
+    /// training partner, so a finished rest does not move on by itself.
+    var advanceHeldForPartner = false
+
     func moveToNextExercise(at date: Date = Date()) {
+        guard !advanceHeldForPartner else { return }
         if isFollowingSharedOrder {
             guard currentExerciseAllSetsCompleted, let next = nextSharedExercise else { return }
             _ = selectExerciseForNow(next.id)

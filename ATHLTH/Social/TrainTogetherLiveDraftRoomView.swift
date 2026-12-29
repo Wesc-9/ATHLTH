@@ -1065,6 +1065,9 @@ struct TrainTogetherLiveDraftRoomView: View {
                                     .frame(minHeight: 44)
                             }.tint(accent)
                             revisionNotice(draft)
+                            if TrainTogetherExerciseRule.applies(to: workout) {
+                                exerciseRuleCard(workout, draft: draft)
+                            }
                             approvalCard(draft)
                         }
                     } else if selectedTab == .settings {
@@ -1704,7 +1707,21 @@ struct TrainTogetherLiveDraftRoomView: View {
                     .accessibilityIdentifier("athlth-shared-room-coach")
                 }
             }
+            if TrainTogetherExerciseRule.applies(to: workout) {
+                exerciseRuleCard(workout, draft: draft)
+            }
         }.id("shared-lobby-workout")
+    }
+
+    private func exerciseRuleCard(_ workout: PlannedSession, draft: TrainTogetherLiveDraft) -> some View {
+        TrainTogetherExerciseRuleCard(waits: workout.waitsForTrainingPartners,
+            canChange: canEdit && !hasEnteredWorkoutExecution,
+            disabled: live.isWorking || otherIsEditing) { waits in
+            var revised = workout
+            revised.trainTogetherExerciseRule = waits ? TrainTogetherExerciseRule.oneAtATime : nil
+            let snapshot = revised
+            Task { await live.save(snapshot, basedOn: draft.revision) }
+        }
     }
 
     @ViewBuilder private func togetherPrimaryAction(_ draft: TrainTogetherLiveDraft) -> some View {
@@ -2580,6 +2597,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                 copy.trainTogetherMode = workout.trainTogetherMode
                 copy.invitedPartnerID = draft.partnerID
                 copy.allowInviteeExercises = workout.allowInviteeExercises
+                copy.trainTogetherExerciseRule = workout.trainTogetherExerciseRule
                 copy.meetingPoint = workout.meetingPoint
                 return copy
             }
