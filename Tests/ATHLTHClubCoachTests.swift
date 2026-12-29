@@ -1,0 +1,55 @@
+import XCTest
+@testable import ATHLTH
+
+final class ATHLTHClubCoachTests: XCTestCase {
+    private var oslo: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
+        return calendar
+    }
+
+    private func day(_ month: Int, _ day: Int, hour: Int = 12, year: Int = 2027) throws -> Date {
+        try XCTUnwrap(oslo.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
+    }
+
+    private func coach(from start: Date, to end: Date?, exercise: UUID? = nil) -> ATHLTHClubCoach {
+        ATHLTHClubCoach(id: UUID(), group_id: UUID(), user_id: UUID(), exercise_id: exercise,
+                        starts_at: start, ends_at: end)
+    }
+
+    func testARoleLastsToTheEndOfItsLastDay() throws {
+        let start = try day(3, 22, hour: 21)
+        XCTAssertNil(ATHLTHClubCoachLength.open.end(from: start, custom: start, calendar: oslo))
+        // The clock changes on 28 March.
+        let week = try XCTUnwrap(ATHLTHClubCoachLength.week.end(from: start, custom: start, calendar: oslo))
+        XCTAssertEqual(week, try day(3, 30, hour: 0).addingTimeInterval(-1))
+        let month = try XCTUnwrap(ATHLTHClubCoachLength.month.end(from: try day(1, 31), custom: start, calendar: oslo))
+        XCTAssertEqual(month, try day(3, 1, hour: 0).addingTimeInterval(-1))
+        let custom = try XCTUnwrap(ATHLTHClubCoachLength.custom.end(from: start, custom: try day(4, 2), calendar: oslo))
+        XCTAssertEqual(custom, try day(4, 3, hour: 0).addingTimeInterval(-1))
+        // A last day before the start still gives a role that can be saved.
+        let early = try XCTUnwrap(ATHLTHClubCoachLength.custom.end(from: start, custom: try day(1, 1), calendar: oslo))
+        XCTAssertGreaterThan(early, start)
+        // Opening and saving a role again does not move its end.
+        XCTAssertEqual(ATHLTHClubCoachLength.custom.end(from: start, custom: custom, calendar: oslo), custom)
+    }
+
+    func testOnlyARoleThatRunsNowCounts() throws {
+        let now = try day(5, 1)
+        XCTAssertTrue(coach(from: try day(4, 1), to: nil).isActive(at: now))
+        let later = coach(from: try day(6, 1), to: nil)
+        XCTAssertFalse(later.isActive(at: now))
+        XCTAssertFalse(later.hasEnded(at: now))
+        let ended = coach(from: try day(3, 1), to: now)
+        XCTAssertFalse(ended.isActive(at: now))
+        XCTAssertTrue(ended.hasEnded(at: now))
+    }
+
+    func testThePeriodSaysWhatMatters() throws {
+        let now = try day(5, 1)
+        let texts = [coach(from: try day(4, 1), to: nil), coach(from: try day(4, 1), to: try day(7, 1)),
+                     coach(from: try day(6, 1), to: nil), coach(from: try day(6, 1), to: try day(7, 1))].map { $0.period(at: now) }
+        XCTAssertEqual(Set(texts).count, 4)
+        XCTAssertFalse(texts.contains(""))
+    }
+}

@@ -3088,125 +3088,6 @@ private struct ATHLTHClubExerciseSelector: View {
         }
     }
 }
-private struct ATHLTHClubCaptain: Identifiable, Decodable {
-    let id: UUID
-    let group_id: UUID
-    let user_id: UUID
-    let exercise_id: UUID?
-    let starts_at: Date
-    let ends_at: Date?
-}
-private struct ATHLTHClubCaptainParams: Encodable {
-    let p_club: UUID
-    let p_user: UUID
-    let p_exercise: UUID?
-    let p_starts: Date
-    let p_ends: Date?
-    enum CodingKeys: String, CodingKey { case p_club, p_user, p_exercise, p_starts, p_ends }
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(p_club, forKey: .p_club)
-        try c.encode(p_user, forKey: .p_user)
-        try c.encode(p_exercise, forKey: .p_exercise)
-        try c.encode(p_starts, forKey: .p_starts)
-        try c.encode(p_ends, forKey: .p_ends)
-    }
-}
-private struct ATHLTHClubCaptainRemove: Encodable { let p_assignment: UUID }
-
-struct ATHLTHClubCaptainsView: View {
-    let group: CommunityGroupRecord
-    @EnvironmentObject private var groups: CommunityGroupStore
-    @EnvironmentObject private var session: AppSessionStore
-    @State private var rows: [ATHLTHClubCaptain] = []
-    @State private var selected: UUID?
-    @State private var exercise: UUID?
-    @State private var starts = Date()
-    @State private var ends = Date().addingTimeInterval(30 * 86400)
-    @State private var limited = false
-    @State private var saving = false
-    @State private var error: String?
-
-    var body: some View {
-        Form {
-            Section("Klubbens trenere") {
-                if rows.isEmpty { Text("Ingen trenere registrert").foregroundStyle(.secondary) }
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(name(row.user_id)).font(.headline)
-                        Text(row.exercise_id == nil ? ATHLTHLocalization.choose(english: "Permanent coach", norwegian: "Fast trener") : ATHLTHLocalization.choose(english: "Exercise coach", norwegian: "Øvelsestrener")).font(.subheadline)
-                        Text(row.starts_at.formatted(date: .abbreviated, time: .omitted) + " – " +
-                             (row.ends_at?.formatted(date: .abbreviated, time: .omitted) ?? ATHLTHLocalization.choose(english: "Permanent role", norwegian: "Fast rolle")))
-                            .font(.caption).foregroundStyle(.secondary)
-                        if groups.canManage(group) {
-                            Button("Fjern rolle", role: .destructive) { Task { await remove(row.id) } }.disabled(saving)
-                        }
-                    }
-                }
-            }
-            if groups.canManage(group) {
-                Section("Utnevn trener") {
-                    Picker("Medlem", selection: $selected) {
-                        Text("Velg medlem").tag(UUID?.none)
-                        ForEach(groups.members(in: group.id), id: \.userID) { member in
-                            Text(name(member.userID)).tag(Optional(member.userID))
-                        }
-                    }
-                    ATHLTHClubExerciseSelector(selection: $exercise)
-                    DatePicker("Fra", selection: $starts)
-                    Toggle("Tidsavgrenset", isOn: $limited)
-                    if limited { DatePicker("Til", selection: $ends, in: starts...) }
-                    Text("Treneren tar ut laget, kan selv delta og får ikke administratorrettigheter.")
-                        .font(.footnote)
-                    Button("Utnevn trener") { Task { await assign() } }
-                        .disabled(saving || selected == nil || (limited && ends <= starts))
-                }
-            }
-            if let error { Text(error).foregroundStyle(.secondary) }
-        }
-        .scrollContentBackground(.hidden)
-        .background(ATHLTHPlanDesign.canvas)
-        .tint(ATHLTHPlanDesign.accentInk)
-        .navigationTitle(ATHLTHLocalization.choose(english: "Coaches", norwegian: "Trenere"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: session.profile.userID) {
-            await groups.loadGroupContent(group.id)
-            await reload()
-        }
-        .onChange(of: session.profile.userID) { _, _ in rows = []; selected = nil; exercise = nil }
-    }
-
-    private func name(_ user: UUID) -> String {
-        user == session.profile.userID ? ATHLTHLocalization.choose(english: "You", norwegian: "Deg") : groups.profileCard(for: user)?.resolvedName ?? ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem")
-    }
-    @MainActor private func reload() async {
-        let account = session.profile.userID
-        do {
-            let result: [ATHLTHClubCaptain] = try await SupabaseEnvironment.client
-                .from("community_group_captains").select().eq("group_id", value: group.id)
-                .order("starts_at").execute().value
-            if !Task.isCancelled, session.profile.userID == account { rows = result; error = nil }
-        } catch { if session.profile.userID == account { self.error = ATHLTHLocalization.choose(english: "Could not load coaches.", norwegian: "Kunne ikke hente trenere.") } }
-    }
-    @MainActor private func assign() async {
-        guard let selected, !saving, groups.canManage(group) else { return }
-        saving = true; defer { saving = false }
-        do {
-            try await SupabaseEnvironment.client.rpc("community_set_captain", params: ATHLTHClubCaptainParams(
-                p_club: group.id, p_user: selected, p_exercise: exercise, p_starts: starts,
-                p_ends: limited ? ends : nil)).execute()
-            await reload()
-        } catch { self.error = ATHLTHLocalization.choose(english: "Could not appoint the coach. Check permissions and overlapping periods.", norwegian: "Kunne ikke utnevne trener. Sjekk rettigheter og overlappende perioder.") }
-    }
-    @MainActor private func remove(_ id: UUID) async {
-        guard !saving, groups.canManage(group) else { return }
-        saving = true; defer { saving = false }
-        do {
-            try await SupabaseEnvironment.client.rpc("community_remove_captain", params: ATHLTHClubCaptainRemove(p_assignment: id)).execute()
-            await reload()
-        } catch { self.error = ATHLTHLocalization.choose(english: "Could not remove the coach.", norwegian: "Kunne ikke fjerne treneren.") }
-    }
-}
 private struct ATHLTHClubRosterRow: Decodable {
     let club_id: UUID
     let user_id: UUID
@@ -3231,8 +3112,14 @@ struct ATHLTHClubRosterView: View {
     @EnvironmentObject private var session: AppSessionStore
     @State private var rows: [ATHLTHClubRosterRow] = []
     @State private var locks: [ATHLTHClubRosterLock] = []
-    @State private var captains: [ATHLTHClubCaptain] = []
+    @State private var captains: [ATHLTHClubCoach] = []
     @State private var teamCaptains: [ATHLTHClubMatchCaptainRow] = []
+    /// Who the server says coaches each side, with the choice for this match first.
+    @State private var lobby: ATHLTHClubLobby?
+    @State private var choosingCoach = false
+    private var ownLobbyTeam: ATHLTHClubLobby.Team? { lobby?.teams.first { $0.clubID == clubID } }
+    private var trainerID: UUID? { ownLobbyTeam?.coach?.userID ?? captain?.user_id }
+    private var hasMatchCoach: Bool { ownLobbyTeam?.coach?.source == "match" }
     private var matchCaptain: UUID? { teamCaptains.first { $0.club_id == clubID }?.user_id }
     @State private var clubID: UUID?
     @State private var slots: [UUID?] = []
@@ -3259,7 +3146,7 @@ struct ATHLTHClubRosterView: View {
     @State private var memberQuery = ""
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var selected: Set<UUID> { Set(slots.compactMap { $0 }) }
-    private var captain: ATHLTHClubCaptain? {
+    private var captain: ATHLTHClubCoach? {
         let now = Date()
         return captains.filter {
             $0.group_id == clubID && $0.starts_at <= now &&
@@ -3282,6 +3169,7 @@ struct ATHLTHClubRosterView: View {
     private var canSelect: Bool {
         guard session.signedIn, let club = clubs.first(where: { $0.id == clubID }),
               representedClubID == nil || representedClubID == club.id else { return false }
+        if hasMatchCoach && trainerID == session.profile.userID { return true }
         return groups.canManage(club) || captains.contains {
             $0.group_id == club.id && $0.user_id == session.profile.userID &&
             $0.starts_at <= Date() && ($0.ends_at.map { $0 > Date() } ?? true) &&
@@ -3339,7 +3227,7 @@ struct ATHLTHClubRosterView: View {
             await loadReserves()
         }
         .onChange(of: session.profile.userID) { _, _ in
-            rows = []; locks = []; captains = []; teamCaptains = []; slots = []; clubID = nil; pickingSlot = nil
+            rows = []; locks = []; captains = []; teamCaptains = []; lobby = nil; slots = []; clubID = nil; pickingSlot = nil
             reserveConsents = []; lateSwap = nil
             reserves = []; availability = []; link = nil; result = nil; eventOptions = []; eventSelection = nil; schedule = nil; autoConsentClub = nil; representedClubID = nil
             showingReservePicker = false; showingEventLink = false
@@ -3347,6 +3235,7 @@ struct ATHLTHClubRosterView: View {
         .sheet(isPresented: Binding(get: { pickingSlot != nil }, set: { if !$0 { pickingSlot = nil } })) {
             NavigationStack { memberPicker }
         }
+        .sheet(isPresented: $choosingCoach) { matchCoachPicker }
         .sheet(isPresented: $showingReservePicker) {
             NavigationStack { reservePicker }
         }
@@ -3652,9 +3541,24 @@ struct ATHLTHClubRosterView: View {
 
     @ViewBuilder private var trainerEntry: some View {
         if let club = clubs.first(where: { $0.id == clubID }), groups.canManage(club) {
-            NavigationLink { ATHLTHClubCaptainsView(group: club) } label: { captainRail }
-                .buttonStyle(.plain).accessibilityHint("Åpne trenerroller")
+            Button { choosingCoach = true } label: { captainRail }
+                .buttonStyle(.plain)
+                .disabled(proposal.isOver || busy)
+                .accessibilityHint(ATHLTHLocalization.choose(english: "Choose the coach for this match", norwegian: "Velg trener for oppgjøret"))
         } else { captainRail }
+    }
+
+    @ViewBuilder private var matchCoachPicker: some View {
+        if let clubID {
+            ATHLTHClubCoachPicker(
+                clubID: clubID, title: ATHLTHLocalization.choose(english: "Coach for the match", norwegian: "Trener for oppgjøret"),
+                note: ATHLTHClubMatchText.coachNote, selected: hasMatchCoach ? trainerID : nil,
+                clearTitle: ATHLTHLocalization.choose(english: "No coach just for this match", norwegian: "Ingen egen trener for oppgjøret")
+            ) { user in
+                choosingCoach = false
+                Task { await setMatchCoach(user, club: clubID) }
+            }
+        }
     }
 
     private var pitch: some View {
@@ -3749,7 +3653,7 @@ struct ATHLTHClubRosterView: View {
             Text("TRENER").font(.caption2.weight(.semibold)).tracking(0.8)
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
             ZStack(alignment: .trailing) {
-                if let captain { personAvatar(captain.user_id, size: 48) }
+                if let trainerID { personAvatar(trainerID, size: 48) }
                 else {
                     Image(systemName: "person.crop.circle")
                         .font(.system(size: 42)).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -3758,13 +3662,13 @@ struct ATHLTHClubRosterView: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .padding(4).background(ATHLTHPlanDesign.surface, in: Circle()).offset(x: 4, y: 8)
             }
-            Text(captain.map { memberName($0.user_id) } ?? ATHLTHLocalization.choose(english: "Not selected", norwegian: "Ikke valgt"))
+            Text(trainerID.map { memberName($0) } ?? ATHLTHLocalization.choose(english: "Not selected", norwegian: "Ikke valgt"))
                 .font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
-            if let trainer = captain, selected.contains(trainer.user_id) {
+            if let trainerID, selected.contains(trainerID) {
                 Text("Spillende").font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
-            if captain?.exercise_id != nil {
+            if !hasMatchCoach && captain?.exercise_id != nil {
                 Text("Øvelse").font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
         }
@@ -4247,7 +4151,7 @@ struct ATHLTHClubRosterView: View {
                 .from("arena_club_match_roster").select("club_id,user_id,response,slot").eq("match_id", value: proposal.id).execute().value
             async let locked: [ATHLTHClubRosterLock] = SupabaseEnvironment.client
                 .from("arena_club_match_locks").select("club_id").eq("match_id", value: proposal.id).execute().value
-            async let captainRows: [ATHLTHClubCaptain] = SupabaseEnvironment.client
+            async let captainRows: [ATHLTHClubCoach] = SupabaseEnvironment.client
                 .from("community_group_captains").select().in("group_id", values: [proposal.challengerClubID, proposal.opponentClubID]).execute().value
             async let volunteers: [ATHLTHClubAvailabilityRow] = SupabaseEnvironment.client
                 .from("arena_club_match_availability").select("club_id,user_id").eq("match_id", value: proposal.id).execute().value
@@ -4256,6 +4160,9 @@ struct ATHLTHClubRosterView: View {
             let (r,l,c,v,tc) = try await (roster,locked,captainRows,volunteers,chosen)
             guard !Task.isCancelled, session.profile.userID == account else { return }
             rows = r; locks = l; captains = c; availability = v; teamCaptains = tc
+            let sides = try? await ATHLTHClubLobby.load(proposal.id)
+            guard !Task.isCancelled, session.profile.userID == account else { return }
+            if let sides { lobby = sides }
             await reloadReserveConsents()
             restoreFormation(); error = nil
             await loadReserves()
@@ -4270,6 +4177,14 @@ struct ATHLTHClubRosterView: View {
                 params: ATHLTHClubSideParams(p_match: proposal.id,p_club: clubID)).execute()
             await reload()
         } catch { self.error = ATHLTHLocalization.choose(english: "The team selection cannot be opened after the team deadline or once Arena is linked.", norwegian: "Laguttaket kan ikke åpnes etter lagfristen eller når Arena er koblet til.") }
+    }
+    @MainActor private func setMatchCoach(_ user: UUID?, club: UUID) async {
+        guard !busy else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await ATHLTHClubCoachService.setMatchCoach(user, club: club, match: proposal.id)
+            await reload()
+        } catch { self.error = ATHLTHLocalization.choose(english: "Could not save the coach. Try again.", norwegian: "Kunne ikke lagre treneren. Prøv igjen.") }
     }
     @MainActor private func setMatchCaptain(_ user: UUID) async {
         guard let clubID, canSelect, !busy, proposal.startsAt > Date() else { return }

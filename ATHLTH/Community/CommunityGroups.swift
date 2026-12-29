@@ -6309,8 +6309,8 @@ struct CommunityGroupDetailView: View {
                 }.buttonStyle(.plain)
                 Divider()
                 NavigationLink { ATHLTHClubCaptainsView(group: currentGroup) } label: {
-                    clubResourceRow("clipboard", title: ATHLTHLocalization.choose(english: "Coaches and captains", norwegian: "Trenere og kapteiner"),
-                        subtitle: ATHLTHLocalization.choose(english: "Roles and assignments", norwegian: "Roller og ansvarsområder"))
+                    clubResourceRow("clipboard", title: ATHLTHLocalization.choose(english: "Coaches", norwegian: "Trenere"),
+                        subtitle: ATHLTHLocalization.choose(english: "What they coach, and for how long", norwegian: "Hva de trener, og hvor lenge"))
                 }.buttonStyle(.plain)
                 Divider()
                 Button { aboutSheet = .notifications } label: {

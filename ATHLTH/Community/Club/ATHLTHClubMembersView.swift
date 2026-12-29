@@ -1,5 +1,4 @@
 import SwiftUI
-import Supabase
 
 private func tr(_ english: String, _ norwegian: String) -> String {
     ATHLTHLocalization.choose(english: english, norwegian: norwegian)
@@ -45,21 +44,24 @@ struct CommunityGroupMembersView: View {
     let group: CommunityGroupRecord
     var managementMode = false
 
-    private struct Coach: Decodable {
-        let user_id: UUID
-        let starts_at: Date
-        let ends_at: Date?
+    private struct Edited: Identifiable {
+        let userID: UUID
+        let coach: ATHLTHClubCoach?
+        var id: UUID { userID }
     }
 
     @State private var showingInvite = false
     @State private var memberPendingRemoval: UUID?
-    @State private var coaches: Set<UUID> = []
+    @State private var roles: [ATHLTHClubCoach] = []
+    @State private var editedCoach: Edited?
 
     private var currentGroup: CommunityGroupRecord { groups.group(for: group.id) ?? group }
+    private var coaches: Set<UUID> { Set(roles.filter { $0.isActive() }.map(\.user_id)) }
     private var manages: Bool { managementMode && groups.canManage(currentGroup) }
 
     private var members: [CommunityGroupMemberRecord] {
-        groups.members(in: group.id)
+        let coaches = self.coaches
+        return groups.members(in: group.id)
             .map { (member: $0, rank: ATHLTHClubMemberRole.rank($0.role, isCoach: coaches.contains($0.userID)),
                     name: card($0.userID)?.resolvedName ?? "") }
             .sorted {
@@ -103,6 +105,9 @@ struct CommunityGroupMembersView: View {
             }
         }
         .sheet(isPresented: $showingInvite) { CommunityGroupInviteMemberView(group: currentGroup) }
+        .sheet(item: $editedCoach) { edited in
+            ATHLTHClubCoachEditor(group: currentGroup, userID: edited.userID, existing: edited.coach) { await load() }
+        }
         .athlthClosesWhenClubExits(group.id)
         .confirmationDialog(
             tr("Remove this person from the club?", "Fjerne medlemmet fra klubben?"),
@@ -120,14 +125,7 @@ struct CommunityGroupMembersView: View {
 
     private func load() async {
         await groups.loadHubClubMembers(group.id)
-        let rows: [Coach]? = try? await SupabaseEnvironment.client
-            .from("community_group_captains").select("user_id,starts_at,ends_at")
-            .eq("group_id", value: group.id).execute().value
-        guard let rows, !Task.isCancelled else { return }
-        let now = Date()
-        coaches = Set(rows.filter { row in
-            row.starts_at <= now && (row.ends_at.map { $0 > now } ?? true)
-        }.map(\.user_id))
+        if let rows = try? await ATHLTHClubCoachService.load(clubs: [group.id]), !Task.isCancelled { roles = rows }
     }
 
     private func card(_ userID: UUID) -> SocialProfileCard? {
@@ -163,7 +161,7 @@ struct CommunityGroupMembersView: View {
                     } else if social.relationshipState(with: member.userID) != .blocked {
                         ATHLTHFollowPill(profile: profile)
                     }
-                    if canChange(member) { manageMenu(member) }
+                    if manages { manageMenu(member) }
                 }
             }
         } else {
@@ -180,7 +178,7 @@ struct CommunityGroupMembersView: View {
                     roleLabel(member)
                 }
                 Spacer(minLength: 0)
-                if canChange(member) { manageMenu(member) }
+                if manages { manageMenu(member) }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 88)
@@ -191,12 +189,22 @@ struct CommunityGroupMembersView: View {
     private func roleLabel(_ member: CommunityGroupMemberRecord) -> some View {
         let isCoach = coaches.contains(member.userID)
         let plain = member.role == "member" && !isCoach
-        return Label(ATHLTHClubMemberRole.title(member.role, isCoach: isCoach),
+        let title = ATHLTHClubMemberRole.title(member.role, isCoach: isCoach)
+        // A coach for a period shows when it ends.
+        let coach = role(of: member.userID)
+        let text = isCoach && coach?.ends_at != nil ? title + " · " + (coach?.period() ?? "") : title
+        return Label(text,
                      systemImage: ATHLTHClubMemberRole.symbol(member.role, isCoach: isCoach))
             .font(.caption2.weight(.semibold))
             .foregroundStyle(plain ? ATHLTHPersonCardStyle.ivory.opacity(0.7) : ATHLTHPersonCardStyle.champagne)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
+    }
+
+    /// The coach role that runs now, otherwise the next one.
+    private func role(of userID: UUID) -> ATHLTHClubCoach? {
+        let own = roles.filter { $0.user_id == userID && !$0.hasEnded() }
+        return own.first { $0.isActive() } ?? own.first
     }
 
     // MARK: For those who run the club
@@ -208,14 +216,21 @@ struct CommunityGroupMembersView: View {
     }
 
     private func manageMenu(_ member: CommunityGroupMemberRecord) -> some View {
-        Menu {
-            Section(tr("Role", "Rolle")) {
-                if groups.isOwner(of: currentGroup) { roleButton(member, "admin") }
-                roleButton(member, "contributor")
-                roleButton(member, "member")
+        let coach = role(of: member.userID)
+        return Menu {
+            Button(coach == nil ? tr("Make coach", "Gjør til trener") : tr("Change coach role", "Endre trenerrolle"),
+                   systemImage: "clipboard") {
+                editedCoach = Edited(userID: member.userID, coach: coach)
             }
-            Button(tr("Remove from the club", "Fjern fra klubben"), systemImage: "person.badge.minus",
-                   role: .destructive) { memberPendingRemoval = member.userID }
+            if canChange(member) {
+                Section(tr("Role", "Rolle")) {
+                    if groups.isOwner(of: currentGroup) { roleButton(member, "admin") }
+                    roleButton(member, "contributor")
+                    roleButton(member, "member")
+                }
+                Button(tr("Remove from the club", "Fjern fra klubben"), systemImage: "person.badge.minus",
+                       role: .destructive) { memberPendingRemoval = member.userID }
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .foregroundStyle(ATHLTHPersonCardStyle.ivory.opacity(0.7))

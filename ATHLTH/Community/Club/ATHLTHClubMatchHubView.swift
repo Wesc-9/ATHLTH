@@ -16,6 +16,8 @@ struct ATHLTHClubMatchHubView: View {
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var proposals: [ATHLTHClubMatchProposal] = []
     @State private var challenge: Challenge?
+    /// Just accepted, so the coach is the next thing to choose.
+    @State private var coachFor: ATHLTHClubMatchProposal?
     @State private var openPast: Set<UUID> = []
     @State private var openRules: Set<UUID> = []
     @State private var reasons: [UUID: String] = [:]
@@ -121,6 +123,15 @@ struct ATHLTHClubMatchHubView: View {
             proposals = []; challenge = nil; error = nil; reasons = [:]
         }
         .refreshable { await reload() }
+        .sheet(item: $coachFor) { item in
+            ATHLTHClubCoachPicker(
+                clubID: item.opponentClubID, title: tr("Coach for the match", "Trener for oppgjøret"),
+                note: ATHLTHClubMatchText.coachNote, selected: nil
+            ) { user in
+                coachFor = nil
+                if let user { Task { await setCoach(user, for: item) } }
+            }
+        }
         .fullScreenCover(item: $challenge) { item in
             ATHLTHClubChallengeView(initialClubID: item.source, opponentID: item.opponent) {
                 Task { await reload() }
@@ -535,6 +546,20 @@ struct ATHLTHClubMatchHubView: View {
     }
 
     @MainActor
+    private func setCoach(_ user: UUID, for proposal: ATHLTHClubMatchProposal) async {
+        do {
+            if let series = proposal.seriesID {
+                try await ATHLTHClubCoachService.setCoach(user, club: proposal.opponentClubID, series: series)
+            } else {
+                try await ATHLTHClubCoachService.setMatchCoach(user, club: proposal.opponentClubID, match: proposal.id)
+            }
+        } catch {
+            self.error = tr("The challenge is accepted, but the coach was not saved. Choose the coach in the lobby.",
+                            "Utfordringen er godtatt, men treneren ble ikke lagret. Velg trener i lobbyen.")
+        }
+    }
+
+    @MainActor
     private func respond(_ proposal: ATHLTHClubMatchProposal, decision: String) async {
         guard !saving else { return }
         saving = true
@@ -545,6 +570,7 @@ struct ATHLTHClubMatchHubView: View {
                 params: ATHLTHClubMatchResponseParams(p_match: proposal.id, p_decision: decision)).execute()
             guard session.profile.userID == account else { return }
             await reload()
+            if decision == "accepted" { coachFor = proposal }
         } catch {
             if session.profile.userID == account {
                 self.error = tr("Could not update the challenge. Refresh and try again.",

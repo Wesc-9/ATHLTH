@@ -112,6 +112,8 @@ struct ATHLTHClubChallengeDraft {
     var measurement = ATHLTHClubMeasurement()
     var teamSize = 3
     var aggregation = "average"
+    /// Picks our own team. Nil leaves it to the club's own coach.
+    var coach: UUID?
     var startsAt: Date
     var endsAt: Date
 

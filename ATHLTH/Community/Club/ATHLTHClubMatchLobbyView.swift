@@ -11,6 +11,7 @@ struct ATHLTHClubMatchLobbyView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = ATHLTHClubLobbyModel()
     @State private var choosingClub = false
+    @State private var choosingCoach: ATHLTHClubLobby.Team?
     @State private var confirmingAutomatic: UUID?
     @State private var signalRevision = UUID()
     @State private var score: ATHLTHClubMatchScore?
@@ -93,6 +94,19 @@ struct ATHLTHClubMatchLobbyView: View {
         .safeAreaInset(edge: .bottom) { signUpBar }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await reload() }
+        .sheet(item: $choosingCoach) { team in
+            ATHLTHClubCoachPicker(
+                clubID: team.clubID,
+                title: ATHLTHLocalization.choose(english: "Coach for the match", norwegian: "Trener for oppgjøret"),
+                note: ATHLTHClubMatchText.coachNote,
+                selected: team.coach?.source == "club" ? nil : team.coach?.userID,
+                clearTitle: ATHLTHLocalization.choose(english: "No coach just for this match",
+                                                      norwegian: "Ingen egen trener for oppgjøret")
+            ) { user in
+                choosingCoach = nil
+                Task { await model.setCoach(user, clubID: team.clubID, matchID: proposal.id) }
+            }
+        }
         .modifier(ClubSignalObserver(scope: proposal.id,
                                      owner: session.signedIn ? session.profile.userID : nil,
                                      revision: $signalRevision))
@@ -191,7 +205,7 @@ struct ATHLTHClubMatchLobbyView: View {
             fact(ATHLTHLocalization.choose(english: "Selection", norwegian: "Uttak"),
                  proposal.selectionMode == "automatic"
                     ? ATHLTHLocalization.choose(english: "Automatic at the deadline", norwegian: "Automatisk ved fristen")
-                    : ATHLTHLocalization.choose(english: "Captain or admin picks", norwegian: "Kaptein eller admin velger"))
+                    : ATHLTHLocalization.choose(english: "Coach or admin picks", norwegian: "Trener eller admin velger"))
             Divider()
             fact(ATHLTHLocalization.choose(english: "Scoring", norwegian: "Poeng"),
                  ATHLTHClubScoringRule.label(proposal.aggregation, metric: proposal.metric))
@@ -311,10 +325,12 @@ struct ATHLTHClubMatchLobbyView: View {
 
             Divider()
             HStack(spacing: 10) {
-                role(ATHLTHLocalization.choose(english: "Coach", norwegian: "Trener"), team.coach,
+                role(team.coach?.source == "club"
+                     ? ATHLTHLocalization.choose(english: "Coach · the club's own", norwegian: "Trener · klubbens faste")
+                     : ATHLTHLocalization.choose(english: "Coach", norwegian: "Trener"), team.coach,
                      badge: "figure.strengthtraining.traditional")
                 Spacer(minLength: 4)
-                if team.canSetCoach { coachMenu(team) }
+                if team.canSetCoach && !proposal.isOver { coachButton(team) }
             }
         }
         .padding(16)
@@ -400,24 +416,8 @@ struct ATHLTHClubMatchLobbyView: View {
         .accessibilityValue(isCaptain ? ATHLTHLocalization.choose(english: "Captain", norwegian: "Kaptein") : "")
     }
 
-    private func coachMenu(_ team: ATHLTHClubLobby.Team) -> some View {
-        Menu {
-            ForEach(groups.members(in: team.clubID), id: \.userID) { member in
-                Button {
-                    Task { await model.setCoach(member.userID, clubID: team.clubID, matchID: proposal.id) }
-                } label: {
-                    Label(groups.profileCard(for: member.userID)?.resolvedName
-                          ?? ATHLTHLocalization.choose(english: "Club member", norwegian: "Klubbmedlem"),
-                          systemImage: team.coach?.userID == member.userID ? "checkmark" : "person")
-                }
-            }
-            if team.coach != nil {
-                Button(ATHLTHLocalization.choose(english: "Remove coach", norwegian: "Fjern trener"),
-                       systemImage: "xmark", role: .destructive) {
-                    Task { await model.setCoach(nil, clubID: team.clubID, matchID: proposal.id) }
-                }
-            }
-        } label: {
+    private func coachButton(_ team: ATHLTHClubLobby.Team) -> some View {
+        Button { choosingCoach = team } label: {
             Text(team.coach == nil
                  ? ATHLTHLocalization.choose(english: "Choose coach", norwegian: "Velg trener")
                  : ATHLTHLocalization.choose(english: "Change", norwegian: "Bytt"))
@@ -427,13 +427,10 @@ struct ATHLTHClubMatchLobbyView: View {
                 .frame(minHeight: 36)
                 .background(ATHLTHPlanDesign.ink.opacity(0.06), in: Capsule())
                 .frame(minHeight: 44)
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .disabled(model.busy)
-        .task(id: team.clubID) {
-            if groups.membersByGroup[team.clubID] == nil {
-                await groups.loadGroupContent(team.clubID)
-            }
-        }
     }
 
     private func readyCard(_ team: ATHLTHClubLobby.Team) -> some View {
@@ -597,26 +594,6 @@ final class ATHLTHClubLobbyModel: ObservableObject {
         let p_match: UUID
         let p_accept: Bool
     }
-    private struct CoachParams: Encodable {
-        let matchID: UUID
-        let clubID: UUID
-        let userID: UUID?
-
-        enum CodingKeys: String, CodingKey {
-            case matchID = "p_match"
-            case clubID = "p_club"
-            case userID = "p_user"
-        }
-
-        func encode(to encoder: Encoder) throws {
-            var values = encoder.container(keyedBy: CodingKeys.self)
-            try values.encode(matchID, forKey: .matchID)
-            try values.encode(clubID, forKey: .clubID)
-            // «null» clears the coach, so the key must always be sent.
-            try values.encode(userID, forKey: .userID)
-        }
-    }
-
     func load(_ matchID: UUID) async {
         let client = SupabaseEnvironment.client
         do {
@@ -673,10 +650,7 @@ final class ATHLTHClubLobbyModel: ObservableObject {
         defer { busy = false }
         message = nil
         do {
-            try await SupabaseEnvironment.client
-                .rpc("arena_set_match_coach",
-                     params: CoachParams(matchID: matchID, clubID: clubID, userID: userID))
-                .execute()
+            try await ATHLTHClubCoachService.setMatchCoach(userID, club: clubID, match: matchID)
             await load(matchID)
         } catch {
             message = ATHLTHLocalization.choose(english: "Could not save the coach. Try again.",

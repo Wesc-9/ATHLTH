@@ -13,6 +13,7 @@ struct ATHLTHClubChallengeView: View {
     @State private var draft: ATHLTHClubChallengeDraft
     @State private var opponentClub: CommunityGroupRecord?
     @State private var choosingOpponent = false
+    @State private var choosingCoach = false
     @State private var showsMore = false
     @State private var saving = false
     @State private var error: String?
@@ -50,6 +51,7 @@ struct ATHLTHClubChallengeView: View {
                     measurementCard
                     timeCard
                     teamCard
+                    coachCard
                     moreCard
                     if draft.missing() == nil { summaryCard }
                 }
@@ -75,6 +77,19 @@ struct ATHLTHClubChallengeView: View {
                 draft.opponent = club.id
             }
         }
+        .sheet(isPresented: $choosingCoach) {
+            if let source = draft.source {
+                ATHLTHClubCoachPicker(
+                    clubID: source, title: tr("Coach for the match", "Trener for oppgjøret"),
+                    note: ATHLTHClubMatchText.coachNote, selected: draft.coach,
+                    clearTitle: tr("Choose later", "Velg senere")
+                ) { user in
+                    draft.coach = user
+                    choosingCoach = false
+                }
+            }
+        }
+        .onChange(of: draft.source) { _, _ in draft.coach = nil }
         .onAppear {
             if sourceClub == nil { draft.source = manageable.first?.id }
         }
@@ -259,6 +274,40 @@ struct ATHLTHClubChallengeView: View {
                            tr("Each athlete meets one opponent. A win is 1 point, a draw ½.",
                               "Hver utøver møter én motstander. Seier gir 1 poeng, uavgjort ½."))
             }
+        }
+    }
+
+    private var coachCard: some View {
+        ATHLTHClubSectionCard(title: tr("Who is the coach?", "Hvem er trener?")) {
+            Button { choosingCoach = true } label: {
+                HStack(spacing: 12) {
+                    if let coach = draft.coach, let profile = groups.profileCard(for: coach) {
+                        SocialAvatar(profile: profile, size: 44)
+                    } else {
+                        Image(systemName: "clipboard")
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.ink.opacity(0.06), in: Circle())
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(draft.coach.map { groups.profileCard(for: $0)?.resolvedName ?? tr("Club member", "Klubbmedlem") }
+                             ?? tr("Choose a coach", "Velg trener"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(draft.coach == nil
+                             ? tr("Optional. The club's own coach is used otherwise.", "Valgfritt. Ellers gjelder klubbens faste trener.")
+                             : tr("Picks your team for this match", "Tar ut laget deres til oppgjøret"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(draft.source == nil)
         }
     }
 
@@ -580,15 +629,18 @@ struct ATHLTHClubChallengeView: View {
               let entries = draft.parameters(title: suggestedTitle), let first = entries.first else { return }
         saving = true
         error = nil
-        let account = session.profile.userID
+        let account = session.profile.userID, coach = draft.coach
         defer { saving = false }
         do {
             if entries.count > 1 {
-                let _: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_series",
+                let series: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_series",
                     params: ATHLTHClubSeriesParams(p_title: suggestedTitle, p_rounds: entries)).execute().value
+                // The challenge is sent either way. The coach can be set in the lobby.
+                if let coach { try? await ATHLTHClubCoachService.setCoach(coach, club: source, series: series) }
             } else {
-                let _: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_match_v6",
+                let match: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_match_v6",
                     params: first).execute().value
+                if let coach { try? await ATHLTHClubCoachService.setMatchCoach(coach, club: source, match: match) }
             }
             guard session.profile.userID == account else { return }
             onSent()
@@ -912,7 +964,7 @@ struct ATHLTHClubMeasurementEditor: View {
     }
 }
 
-private struct ATHLTHClubExercisePicker: View {
+struct ATHLTHClubExercisePicker: View {
     let onSelect: (ATHLTHClubExerciseChoice, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
