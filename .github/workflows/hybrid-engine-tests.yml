@@ -505,7 +505,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHClubChallengeTests \
             -only-testing:ATHLTHTests/ATHLTHClubWeeklyPlanTests \
             -only-testing:ATHLTHTests/ATHLTHClubPresentationTests \
-            -only-testing:ATHLTHTests/ATHLTHClubOwnWorkoutsTests \
+            -only-testing:ATHLTHTests/ATHLTHClubOwnContentTests \
             -only-testing:ATHLTHTests/ATHLTHClubNotificationChoicesTests \
             -only-testing:ATHLTHTests/CommunityClubNavigationTests \
             -only-testing:ATHLTHTests/ATHLTHTournamentCalendarIntegrationTests \

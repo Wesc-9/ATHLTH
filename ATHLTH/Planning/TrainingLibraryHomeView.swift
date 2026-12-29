@@ -8090,7 +8090,7 @@ struct LibraryFavoritesView: View {
 }
 
 /// A reusable template can be inspected without creating a scheduled copy.
-private struct ATHLTHReusablePlanLibraryPreview: View {
+struct ATHLTHReusablePlanLibraryPreview: View {
     let plan: TrainingPlan
     let onSchedule: (() -> Void)?
 

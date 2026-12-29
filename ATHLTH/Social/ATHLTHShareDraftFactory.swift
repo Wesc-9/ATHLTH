@@ -43,8 +43,10 @@ enum ATHLTHPersonalSharePolicy {
         item.sharedSourceOwnerID == nil &&
         !item.tags.contains(where: { $0.hasPrefix("catalog:") })
     }
+    /// Every saved workout remembers the draft it was saved from, so only the
+    /// owner tells whether it came from someone else.
     static func workout(_ item: PlannedSession) -> Bool {
-        item.sharedSourceSessionID == nil && item.sharedSourceOwnerID == nil
+        item.sharedSourceOwnerID == nil
     }
     static func runningWorkout(_ item: RunningWorkoutTemplate) -> Bool {
         !item.isBuiltIn &&
@@ -111,7 +113,9 @@ enum ATHLTHShareDraftFactory {
               savedWorkouts.contains(original) else {
             throw ATHLTHDirectShareError.onlySavedPersonalContent
         }
-        let copy = safeWorkout(original, library: library)
+        var copy = safeWorkout(original, library: library)
+        // The receiver finds its copy again by the id sent with the draft.
+        copy.sharedSourceSessionID = nil
         return try MessageShareDraft(
             kind: .workout, title: copy.title,
             subtitle: copy.durationMinutes.map { "\($0) min" },

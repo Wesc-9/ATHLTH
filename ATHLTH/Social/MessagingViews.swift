@@ -1,4 +1,3 @@
-import CoreLocation
 import SwiftUI
 
 struct MessageInboxDestinationView: View {
@@ -3290,79 +3289,7 @@ struct MessageSharePicker: View {
     }
 
     private func privacySafeRoute(_ route: TrainingRoute) -> TrainingRoute {
-        guard settings.hideRouteStartAndEnd else { return route }
-        var copy = route
-        // Never export named endpoints when privacy settings hide them.
-        copy.startName = nil
-        copy.endName = nil
-        guard route.coordinates.count > 4 else { return copy }
-
-        let trimmed = trimRoute(route.coordinates, bufferMeters: 250)
-        guard trimmed.count >= 2 else { return copy }
-
-        copy.coordinates = trimmed.enumerated().map { index, point in
-            RouteCoordinate(
-                latitude: point.latitude,
-                longitude: point.longitude,
-                altitude: point.altitude,
-                sequence: index
-            )
-        }
-        copy.distanceKilometers = routeDistanceKilometers(copy.coordinates)
-        return copy
-    }
-
-    private func routeDistanceKilometers(
-        _ coordinates: [RouteCoordinate]
-    ) -> Double {
-        guard coordinates.count > 1 else { return 0 }
-
-        return zip(coordinates, coordinates.dropFirst())
-            .reduce(0) { total, pair in
-                let start = CLLocation(
-                    latitude: pair.0.latitude,
-                    longitude: pair.0.longitude
-                )
-                let end = CLLocation(
-                    latitude: pair.1.latitude,
-                    longitude: pair.1.longitude
-                )
-                return total + start.distance(from: end)
-            } / 1_000
-    }
-
-    private func trimRoute(
-        _ coordinates: [RouteCoordinate],
-        bufferMeters: CLLocationDistance
-    ) -> [RouteCoordinate] {
-        guard coordinates.count > 2 else { return coordinates }
-
-        func location(_ point: RouteCoordinate) -> CLLocation {
-            CLLocation(latitude: point.latitude, longitude: point.longitude)
-        }
-
-        var startIndex = 0
-        var distance: CLLocationDistance = 0
-        while startIndex + 1 < coordinates.count {
-            distance += location(coordinates[startIndex]).distance(
-                from: location(coordinates[startIndex + 1])
-            )
-            startIndex += 1
-            if distance >= bufferMeters { break }
-        }
-
-        var endIndex = coordinates.count - 1
-        distance = 0
-        while endIndex - 1 > startIndex {
-            distance += location(coordinates[endIndex]).distance(
-                from: location(coordinates[endIndex - 1])
-            )
-            endIndex -= 1
-            if distance >= bufferMeters { break }
-        }
-
-        guard startIndex < endIndex else { return coordinates }
-        return Array(coordinates[startIndex...endIndex])
+        settings.hideRouteStartAndEnd ? ATHLTHRouteEndTrimming.trimmed(route) : route
     }
 
     /// A favorite star is a sibling of Share, never a nested button.

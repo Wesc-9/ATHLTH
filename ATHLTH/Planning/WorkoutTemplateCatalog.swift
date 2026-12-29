@@ -5224,6 +5224,8 @@ struct WorkoutTemplateBuilderView: View {
     private let isNewStandaloneScratch: Bool
     private let resumeSavedScratchDraft: Bool
     private let sourceTemplateID: UUID?
+    /// The caller decides where a new library workout is kept.
+    private let onSaveToLibrary: ((PlannedSession) -> Void)?
     private let initialQuickAdd: String?
     private let initialFocusedBlockIndex: Int?
     private let initialFocusedExecutionStepIndex: Int?
@@ -5330,8 +5332,10 @@ struct WorkoutTemplateBuilderView: View {
         onInvitePlannedFriend: ((PlannedSession, ATHLTHInlineWorkoutFriendPlan) async -> String?)? = nil,
         initialFriendPlan: ATHLTHInlineWorkoutFriendPlan = .init(),
         requiredInitialFriendID: UUID? = nil,
-        opensWorkoutBuilder: Bool = false
+        opensWorkoutBuilder: Bool = false,
+        onSaveToLibrary: ((PlannedSession) -> Void)? = nil
     ) {
+        self.onSaveToLibrary = onSaveToLibrary
         let startBlank = ATHLTHWorkoutDraftRecoveryPolicy.beginsNewStandaloneScratch(
             initialTitle: initialTitle,
             selectedActivity: initialActivity,
@@ -14059,6 +14063,8 @@ struct WorkoutTemplateBuilderView: View {
                     return
                 }
             }
+        } else if let onSaveToLibrary {
+            onSaveToLibrary(workout)
         } else {
             if let sourceTemplateID {
                 var personalized = workout

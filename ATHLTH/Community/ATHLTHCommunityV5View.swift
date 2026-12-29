@@ -2695,8 +2695,19 @@ private struct ATHLTHClubLibraryItem: Identifiable, Decodable {
     let addedBy: UUID?
     /// Set when it is a copy of someone's own workout.
     let authorID: UUID?
+    /// The real kind of a copy. Older apps only know the ones in `kind`.
+    let copiedKind: LibraryFavoriteKind?
+    var contentKind: LibraryFavoriteKind {
+        if let copiedKind { return copiedKind }
+        switch kind {
+        case .plan: return .plan
+        case .workout: return .workout
+        case .route: return .route
+        }
+    }
     enum CodingKeys: String, CodingKey {
         case id, kind, title
+        case copiedKind = "content_kind"
         case catalogID = "catalog_id"
         case addedBy = "added_by"
         case authorID = "author_id"
@@ -2724,6 +2735,7 @@ struct ATHLTHClubLibraryView: View {
     @State private var kind: ATHLTHClubLibraryKind = .plan
     @State private var showAdd = false
     @State private var showImport = false
+    @State private var showCreate = false
     @State private var query = ""
     @State private var candidates: [ATHLTHClubLibraryCandidate] = []
     @State private var loading = false
@@ -2754,19 +2766,18 @@ struct ATHLTHClubLibraryView: View {
                         "Anbefalt innhold fra klubben. Legg en plan i din egen kalender bare hvis den passer deg."))
                     .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 if canAdd {
-                    Button { kind = .plan; query = ""; showAdd = true } label: {
-                        Label(tr("Add from ATHLTH library", "Legg til fra ATHLTH-biblioteket"), systemImage: "plus")
+                    Button { showCreate = true } label: {
+                        Label(tr("Create new", "Lag nytt"), systemImage: "plus")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
                     }.buttonStyle(.plain)
-                    Button { showImport = true } label: {
-                        Label(tr("Import from my workouts", "Importer fra mine økter"), systemImage: "square.and.arrow.down")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
-                            .contentShape(RoundedRectangle(cornerRadius: 14))
-                    }.buttonStyle(.plain)
+                    addButton(tr("Import from my library", "Importer fra mitt bibliotek"), symbol: "square.and.arrow.down") {
+                        showImport = true
+                    }
+                    addButton(tr("Add from ATHLTH library", "Legg til fra ATHLTH-biblioteket"), symbol: "books.vertical") {
+                        kind = .plan; query = ""; showAdd = true
+                    }
                 }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 if let error {
@@ -2776,8 +2787,8 @@ struct ATHLTHClubLibraryView: View {
                     ContentUnavailableView(tr("No shared content", "Ingen delt trening ennå"),
                         systemImage: "books.vertical")
                 }
-                ForEach(ATHLTHClubLibraryKind.allCases) { category in
-                    let matching = items.filter { $0.kind == category }
+                ForEach(LibraryFavoriteKind.allCases) { category in
+                    let matching = items.filter { $0.contentKind == category }
                     if !matching.isEmpty {
                         Text(category.title).font(.system(.title2, design: .serif).weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink).accessibilityAddTraits(.isHeader)
@@ -2785,7 +2796,7 @@ struct ATHLTHClubLibraryView: View {
                             HStack(spacing: 10) {
                                 NavigationLink { ATHLTHClubLibraryDetail(item: item, authorName: authorName(item)) } label: {
                                     HStack(spacing: 12) {
-                                        Image(systemName: category.icon).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                                        Image(systemName: category.systemImage).foregroundStyle(ATHLTHPlanDesign.accentInk)
                                             .frame(width: 36, height: 44)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.title).font(.subheadline.weight(.semibold))
@@ -2821,13 +2832,17 @@ struct ATHLTHClubLibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: session.profile.userID) { await reload() }
-        .onChange(of: session.profile.userID) { _, _ in items = []; showAdd = false; showImport = false; candidates = [] }
+        .onChange(of: session.profile.userID) { _, _ in items = []; showAdd = false; showImport = false; showCreate = false; candidates = [] }
         .refreshable { await reload() }
         .sheet(isPresented: $showImport) {
-            ATHLTHClubOwnWorkoutPicker(
+            ATHLTHClubOwnContentPicker(
                 group: club,
-                shared: Set(items.filter { $0.authorID == session.profile.userID }.map(\.catalogID)),
+                shared: Set(items.filter { $0.authorID == session.profile.userID }
+                    .map { $0.contentKind.rawValue + $0.catalogID.uuidString }),
                 onChange: { await reload() })
+        }
+        .sheet(isPresented: $showCreate) {
+            ATHLTHClubCreateContentView(group: club, onChange: { await reload() })
         }
         .sheet(isPresented: $showAdd) {
             NavigationStack {
@@ -2880,7 +2895,7 @@ struct ATHLTHClubLibraryView: View {
         await groups.loadCoachRoles()
         do {
             let rows: [ATHLTHClubLibraryItem] = try await SupabaseEnvironment.client
-                .from("community_group_library_items").select("id,kind,catalog_id,title,added_by,author_id")
+                .from("community_group_library_items").select("id,kind,catalog_id,title,added_by,author_id,content_kind")
                 .eq("group_id", value: group.id).order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             items = rows
@@ -2889,6 +2904,16 @@ struct ATHLTHClubLibraryView: View {
                 self.error = tr("Could not load the club library.", "Kunne ikke hente klubbiblioteket.")
             }
         }
+    }
+
+    private func addButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(RoundedRectangle(cornerRadius: 14))
+        }.buttonStyle(.plain)
     }
 
     @MainActor private func searchCatalog() async {
@@ -2968,11 +2993,11 @@ private struct ATHLTHClubLibraryDetail: View {
 
     var body: some View {
         Group {
-            if item.kind == .route {
+            if let author = item.authorID {
+                ATHLTHClubSharedContentDetail(itemID: item.id, sourceID: item.catalogID, kind: item.contentKind,
+                                              title: item.title, owner: author, ownerName: authorName)
+            } else if item.kind == .route {
                 RouteLibraryDetailLoader(routeID: item.catalogID, sourceType: "public_trail")
-            } else if let author = item.authorID {
-                ATHLTHClubSharedWorkoutDetail(itemID: item.id, sourceID: item.catalogID, title: item.title,
-                                              owner: author, ownerName: authorName)
             } else if let plan {
                 TrainingPlanCatalogDetailView(entry: plan)
             } else if let workout {
