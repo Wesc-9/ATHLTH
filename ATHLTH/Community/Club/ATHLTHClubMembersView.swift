@@ -63,16 +63,25 @@ struct CommunityGroupMembersView: View {
     private var coaches: Set<UUID> { Set(roles.filter { $0.isActive() }.map(\.user_id)) }
     private var manages: Bool { managementMode && groups.canManage(currentGroup) }
 
+    private struct Ranked {
+        let member: CommunityGroupMemberRecord
+        let rank: Int
+        let name: String
+    }
+
+    /// Those who run the club first, then by name.
     private var members: [CommunityGroupMemberRecord] {
         let coaches = self.coaches
-        return groups.members(in: group.id)
-            .map { (member: $0, rank: ATHLTHClubMemberRole.rank($0.role, isCoach: coaches.contains($0.userID)),
-                    name: card($0.userID)?.resolvedName ?? "") }
-            .sorted {
-                $0.rank != $1.rank ? $0.rank < $1.rank
-                    : $0.name.localizedStandardCompare($1.name) == .orderedAscending
-            }
-            .map(\.member)
+        var ranked: [Ranked] = []
+        for member in groups.members(in: group.id) {
+            let rank = ATHLTHClubMemberRole.rank(member.role, isCoach: coaches.contains(member.userID))
+            ranked.append(Ranked(member: member, rank: rank, name: card(member.userID)?.resolvedName ?? ""))
+        }
+        ranked.sort { (first: Ranked, second: Ranked) -> Bool in
+            if first.rank != second.rank { return first.rank < second.rank }
+            return first.name.localizedStandardCompare(second.name) == .orderedAscending
+        }
+        return ranked.map(\.member)
     }
 
     var body: some View {

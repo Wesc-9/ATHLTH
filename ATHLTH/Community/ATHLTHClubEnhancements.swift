@@ -132,8 +132,15 @@ struct ATHLTHClubPlanningCard: View {
 enum ATHLTHClubPopularDayPolicy {
     /// At most three, the most popular first. Days nobody chose are left out.
     static func top(_ counts: [Int]) -> [(day: Int, count: Int)] {
-        let chosen = counts.prefix(7).enumerated().filter { $0.element > 0 }.map { (day: $0.offset + 1, count: $0.element) }
-        return Array(chosen.sorted { $0.count != $1.count ? $0.count > $1.count : $0.day < $1.day }.prefix(3))
+        var chosen: [(day: Int, count: Int)] = []
+        for (index, count) in counts.prefix(7).enumerated() where count > 0 {
+            chosen.append((day: index + 1, count: count))
+        }
+        chosen.sort { first, second in
+            if first.count != second.count { return first.count > second.count }
+            return first.day < second.day
+        }
+        return Array(chosen.prefix(3))
     }
 
     /// 1 is Monday and 7 is Sunday.

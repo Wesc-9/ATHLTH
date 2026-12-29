@@ -570,7 +570,8 @@ struct ATHLTHClubCaptainsView: View {
         do {
             let rows = try await ATHLTHClubCoachService.load(clubs: [group.id])
             guard !Task.isCancelled, session.profile.userID == account else { return }
-            coaches = rows.sorted { ($0.isActive() ? 0 : 1, $0.starts_at) < ($1.isActive() ? 0 : 1, $1.starts_at) }
+            // The server gives them by start. Those who coach now come first.
+            coaches = rows.filter { $0.isActive() } + rows.filter { !$0.isActive() }
             loaded = true
             failed = false
         } catch {
