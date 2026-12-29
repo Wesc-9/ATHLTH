@@ -26,6 +26,9 @@ enum ATHLTHClubMemberRole {
         }
     }
 
+    /// The owner and admins can lead a match without being made coach.
+    static func leadsMatches(_ role: String) -> Bool { role == "owner" || role == "admin" }
+
     static func rank(_ role: String, isCoach: Bool = false) -> Int {
         switch role {
         case "owner": 0
@@ -218,9 +221,12 @@ struct CommunityGroupMembersView: View {
     private func manageMenu(_ member: CommunityGroupMemberRecord) -> some View {
         let coach = role(of: member.userID)
         return Menu {
-            Button(coach == nil ? tr("Make coach", "Gjør til trener") : tr("Change coach role", "Endre trenerrolle"),
-                   systemImage: "clipboard") {
-                editedCoach = Edited(userID: member.userID, coach: coach)
+            // The owner and admins already have what a coach has.
+            if coach != nil || !ATHLTHClubMemberRole.leadsMatches(member.role) {
+                Button(coach == nil ? tr("Make coach", "Gjør til trener") : tr("Change coach role", "Endre trenerrolle"),
+                       systemImage: "clipboard") {
+                    editedCoach = Edited(userID: member.userID, coach: coach)
+                }
             }
             if canChange(member) {
                 Section(tr("Role", "Rolle")) {

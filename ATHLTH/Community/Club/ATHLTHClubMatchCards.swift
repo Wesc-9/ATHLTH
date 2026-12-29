@@ -4,8 +4,8 @@ import SwiftUI
 enum ATHLTHClubMatchText {
     static var coachNote: String {
         ATHLTHLocalization.choose(
-            english: "The coach picks your team for this match, and can compete too. A member who is not a coach in the club gets the role for this match only.",
-            norwegian: "Treneren tar ut laget deres til dette oppgjøret, og kan selv være med. Et medlem som ikke er trener i klubben, får rollen bare i dette oppgjøret.")
+            english: "The coach picks your team for this match, and can compete too. The owner, admins and coaches can always lead the team. Any other member gets the role for this match only.",
+            norwegian: "Treneren tar ut laget deres til dette oppgjøret, og kan selv være med. Eier, administratorer og trenere kan alltid lede laget. Andre medlemmer får rollen bare i dette oppgjøret.")
     }
 
     static func ready(_ count: Int) -> String {

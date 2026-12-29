@@ -2172,11 +2172,6 @@ struct ATHLTHClubsHubView: View {
             Button(role: .destructive) { clubExit = .init(club: club, mode: .leave) } label: {
                 Label(tr("Leave club", "Forlat klubben"), systemImage: "rectangle.portrait.and.arrow.right")
             }
-            if club.creatorID == session.profile.userID {
-                Button(role: .destructive) { clubExit = .init(club: club, mode: .delete) } label: {
-                    Label(tr("Delete club", "Slett klubben"), systemImage: "trash")
-                }
-            }
         } label: {
             Image(systemName: "ellipsis").font(.subheadline.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.ink)

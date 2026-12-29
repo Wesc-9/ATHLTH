@@ -45,6 +45,10 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertTrue(ended.hasEnded(at: now))
     }
 
+    func testTheOwnerAndAdminsLeadWithoutBeingCoach() {
+        XCTAssertEqual(["owner", "admin", "contributor", "member"].filter(ATHLTHClubMemberRole.leadsMatches), ["owner", "admin"])
+    }
+
     func testThePeriodSaysWhatMatters() throws {
         let now = try day(5, 1)
         let texts = [coach(from: try day(4, 1), to: nil), coach(from: try day(4, 1), to: try day(7, 1)),

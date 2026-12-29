@@ -305,6 +305,8 @@ struct ATHLTHClubCoachPicker: View {
     let selected: UUID?
     /// Shown when the choice can be taken back.
     var clearTitle: String?
+    /// When a coach role is given: owners and admins have it already.
+    var leadersExcluded = false
     let onSelect: (UUID?) -> Void
 
     @State private var coaches: [ATHLTHClubCoach] = []
@@ -314,7 +316,10 @@ struct ATHLTHClubCoachPicker: View {
         let id: UUID
         let name: String
         let profile: SocialProfileCard?
+        let role: String
         let isCoach: Bool
+        /// Owners and admins can lead a match without being made coach.
+        var canLead: Bool { isCoach || ATHLTHClubMemberRole.leadsMatches(role) }
     }
 
     private var people: [Person] {
@@ -324,8 +329,9 @@ struct ATHLTHClubCoachPicker: View {
             let name = profile?.resolvedName ?? tr("Club member", "Klubbmedlem")
             return Person(id: member.userID,
                           name: member.userID == session.profile.userID ? name + tr(" (you)", " (deg)") : name,
-                          profile: profile, isCoach: active.contains(member.userID))
+                          profile: profile, role: member.role, isCoach: active.contains(member.userID))
         }
+        .filter { !(leadersExcluded && ATHLTHClubMemberRole.leadsMatches($0.role)) }
         .filter { query.isEmpty || $0.name.localizedStandardContains(query) }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -343,8 +349,9 @@ struct ATHLTHClubCoachPicker: View {
                         ATHLTHLibrarySearchField(text: $query, englishPlaceholder: "Search member",
                                                  norwegianPlaceholder: "Søk etter medlem")
                     }
-                    section(tr("The club's coaches", "Klubbens trenere"), everyone.filter(\.isCoach))
-                    section(tr("Other members", "Andre medlemmer"), everyone.filter { !$0.isCoach })
+                    section(leadersExcluded ? tr("Coaches already", "Er trener fra før") : tr("Can lead the team", "Kan lede laget"),
+                            everyone.filter(\.canLead))
+                    section(tr("Other members", "Andre medlemmer"), everyone.filter { !$0.canLead })
                     if everyone.isEmpty && !query.isEmpty {
                         Text(tr("No matches.", "Ingen treff."))
                             .font(.subheadline)
@@ -401,10 +408,17 @@ struct ATHLTHClubCoachPicker: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .frame(width: 44, height: 44)
             }
-            Text(person.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .multilineTextAlignment(.leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .multilineTextAlignment(.leading)
+                if person.canLead {
+                    Text(ATHLTHClubMemberRole.title(person.role, isCoach: person.isCoach))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+            }
             Spacer(minLength: 6)
             if person.id == selected {
                 Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(ATHLTHPlanDesign.accentInk)
@@ -446,8 +460,8 @@ struct ATHLTHClubCaptainsView: View {
         let current = coaches.filter { !$0.hasEnded() }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                Text(tr("A coach picks the team when the club meets another club, and can add content.",
-                        "En trener tar ut laget når klubben møter en annen klubb, og kan legge til innhold."))
+                Text(tr("A coach picks the team when the club meets another club, and can add content. The owner and admins can always do the same.",
+                        "En trener tar ut laget når klubben møter en annen klubb, og kan legge til innhold. Eier og administratorer kan alltid gjøre det samme."))
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .padding(.bottom, 4)
@@ -488,7 +502,7 @@ struct ATHLTHClubCaptainsView: View {
                     clubID: group.id, title: tr("Add coach", "Legg til trener"),
                     note: tr("Choose a member. Then you choose what they coach and for how long.",
                              "Velg et medlem. Så velger du hva de skal trene og hvor lenge."),
-                    selected: nil) { user in
+                    selected: nil, leadersExcluded: true) { user in
                         if let user { sheet = .edit(user, nil) }
                     }
             case .edit(let user, let coach):

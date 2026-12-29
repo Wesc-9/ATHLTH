@@ -5590,6 +5590,7 @@ struct CommunityGroupDetailView: View {
     @State private var announcementCommentDrafts: [UUID: String] = [:]
     @State private var postingAnnouncementCommentID: UUID?
     @FocusState private var updateComposerFocused: Bool
+    @FocusState private var chatComposerFocused: Bool
     @StateObject private var hub = ATHLTHClubHubModel()
     @StateObject private var weekly = ATHLTHClubWeeklyPlanModel()
     @State private var contentLoaded = false
@@ -5630,12 +5631,13 @@ struct CommunityGroupDetailView: View {
 
                         clubTabs
                             .frame(width: max(0, min(geometry.size.width - 28, 760)))
-                            .padding(.top, 4)
+                            .padding(.top, 6)
                             .frame(maxWidth: .infinity)
 
                         chat
                             .frame(maxHeight: .infinity)
                     }
+                    .animation(.easeOut(duration: 0.2), value: chatComposerFocused)
                     .ignoresSafeArea(edges: .top)
                     .frame(width: geometry.size.width)
                     .frame(maxHeight: .infinity)
@@ -6067,15 +6069,7 @@ struct CommunityGroupDetailView: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let pinned {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(ATHLTHLocalization.choose(english: "Pinned", norwegian: "Festet"), systemImage: "pin.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(clubForest)
-                    referenceGroupPostCard(pinned, isPinned: true)
-                }
-            }
-            if lines.isEmpty && pinned == nil {
+            if lines.isEmpty {
                 Text(ATHLTHLocalization.choose(
                     english: "Posts, new members and sessions appear here.",
                     norwegian: "Innlegg, nye medlemmer og økter dukker opp her."))
@@ -6445,8 +6439,10 @@ struct CommunityGroupDetailView: View {
     }
 
     private func clubHeader(topInset: CGFloat, availableWidth: CGFloat) -> some View {
-        let showsMembers = isMember && selectedTab == .overview
-        let height: CGFloat = isMember && selectedTab == .chat ? 150 : showsMembers ? 276 : 190
+        // The same on every tab. Only the keyboard in the chat takes some of it,
+        // so there is room for the messages.
+        let showsMembers = isMember && !(selectedTab == .chat && chatComposerFocused)
+        let height: CGFloat = showsMembers ? 292 : 190
         return ATHLTHClubHeaderView(
             club: currentGroup,
             height: height,
@@ -6509,12 +6505,6 @@ struct CommunityGroupDetailView: View {
                     Button(ATHLTHLocalization.choose(english: "Leave club", norwegian: "Forlat klubben"),
                            systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         clubExit = .init(club: currentGroup, mode: .leave)
-                    }
-                    if groups.isOwner(of: currentGroup) {
-                        Button(ATHLTHLocalization.choose(english: "Delete club", norwegian: "Slett klubben"),
-                               systemImage: "trash", role: .destructive) {
-                            clubExit = .init(club: currentGroup, mode: .delete)
-                        }
                     }
                 }
             } label: { ATHLTHClubHeaderCircle(symbol: "ellipsis") }
@@ -6589,11 +6579,12 @@ struct CommunityGroupDetailView: View {
             // Wait for the first load so cards don't pop in one by one.
             if contentLoaded || groups.membersByGroup[group.id] != nil {
                 nextSessionCard
-                competitionsCard
-                clubFeedCard
+                weeklyCard
+                pinnedCard
                 if groups.canPublishUpdates(currentGroup) {
                     referenceClubComposer
                 }
+                clubFeedCard
                 libraryCard
                 ATHLTHClubRankingCard(
                     theme: currentGroup.clubTheme,
@@ -6619,19 +6610,35 @@ struct CommunityGroupDetailView: View {
         .task(id: group.id) { await groups.loadOwnerOffer(group.id) }
     }
 
-    private var competitionsCard: some View {
+    @ViewBuilder
+    private var weeklyCard: some View {
         let current = featuredClubChallenge
-        let shown = current ?? nextGroupChallenge
-        let others = (activeGroupChallenges + plannedGroupChallenges).filter { $0.id != shown?.id }.count
-        return ATHLTHClubCompetitionsCard(
-            group: currentGroup,
-            challenge: shown,
-            progress: shown.map { groups.challengeProgress($0) } ?? 0,
-            finishers: shown.map { groups.challengeFinishers($0) } ?? 0,
-            others: others,
-            onAll: { openPage = .competitions },
-            onStart: current == nil && groups.canPublishUpdates(currentGroup) ? { creating = .weekly } : nil
-        )
+        let canPublish = groups.canPublishUpdates(currentGroup)
+        if current != nil || canPublish {
+            ATHLTHClubWeeklyCard(
+                group: currentGroup,
+                challenge: current,
+                progress: current.map { groups.challengeProgress($0) } ?? 0,
+                finishers: current.map { groups.challengeFinishers($0) } ?? 0,
+                onPlan: canPublish ? { creating = .weekly } : nil
+            )
+        }
+    }
+
+    /// What the club wants everyone to see first.
+    @ViewBuilder
+    private var pinnedCard: some View {
+        if let pinned = groups.pinnedAnnouncement(in: group.id) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(ATHLTHLocalization.choose(english: "Pinned", norwegian: "Festet"), systemImage: "pin.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(clubForest)
+                referenceGroupPostCard(pinned, isPinned: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .athlthPlanCard(radius: 24)
+        }
     }
 
     private var libraryCard: some View {
@@ -7572,32 +7579,6 @@ struct CommunityGroupDetailView: View {
             .first
     }
 
-    private var nextGroupChallenge: CommunityGroupChallengeRecord? {
-        let now = Date()
-
-        return groups.challenges(in: group.id)
-            .filter {
-                $0.challengeKind == "standard" &&
-                $0.endsAt >= now &&
-                $0.status != "draft" &&
-                $0.status != "cancelled"
-            }
-            .sorted { lhs, rhs in
-                let lhsActive =
-                    lhs.startsAt <= now && lhs.endsAt >= now
-                let rhsActive =
-                    rhs.startsAt <= now && rhs.endsAt >= now
-
-                if lhsActive != rhsActive {
-                    return lhsActive
-                }
-
-                return lhs.startsAt < rhs.startsAt
-            }
-            .first
-    }
-
-
     private var chat: some View {
         VStack(spacing: 0) {
             let messages = groups.messages(
@@ -7752,6 +7733,7 @@ struct CommunityGroupDetailView: View {
                     text: $messageDraft,
                     axis: .vertical
                 )
+                .focused($chatComposerFocused)
                 .lineLimit(1...4)
                 .submitLabel(.send)
                 .onSubmit {

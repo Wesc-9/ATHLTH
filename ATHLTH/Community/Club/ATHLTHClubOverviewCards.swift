@@ -265,37 +265,20 @@ extension View {
     }
 }
 
-/// What the club competes in right now. Everything else is one tap away.
-struct ATHLTHClubCompetitionsCard: View {
+/// The club's weekly challenge, or a way to start one.
+struct ATHLTHClubWeeklyCard: View {
     let group: CommunityGroupRecord
     let challenge: CommunityGroupChallengeRecord?
     let progress: Double
     /// How many have reached a goal that each member has alone.
     let finishers: Int
-    /// Other challenges that run now or are planned.
-    let others: Int
-    let onAll: () -> Void
-    /// Set when the club has no weekly challenge and the member can start one.
-    let onStart: (() -> Void)?
+    /// Set for those who can start and plan weekly challenges.
+    let onPlan: (() -> Void)?
 
     private var theme: CommunityClubTheme { group.clubTheme }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Competitions", norwegian: "Konkurranser"))
-                    .font(.system(.title3, design: .serif).weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                Spacer()
-                Button(action: onAll) {
-                    ATHLTHTrailingChevronLabel(title: ATHLTHLocalization.choose(english: "See all", norwegian: "Se alle"))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        .frame(minHeight: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
             if let challenge {
                 NavigationLink {
                     CommunityGroupChallengeDetailView(group: group, challenge: challenge)
@@ -304,10 +287,12 @@ struct ATHLTHClubCompetitionsCard: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let onStart {
-                Button(action: onStart) {
-                    Label(ATHLTHLocalization.choose(english: "Start a weekly challenge", norwegian: "Start ukens utfordring"),
-                          systemImage: "trophy")
+            if let onPlan {
+                Button(action: onPlan) {
+                    Label(challenge == nil
+                          ? ATHLTHLocalization.choose(english: "Start a weekly challenge", norwegian: "Start ukens utfordring")
+                          : ATHLTHLocalization.choose(english: "Plan the coming weeks", norwegian: "Planlegg ukene fremover"),
+                          systemImage: challenge == nil ? "trophy" : "calendar")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(theme.emerald)
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -315,18 +300,6 @@ struct ATHLTHClubCompetitionsCard: View {
                         .contentShape(.rect(cornerRadius: 15))
                 }
                 .buttonStyle(.plain)
-            } else if challenge == nil {
-                Text(ATHLTHLocalization.choose(
-                    english: "Weekly challenges and club matches appear here.",
-                    norwegian: "Ukens utfordring og klubboppgjør dukker opp her."))
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            if others > 0 {
-                Text(ATHLTHLocalization.choose(english: "\(others) more running or planned",
-                                               norwegian: "\(others) til pågår eller er planlagt"))
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
         }
         .padding(16)
