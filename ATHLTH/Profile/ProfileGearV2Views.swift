@@ -160,11 +160,12 @@ enum ProfileGearShoeColor: CaseIterable {
     }
 
     /// Shoe colours in the order they are offered: neutral, warm, cool.
-    static let palette: [Self] = [
-        .white, .starlight, .silver, .gray, .midnight, .black, .beige, .brown,
-        .yellow, .gold, .orange, .coral, .red, .burgundy, .pink, .purple,
-        .lime, .green, .olive, .mint, .turquoise, .sky, .blue, .navy
+    static let paletteGroups: [[Self]] = [
+        [.white, .starlight, .silver, .gray, .midnight, .black, .beige, .brown],
+        [.yellow, .gold, .orange, .coral, .red, .burgundy, .pink, .purple],
+        [.lime, .green, .olive, .mint, .turquoise, .sky, .blue, .navy]
     ]
+    static var palette: [Self] { paletteGroups.flatMap { $0 } }
 
     /// How the colour is stored, whatever language the app is in.
     var storedName: String { (names.first ?? "").capitalized }
@@ -187,12 +188,6 @@ enum ProfileGearShoeColor: CaseIterable {
         guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
         func part(_ value: CGFloat) -> Int { Int((min(1, max(0, value)) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", part(red), part(green), part(blue))
-    }
-
-    /// Whether a mark on top of the colour should be dark.
-    static func isLight(named name: String) -> Bool {
-        guard let rgb = customComponents(name) ?? mentioned(in: name).first?.components else { return false }
-        return 0.299 * rgb.0 + 0.587 * rgb.1 + 0.114 * rgb.2 > 0.62
     }
 
     private static func customComponents(_ name: String) -> (Double, Double, Double)? {
