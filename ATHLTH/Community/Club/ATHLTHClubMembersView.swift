@@ -164,7 +164,7 @@ struct CommunityGroupMembersView: View {
                     } else if social.relationshipState(with: member.userID) != .blocked {
                         ATHLTHFollowPill(profile: profile)
                     }
-                    if manages { manageMenu(member) }
+                    if hasChoices(member) { manageMenu(member) }
                 }
             }
         } else {
@@ -181,7 +181,7 @@ struct CommunityGroupMembersView: View {
                     roleLabel(member)
                 }
                 Spacer(minLength: 0)
-                if manages { manageMenu(member) }
+                if hasChoices(member) { manageMenu(member) }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 88)
@@ -216,6 +216,12 @@ struct CommunityGroupMembersView: View {
     private func canChange(_ member: CommunityGroupMemberRecord) -> Bool {
         manages && member.role != "owner" && member.userID != social.currentUserID
             && (member.role != "admin" || groups.isOwner(of: currentGroup))
+    }
+
+    /// Your own card as owner has nothing to choose.
+    private func hasChoices(_ member: CommunityGroupMemberRecord) -> Bool {
+        manages && (canChange(member) || role(of: member.userID) != nil
+                    || !ATHLTHClubMemberRole.leadsMatches(member.role))
     }
 
     private func manageMenu(_ member: CommunityGroupMemberRecord) -> some View {
