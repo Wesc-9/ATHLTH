@@ -894,7 +894,9 @@ struct TrainTogetherLiveDraftRoomView: View {
         envelope.sharedLobbySourceID = sourceWorkoutID
         do {
             try await WorkoutDeviceRelayStore.shared.enqueue(envelope)
-            roomDataError = tr("Sent to your iPhone. Open ATHLTH there.", "Sendt til iPhonen din. Åpne ATHLTH der.")
+            // The relay command for a shared start expires after one minute.
+            roomDataError = tr("Sent to your iPhone. Open ATHLTH there within a minute.",
+                               "Sendt til iPhonen din. Åpne ATHLTH der innen ett minutt.")
         } catch {
             roomDataError = error.localizedDescription
         }
