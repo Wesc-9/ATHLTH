@@ -32,6 +32,9 @@ final class CommunityClubNavigationTests: XCTestCase {
             [.overview, .chat, .events]
         )
         XCTAssertEqual(Set(CommunityGroupsTab.visibleTabs).count, 3)
+        // Only those who run the club have the last one.
+        XCTAssertEqual(CommunityGroupsTab.tabs(managing: false), CommunityGroupsTab.visibleTabs)
+        XCTAssertEqual(CommunityGroupsTab.tabs(managing: true), CommunityGroupsTab.visibleTabs + [.manage])
         // About the club opens from the menu, on top of the overview.
         XCTAssertEqual(CommunityGroupsTab(rawValue: "Members"), .members)
         XCTAssertEqual(CommunityGroupsTab.members.primaryTab, .overview)
@@ -47,7 +50,7 @@ final class CommunityClubNavigationTests: XCTestCase {
         XCTAssertEqual(CommunityGroupsTab.challenges.page, .competitions)
         XCTAssertEqual(CommunityGroupsTab.members.page, .about)
         for tab in CommunityGroupsTab.allCases {
-            XCTAssertTrue(CommunityGroupsTab.visibleTabs.contains(tab.primaryTab), tab.rawValue)
+            XCTAssertTrue(CommunityGroupsTab.tabs(managing: true).contains(tab.primaryTab), tab.rawValue)
             XCTAssertEqual(tab.primaryTab, tab.page == nil ? tab : .overview)
         }
         XCTAssertEqual(Set(CommunityGroupsTab.allCases.compactMap(\.page)), Set(CommunityClubPage.allCases))

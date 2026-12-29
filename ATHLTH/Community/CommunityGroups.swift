@@ -5423,10 +5423,16 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
     case events = "Events"
     case challenges = "Challenges"
     case members = "Members"
+    case manage = "Manage"
 
     static let visibleTabs: [CommunityGroupsTab] = [
         .overview, .chat, .events
     ]
+
+    /// Those who run the club have one more.
+    static func tabs(managing: Bool) -> [CommunityGroupsTab] {
+        managing ? visibleTabs + [.manage] : visibleTabs
+    }
 
     /// The page a link opens on top of the overview. Only what a member uses
     /// every week has a tab of its own.
@@ -5435,7 +5441,7 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
         case .activities: return .log
         case .challenges: return .competitions
         case .members: return .about
-        case .overview, .chat, .events: return nil
+        case .overview, .chat, .events, .manage: return nil
         }
     }
 
@@ -5470,6 +5476,10 @@ enum CommunityGroupsTab: String, CaseIterable, Identifiable {
             return ATHLTHLocalization.choose(
                 english: "About",
                 norwegian: "Om klubben"
+            )
+        case .manage:
+            return ATHLTHLocalization.choose(
+                english: "Manage", norwegian: "Styring"
             )
         }
     }
@@ -5659,6 +5669,8 @@ struct CommunityGroupDetailView: View {
                                         overview
                                     case .events:
                                         clubCalendar
+                                    case .manage:
+                                        if groups.canManage(currentGroup) { clubManagement }
                                     case .chat, .activities, .challenges, .members:
                                         EmptyView()
                                     }
@@ -5705,6 +5717,10 @@ struct CommunityGroupDetailView: View {
             }
         }
         .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: false), group: currentGroup, weekly: weekly))
+        .onChange(of: groups.canManage(currentGroup)) { _, manages in
+            // The tab goes away together with the role.
+            if !manages && !showingMemberPreview && selectedTab == .manage { selectTab(.overview) }
+        }
         .athlthContentReporting(reportingWhile(pageIsOpen: false))
         .sheet(isPresented: $showingShareClub) { ATHLTHClubShareSheet(club: currentGroup) }
         .confirmationDialog(
@@ -6188,40 +6204,163 @@ struct CommunityGroupDetailView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { newCompetitionButton }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if groups.canCreateGroupContent(currentGroup) { newCompetitionMenu.athlthClubBottomBar() }
+        }
         .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: true), group: currentGroup, weekly: weekly))
     }
 
-    @ViewBuilder
-    private var newCompetitionButton: some View {
+    /// Everything that takes an owner or admin, in one place.
+    private var clubManagement: some View {
+        let requests = groups.joinRequests(in: group.id).count
+        let isPublic = currentGroup.visibility == "public"
+        return VStack(alignment: .leading, spacing: 14) {
+            if requests > 0 {
+                NavigationLink {
+                    CommunityGroupMembersView(group: currentGroup, managementMode: true)
+                } label: {
+                    ATHLTHClubLinkRow(
+                        symbol: "person.badge.clock",
+                        title: ATHLTHLocalization.choose(
+                            english: requests == 1 ? "1 person wants to join" : "\(requests) people want to join",
+                            norwegian: requests == 1 ? "1 person vil bli med" : "\(requests) personer vil bli med"),
+                        subtitle: ATHLTHLocalization.choose(english: "Approve or decline", norwegian: "Godkjenn eller avslå"))
+                }
+                .buttonStyle(.plain)
+            }
+            ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "Competitions", norwegian: "Konkurranser")) {
+                newCompetitionMenu
+                VStack(spacing: 0) {
+                    manageButton("arrow.triangle.2.circlepath",
+                                 ATHLTHLocalization.choose(english: "Weekly plan", norwegian: "Ukeplan"),
+                                 weeklyPlanText) { creating = .weekly }
+                    if isPublic {
+                        Divider()
+                        manageLink("shield.lefthalf.filled",
+                                   ATHLTHLocalization.choose(english: "Matches against other clubs", norwegian: "Oppgjør mot andre klubber"),
+                                   ATHLTHLocalization.choose(english: "Answer challenges and pick teams", norwegian: "Svar på utfordringer og ta ut lag")) {
+                            ATHLTHClubMatchHubView(initialClubID: group.id)
+                        }
+                    }
+                    Divider()
+                    manageButton("list.bullet",
+                                 ATHLTHLocalization.choose(english: "All competitions", norwegian: "Alle konkurranser"),
+                                 ATHLTHLocalization.choose(english: "Running, planned and earlier", norwegian: "Pågående, planlagte og tidligere")) {
+                        openPage = .competitions
+                    }
+                }
+            }
+            ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "People", norwegian: "Medlemmer")) {
+                VStack(spacing: 0) {
+                    manageButton("person.badge.plus",
+                                 ATHLTHLocalization.choose(english: "Invite members", norwegian: "Inviter medlemmer"), nil) {
+                        showingHubInvite = true
+                    }
+                    Divider()
+                    manageLink("person.2",
+                               ATHLTHLocalization.choose(english: "Members and roles", norwegian: "Medlemmer og roller"),
+                               memberCountText) {
+                        CommunityGroupMembersView(group: currentGroup, managementMode: true)
+                    }
+                    Divider()
+                    manageLink("clipboard",
+                               ATHLTHLocalization.choose(english: "Coaches", norwegian: "Trenere"),
+                               ATHLTHLocalization.choose(english: "What they coach, and for how long", norwegian: "Hva de trener, og hvor lenge")) {
+                        ATHLTHClubCaptainsView(group: currentGroup)
+                    }
+                }
+            }
+            ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "Content", norwegian: "Innhold")) {
+                VStack(spacing: 0) {
+                    manageButton("calendar.badge.plus",
+                                 ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"), nil) {
+                        showingCreateEvent = true
+                    }
+                    Divider()
+                    manageLink("books.vertical",
+                               ATHLTHLocalization.choose(english: "Club library", norwegian: "Klubbibliotek"),
+                               ATHLTHLocalization.choose(english: "Create, import and remove", norwegian: "Lag nytt, importer og fjern")) {
+                        ATHLTHClubLibraryView(group: currentGroup)
+                    }
+                }
+            }
+            ATHLTHClubSectionCard(title: ATHLTHLocalization.choose(english: "The club", norwegian: "Klubben")) {
+                VStack(spacing: 0) {
+                    manageButton("gearshape",
+                                 ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"),
+                                 ATHLTHLocalization.choose(english: "Pictures, colour, rules and who can add content",
+                                                           norwegian: "Bilder, farge, regler og hvem som kan legge til innhold")) {
+                        showingGroupSettings = true
+                    }
+                    Divider()
+                    manageButton("eye",
+                                 ATHLTHLocalization.choose(english: "View as a member", norwegian: "Se som medlem"), nil) {
+                        startMemberPreview()
+                    }
+                    if isPublic {
+                        Divider()
+                        manageButton("qrcode",
+                                     ATHLTHLocalization.choose(english: "Share club", norwegian: "Del klubben"), nil) {
+                            showingShareClub = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var weeklyPlanText: String {
+        let taken = ATHLTHClubWeeklyCalendar.taken(by: groups.challenges(in: group.id))
+        guard let next = weekly.plan?.next(taken: taken) else {
+            return ATHLTHLocalization.choose(english: "Let a new challenge start by itself every week",
+                                             norwegian: "La en ny utfordring starte av seg selv hver uke")
+        }
+        return ATHLTHLocalization.choose(english: "Next: ", norwegian: "Neste: ") + next.item.title
+    }
+
+    private func manageButton(_ symbol: String, _ title: String, _ subtitle: String?,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) { clubResourceRow(symbol, title: title, subtitle: subtitle) }
+            .buttonStyle(.plain)
+    }
+
+    private func manageLink<Page: View>(_ symbol: String, _ title: String, _ subtitle: String?,
+                                        @ViewBuilder page: @escaping () -> Page) -> some View {
+        NavigationLink { page() } label: { clubResourceRow(symbol, title: title, subtitle: subtitle) }
+            .buttonStyle(.plain)
+    }
+
+    private func startMemberPreview() {
+        groups.memberPreviewGroupID = group.id
+        showingMemberPreview = true
+    }
+
+    private var newCompetitionMenu: some View {
         let canPublish = groups.canPublishUpdates(currentGroup)
         let canCreate = groups.canCreateGroupContent(currentGroup)
         let canManage = groups.canManage(currentGroup)
-        if canPublish || canCreate || canManage {
-            Menu {
-                if canPublish {
-                    Button(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"),
-                           systemImage: "trophy") { creating = .weekly }
-                }
-                if canCreate {
-                    Button(ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"),
-                           systemImage: "flag.checkered") { creating = .challenge }
-                }
-                if canManage {
-                    Button(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
-                           systemImage: "person.3") { creating = .competition }
-                    // Matches are between public clubs only.
-                    if currentGroup.visibility == "public" {
-                        Button(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
-                               systemImage: "shield.lefthalf.filled") { creating = .clubMatch }
-                    }
-                }
-            } label: {
-                ATHLTHClubBottomLabel(
-                    title: ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse"),
-                    symbol: "plus", theme: currentGroup.clubTheme)
+        return Menu {
+            if canPublish {
+                Button(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"),
+                       systemImage: "trophy") { creating = .weekly }
             }
-            .athlthClubBottomBar()
+            if canCreate {
+                Button(ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"),
+                       systemImage: "flag.checkered") { creating = .challenge }
+            }
+            if canManage {
+                Button(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
+                       systemImage: "person.3") { creating = .competition }
+                // Matches are between public clubs only.
+                if currentGroup.visibility == "public" {
+                    Button(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
+                           systemImage: "shield.lefthalf.filled") { creating = .clubMatch }
+                }
+            }
+        } label: {
+            ATHLTHClubBottomLabel(
+                title: ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse"),
+                symbol: "plus", theme: currentGroup.clubTheme)
         }
     }
 
@@ -6336,7 +6475,9 @@ struct CommunityGroupDetailView: View {
 
     private var clubTabs: some View {
         ATHLTHClubTabBar(
+            tabs: CommunityGroupsTab.tabs(managing: groups.canManage(currentGroup)),
             selected: tabIndicator,
+            waitingRequests: groups.canManage(currentGroup) && !groups.joinRequests(in: group.id).isEmpty,
             unreadChat: groups.unreadClubGroupIDs.contains(group.id),
             onSelect: selectTab
         )
@@ -6478,10 +6619,7 @@ struct CommunityGroupDetailView: View {
                     Button(ATHLTHLocalization.choose(english: "Club settings", norwegian: "Klubbinnstillinger"),
                            systemImage: "gearshape") { showingGroupSettings = true }
                     Button(ATHLTHLocalization.choose(english: "View as a member", norwegian: "Se som medlem"),
-                           systemImage: "eye") {
-                        groups.memberPreviewGroupID = group.id
-                        showingMemberPreview = true
-                    }
+                           systemImage: "eye") { startMemberPreview() }
                 }
                 if groups.canCreateGroupContent(currentGroup) {
                     Button(ATHLTHLocalization.choose(english: "Plan a session", norwegian: "Planlegg fellesøkt"),

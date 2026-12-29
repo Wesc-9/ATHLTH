@@ -156,13 +156,20 @@ struct ATHLTHClubHeaderCircle: View {
 
 /// Underlined text tabs under the cover.
 struct ATHLTHClubTabBar: View {
+    let tabs: [CommunityGroupsTab]
     let selected: CommunityGroupsTab
+    /// Someone waits to be let in, shown on the tab for those who run the club.
+    var waitingRequests = false
     let unreadChat: Bool
     let onSelect: (CommunityGroupsTab) -> Void
 
+    private func marked(_ tab: CommunityGroupsTab) -> Bool {
+        (tab == .chat && unreadChat) || (tab == .manage && waitingRequests)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(CommunityGroupsTab.visibleTabs) { tab in
+            ForEach(tabs) { tab in
                 let isSelected = selected == tab
                 Button { onSelect(tab) } label: {
                     VStack(spacing: 9) {
@@ -171,7 +178,7 @@ struct ATHLTHClubTabBar: View {
                                 .font(.subheadline.weight(isSelected ? .semibold : .medium))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                            if tab == .chat && unreadChat {
+                            if marked(tab) {
                                 Circle().fill(ATHLTHPlanDesign.ink).frame(width: 6, height: 6)
                                     .accessibilityHidden(true)
                             }
@@ -187,8 +194,9 @@ struct ATHLTHClubTabBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityValue(tab == .chat && unreadChat
-                    ? ATHLTHLocalization.choose(english: "Unread messages", norwegian: "Uleste meldinger") : "")
+                .accessibilityValue(!marked(tab) ? "" : tab == .chat
+                    ? ATHLTHLocalization.choose(english: "Unread messages", norwegian: "Uleste meldinger")
+                    : ATHLTHLocalization.choose(english: "Someone wants to join", norwegian: "Noen vil bli med"))
             }
         }
         .background(alignment: .bottom) {
