@@ -47,7 +47,7 @@ struct ATHLTHClubMatchHubView: View {
     private var manageable: [CommunityGroupRecord] {
         guard session.signedIn else { return [] }
         return groups.groups.filter {
-            $0.visibility == "public" && groups.canManage($0) && (initialClubID == nil || $0.id == initialClubID)
+            groups.canManage($0) && (initialClubID == nil || $0.id == initialClubID)
         }
     }
 

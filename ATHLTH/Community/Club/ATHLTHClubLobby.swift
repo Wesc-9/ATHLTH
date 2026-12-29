@@ -36,7 +36,8 @@ struct ATHLTHClubLobby: Decodable, Equatable {
         let canSetCoach: Bool
         let locked: Bool
         let memberCount: Int
-        let readyCount: Int
+        /// Nil for a private club that keeps this to itself.
+        let readyCount: Int?
         let viewerReady: Bool
         let ready: [Player]
         let captain: Player?
@@ -66,7 +67,7 @@ struct ATHLTHClubLobby: Decodable, Equatable {
             canSetCoach = try values.decodeIfPresent(Bool.self, forKey: .canSetCoach) ?? false
             locked = try values.decodeIfPresent(Bool.self, forKey: .locked) ?? false
             memberCount = try values.decodeIfPresent(Int.self, forKey: .memberCount) ?? 0
-            readyCount = try values.decodeIfPresent(Int.self, forKey: .readyCount) ?? 0
+            readyCount = try values.decodeIfPresent(Int.self, forKey: .readyCount)
             viewerReady = try values.decodeIfPresent(Bool.self, forKey: .viewerReady) ?? false
             ready = try values.decodeIfPresent([Player].self, forKey: .ready) ?? []
             captain = try values.decodeIfPresent(Player.self, forKey: .captain)

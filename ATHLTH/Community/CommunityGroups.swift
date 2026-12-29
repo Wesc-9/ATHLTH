@@ -1079,9 +1079,12 @@ struct CommunityGroupRecord: Codable, Identifiable, Hashable {
     var themeKey: String? = nil
     let createdAt: Date
     let updatedAt: Date
+    /// People outside the club can see who is in it.
+    var membersVisible: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
+        case membersVisible = "members_visible"
         case creatorID = "creator_id"
         case name
         case summary
@@ -1563,9 +1566,11 @@ private struct CommunityGroupUpdate: Encodable {
     let joinMode: String
     let membersCanCreateContent: Bool
     let themeKey: String?
+    let membersVisible: Bool?
     let updatedAt: Date
 
     enum CodingKeys: String, CodingKey {
+        case membersVisible = "members_visible"
         case name
         case summary
         case locationName = "location_name"
@@ -2602,6 +2607,13 @@ final class CommunityGroupStore: ObservableObject {
         return true
     }
 
+    /// Clubs the way anyone may see them. A private club can be found, but
+    /// not who runs it or is in it.
+    func clubCards(query: String? = nil, ids: [UUID]? = nil) async throws -> [CommunityGroupRecord] {
+        struct Params: Encodable { let p_query: String?; let p_ids: [UUID]? }
+        return try await client.rpc("club_cards", params: Params(p_query: query, p_ids: ids)).execute().value
+    }
+
     func search(_ query: String) async {
         let requestedQuery = query.trimmingCharacters(
             in: .whitespacesAndNewlines
@@ -2614,47 +2626,9 @@ final class CommunityGroupStore: ObservableObject {
             return
         }
 
-        let pattern = "%\(requestedQuery)%"
-
         do {
-            async let nameRows: [CommunityGroupRecord] = client
-                .from("community_groups")
-                .select()
-                .ilike("name", pattern: pattern)
-                .limit(20)
-                .execute()
-                .value
-
-            async let locationRows: [CommunityGroupRecord] = client
-                .from("community_groups")
-                .select()
-                .ilike("location_name", pattern: pattern)
-                .limit(20)
-                .execute()
-                .value
-
-            async let summaryRows: [CommunityGroupRecord] = client
-                .from("community_groups")
-                .select()
-                .ilike("summary", pattern: pattern)
-                .limit(20)
-                .execute()
-                .value
-
-            let (names, locations, summaries) = try await (
-                nameRows,
-                locationRows,
-                summaryRows
-            )
-
+            let results = try await clubCards(query: requestedQuery)
             guard !Task.isCancelled, currentUserID == searchOwner else { return }
-
-            var seen = Set<UUID>()
-            let results = (names + locations + summaries)
-                .filter { seen.insert($0.id).inserted }
-                .prefix(24)
-                .map { $0 }
-
             searchResults = results
         } catch is CancellationError {
             return
@@ -3655,7 +3629,8 @@ final class CommunityGroupStore: ObservableObject {
         visibility: String,
         joinMode: String? = nil,
         membersCanCreateContent: Bool? = nil,
-        themeKey: String? = nil
+        themeKey: String? = nil,
+        membersVisible: Bool? = nil
     ) async -> Bool {
         guard canManage(group) else {
             return false
@@ -3697,6 +3672,7 @@ final class CommunityGroupStore: ObservableObject {
                     group.themeKey == nil
                         ? nil
                         : CommunityClubTheme.resolve(themeKey ?? group.themeKey).rawValue,
+                membersVisible: membersVisible,
                 updatedAt: Date()
             )
 
@@ -4625,10 +4601,7 @@ final class CommunityGroupStore: ObservableObject {
         guard let account = currentUserID,
               !groups.contains(where: { $0.id == groupID }),
               !searchResults.contains(where: { $0.id == groupID }) else { return }
-        let rows: [CommunityGroupRecord]? = try? await client
-            .from("community_groups").select()
-            .eq("id", value: groupID)
-            .execute().value
+        let rows = try? await clubCards(ids: [groupID])
         guard let club = rows?.first, !Task.isCancelled, currentUserID == account,
               !searchResults.contains(where: { $0.id == groupID }) else { return }
         searchResults.append(club)
@@ -5733,6 +5706,7 @@ struct CommunityGroupDetailView: View {
                                             .padding(.horizontal, 4)
                                     }
                                     membershipAccessCard
+                                    ATHLTHClubVisibleMembers(group: currentGroup)
                                 }
                             }
                             .padding(.horizontal, 14)
@@ -6295,13 +6269,11 @@ struct CommunityGroupDetailView: View {
                     manageButton("arrow.triangle.2.circlepath",
                                  ATHLTHLocalization.choose(english: "Weekly plan", norwegian: "Ukeplan"),
                                  weeklyPlanText) { creating = .weekly }
-                    if isPublic {
-                        Divider()
-                        manageLink("shield.lefthalf.filled",
-                                   ATHLTHLocalization.choose(english: "Matches against other clubs", norwegian: "Oppgjør mot andre klubber"),
-                                   ATHLTHLocalization.choose(english: "Answer challenges and pick teams", norwegian: "Svar på utfordringer og ta ut lag")) {
-                            ATHLTHClubMatchHubView(initialClubID: group.id)
-                        }
+                    Divider()
+                    manageLink("shield.lefthalf.filled",
+                               ATHLTHLocalization.choose(english: "Matches against other clubs", norwegian: "Oppgjør mot andre klubber"),
+                               ATHLTHLocalization.choose(english: "Answer challenges and pick teams", norwegian: "Svar på utfordringer og ta ut lag")) {
+                        ATHLTHClubMatchHubView(initialClubID: group.id)
                     }
                     Divider()
                     manageButton("list.bullet",
@@ -6447,11 +6419,8 @@ struct CommunityGroupDetailView: View {
             if canStart {
                 Button(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
                        systemImage: "person.3") { creating = .competition }
-                // Matches are between public clubs only.
-                if currentGroup.visibility == "public" {
-                    Button(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
-                           systemImage: "shield.lefthalf.filled") { creating = .clubMatch }
-                }
+                Button(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
+                       systemImage: "shield.lefthalf.filled") { creating = .clubMatch }
             }
         } label: {
             ATHLTHClubBottomLabel(

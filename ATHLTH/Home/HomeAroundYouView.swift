@@ -428,6 +428,46 @@ private enum ExploreRouteSort:
     var id: String { rawValue }
 }
 
+/// The open-data credit, written like Apple's own legal link in the opposite
+/// corner of the map: same line, size and colour, and nothing behind it.
+struct ExploreMapCredit: View {
+    let text: String
+    let satellite: Bool
+
+    private static let size: CGFloat = 10
+    private var names: [String] { text.components(separatedBy: " · ") }
+
+    static func link(for name: String) -> URL? {
+        if name.contains("OpenStreetMap") { return URL(string: "https://www.openstreetmap.org/copyright") }
+        if name.contains("Kartverket") { return URL(string: "https://www.kartverket.no") }
+        return nil
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(names, id: \.self) { name in
+                if let url = Self.link(for: name) {
+                    Link(destination: url) { label(name) }
+                } else {
+                    label(name)
+                }
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .frame(height: 12)
+        .padding(.trailing, 11)
+        .padding(.bottom, 9)
+    }
+
+    private func label(_ name: String) -> some View {
+        Text(name)
+            .font(.system(size: Self.size, weight: .medium))
+            .underline()
+            .foregroundStyle(satellite ? Color.white.opacity(0.85) : Color.black.opacity(0.55))
+    }
+}
+
 enum ExploreMapLayer: String, CaseIterable, Identifiable, Codable {
     case standard, terrain, satellite
     var id: String { rawValue }
@@ -1112,35 +1152,7 @@ struct AroundYouExploreView: View {
                     if !publicTrailDiscovery
                         .trails
                         .isEmpty {
-                        HStack(spacing: 5) {
-                            Image(
-                                systemName: "map.fill"
-                            )
-                            Text(
-                                publicTrailDiscovery
-                                    .attribution
-                            )
-                        }
-                        .font(
-                            .system(
-                                size: 10,
-                                weight: .semibold
-                            )
-                        ).minimumScaleFactor(0.8)
-                        .foregroundStyle(
-                            ATHLTHTheme
-                                .primaryText
-                                .opacity(0.72)
-                        )
-                        .padding(.horizontal, 9)
-                        .frame(height: 26)
-                        .exploreMapCapsule()
-                        // Open-data credit opposite MapKit's lower-left legal link.
-                        // Never hide or reposition Apple's required attribution.
-                        .padding(.trailing, 10)
-                        // Keep required OSM/Kartverket credit visible while
-                        // sitting closer to the bottom safe-area boundary.
-                        .padding(.bottom, 13)
+                        ExploreMapCredit(text: publicTrailDiscovery.attribution, satellite: mapLayer == .satellite)
                     }
                 }
                 .overlay(alignment: studioWideMap ? .bottomLeading : .bottom) {

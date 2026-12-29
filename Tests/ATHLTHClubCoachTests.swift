@@ -118,6 +118,24 @@ final class ATHLTHClubCoachTests: XCTestCase {
         }
     }
 
+    func testAPrivateClubKeepsItsTeamToItself() throws {
+        let json = """
+        {"match_id":"\(UUID())","teams":[{"club_id":"\(UUID())","name":"Hemmelig","own":false,"locked":false,
+         "member_count":null,"ready_count":null,"coach":null,"captain":null,"lineup":[],"bench":[],"members_hidden":true}]}
+        """
+        let lobby = try JSONDecoder().decode(ATHLTHClubLobby.self, from: Data(json.utf8))
+        XCTAssertNil(lobby.teams[0].readyCount)
+        XCTAssertNil(lobby.teams[0].coach)
+        let answer = try JSONDecoder().decode(ATHLTHClubVisibleMembers.Answer.self, from: Data("{\"visible\":false}".utf8))
+        XCTAssertFalse(answer.visible)
+    }
+
+    func testMapCreditsOpenTheRightPages() {
+        XCTAssertEqual(ExploreMapCredit.link(for: "© OpenStreetMap contributors")?.host, "www.openstreetmap.org")
+        XCTAssertEqual(ExploreMapCredit.link(for: "© Kartverket")?.host, "www.kartverket.no")
+        XCTAssertNil(ExploreMapCredit.link(for: "Annet"))
+    }
+
     func testTheFriendListTellsHowManyFit() {
         typealias Picker = ATHLTHCompetitionFriendPicker
         XCTAssertEqual(Picker.selectionText(chosen: 0, limit: 20, norwegian: true), "0 valgt · plass til 20")

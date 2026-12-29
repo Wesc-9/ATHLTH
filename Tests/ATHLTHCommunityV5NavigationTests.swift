@@ -101,7 +101,11 @@ final class ATHLTHCommunityV5NavigationTests: XCTestCase {
         let joined = club("Medlem", place: "Trondheim")
         XCTAssertEqual(ATHLTHClubHubPolicy.discovery(
             [local, privateClub, distant, joined, local], excluded: [joined.id],
-            query: "lop", place: "trondheim", interest: .running).map(\.id), [local.id])
+            query: "lop", place: "trondheim", interest: .running).map(\.id), [privateClub.id, local.id])
+        // Without a search the private club is not suggested.
+        XCTAssertEqual(ATHLTHClubHubPolicy.discovery(
+            [local, privateClub, distant, joined], excluded: [joined.id],
+            query: " ", place: "", interest: .running).map(\.id), [distant.id, local.id])
     }
 
     func testClubHubDiscoveryRankingUsesInterestAndKnownDistance() {

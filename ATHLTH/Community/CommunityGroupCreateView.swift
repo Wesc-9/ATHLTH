@@ -260,11 +260,11 @@ struct CommunityGroupCreateView: View {
     private var visibilityCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle(tr("Visibility", "Synlighet"))
-            option(tr("Public", "Offentlig"), detail: tr("Visible in Discover.", "Synlig i Utforsk."), symbol: "globe", selected: draft.visibility == "public") {
+            option(tr("Public", "Offentlig"), detail: tr("Suggested and found by everyone.", "Foreslås og kan finnes av alle."), symbol: "globe", selected: draft.visibility == "public") {
                 draft.setVisibility("public")
             }
             Divider()
-            option(tr("Private", "Privat"), detail: tr("Hidden from Discover.", "Skjult i Utforsk."), symbol: "lock", selected: draft.visibility == "private") {
+            option(tr("Private", "Privat"), detail: tr("Only found by searching. Members and content are hidden.", "Finnes bare ved søk. Medlemmer og innhold er skjult."), symbol: "lock", selected: draft.visibility == "private") {
                 draft.setVisibility("private")
             }
         }.padding(14).athlthPlanCard()

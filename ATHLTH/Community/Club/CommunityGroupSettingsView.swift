@@ -14,6 +14,7 @@ struct CommunityGroupSettingsView: View {
     @State private var visibility: String
     @State private var joinMode: String
     @State private var membersCanCreateContent: Bool
+    @State private var membersVisible: Bool
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var selectedImageData: Data?
     @State private var selectedHeaderPhoto: PhotosPickerItem?
@@ -35,6 +36,7 @@ struct CommunityGroupSettingsView: View {
         _locationName = State(initialValue: group.locationName)
         _visibility = State(initialValue: group.visibility)
         _joinMode = State(initialValue: group.joinMode)
+        _membersVisible = State(initialValue: group.membersVisible == true)
         _membersCanCreateContent = State(initialValue: group.membersCanCreateContent)
         _selectedHeaderArtwork = State(initialValue: ATHLTHStandardArtwork(reference: group.headerImageURL))
         _selectedFeaturedChallengeID = State(initialValue: group.featuredChallengeID)
@@ -435,6 +437,22 @@ struct CommunityGroupSettingsView: View {
                 }
             }
             Divider()
+            Toggle(isOn: $membersVisible) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ATHLTHLocalization.choose(english: "Show members to others", norwegian: "Vis medlemmene for andre"))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Text(ATHLTHLocalization.choose(
+                        english: "When off, only members see who is in the club. Private profiles are never shown.",
+                        norwegian: "Når det er av, ser bare medlemmer hvem som er med. Private profiler vises aldri."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(theme.emerald)
+            .padding(.vertical, 12)
+            Divider()
             menuRow(ATHLTHLocalization.choose(english: "Who can add content", norwegian: "Hvem kan legge til innhold"),
                     value: creatorsTitle(membersCanCreateContent)) {
                 Picker("", selection: $membersCanCreateContent) {
@@ -582,7 +600,8 @@ struct CommunityGroupSettingsView: View {
             visibility: visibility,
             joinMode: joinMode,
             membersCanCreateContent: membersCanCreateContent,
-            themeKey: theme.rawValue
+            themeKey: theme.rawValue,
+            membersVisible: membersVisible
         )
         if saved, let selectedImageData {
             saved = await groups.uploadGroupImage(currentGroup, jpegData: selectedImageData)

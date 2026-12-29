@@ -2452,7 +2452,10 @@ struct ATHLTHClubsHubView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(club.name).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                    Text(status).font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Text(club.visibility == "private" && club.joinMode == "invite_only"
+                         ? tr("Private club · Invitation only", "Privat klubb · Kun invitasjon")
+                         : club.visibility == "private" ? tr("Private club", "Privat klubb") + " · " + status : status)
+                        .font(.caption.weight(.medium)).foregroundStyle(ATHLTHPlanDesign.accentInk)
                     if !club.locationName.isEmpty {
                         Label(club.locationName, systemImage: "mappin")
                             .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -2572,8 +2575,10 @@ enum ATHLTHClubHubPolicy {
     static func discovery(_ clubs: [CommunityGroupRecord], excluded: Set<UUID>,
                           query: String, place: String, interest: CommunityInterest) -> [CommunityGroupRecord] {
         var seen = Set<UUID>()
+        // A private club is never suggested, but it can be searched for.
+        let isSearch = !(query + place).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return clubs.filter { club in
-            club.visibility == "public" && !excluded.contains(club.id) &&
+            (club.visibility == "public" || isSearch) && !excluded.contains(club.id) &&
             seen.insert(club.id).inserted &&
             ATHLTHCommunityDiscoveryPolicy.matches(query, in: [club.name, club.summary, club.locationName]) &&
             ATHLTHCommunityDiscoveryPolicy.matches(place, in: [club.locationName]) &&

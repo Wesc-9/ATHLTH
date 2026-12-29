@@ -4442,7 +4442,6 @@ struct ATHLTHTrainView: View {
     @State private var interruptedDraftResumePending = false
     @State private var displayedTrainDay = Calendar.current.startOfDay(for: .now)
     @State private var preparedTrainUserID: UUID?
-    @State private var trainRecordingProjection = ATHLTHRecordedWorkoutProjection()
     @State private var trainHistoryReconcileTask: Task<Void, Never>?
     @State private var todayScrollPosition = ScrollPosition(edge: .top)
     @State private var planScrollPosition = ScrollPosition(edge: .top)
@@ -4470,11 +4469,7 @@ struct ATHLTHTrainView: View {
     @State private var selectedSuggestedWorkout: WorkoutTemplateCatalogEntry?
     // Recommendation snapshots are updated on source changes, never during
     // scrolling. The detail sheet keeps the exact advice the athlete tapped.
-    @State private var trainDailyRecommendationInfo: HomeDailyRecommendationInfo?
-    @State private var selectedTrainDailyRecommendationInfo: HomeDailyRecommendationInfo?
-    @State private var selectedTrainDailySuggestedWorkout: PlannedSession?
     @State private var selectedTrainStandaloneWorkout: PlannedSession?
-    @State private var trainRecommendationRefreshTask: Task<Void, Never>?
     // Reuse the immutable published catalog and search cache already shared
     // with other workout-library entry points. Avoid rebuilding all bundled
     // recipes or fetching the same remote data on the first Train tab tap.
@@ -4805,12 +4800,6 @@ struct ATHLTHTrainView: View {
                 WorkoutTemplateDetailView(entry: entry)
             }
         }
-        .sheet(item: $selectedTrainDailyRecommendationInfo.keepingPresentedItemWhenInactive(scenePhase)) { info in
-            HomeDailyRecommendationInfoSheet(info: info)
-                .presentationDetents([.fraction(0.82), .large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(28)
-        }
         // Bound the generic presentation chain before adding more destinations.
         // This prevents one enormous nested modifier type from propagating
         // through the entire Train root view graph on iOS 27.3.
@@ -4841,29 +4830,6 @@ struct ATHLTHTrainView: View {
             )
             .presentationDetents([.fraction(0.82), .large])
             .presentationDragIndicator(.visible)
-        }
-        .athlthStudioEditor(item: $selectedTrainDailySuggestedWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { workout in
-            HomeDailyRecommendedWorkoutSheet(
-                workout: workout,
-                isPlanWorkout: false,
-                // This preview is reviewed before launch. A Watch
-                // recording must be configured via its own existing
-                // device-aware start flow rather than silently starting
-                // the iPhone structured player.
-                canStartWithWatch: false,
-                onOpenPlannedWorkout: {
-                    openConfirmedTrainDailyWorkout(workout)
-                },
-                onStartOnPhone: {
-                    openConfirmedTrainDailyWorkout(workout)
-                },
-                onStartOnWatch: {
-                    openConfirmedTrainDailyWorkout(workout)
-                }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(28)
         }
         .athlthStudioEditor(item: $selectedPlanWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { selection in
             PlannedWorkoutDetailView(
@@ -5343,9 +5309,6 @@ struct ATHLTHTrainView: View {
             if persistedTrainSection != key {
                 persistedTrainSection = key
             }
-            if section == .today {
-                scheduleTrainDailyRecommendationRefresh()
-            }
         }
         .task(id: "\(isActive)-\(session.profile.userID.uuidString)") {
             guard isActive else { return }
@@ -5395,23 +5358,14 @@ struct ATHLTHTrainView: View {
                     phoneWorkout.history, healthWorkouts: health.workouts
                 )
             }
-            scheduleTrainDailyRecommendationRefresh()
         }
         // HealthKit and phone history can publish in bursts. Coalesce
         // them rather than reconciling plans repeatedly in one frame.
         .onReceive(phoneWorkout.$history) { _ in
             scheduleTrainHistoryReconciliation()
-            scheduleTrainDailyRecommendationRefresh()
         }
         .onReceive(health.$workouts) { _ in
             scheduleTrainHistoryReconciliation()
-            scheduleTrainDailyRecommendationRefresh()
-        }
-        .onReceive(strengthWorkout.$workoutHistory) { _ in
-            scheduleTrainDailyRecommendationRefresh()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("athlth.dailyCheckInDidUpdate"))) { _ in
-            scheduleTrainDailyRecommendationRefresh()
         }
         .onChange(
             of: navigationRequest?.id
@@ -5431,7 +5385,6 @@ struct ATHLTHTrainView: View {
                     refreshTrainDayIfChanged()
                 }
                 resolveDelayedPlanStartIfReady()
-                scheduleTrainDailyRecommendationRefresh()
             }
         }
         .task(id: delayedPlanStart?.id) {
@@ -5615,133 +5568,6 @@ struct ATHLTHTrainView: View {
         ) else { return }
         displayedTrainDay = today
         session.refreshActivePlanForToday()
-    }
-
-    /// Coalesce Health/phone/strength bursts outside the Train tab animation.
-    /// The recommendation never runs from an on-scroll view computation.
-    private func scheduleTrainDailyRecommendationRefresh() {
-        trainRecommendationRefreshTask?.cancel()
-        guard isActive, selectedSection == .today else { return }
-        let account = session.profile.userID
-        trainRecommendationRefreshTask = Task { @MainActor in
-            do { try await Task.sleep(for: .milliseconds(450)) }
-            catch { return }
-            guard !Task.isCancelled, isActive,
-                  selectedSection == .today,
-                  session.profile.userID == account else { return }
-
-            let history = HomeTrainingPatternAdvisor.snapshot(
-                workouts: health.workouts,
-                strengthHistory: strengthWorkout.workoutHistory,
-                phoneHistory: phoneWorkout.history,
-                dogs: pets.pets.filter { $0.userID == account }
-            )
-            let checkIn = RecoverySorenessStore(accountID: account)
-            let personal = ATHLTHDailyFormPolicy.assess(entry: checkIn.todayEntry, measuredScore: nil)
-            guard history.supportsPersonalization || personal.recommendation == .rest || personal.recommendation == .lighter else {
-                trainDailyRecommendationInfo = nil
-                return
-            }
-            let measuredReadiness: HomeDailyRecommendationPolicy.Readiness
-            if health.recovery.score == nil {
-                measuredReadiness = .unavailable
-            } else {
-                switch health.recovery.state {
-                case .ready: measuredReadiness = .ready
-                case .balanced: measuredReadiness = .balanced
-                case .takeItEasy: measuredReadiness = .takeItEasy
-                case .recover: measuredReadiness = .recover
-                case .buildingBaseline: measuredReadiness = .unavailable
-                }
-            }
-            let readiness = ATHLTHDailyFormPolicy.recommendationReadiness(measuredReadiness, entry: checkIn.todayEntry)
-            let ratio: Double?
-            if health.hasRequestedAuthorization {
-                ratio = await health.recoveryTrendSnapshot(days: 14)
-                    .trainingLoad.ratio
-            } else {
-                ratio = nil
-            }
-            guard !Task.isCancelled, isActive,
-                  selectedSection == .today,
-                  session.profile.userID == account else { return }
-
-            let recorded = trainRecordingProjection.recordings(
-                account: account,
-                health: health.workouts,
-                strength: strengthWorkout.workoutHistory
-            )
-            let advice = HomeDailyRecommendationPolicy.recommendation(
-                readiness: readiness,
-                hasWorkoutToday: false,
-                trainingLoadRatio: ratio,
-                trainingHistory: HomeDailyRecommendationPolicy.TrainingHistory.from(
-                    workouts: recorded
-                ),
-                personalizedHistory: history,
-                checkIn: personal
-            )
-            trainDailyRecommendationInfo = HomeDailyRecommendationInfo(
-                advice: advice, history: history,
-                readiness: readiness, trainingLoadRatio: ratio
-            )
-        }
-    }
-
-    /// Recommendation sessions remain independent: they must never write to
-    /// today's plan or replace an active workout. Structured blocks are kept.
-    private func openTrainDailyRecommendedWorkout(
-        _ advice: HomeDailyRecommendationPolicy.Advice
-    ) {
-        guard !hasOngoingTrainWorkout,
-              HomeTodayCalendarSchedule.workouts(
-                  plan: session.activePlan,
-                  standalone: session.standalonePlannedSessions
-              ).isEmpty,
-              !TrainTodayOverviewPolicy.hasRecordedWorkout(
-                  on: Date(),
-                  healthStartDates: health.workouts.map(\.startDate),
-                  strengthEndDates: strengthWorkout.workoutHistory.compactMap(\.endedAt),
-                  phoneCompletedDates: phoneWorkout.history.compactMap(\.end)
-              )
-        else { return }
-
-        guard let workout = HomeDailyRecommendationSessionFactory.make(
-            advice: advice
-        ) else {
-            selectedTrainDailyRecommendationInfo = trainDailyRecommendationInfo
-            return
-        }
-
-        selectedTrainDailySuggestedWorkout = workout
-    }
-
-    /// Only this explicit confirmation may open the recording/setup flow.
-    /// Dismiss the review sheet first so SwiftUI never presents two sheets
-    /// from the same navigation stack in a single transaction.
-    private func openConfirmedTrainDailyWorkout(_ workout: PlannedSession) {
-        selectedTrainDailySuggestedWorkout = nil
-        Task { @MainActor in
-            do { try await Task.sleep(for: .milliseconds(350)) }
-            catch { return }
-            guard !hasOngoingTrainWorkout else { return }
-            if workout.kind == .strength {
-                selectedStrengthSession = workout
-            } else if workout.isStructuredWorkout {
-                // Keep the recommended interval phases and targets intact.
-                selectedStructuredWorkout = workout
-            } else if workout.kind == .walking {
-                showingWalkQuickStart = true
-            } else if workout.kind == .running {
-                if let template = workout.resolvedRunningWorkouts.first {
-                    pendingRunningTemplate = template
-                } else {
-                    showingRunQuickStart = true
-                }
-            } else {
-                showingLibrary = true
-            }
-        }
     }
 
     /// Verify the original calendar record before selecting an existing recorder.
@@ -6469,23 +6295,6 @@ struct ATHLTHTrainView: View {
             lastCompletedWorkoutKind: lastCompletedTrainKind,
             activeWorkoutCard: makeTodayActiveWorkoutCard(),
             hasRecordedWorkoutToday: hasRecordedWorkoutToday,
-            dailyRecommendation:
-                ATHLTHTrainTodayDailyAdvicePolicy.isVisible(
-                    scheduledItemCount: HomeTodayCalendarSchedule.workouts(
-                        plan: active,
-                        standalone: session.standalonePlannedSessions,
-                        on: today
-                    ).count,
-                    hasRecordedWorkoutToday: hasRecordedWorkoutToday,
-                    hasActiveWorkout: hasOngoingTrainWorkout,
-                    hasPersonalizedAdvice: trainDailyRecommendationInfo != nil
-                ) ? trainDailyRecommendationInfo?.advice : nil,
-            onShowDailyRecommendationDetails: {
-                selectedTrainDailyRecommendationInfo = trainDailyRecommendationInfo
-            },
-            onChooseDailyRecommendedWorkout: { advice in
-                openTrainDailyRecommendedWorkout(advice)
-            },
             todaysReadiness: readiness,
             latestHealthWeightKilograms: health.personalDetails.weightKilograms,
             onChooseSuggestedWorkout: { selectedSuggestedWorkout = $0 },

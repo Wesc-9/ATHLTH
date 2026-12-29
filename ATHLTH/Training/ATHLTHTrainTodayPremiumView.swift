@@ -1,22 +1,5 @@
 import SwiftUI
 
-/// A personal recommendation replaces the history shortcut only when
-/// the calendar is genuinely open. Even a scheduled rest day is deliberate
-/// and must not be replaced by a suggested workout.
-enum ATHLTHTrainTodayDailyAdvicePolicy {
-    static func isVisible(
-        scheduledItemCount: Int,
-        hasRecordedWorkoutToday: Bool,
-        hasActiveWorkout: Bool,
-        hasPersonalizedAdvice: Bool
-    ) -> Bool {
-        scheduledItemCount == 0 &&
-        !hasRecordedWorkoutToday &&
-        !hasActiveWorkout &&
-        hasPersonalizedAdvice
-    }
-}
-
 /// The light "I dag" surface is deliberately separate from workout recording.
 /// Plans feed this view, while launching still goes through ATHLTHTrainView.
 struct ATHLTHTrainTodayPremiumView: View {
@@ -43,11 +26,6 @@ struct ATHLTHTrainTodayPremiumView: View {
     /// Live recorder-owned content replaces the scheduled action while active.
     let activeWorkoutCard: AnyView?
     let hasRecordedWorkoutToday: Bool
-    /// A history-backed recommendation is shown only on genuinely open days.
-    /// The parent owns its cached assessment and the existing launch flow.
-    let dailyRecommendation: HomeDailyRecommendationPolicy.Advice?
-    let onShowDailyRecommendationDetails: () -> Void
-    let onChooseDailyRecommendedWorkout: (HomeDailyRecommendationPolicy.Advice) -> Void
     /// Already filtered for a reliable, recent HealthKit baseline by the parent.
     let todaysReadiness: RecoveryReadinessSummary?
     /// Most recently registered body mass from Apple Health, when accessible.
@@ -162,16 +140,9 @@ struct ATHLTHTrainTodayPremiumView: View {
             if let workout = primaryWorkout {
                 return AnyView(workoutCard(workout, plan: plan))
             }
-            if !hasRecordedWorkoutToday && sessions.isEmpty,
-               standaloneSessions.isEmpty, let dailyRecommendation {
-                return AnyView(dailyRecommendationCard(dailyRecommendation))
-            }
             if !standaloneSessions.isEmpty { return AnyView(EmptyView()) }
         } else {
-            if !standaloneSessions.isEmpty { return AnyView(EmptyView()) }
-            if !hasRecordedWorkoutToday, let dailyRecommendation {
-                return AnyView(dailyRecommendationCard(dailyRecommendation))
-            }
+            return AnyView(noPlanCard)
         }
         return AnyView(adaptiveOpenDayCard)
     }
@@ -546,39 +517,32 @@ struct ATHLTHTrainTodayPremiumView: View {
         }
     }
 
-    /// Reuse the existing open-day card footprint. A scheduled session,
-    /// explicit rest day, live workout or completed recording takes priority.
-    /// No second recommendation card is added elsewhere on Today.
-    @inline(never)
-    private func dailyRecommendationCard(
-        _ advice: HomeDailyRecommendationPolicy.Advice
-    ) -> some View {
-        // A cheap eligibility check: never construct a temporary workout
-        // (with a fresh UUID and step graph) during SwiftUI body evaluation.
-        let hasWorkout: Bool
-        switch advice.suggestedWorkout {
-        case .restDay, .planned:
-            hasWorkout = false
-        case .historicalStrength:
-            hasWorkout = advice.strengthSession != nil
-        default:
-            hasWorkout = true
-        }
-        return VStack(alignment: .leading, spacing: 8) {
+    /// Without an active plan the page says so, and the plan is made from here.
+    private var noPlanCard: some View {
+        let hasSaved = !session.trainingPlans.isEmpty
+        return VStack(alignment: .leading, spacing: 12) {
             ATHLTHTodayCompactCard(
-                eyebrow: tr("TODAY'S RECOMMENDATION", "DAGENS ANBEFALING"),
-                title: advice.suggestedTitle.isEmpty ? advice.title : advice.suggestedTitle,
-                detail: advice.shortDescription,
-                symbol: "sparkles",
-                actionTitle: hasWorkout ? tr("Choose workout", "Velg økt") : tr("See recommendation", "Se anbefaling"),
-                onOpenLibrary: onOpenLibrary,
-                action: {
-                    if hasWorkout { onChooseDailyRecommendedWorkout(advice) }
-                    else { onShowDailyRecommendationDetails() }
-                }
+                eyebrow: tr("TRAINING PLAN", "TRENINGSPLAN"),
+                title: tr("No active training plan", "Ingen aktiv treningsplan"),
+                detail: hasSaved
+                    ? tr("Create a new plan, or activate one you have saved.", "Lag en ny plan, eller aktiver en du har lagret.")
+                    : tr("Create a plan and see today's workout here.", "Lag en plan, så ser du dagens økt her."),
+                symbol: "calendar.badge.plus",
+                actionTitle: tr("Create training plan", "Lag treningsplan"),
+                action: onCreatePlan
             )
+            .accessibilityIdentifier("athlth-train-today-no-plan")
+            if hasSaved {
+                Button(action: onOpenPlan) {
+                    Text(tr("Choose a saved plan", "Velg en lagret plan"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(champagne)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .accessibilityIdentifier("athlth-train-today-daily-recommendation")
     }
 
     private var adaptiveOpenDayCard: some View {

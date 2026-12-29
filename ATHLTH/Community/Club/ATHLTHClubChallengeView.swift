@@ -16,6 +16,7 @@ struct ATHLTHClubChallengeView: View {
     @State private var choosingCoach = false
     @State private var showsMore = false
     @State private var creatingClub = false
+    @State private var findingClub = false
     @State private var clubsLoaded = false
     @State private var saving = false
     @State private var error: String?
@@ -34,7 +35,7 @@ struct ATHLTHClubChallengeView: View {
 
     private var manageable: [CommunityGroupRecord] {
         guard session.signedIn else { return [] }
-        return groups.groups.filter { $0.visibility == "public" && groups.canStartCompetition($0) }
+        return groups.groups.filter { groups.canStartCompetition($0) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     private var sourceClub: CommunityGroupRecord? { manageable.first { $0.id == draft.source } }
@@ -81,6 +82,9 @@ struct ATHLTHClubChallengeView: View {
             }
         }
         .sheet(isPresented: $creatingClub) { CommunityGroupCreateView() }
+        .sheet(isPresented: $findingClub, onDismiss: {
+            Task { await groups.refresh(force: true) }
+        }) { ATHLTHClubFinderView() }
         .sheet(isPresented: $choosingOpponent) {
             ATHLTHClubOpponentPicker(excluded: draft.source) { club in
                 opponentClub = club
@@ -119,9 +123,7 @@ struct ATHLTHClubChallengeView: View {
     /// «Utfordre på nytt» only knows the club's ID.
     private func loadChosenOpponent() async {
         guard let id = draft.opponent, opponent == nil else { return }
-        let club: CommunityGroupRecord? = try? await SupabaseEnvironment.client
-            .from("community_groups").select().eq("id", value: id).eq("visibility", value: "public")
-            .single().execute().value
+        let club = try? await groups.clubCards(ids: [id]).first
         guard !Task.isCancelled, draft.opponent == id, opponent == nil else { return }
         if let club { opponentClub = club } else { draft.opponent = nil }
     }
@@ -151,31 +153,46 @@ struct ATHLTHClubChallengeView: View {
             }
             if manageable.isEmpty && clubsLoaded {
                 if !clubs.isEmpty { Divider() }
-                Button { creatingClub = true } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "plus")
-                            .font(.headline)
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(width: 44, height: 44)
-                            .background(ATHLTHPlanDesign.ink.opacity(0.06), in: .rect(cornerRadius: 12))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("Start your own club", "Etabler egen klubb"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(tr("Then you can challenge other clubs", "Da kan du utfordre andre klubber"))
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                        }
-                        Spacer(minLength: 6)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    .frame(minHeight: 56)
-                    .contentShape(.rect)
+                clubChoice("magnifyingglass", tr("Find a club to join", "Finn en klubb å bli medlem i"),
+                           tr("The owner, an admin or a coach starts for the club", "Eier, admin eller trener starter for klubben")) {
+                    findingClub = true
                 }
-                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-club-duel-find-club")
+                Divider()
+                clubChoice("plus", tr("Start your own club", "Etabler egen klubb"),
+                           tr("Then you can challenge other clubs", "Da kan du utfordre andre klubber")) {
+                    creatingClub = true
+                }
                 .accessibilityIdentifier("athlth-club-duel-create-club")
             }
         }
+    }
+
+    private func clubChoice(_ symbol: String, _ title: String, _ detail: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 44, height: 44)
+                    .background(ATHLTHPlanDesign.ink.opacity(0.06), in: .rect(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .frame(minHeight: 56)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func ownClubRow(_ club: CommunityGroupRecord) -> some View {
@@ -185,8 +202,6 @@ struct ATHLTHClubChallengeView: View {
         if canStart {
             let role = groups.role(in: club) ?? "member"
             detail = ATHLTHClubMemberRole.title(role, isCoach: groups.isCoach(in: club.id))
-        } else if groups.canStartCompetition(club) {
-            detail = tr("Only public clubs can meet other clubs", "Bare offentlige klubber kan møte andre klubber")
         } else {
             detail = tr("Only the owner, admins and coaches can start", "Bare eier, admin og trener kan starte")
         }
@@ -698,7 +713,7 @@ struct ATHLTHClubChallengeView: View {
 
     private var hint: String? {
         switch draft.missing() {
-        case .club: return tr("Choose a public club where you are owner, admin or coach.", "Velg en offentlig klubb der du er eier, admin eller trener.")
+        case .club: return tr("Choose a club where you are owner, admin or coach.", "Velg en klubb der du er eier, admin eller trener.")
         case .opponent: return tr("Choose the club you want to meet", "Velg klubben dere vil møte")
         case .measurement: return draft.measurement.usesTemplate
             ? tr("Choose what you compete in", "Velg hva dere skal konkurrere i") : tr("Choose an exercise", "Velg en øvelse")
@@ -760,8 +775,8 @@ struct ATHLTHClubChallengeView: View {
             self.error = "\(error)".contains("Resolve the existing proposal first")
                 ? tr("You already have an unanswered challenge with this club. Answer or withdraw it first.",
                      "Dere har allerede en ubesvart utfordring med denne klubben. Svar på den eller trekk den først.")
-                : tr("The challenge could not be sent. Check the connection, and that both clubs are public.",
-                     "Kunne ikke sende utfordringen. Sjekk nettet, og at begge klubbene er offentlige.")
+                : tr("The challenge could not be sent. Check the connection and try again.",
+                     "Kunne ikke sende utfordringen. Sjekk nettet og prøv igjen.")
         }
     }
 }
@@ -808,7 +823,7 @@ private struct ATHLTHClubOpponentPicker: View {
     private var clubs: [CommunityGroupRecord] {
         var seen = Set<UUID>()
         return (groups.groups + groups.searchResults).filter {
-            $0.visibility == "public" && $0.id != excluded && seen.insert($0.id).inserted &&
+            $0.id != excluded && seen.insert($0.id).inserted &&
                 ATHLTHCommunityDiscoveryPolicy.matches(search, in: [$0.name, $0.locationName])
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -831,8 +846,8 @@ private struct ATHLTHClubOpponentPicker: View {
                                     Text(club.name)
                                         .font(.system(.headline, design: .serif))
                                         .foregroundStyle(ATHLTHPlanDesign.ink)
-                                    if !club.locationName.isEmpty {
-                                        Text(club.locationName)
+                                    if !club.placeLine.isEmpty {
+                                        Text(club.placeLine)
                                             .font(.caption)
                                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                     }
@@ -853,8 +868,8 @@ private struct ATHLTHClubOpponentPicker: View {
                         ContentUnavailableView(
                             search.isEmpty ? tr("Find a club", "Finn en klubb") : tr("No clubs found", "Fant ingen klubber"),
                             systemImage: "shield",
-                            description: Text(tr("Search by club name or place. Only public clubs can be challenged.",
-                                                 "Søk på klubbnavn eller sted. Bare offentlige klubber kan utfordres."))
+                            description: Text(tr("Search by club name or place. Private clubs also show up in the search.",
+                                                 "Søk på klubbnavn eller sted. Private klubber dukker også opp i søket."))
                         )
                     }
                 }

@@ -441,7 +441,7 @@ struct ATHLTHClubMatchLobbyView: View {
                     .font(.system(.title3, design: .serif).weight(.semibold))
                     .foregroundStyle(ATHLTHPlanDesign.ink)
                 Spacer(minLength: 8)
-                Text(ATHLTHClubMatchText.ready(team.readyCount))
+                Text(ATHLTHClubMatchText.ready(team.readyCount ?? 0))
                     .font(.footnote)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
