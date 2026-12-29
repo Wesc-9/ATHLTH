@@ -3290,19 +3290,20 @@ struct SocialAvatar: View {
         }
     }
 
+    @ViewBuilder
     private var fallback: some View {
-        Circle()
-            .fill(onArtwork ? Color(red: 0.06, green: 0.11, blue: 0.18) : ATHLTHTheme.accent.opacity(0.12))
-            .overlay {
-                Text(profile.resolvedName.prefix(1).uppercased())
-                    .font(.system(size: size * 0.34, weight: .bold))
-                    .foregroundStyle(onArtwork ? Color(red: 0.95, green: 0.82, blue: 0.54) : ATHLTHTheme.accent)
-            }
-            .overlay {
-                if onArtwork {
-                    Circle().strokeBorder(Color(red: 0.89, green: 0.73, blue: 0.37), lineWidth: 2)
+        if onArtwork {
+            Circle()
+                .fill(Color(red: 0.06, green: 0.11, blue: 0.18))
+                .overlay {
+                    Text(ATHLTHInitials.letters(name: profile.displayName, username: profile.username))
+                        .font(.system(size: size * 0.34, weight: .bold))
+                        .foregroundStyle(Color(red: 0.95, green: 0.82, blue: 0.54))
                 }
-            }
+                .overlay { Circle().strokeBorder(Color(red: 0.89, green: 0.73, blue: 0.37), lineWidth: 2) }
+        } else {
+            ATHLTHInitialsAvatar(profile, size: size)
+        }
     }
 }
 

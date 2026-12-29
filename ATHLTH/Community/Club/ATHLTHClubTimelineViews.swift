@@ -182,7 +182,16 @@ struct ATHLTHClubResultCard: View {
     }
     private struct Params: Encodable { let p_match: UUID }
 
+    private struct Known {
+        let score: Score
+        let teams: [ATHLTHClubLobby.Team]
+    }
+    /// A finished match does not change, so scrolling past it asks only once.
+    @MainActor private static var known: [UUID: Known] = [:]
+
     var body: some View {
+        let result = self.result ?? Self.known[matchID]?.score
+        let teams = self.teams.isEmpty ? Self.known[matchID]?.teams ?? [] : self.teams
         VStack(spacing: 14) {
             ATHLTHClubKicker(
                 text: ATHLTHLocalization.choose(english: "Club match · result",
@@ -199,7 +208,7 @@ struct ATHLTHClubResultCard: View {
                         .padding(.top, 8)
                     team(teams[1])
                 }
-                Text(verdict(result))
+                Text(verdict(result, teams: teams))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.highlight)
             } else {
@@ -214,6 +223,7 @@ struct ATHLTHClubResultCard: View {
         .background(theme.cardFill, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .combine)
         .task(id: matchID) {
+            guard Self.known[matchID] == nil else { return }
             let client = SupabaseEnvironment.client
             async let score: Score = client
                 .rpc("arena_club_match_result", params: Params(p_match: matchID))
@@ -221,6 +231,9 @@ struct ATHLTHClubResultCard: View {
             async let lobby = ATHLTHClubLobby.load(matchID)
             result = try? await score
             teams = (try? await lobby)?.teams ?? []
+            if let result, teams.count == 2, result.home_score != nil, result.away_score != nil {
+                Self.known[matchID] = Known(score: result, teams: teams)
+            }
         }
     }
 
@@ -244,7 +257,7 @@ struct ATHLTHClubResultCard: View {
         return short(home) + " – " + short(away)
     }
 
-    private func verdict(_ result: Score) -> String {
+    private func verdict(_ result: Score, teams: [ATHLTHClubLobby.Team]) -> String {
         switch result.winner {
         case "home":
             return ATHLTHLocalization.choose(english: "Victory for \(teams[0].name)", norwegian: "Seier til \(teams[0].name)")

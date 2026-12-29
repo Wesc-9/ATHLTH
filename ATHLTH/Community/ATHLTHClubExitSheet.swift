@@ -317,23 +317,11 @@ struct ATHLTHClubExitSheet: View {
             successorID = member.userID
         } label: {
             HStack(spacing: 11) {
-                Group {
-                    if let value = groups.profileCard(for: member.userID)?.avatarURL,
-                       let url = URL(string: value) {
-                        ATHLTHStorageImage(url: url) { phase in
-                            if case .success(let image) = phase {
-                                image.resizable().scaledToFill()
-                            } else {
-                                Image(systemName: "person.crop.circle.fill").resizable()
-                            }
-                        }
-                    } else {
-                        Image(systemName: "person.crop.circle.fill").resizable()
-                    }
+                if let profile = groups.profileCard(for: member.userID) {
+                    CommunityGroupProfileAvatar(profile: profile, size: 38)
+                } else {
+                    ATHLTHInitialsAvatar(account: member.userID, name: name(of: member.userID), size: 38)
                 }
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .frame(width: 38, height: 38)
-                .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name(of: member.userID))
                         .font(.subheadline.weight(.medium))

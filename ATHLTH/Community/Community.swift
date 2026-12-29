@@ -1993,39 +1993,7 @@ private struct CommunityAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        Group {
-            if let rawURL = profile.avatarURL,
-               let url = URL(string: rawURL) {
-                ATHLTHStorageImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        placeholder
-                    }
-                }
-            } else {
-                placeholder
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .overlay {
-            Circle()
-                .stroke(Color.black.opacity(0.06), lineWidth: 1)
-        }
-    }
-
-    private var placeholder: some View {
-        Circle()
-            .fill(ATHLTHTheme.accentSoft)
-            .overlay {
-                Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.38))
-                    .foregroundStyle(ATHLTHTheme.accent)
-            }
+        CommunityGroupProfileAvatar(profile: profile, size: size)
     }
 }
 

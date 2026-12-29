@@ -1979,46 +1979,7 @@ struct CommunityContentAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        Group {
-            if let value = profile.avatarURL,
-               let url = URL(string: value) {
-                ATHLTHStorageImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        fallback
-                    }
-                }
-            } else {
-                fallback
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-    }
-
-    private var fallback: some View {
-        Image(systemName: "person.fill")
-            .font(
-                .system(
-                    size: size * 0.40,
-                    weight: .semibold
-                )
-            )
-            .foregroundStyle(
-                ATHLTHTheme.accentDeep
-            )
-            .frame(
-                width: size,
-                height: size
-            )
-            .background(
-                ATHLTHTheme.accentSoft,
-                in: Circle()
-            )
+        CommunityGroupProfileAvatar(profile: profile, size: size)
     }
 }
 
@@ -2030,7 +1991,7 @@ struct CommunityGroupIdentityAvatar: View {
         Group {
             if let value = group.imageURL,
                let url = URL(string: value) {
-                ATHLTHStorageImage(url: url) {
+                ATHLTHStorageImage(url: url, maxPixelSize: Int(size * 3)) {
                     phase in
 
                     switch phase {

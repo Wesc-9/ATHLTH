@@ -27,8 +27,10 @@ struct ATHLTHClubHero<Extra: View>: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ATHLTHClubCover.gradient, in: .rect(cornerRadius: 28))
-        .shadow(color: theme.forest.opacity(0.20), radius: 14, y: 7)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(ATHLTHClubCover.gradient)
+                .shadow(color: theme.forest.opacity(0.20), radius: 14, y: 7)
+        }
     }
 }
 

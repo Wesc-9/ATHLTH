@@ -66,7 +66,9 @@ struct ATHLTHClubWeeklyCover: View {
                     .scaledToFill()
                     .athlthBoundedFill()
             } else if let artwork = item.artwork {
-                ATHLTHClubWeeklyPicture(artwork: artwork).id(artwork)
+                ATHLTHBundledPicture(name: artwork.pictureName, small: artwork.resolvedThumbnailUIImage)
+                    .athlthBoundedFill()
+                    .id(artwork)
             } else if let own = item.image, !own.isEmpty {
                 ATHLTHArtworkImage(reference: own).athlthBoundedFill()
             }
@@ -88,36 +90,6 @@ extension ATHLTHClubWeeklyCover {
         self.init(item: item, theme: theme, caption: tr("Weekly challenge", "Ukens utfordring"),
                   goal: tr("\(done) of \(target)", "\(done) av \(target)"),
                   detail: challenge.clubTiming())
-    }
-}
-
-/// Shows the small picture at once and the sharp one when it is ready, so the
-/// list never waits for a large picture while scrolling.
-private struct ATHLTHClubWeeklyPicture: View {
-    @MainActor private static let sharp = NSCache<NSString, UIImage>()
-    let artwork: ATHLTHStandardArtwork
-    @State private var image: UIImage?
-
-    var body: some View {
-        Group {
-            if let shown = image ?? Self.sharp.object(forKey: artwork.rawValue as NSString)
-                ?? artwork.resolvedThumbnailUIImage {
-                Image(uiImage: shown)
-                    .resizable()
-                    .scaledToFill()
-                    .athlthBoundedFill()
-            }
-        }
-        .task {
-            let key = artwork.rawValue as NSString
-            guard image == nil, Self.sharp.object(forKey: key) == nil,
-                  let full = artwork.resolvedUIImage, full.size.width > 0 else { return }
-            let width: CGFloat = 1_200
-            let size = CGSize(width: width, height: width * full.size.height / full.size.width)
-            guard let ready = await full.byPreparingThumbnail(ofSize: size) else { return }
-            Self.sharp.setObject(ready, forKey: key)
-            image = ready
-        }
     }
 }
 

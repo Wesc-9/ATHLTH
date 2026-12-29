@@ -101,11 +101,26 @@ struct ATHLTHClubAvatarStack: View {
     var size: CGFloat = 30
     var limit = 4
     var ring: Color = .white
+    /// Everyone, also those who do not fit. Shown as «+4» last in the row.
+    var total: Int?
 
     var body: some View {
+        let shown = profiles.prefix(limit)
+        let hidden = (total ?? 0) - shown.count
         HStack(spacing: -size * 0.3) {
-            ForEach(Array(profiles.prefix(limit)), id: \.userID) { profile in
+            ForEach(Array(shown), id: \.userID) { profile in
                 CommunityGroupProfileAvatar(profile: profile, size: size)
+                    .overlay { Circle().strokeBorder(ring, lineWidth: 2) }
+            }
+            if hidden > 0 && !shown.isEmpty {
+                Text("+\(hidden)")
+                    .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(red: 0.09, green: 0.12, blue: 0.16))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(3)
+                    .frame(width: size, height: size)
+                    .background(Color(red: 0.87, green: 0.90, blue: 0.93), in: Circle())
                     .overlay { Circle().strokeBorder(ring, lineWidth: 2) }
             }
         }
@@ -169,8 +184,10 @@ struct ATHLTHClubRankingCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.cardFill, in: .rect(cornerRadius: 24))
-        .shadow(color: theme.forest.opacity(0.18), radius: 14, y: 6)
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(theme.cardFill)
+                .shadow(color: theme.forest.opacity(0.18), radius: 14, y: 6)
+        }
     }
 
     private func line(_ row: Row, place: Int) -> some View {
@@ -182,10 +199,7 @@ struct ATHLTHClubRankingCard: View {
             if let profile = row.profile {
                 CommunityGroupProfileAvatar(profile: profile, size: 38)
             } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(theme.cardSecondaryInk)
-                    .frame(width: 38, height: 38)
+                ATHLTHInitialsAvatar(account: row.id, name: row.name, size: 38)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(isViewer(row.id)

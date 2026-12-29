@@ -245,6 +245,24 @@ struct ATHLTHStorageImage<Content: View>: View {
     }
     @State private var sizedImage: UIImage?
 
+    /// Only public pictures and the app's own files are kept in memory.
+    private static func mayCache(_ url: URL) -> Bool {
+        ATHLTHStorageImageURL.privateWorkoutPath(url) == nil && (!url.isFileURL ||
+            url.standardizedFileURL.path.hasPrefix(Bundle.main.bundleURL.path + "/"))
+    }
+
+    private static func cacheKey(_ url: URL, account: UUID?, maxPixelSize: Int) -> String {
+        [account?.uuidString ?? "anonymous", String(maxPixelSize), url.absoluteString].joined(separator: "|")
+    }
+
+    /// Already downloaded: shown in the first frame. Otherwise every row that
+    /// scrolls into view is drawn twice, first empty and then with its picture.
+    private var remembered: UIImage? {
+        guard let url, let maxPixelSize, Self.mayCache(url) else { return nil }
+        return ATHLTHSizedStorageImageCache.shared.image(
+            for: Self.cacheKey(url, account: accountID, maxPixelSize: maxPixelSize))
+    }
+
     init(
         url: URL?,
         maxPixelSize: Int? = nil,
@@ -262,6 +280,8 @@ struct ATHLTHStorageImage<Content: View>: View {
         Group {
             if resolvedRequest == requestID, let sizedImage {
                 content(.success(Image(uiImage: sizedImage)))
+            } else if let remembered {
+                content(.success(Image(uiImage: remembered)))
             } else if let maxPixelSize {
                 sizedContent(
                     maxPixelSize:
@@ -333,12 +353,10 @@ struct ATHLTHStorageImage<Content: View>: View {
         // resolving a URL or starting a download. Private media remains uncached.
         let isPrivate = ATHLTHStorageImageURL.privateWorkoutPath(url) != nil
         // Only immutable, app-bundled files may share decoded thumbnails.
-        let canCache = !isPrivate && (!url.isFileURL ||
-            url.standardizedFileURL.path.hasPrefix(Bundle.main.bundleURL.path + "/"))
+        let canCache = Self.mayCache(url)
         let cacheGeneration = ATHLTHSizedStorageImageCache.shared.generation
         let cacheKey: String? = maxPixelSize.map {
-            [accountID?.uuidString ?? "anonymous", String($0), url.absoluteString]
-                .joined(separator: "|")
+            Self.cacheKey(url, account: accountID, maxPixelSize: $0)
         }
         if canCache,
            let cacheKey,

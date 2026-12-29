@@ -312,8 +312,8 @@ final class ATHLTHClubWeeklyPlanModel: ObservableObject {
                 .eq("group_id", value: groupID)
                 .limit(1)
                 .execute().value
-            plan = rows.first
-            loaded = true
+            if plan != rows.first { plan = rows.first }
+            if !loaded { loaded = true }
         } catch {
             // The club page works without it, and the next visit tries again.
         }

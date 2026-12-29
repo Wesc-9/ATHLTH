@@ -80,16 +80,16 @@ private struct CommunityReferenceCard: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(
-                CommunityReferenceStyle.paper,
-                in: RoundedRectangle(cornerRadius: 21, style: .continuous)
-            )
+            .background {
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .fill(CommunityReferenceStyle.paper)
+                    .shadow(color: .black.opacity(0.025), radius: 8, y: 2)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: 21, style: .continuous)
                     .strokeBorder(CommunityReferenceStyle.edge.opacity(0.65), lineWidth: 0.7)
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(0.025), radius: 8, y: 2)
     }
 }
 
@@ -1401,6 +1401,29 @@ private struct CommunityUpcomingWorkoutCard: View {
 
 /// One directory for both sidebar destinations. Existing club detail,
 /// membership, invitations and creation flows remain authoritative.
+/// Follows who your friends are. The clubs page itself does not follow the
+/// social store, which changes all the time while friends train and chat.
+///
+/// The public club creator is visible in the directory. Private membership
+/// records are never fetched or inferred for recommendations.
+private struct ATHLTHClubFriendCreators: View {
+    @EnvironmentObject private var social: SocialStore
+    let account: UUID
+    @Binding var creators: Set<UUID>
+
+    private var current: Set<UUID> {
+        social.currentUserID == account ? Set(social.mutualFollows.map(\.userID)) : []
+    }
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: current, initial: true) { _, value in
+                if creators != value { creators = value }
+            }
+    }
+}
+
 struct ATHLTHClubsHubView: View {
     var showsNavigationBack = false
 
@@ -1438,7 +1461,7 @@ struct ATHLTHClubsHubView: View {
     @State private var matchClub: CommunityGroupRecord?
     @State private var eventsClub: CommunityGroupRecord?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @EnvironmentObject private var social: SocialStore
+    @State private var friendCreators: Set<UUID> = []
     @StateObject private var locationStore = ChallengeLocationStore()
     @State private var pinnedClubID: UUID?
     @State private var preferredInterest: CommunityInterest = .all
@@ -1487,28 +1510,21 @@ struct ATHLTHClubsHubView: View {
     private var orderedMemberships: [CommunityGroupRecord] {
         ATHLTHClubHubPolicy.pinnedFirst(memberships, pinnedID: pinnedClubID)
     }
-    private var activity: [CommunityGroupActivityRecord] {
-        let ids = Set(memberships.map(\.id))
+    private func activity(in clubs: [CommunityGroupRecord]) -> [CommunityGroupActivityRecord] {
+        let ids = Set(clubs.map(\.id))
         return groups.communityActivity.filter { ids.contains($0.groupID) }
             .sorted { $0.createdAt > $1.createdAt }
     }
 
-    private var discoveryPreview: [CommunityGroupRecord] {
+    private func discoveryPreview(besides clubs: [CommunityGroupRecord]) -> [CommunityGroupRecord] {
         guard session.signedIn else { return [] }
         let candidates = ATHLTHClubHubPolicy.discovery(
-            groups.groups, excluded: Set(memberships.map(\.id) + invites.map(\.groupID)),
+            groups.groups, excluded: Set(clubs.map(\.id) + invites.map(\.groupID)),
             query: "", place: "", interest: .all
         )
         return Array(ATHLTHClubHubPolicy.ranked(candidates, preferred: preferredInterest,
             friendCreators: friendCreators, distances: distances)
-            .prefix(ATHLTHClubHubPolicy.discoveryPreviewLimit(membershipCount: memberships.count)))
-    }
-
-    // The public club creator is visible in the directory. Private membership
-    // records are never fetched or inferred for recommendations.
-    private var friendCreators: Set<UUID> {
-        guard social.currentUserID == session.profile.userID else { return [] }
-        return Set(social.mutualFollows.map(\.userID))
+            .prefix(ATHLTHClubHubPolicy.discoveryPreviewLimit(membershipCount: clubs.count)))
     }
 
     private var invites: [CommunityGroupInviteRecord] {
@@ -1523,9 +1539,9 @@ struct ATHLTHClubsHubView: View {
         }
     }
 
-    private var upcomingEvents: [CommunityGroupEventRecord] {
+    private func upcomingEvents(in clubs: [CommunityGroupRecord]) -> [CommunityGroupEventRecord] {
         guard groups.homeUpcomingEventsAccountID == session.profile.userID else { return [] }
-        let ids = Set(memberships.map(\.id))
+        let ids = Set(clubs.map(\.id))
         return Array(groups.homeUpcomingEvents.filter {
             ids.contains($0.groupID) && $0.startsAt >= Date() &&
             $0.status != "draft" && $0.status != "cancelled"
@@ -1549,12 +1565,14 @@ struct ATHLTHClubsHubView: View {
     }
 
     var body: some View {
+        // Sorted and filtered once for the whole page, not by every section.
+        let clubs = memberships
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if !showsNavigationBack || !adminRequests.isEmpty { hubActions }
                 VStack(alignment: .leading, spacing: 0) {
-                    ATHLTHClubMatchSpotlight(clubIDs: memberships.map(\.id), revision: matchRevision)
-                    personalPage
+                    ATHLTHClubMatchSpotlight(clubIDs: clubs.map(\.id), revision: matchRevision)
+                    personalPage(clubs)
                 }
                 if let error = groups.errorMessage, !error.isEmpty {
                     HStack(spacing: 10) {
@@ -1579,6 +1597,7 @@ struct ATHLTHClubsHubView: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(ATHLTHPlanDesign.canvas)
+        .background { ATHLTHClubFriendCreators(account: session.profile.userID, creators: $friendCreators) }
         .accessibilityAction(named: Text(tr("Search clubs", "Søk i klubber"))) {
             discovery = true
             searchExpanded = true
@@ -1618,7 +1637,7 @@ struct ATHLTHClubsHubView: View {
         }
         .navigationDestination(isPresented: $showingAllClubs) {
             ScrollView {
-                membershipGrid(orderedMemberships)
+                membershipGrid(orderedMemberships, events: upcomingEvents(in: memberships))
                     .padding(16)
                     .frame(maxWidth: 920)
                     .frame(maxWidth: .infinity)
@@ -1630,7 +1649,7 @@ struct ATHLTHClubsHubView: View {
         .navigationDestination(isPresented: $showingAllActivity) {
             ScrollView {
                 LazyVStack(spacing: 9) {
-                    ForEach(activity) { item in
+                    ForEach(activity(in: memberships)) { item in
                         activityRow(item)
                     }
                 }
@@ -1793,9 +1812,11 @@ struct ATHLTHClubsHubView: View {
         }
     }
 
-    private var personalPage: some View {
-        let scheduled = upcomingEvents
-        let previewClubs = ATHLTHClubHubPolicy.membershipPreview(orderedMemberships)
+    private func personalPage(_ memberships: [CommunityGroupRecord]) -> some View {
+        let scheduled = upcomingEvents(in: memberships)
+        let activity = self.activity(in: memberships)
+        let previewClubs = ATHLTHClubHubPolicy.membershipPreview(
+            ATHLTHClubHubPolicy.pinnedFirst(memberships, pinnedID: pinnedClubID))
         let shownInCards = Set(previewClubs.compactMap { club in
             scheduled.first(where: { $0.groupID == club.id })?.id
         })
@@ -1824,7 +1845,11 @@ struct ATHLTHClubsHubView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16).athlthPlanCard(radius: 20)
             } else {
-                membershipGrid(ATHLTHClubHubPolicy.membershipPreview(orderedMemberships))
+                ATHLTHEvenGrid(minimumWidth: dynamicTypeSize.isAccessibilitySize ? 900 : 285, spacing: 12) {
+                    ForEach(previewClubs) { club in
+                        membershipCard(club, featured: club.id == pinnedClubID, events: scheduled)
+                    }
+                }
                 if memberships.count > ATHLTHClubHubPolicy.membershipPreviewLimit {
                     Button { showingAllClubs = true } label: {
                         HStack {
@@ -1839,7 +1864,7 @@ struct ATHLTHClubsHubView: View {
                     }.buttonStyle(.plain)
                 }
             }
-            discoverySection
+            discoverySection(besides: memberships)
             if !remainingEvents.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     clubSectionTitle(tr("Coming up", "Kommende")).frame(minHeight: 44)
@@ -1893,19 +1918,20 @@ struct ATHLTHClubsHubView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func membershipGrid(_ clubs: [CommunityGroupRecord]) -> some View {
+    private func membershipGrid(_ clubs: [CommunityGroupRecord], events: [CommunityGroupEventRecord]) -> some View {
         LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize
             ? [GridItem(.flexible())]
             : [GridItem(.adaptive(minimum: 285), spacing: 12)], spacing: 12) {
             ForEach(clubs) { club in
-                membershipCard(club, featured: club.id == pinnedClubID)
+                membershipCard(club, featured: club.id == pinnedClubID, events: events)
             }
         }
     }
 
     // Club identity comes from the actual club photo and chosen theme.
     // All actions open existing destinations and need no extra fetches.
-    private func membershipCard(_ club: CommunityGroupRecord, featured: Bool) -> some View {
+    private func membershipCard(_ club: CommunityGroupRecord, featured: Bool,
+                                events: [CommunityGroupEventRecord]) -> some View {
         let accent = club.themeKey == nil ? ATHLTHPlanDesign.accent : club.clubTheme.emerald
         let unread = groups.unreadClubGroupIDs.contains(club.id)
         return VStack(alignment: .leading, spacing: 12) {
@@ -1969,7 +1995,7 @@ struct ATHLTHClubsHubView: View {
                     }
                 }
             }
-            if let event = upcomingEvents.first(where: { $0.groupID == club.id }) {
+            if let event = events.first(where: { $0.groupID == club.id }) {
                 NavigationLink {
                     CommunityGroupEventDetailView(group: club, event: event)
                 } label: {
@@ -2006,6 +2032,8 @@ struct ATHLTHClubsHubView: View {
         .background {
             RoundedRectangle(cornerRadius: 22)
                 .fill(ATHLTHPlanDesign.surface)
+                // On the shape only, or the whole card is blurred while scrolling.
+                .shadow(color: .black.opacity(0.045), radius: 8, y: 3)
                 .overlay {
                     RoundedRectangle(cornerRadius: 22)
                         .fill(LinearGradient(colors: [accent.opacity(featured ? 0.11 : 0.055), .clear],
@@ -2018,7 +2046,6 @@ struct ATHLTHClubsHubView: View {
                               lineWidth: featured ? 1.2 : 0.7)
                 .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(0.045), radius: 8, y: 3)
         .accessibilityIdentifier("athlth-club-membership-card")
     }
 
@@ -2050,7 +2077,7 @@ struct ATHLTHClubsHubView: View {
             .accessibilityHidden(true)
     }
 
-    private var discoverySection: some View {
+    private func discoverySection(besides clubs: [CommunityGroupRecord]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
                 discovery = true
@@ -2080,7 +2107,7 @@ struct ATHLTHClubsHubView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("athlth-discover-clubs")
-            ForEach(discoveryPreview) { club in
+            ForEach(discoveryPreview(besides: clubs)) { club in
                 clubRow(club, status: club.joinMode == "approval" ?
                     tr("Approval required", "Krever godkjenning") : tr("Public club", "Offentlig klubb"))
             }

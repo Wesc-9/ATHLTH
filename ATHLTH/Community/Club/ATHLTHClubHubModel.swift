@@ -6,7 +6,7 @@ import SwiftUI
 /// member of each month.
 @MainActor
 final class ATHLTHClubHubModel: ObservableObject {
-    struct Record: Decodable, Identifiable {
+    struct Record: Decodable, Equatable, Identifiable {
         let recordKey: String
         let userID: UUID
         let value: Double
@@ -21,7 +21,7 @@ final class ATHLTHClubHubModel: ObservableObject {
         }
     }
 
-    struct Month: Decodable, Identifiable {
+    struct Month: Decodable, Equatable, Identifiable {
         let monthStart: String
         let userID: UUID
         let workoutCount: Int
@@ -92,11 +92,14 @@ final class ATHLTHClubHubModel: ObservableObject {
             for cheer in loadedCheers {
                 byActivity[cheer.activityID, default: []].insert(cheer.userID)
             }
-            cheers = byActivity
+            if cheers != byActivity { cheers = byActivity }
         }
-        if let loadedRecords { records = loadedRecords }
-        if let loadedMonths { months = loadedMonths }
-        if let loadedSharing { sharesRecords = loadedSharing.first?.sharesRecords ?? false }
+        if let loadedRecords, records != loadedRecords { records = loadedRecords }
+        if let loadedMonths, months != loadedMonths { months = loadedMonths }
+        if let loadedSharing {
+            let shares = loadedSharing.first?.sharesRecords ?? false
+            if sharesRecords != shares { sharesRecords = shares }
+        }
     }
 
     func toggleCheer(activityID: UUID, groupID: UUID, userID: UUID) async {

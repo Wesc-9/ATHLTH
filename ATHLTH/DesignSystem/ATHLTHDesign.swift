@@ -1221,6 +1221,14 @@ enum ATHLTHStandardArtwork: String, CaseIterable, Identifiable, Codable, Hashabl
         self = match
     }
 
+    /// The picture itself, or the one that stands in for it.
+    var pictureName: String {
+        guard let image = UIImage(named: assetName), image.size.width > 8, image.size.height > 8 else {
+            return fallbackAssetName
+        }
+        return assetName
+    }
+
     var resolvedUIImage: UIImage? {
         if let image =
                 UIImage(named: assetName),
@@ -1416,6 +1424,7 @@ private struct ATHLTHRemoteArtworkImage: View {
 
     @State private var image: UIImage?
     @State private var loadedRequest: ATHLTHRemoteArtworkRequestID?
+    @State private var failed = false
 
     private var requestID: ATHLTHRemoteArtworkRequestID {
         ATHLTHRemoteArtworkRequestID(url: url, accountID: accountID, maxPixelSize: maxPixelSize)
@@ -1437,13 +1446,15 @@ private struct ATHLTHRemoteArtworkImage: View {
                 Image(uiImage: cached)
                     .resizable()
                     .scaledToFill()
+            } else if failed {
+                ATHLTHBundledPicture(name: fallbackAssetName, maxPixelSize: maxPixelSize)
             } else {
-                Image(fallbackAssetName)
-                    .resizable()
-                    .scaledToFill()
+                // A calm surface while it loads, not another picture first.
+                ATHLTHTheme.accentSoft
             }
         }
         .task(id: requestID) {
+            failed = false
             let requested = requestID
             let key = cacheKey
             let generation = ATHLTHRemoteArtworkCache.shared.generation
@@ -1470,9 +1481,9 @@ private struct ATHLTHRemoteArtworkImage: View {
                     for: request, maxPixelSize: requested.maxPixelSize
                 )
 
-                guard !Task.isCancelled,
-                      let prepared
-                else {
+                guard !Task.isCancelled else { return }
+                guard let prepared else {
+                    failed = true
                     return
                 }
 
@@ -1487,8 +1498,76 @@ private struct ATHLTHRemoteArtworkImage: View {
                 loadedRequest = requested
                 image = prepared.image
             } catch {
-                return
+                if !Task.isCancelled { failed = true }
             }
+        }
+    }
+}
+
+/// ATHLTH's own pictures, unpacked away from the main thread in the size they
+/// are shown. A full-size picture is several megabytes, and unpacking it in the
+/// middle of a scroll stops the page for a moment.
+@MainActor
+final class ATHLTHBundledPictureCache {
+    static let shared = ATHLTHBundledPictureCache()
+    private let images = NSCache<NSString, UIImage>()
+
+    private init() {
+        images.countLimit = 32
+        images.totalCostLimit = 36 * 1_024 * 1_024
+    }
+
+    /// The longest side in pixels. Large covers keep their sharpness.
+    static func pixels(_ requested: Int) -> Int { requested >= 600 ? max(requested, 1_300) : max(requested, 64) }
+
+    static func size(of source: CGSize, longestSide: Int) -> CGSize {
+        let longest = max(source.width, source.height)
+        guard longest > 0 else { return .zero }
+        let scale = min(1, CGFloat(longestSide) / longest)
+        return CGSize(width: max((source.width * scale).rounded(), 1), height: max((source.height * scale).rounded(), 1))
+    }
+
+    private func key(_ name: String, _ pixels: Int) -> NSString { "\(name)|\(pixels)" as NSString }
+
+    func image(_ name: String, pixels: Int) -> UIImage? { images.object(forKey: key(name, pixels)) }
+
+    func prepare(_ name: String, pixels: Int) async -> UIImage? {
+        if let ready = image(name, pixels: pixels) { return ready }
+        guard let source = UIImage(named: name) else { return nil }
+        let size = Self.size(of: CGSize(width: source.size.width * source.scale, height: source.size.height * source.scale),
+                             longestSide: pixels)
+        guard size != .zero, let picture = await source.byPreparingThumbnail(ofSize: size) else { return nil }
+        images.setObject(picture, forKey: key(name, pixels),
+                         cost: Int(picture.size.width * picture.scale * picture.size.height * picture.scale * 4))
+        return picture
+    }
+
+    func clear() { images.removeAllObjects() }
+}
+
+struct ATHLTHBundledPicture: View {
+    let name: String
+    /// A small version that can be shown at once.
+    var small: UIImage?
+    var maxPixelSize: Int = 900
+
+    @State private var image: UIImage?
+
+    private var pixels: Int { ATHLTHBundledPictureCache.pixels(maxPixelSize) }
+
+    var body: some View {
+        Group {
+            if let shown = image ?? ATHLTHBundledPictureCache.shared.image(name, pixels: pixels) ?? small {
+                Image(uiImage: shown)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ATHLTHTheme.accentSoft
+            }
+        }
+        .task {
+            guard image == nil else { return }
+            image = await ATHLTHBundledPictureCache.shared.prepare(name, pixels: pixels)
         }
     }
 }
@@ -1501,6 +1580,7 @@ struct ATHLTHArtworkImage: View {
     @MainActor
     static func applyRemoteResourcePolicy(_ policy: ATHLTHSystemResourcePolicy) {
         ATHLTHRemoteArtworkCache.shared.applyResourcePolicy(policy)
+        if policy != .normal { ATHLTHBundledPictureCache.shared.clear() }
     }
 
     @MainActor
@@ -1516,12 +1596,10 @@ struct ATHLTHArtworkImage: View {
             if let artwork =
                     ATHLTHStandardArtwork(
                         reference: reference
-                    ),
-               let image =
-                    artwork.resolvedUIImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+                    ) {
+                ATHLTHBundledPicture(name: artwork.pictureName, small: artwork.resolvedThumbnailUIImage,
+                                     maxPixelSize: maxPixelSize)
+                    .id(artwork)
             } else if let reference,
                       let url =
                         URL(string: reference),
@@ -1538,9 +1616,7 @@ struct ATHLTHArtworkImage: View {
                         maxPixelSize
                 )
             } else {
-                Image(fallbackAssetName)
-                    .resizable()
-                    .scaledToFill()
+                ATHLTHBundledPicture(name: fallbackAssetName, maxPixelSize: maxPixelSize)
             }
         }
     }

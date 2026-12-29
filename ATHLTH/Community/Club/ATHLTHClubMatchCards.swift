@@ -177,11 +177,7 @@ struct ATHLTHClubPlayerAvatar: View {
     }
 
     private var initial: some View {
-        Text(String(player.displayName.trimmingCharacters(in: CharacterSet(charactersIn: "@")).prefix(1)).uppercased())
-            .font(.system(size: size * 0.4, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(CommunityClubTheme.midnight.leaf)
+        ATHLTHInitialsAvatar(account: player.userID, name: player.name, username: player.username, size: size)
     }
 }
 
@@ -307,12 +303,12 @@ struct ATHLTHClubMatchSpotlight: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .background(
-            LinearGradient(colors: [theme.leaf, theme.forest, theme.forest],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: .rect(cornerRadius: 28)
-        )
-        .shadow(color: theme.forest.opacity(0.22), radius: 14, y: 7)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [theme.leaf, theme.forest, theme.forest],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: theme.forest.opacity(0.22), radius: 14, y: 7)
+        }
         .contentShape(.rect(cornerRadius: 28))
     }
 
@@ -361,12 +357,12 @@ struct ATHLTHClubMatchSpotlight: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .background(
-            LinearGradient(colors: [theme.leaf, theme.forest, theme.forest],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: .rect(cornerRadius: 28)
-        )
-        .shadow(color: theme.forest.opacity(0.22), radius: 14, y: 7)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [theme.leaf, theme.forest, theme.forest],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: theme.forest.opacity(0.22), radius: 14, y: 7)
+        }
         .contentShape(.rect(cornerRadius: 28))
     }
 

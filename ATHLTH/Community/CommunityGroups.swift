@@ -1919,6 +1919,19 @@ private struct CommunityGroupInviteResponseParams: Encodable {
     }
 }
 
+enum CommunityGroupPostIndex {
+    static func likers(_ rows: [CommunityGroupAnnouncementReactionRecord]) -> [UUID: Set<UUID>] {
+        rows.reduce(into: [:]) { result, row in
+            if row.reaction == "like" { result[row.announcementID, default: []].insert(row.userID) }
+        }
+    }
+
+    static func comments(_ rows: [CommunityGroupContentCommentRecord]) -> [UUID: [CommunityGroupContentCommentRecord]] {
+        Dictionary(grouping: rows.filter { $0.contentType == "announcement" }, by: \.contentID)
+            .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
+    }
+}
+
 @MainActor
 final class CommunityGroupStore: ObservableObject {
     @Published private(set) var groups: [CommunityGroupRecord] = []
@@ -1926,8 +1939,15 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var ownMemberships: [CommunityGroupMemberRecord] = []
     @Published private(set) var membersByGroup: [UUID: [CommunityGroupMemberRecord]] = [:]
     @Published private(set) var announcementsByGroup: [UUID: [CommunityGroupAnnouncementRecord]] = [:]
-    @Published private(set) var announcementReactionsByGroup: [UUID: [CommunityGroupAnnouncementReactionRecord]] = [:]
-    @Published private(set) var announcementCommentsByGroup: [UUID: [CommunityGroupContentCommentRecord]] = [:]
+    @Published private(set) var announcementReactionsByGroup: [UUID: [CommunityGroupAnnouncementReactionRecord]] = [:] {
+        didSet { likersByPost = announcementReactionsByGroup.mapValues(CommunityGroupPostIndex.likers) }
+    }
+    @Published private(set) var announcementCommentsByGroup: [UUID: [CommunityGroupContentCommentRecord]] = [:] {
+        didSet { commentsByPost = announcementCommentsByGroup.mapValues(CommunityGroupPostIndex.comments) }
+    }
+    /// Looked up by every post on every pass, so they are counted once.
+    private var likersByPost: [UUID: [UUID: Set<UUID>]] = [:]
+    private var commentsByPost: [UUID: [UUID: [CommunityGroupContentCommentRecord]]] = [:]
     @Published private(set) var activityByGroup: [UUID: [CommunityGroupActivityRecord]] = [:]
     @Published private(set) var communityActivity: [CommunityGroupActivityRecord] = []
     @Published private(set) var profileCardsByID: [UUID: SocialProfileCard] = [:]
@@ -2128,12 +2148,7 @@ final class CommunityGroupStore: ObservableObject {
         _ announcementID: UUID,
         in groupID: UUID
     ) -> Int {
-        (announcementReactionsByGroup[groupID] ?? []).reduce(into: 0) { count, reaction in
-            if reaction.announcementID == announcementID &&
-                reaction.reaction == "like" {
-                count += 1
-            }
-        }
+        likersByPost[groupID]?[announcementID]?.count ?? 0
     }
 
     func hasLikedAnnouncement(
@@ -2142,24 +2157,14 @@ final class CommunityGroupStore: ObservableObject {
     ) -> Bool {
         guard let currentUserID else { return false }
 
-        return announcementReactionsByGroup[groupID]?
-            .contains {
-                $0.announcementID == announcementID &&
-                $0.userID == currentUserID &&
-                $0.reaction == "like"
-            } ?? false
+        return likersByPost[groupID]?[announcementID]?.contains(currentUserID) ?? false
     }
 
     func announcementComments(
         for announcementID: UUID,
         in groupID: UUID
     ) -> [CommunityGroupContentCommentRecord] {
-        (announcementCommentsByGroup[groupID] ?? [])
-            .filter {
-                $0.contentType == "announcement" &&
-                $0.contentID == announcementID
-            }
-            .sorted { $0.createdAt < $1.createdAt }
+        commentsByPost[groupID]?[announcementID] ?? []
     }
 
     func clubPlanningSummary(_ group: CommunityGroupRecord) async -> ATHLTHClubPlanningSummary? {
@@ -2625,6 +2630,7 @@ final class CommunityGroupStore: ObservableObject {
 
         guard activeClubRefresh?.owner != userID else { return }
         let token = UUID()
+        let sameAccount = lastClubRefreshOwner == userID
         activeClubRefresh = (userID, token)
         isLoading = true
         defer {
@@ -2772,37 +2778,35 @@ final class CommunityGroupStore: ObservableObject {
 
             guard !Task.isCancelled, currentUserID == userID,
                   activeClubRefresh?.token == token else { return }
-            groups = loadedGroups
+            // Only what is different is published. A refresh that finds nothing
+            // new must not draw every open page again.
+            if groups != loadedGroups { groups = loadedGroups }
             let stillJoined = Set(loadedMemberships.map(\.groupID))
-            recentChatActivityByGroup = recentChatActivityByGroup.filter {
-                stillJoined.contains($0.key)
+            if !Set(recentChatActivityByGroup.keys).isSubset(of: stillJoined) {
+                recentChatActivityByGroup = recentChatActivityByGroup.filter { stillJoined.contains($0.key) }
             }
-            recentClubMessagesByGroup = recentClubMessagesByGroup.filter {
-                stillJoined.contains($0.key)
+            if !Set(recentClubMessagesByGroup.keys).isSubset(of: stillJoined) {
+                recentClubMessagesByGroup = recentClubMessagesByGroup.filter { stillJoined.contains($0.key) }
             }
-            unreadClubGroupIDs.formIntersection(stillJoined)
-            canLoadMoreGroups =
-                discoveryGroups.count >= groupFetchLimit
+            if !unreadClubGroupIDs.isSubset(of: stillJoined) { unreadClubGroupIDs.formIntersection(stillJoined) }
+            let hasMore = discoveryGroups.count >= groupFetchLimit
+            if canLoadMoreGroups != hasMore { canLoadMoreGroups = hasMore }
             lastClubRefreshOwner = userID
             lastRefreshAt = Date()
-            ownMemberships = loadedMemberships
-            communityActivity = loadedActivity
-            ownInvites = loadedInvites
-            ownJoinRequests = loadedJoinRequests
-
-            notificationPreferencesByGroup = Dictionary(
-                uniqueKeysWithValues:
-                    notificationPreferences.map {
-                        ($0.groupID, $0)
-                    }
-            )
-
-            profileCardsByID = Dictionary(
-                uniqueKeysWithValues: profiles.map {
-                    ($0.userID, $0)
-                }
-            )
-            errorMessage = nil
+            if ownMemberships != loadedMemberships { ownMemberships = loadedMemberships }
+            if communityActivity != loadedActivity { communityActivity = loadedActivity }
+            if ownInvites != loadedInvites { ownInvites = loadedInvites }
+            if ownJoinRequests != loadedJoinRequests { ownJoinRequests = loadedJoinRequests }
+            let preferences = Dictionary(
+                notificationPreferences.map { ($0.groupID, $0) }, uniquingKeysWith: { _, last in last })
+            if notificationPreferencesByGroup != preferences { notificationPreferencesByGroup = preferences }
+            // The members of an open club keep their names and pictures.
+            if sameAccount {
+                storeProfiles(profiles)
+            } else {
+                profileCardsByID = Dictionary(profiles.map { ($0.userID, $0) }, uniquingKeysWith: { _, last in last })
+            }
+            if errorMessage != nil { errorMessage = nil }
         } catch is CancellationError {
             // A refresh can be cancelled when the Community view
             // disappears or a new refresh supersedes the current one.
@@ -3308,62 +3312,42 @@ final class CommunityGroupStore: ObservableObject {
                   joinedGroupIDs.contains(groupID) || groups.contains(where: {
                       $0.id == groupID && $0.creatorID == contentOwner
                   }) else { return }
-            membersByGroup[groupID] = loadedMembers
+            // Everything that changed is set together, and what is already on
+            // screen is left alone. Otherwise the whole page is drawn again
+            // several times while the athlete scrolls.
+            if membersByGroup[groupID] != loadedMembers { membersByGroup[groupID] = loadedMembers }
             applyChatPage(loadedMessages, groupID: groupID, owner: contentOwner, request: chatRequest)
-            eventsByGroup[groupID] = loadedEvents
-            challengesByGroup[groupID] = loadedChallenges
-            announcementsByGroup[groupID] = loadedAnnouncements
-            activityByGroup[groupID] = loadedActivity
-            joinRequestsByGroup[groupID] = loadedJoinRequests
-            eventRSVPsByGroup[groupID] = loadedEventRSVPs
+            if eventsByGroup[groupID] != loadedEvents { eventsByGroup[groupID] = loadedEvents }
+            if challengesByGroup[groupID] != loadedChallenges { challengesByGroup[groupID] = loadedChallenges }
+            if announcementsByGroup[groupID] != loadedAnnouncements { announcementsByGroup[groupID] = loadedAnnouncements }
+            if activityByGroup[groupID] != loadedActivity { activityByGroup[groupID] = loadedActivity }
+            if joinRequestsByGroup[groupID] != loadedJoinRequests { joinRequestsByGroup[groupID] = loadedJoinRequests }
+            if eventRSVPsByGroup[groupID] != loadedEventRSVPs { eventRSVPsByGroup[groupID] = loadedEventRSVPs }
+            storeProfiles(loadedProfiles)
             await syncClubEventReminders(groupID)
             guard !Task.isCancelled, currentUserID == contentOwner else { return }
-
-            for profile in loadedProfiles {
-                profileCardsByID[profile.userID] = profile
-            }
 
             // Fetch only contributions for challenges belonging to this
             // club. A global 1,000-row cutoff hides older results when other
             // clubs are active and sends unnecessary rows to the phone.
             let challengeIDs = Set(loadedChallenges.map(\.id))
-            let clubContributions: [CommunityGroupChallengeWorkoutRecord]
-            if challengeIDs.isEmpty {
-                clubContributions = []
-            } else {
-                clubContributions = try await client
-                    .from("community_group_challenge_workouts")
-                    .select()
-                    .in(
-                        "challenge_id",
-                        values: challengeIDs.map(\.uuidString)
-                    )
-                    .order("created_at", ascending: false)
-                    .limit(1_000)
-                    .execute()
-                    .value
-            }
+            async let contributionRows = fetchContributions(challengeIDs)
+            async let reactionRows = fetchAnnouncementReactions(groupID)
+            async let leaderboardRows = fetchLeaderboard(groupID)
+            async let commentRows = fetchAnnouncementComments(groupID)
+            let contributions = try await contributionRows
+            let reactions = try? await reactionRows
+            let leaderboard = try? await leaderboardRows
+            let comments = try? await commentRows
 
             guard !Task.isCancelled, currentUserID == contentOwner else { return }
-            challengeWorkouts.removeAll {
-                challengeIDs.contains($0.challengeID)
+            if challengeWorkouts.filter({ challengeIDs.contains($0.challengeID) }) != contributions {
+                challengeWorkouts = challengeWorkouts.filter { !challengeIDs.contains($0.challengeID) } + contributions
             }
-            challengeWorkouts.append(contentsOf: clubContributions)
-
-            await refreshAnnouncementReactions(
-                groupID,
-                reportErrors: false
-            )
-            await refreshLeaderboard(
-                groupID,
-                reportErrors: false
-            )
-            await refreshAnnouncementComments(
-                groupID,
-                reportErrors: false
-            )
-            guard !Task.isCancelled, currentUserID == contentOwner else { return }
-            errorMessage = nil
+            if let reactions { applyAnnouncementReactions(reactions, groupID: groupID) }
+            if let comments { applyAnnouncementComments(comments, groupID: groupID) }
+            applyLeaderboard(leaderboard, groupID: groupID, owner: contentOwner)
+            if errorMessage != nil { errorMessage = nil }
         } catch {
             guard currentUserID == contentOwner else { return }
             reportError(error)
@@ -4030,32 +4014,77 @@ final class CommunityGroupStore: ObservableObject {
         }
     }
 
+    private func fetchContributions(_ challengeIDs: Set<UUID>) async throws -> [CommunityGroupChallengeWorkoutRecord] {
+        guard !challengeIDs.isEmpty else { return [] }
+        return try await client
+            .from("community_group_challenge_workouts")
+            .select()
+            .in("challenge_id", values: challengeIDs.map(\.uuidString))
+            .order("created_at", ascending: false)
+            .limit(1_000)
+            .execute()
+            .value
+    }
+
+    private func fetchAnnouncementReactions(_ groupID: UUID) async throws -> [CommunityGroupAnnouncementReactionRecord] {
+        try await client
+            .from("community_group_announcement_reactions")
+            .select()
+            .eq("group_id", value: groupID)
+            .order("created_at", ascending: false)
+            .limit(1_000)
+            .execute()
+            .value
+    }
+
+    private func fetchAnnouncementComments(_ groupID: UUID) async throws -> [CommunityGroupContentCommentRecord] {
+        try await client
+            .from("community_group_content_comments")
+            .select()
+            .eq("group_id", value: groupID)
+            .eq("content_type", value: "announcement")
+            .order("created_at", ascending: true)
+            .limit(500)
+            .execute()
+            .value
+    }
+
+    private func fetchLeaderboard(_ groupID: UUID) async throws -> [CommunityGroupEngagementLeaderboardEntry] {
+        try await client
+            .rpc("get_community_group_leaderboard", params: CommunityGroupLeaderboardParams(groupID: groupID))
+            .execute()
+            .value
+    }
+
+    private func applyAnnouncementReactions(_ rows: [CommunityGroupAnnouncementReactionRecord], groupID: UUID) {
+        if announcementReactionsByGroup[groupID] != rows { announcementReactionsByGroup[groupID] = rows }
+    }
+
+    private func applyAnnouncementComments(_ rows: [CommunityGroupContentCommentRecord], groupID: UUID) {
+        if announcementCommentsByGroup[groupID] != rows { announcementCommentsByGroup[groupID] = rows }
+    }
+
+    /// nil means that it could not be loaded.
+    private func applyLeaderboard(_ rows: [CommunityGroupEngagementLeaderboardEntry]?, groupID: UUID, owner: UUID) {
+        if rows != nil { leaderboardOwners[groupID] = owner }
+        if leaderboardByGroup[groupID] != rows { leaderboardByGroup[groupID] = rows }
+    }
+
+    private func storeProfiles(_ profiles: [SocialProfileCard]) {
+        var known = profileCardsByID
+        for profile in profiles { known[profile.userID] = profile }
+        if known != profileCardsByID { profileCardsByID = known }
+    }
+
     func refreshAnnouncementReactions(
         _ groupID: UUID,
         reportErrors: Bool = true
     ) async {
         do {
-            let rows:
-                [CommunityGroupAnnouncementReactionRecord] =
-                    try await client
-                        .from(
-                            "community_group_announcement_reactions"
-                        )
-                        .select()
-                        .eq("group_id", value: groupID)
-                        .order(
-                            "created_at",
-                            ascending: false
-                        )
-                        .limit(1_000)
-                        .execute()
-                        .value
-
-            announcementReactionsByGroup[groupID] = rows
+            let rows = try await fetchAnnouncementReactions(groupID)
+            applyAnnouncementReactions(rows, groupID: groupID)
         } catch {
-            if reportErrors {
-                reportError(error)
-            }
+            if reportErrors { reportError(error) }
         }
     }
 
@@ -4064,22 +4093,10 @@ final class CommunityGroupStore: ObservableObject {
         reportErrors: Bool = true
     ) async {
         do {
-            let rows: [CommunityGroupContentCommentRecord] =
-                try await client
-                    .from("community_group_content_comments")
-                    .select()
-                    .eq("group_id", value: groupID)
-                    .eq("content_type", value: "announcement")
-                    .order("created_at", ascending: true)
-                    .limit(500)
-                    .execute()
-                    .value
-
-            announcementCommentsByGroup[groupID] = rows
+            let rows = try await fetchAnnouncementComments(groupID)
+            applyAnnouncementComments(rows, groupID: groupID)
         } catch {
-            if reportErrors {
-                reportError(error)
-            }
+            if reportErrors { reportError(error) }
         }
     }
 
@@ -4159,25 +4176,14 @@ final class CommunityGroupStore: ObservableObject {
         guard let owner = currentUserID, joinedGroupIDs.contains(groupID) ||
               groups.contains(where: { $0.id == groupID && $0.creatorID == owner }) else { return }
         do {
-            let rows: [CommunityGroupEngagementLeaderboardEntry] =
-                try await client
-                    .rpc(
-                        "get_community_group_leaderboard",
-                        params:
-                            CommunityGroupLeaderboardParams(
-                                groupID: groupID
-                            )
-                    )
-                    .execute()
-                    .value
+            let rows = try await fetchLeaderboard(groupID)
 
             guard currentUserID == owner, !Task.isCancelled,
                   joinedGroupIDs.contains(groupID) || groups.contains(where: { $0.id == groupID && $0.creatorID == owner }) else { return }
-            leaderboardOwners[groupID] = owner
-            leaderboardByGroup[groupID] = rows
+            applyLeaderboard(rows, groupID: groupID, owner: owner)
         } catch {
             guard currentUserID == owner, !Task.isCancelled else { return }
-            leaderboardByGroup[groupID] = nil
+            applyLeaderboard(nil, groupID: groupID, owner: owner)
             if reportErrors {
                 reportError(error)
             }
@@ -4290,7 +4296,7 @@ final class CommunityGroupStore: ObservableObject {
                   joinedGroupIDs.contains(groupID) || isOwner(of: group) else { return }
             membersByGroup[groupID] = members
             joinRequestsByGroup[groupID] = requests
-            for profile in profiles { profileCardsByID[profile.userID] = profile }
+            storeProfiles(profiles)
         } catch {
             guard !Task.isCancelled, currentUserID == account else { return }
             reportError(error)
@@ -4316,7 +4322,7 @@ final class CommunityGroupStore: ObservableObject {
             .from("social_profile_cards").select()
             .in("user_id", values: ids.map(\.uuidString)).execute().value
         guard !Task.isCancelled, currentUserID == account else { throw CancellationError() }
-        for profile in profiles { profileCardsByID[profile.userID] = profile }
+        storeProfiles(profiles)
         return rows.filter { row in
             group(for: row.groupID).map { canManage($0) } == true
         }
@@ -5491,6 +5497,7 @@ struct CommunityGroupDetailView: View {
     @State private var selectedTab: CommunityGroupsTab
     @State private var tabIndicator: CommunityGroupsTab
     @State private var clubCalendarDay = Date()
+    @State private var showsAllUpcoming = false
     @State private var calendarEventStart: Date?
     @State private var openPage: CommunityClubPage?
     /// From a notification. Opened when the club itself is in place.
@@ -5590,7 +5597,8 @@ struct CommunityGroupDetailView: View {
                     .frame(maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        // A handful of cards, all ready before the first scroll.
+                        VStack(spacing: 0) {
                             clubHeader(
                                 topInset: geometry.safeAreaInsets.top,
                                 availableWidth: geometry.size.width
@@ -5760,12 +5768,13 @@ struct CommunityGroupDetailView: View {
             if isMember ||
                 currentGroup.creatorID ==
                     session.profile.userID {
-                await groups.loadGroupContent(
-                    group.id
-                )
+                let plan = weekly, extras = hub
+                let club = group.id, account = session.profile.userID
+                async let planLoaded: Void = plan.load(groupID: club)
+                async let extrasLoaded: Void = extras.load(groupID: club, userID: account)
+                await groups.loadGroupContent(club)
                 contentLoaded = true
-                await weekly.load(groupID: group.id)
-                await hub.load(groupID: group.id, userID: session.profile.userID)
+                _ = await (planLoaded, extrasLoaded)
             }
         }
         .onChange(
@@ -6041,7 +6050,7 @@ struct CommunityGroupDetailView: View {
 
     private var clubCalendar: some View {
         let upcoming = upcomingGroupEvents
-        return LazyVStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             ATHLTHClubCalendarView(
                 selectedDay: $clubCalendarDay,
                 group: currentGroup,
@@ -6052,11 +6061,23 @@ struct CommunityGroupDetailView: View {
                 ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Coming sessions", norwegian: "Kommende fellesøkter"))
                     .padding(.leading, 6)
                     .padding(.top, 4)
-                ForEach(upcoming) { event in
+                ForEach(showsAllUpcoming ? upcoming : Array(upcoming.prefix(6))) { event in
                     NavigationLink {
                         CommunityGroupEventDetailView(group: currentGroup, event: event)
                     } label: {
                         clubEventCard(event)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if upcoming.count > 6 && !showsAllUpcoming {
+                    Button { showsAllUpcoming = true } label: {
+                        Text(ATHLTHLocalization.choose(english: "Show all \(upcoming.count) sessions",
+                                                       norwegian: "Vis alle \(upcoming.count) fellesøktene"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(clubEmerald)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(clubMint, in: .rect(cornerRadius: 15))
+                            .contentShape(.rect(cornerRadius: 15))
                     }
                     .buttonStyle(.plain)
                 }
@@ -6387,7 +6408,13 @@ struct CommunityGroupDetailView: View {
         } members: {
             clubHeaderMembers
         }
-        .shadow(color: clubForest.opacity(0.10), radius: 18, y: 7)
+        // The shape casts the shadow. On the whole cover the picture and every
+        // letter is blurred again for each frame of the scroll.
+        .background {
+            UnevenRoundedRectangle(bottomLeadingRadius: 30, bottomTrailingRadius: 30, style: .continuous)
+                .fill(clubForest)
+                .shadow(color: clubForest.opacity(0.10), radius: 18, y: 7)
+        }
     }
 
     @ViewBuilder
@@ -6453,7 +6480,8 @@ struct CommunityGroupDetailView: View {
                 CommunityGroupMembersView(group: currentGroup, managementMode: groups.canManage(currentGroup))
             } label: {
                 HStack(spacing: 10) {
-                    ATHLTHClubAvatarStack(profiles: profiles, size: 34, ring: currentGroup.clubTheme.forest)
+                    ATHLTHClubAvatarStack(profiles: profiles, size: 34, ring: currentGroup.clubTheme.forest,
+                                          total: groups.members(in: group.id).count)
                     if groups.membersByGroup[group.id] != nil {
                         Text(memberCountText)
                             .font(.subheadline.weight(.semibold))
@@ -6496,7 +6524,7 @@ struct CommunityGroupDetailView: View {
     }
 
     private var overview: some View {
-        LazyVStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14) {
             ATHLTHClubOwnershipCard(club: currentGroup)
 
             // Wait for the first load so cards don't pop in one by one.
@@ -6786,10 +6814,8 @@ struct CommunityGroupDetailView: View {
                         }
                     }
 
-                    Text(
-                        update.createdAt,
-                        style: .relative
-                    )
+                    // Not a running clock: that lays out the page every second.
+                    Text(ATHLTHClubLogSection.relative(update.createdAt))
                     .font(.caption2)
                     .foregroundStyle(
                         ATHLTHTheme
@@ -7306,10 +7332,7 @@ struct CommunityGroupDetailView: View {
                             )
                     )
 
-                    Text(
-                        comment.createdAt,
-                        style: .relative
-                    )
+                    Text(ATHLTHClubLogSection.relative(comment.createdAt))
                     .font(.caption2)
                     .foregroundStyle(
                         .tertiary
@@ -8972,13 +8995,7 @@ struct CommunityGroupProfileAvatar: View {
     }
 
     private var placeholder: some View {
-        Circle()
-            .fill(ATHLTHTheme.accentSoft)
-            .overlay {
-                Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.38))
-                    .foregroundStyle(ATHLTHTheme.accent)
-            }
+        ATHLTHInitialsAvatar(profile, size: size)
     }
 }
 

@@ -115,8 +115,10 @@ struct ATHLTHClubChallengeView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .background(ATHLTHClubCover.gradient, in: .rect(cornerRadius: 28))
-        .shadow(color: theme.forest.opacity(0.20), radius: 14, y: 7)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(ATHLTHClubCover.gradient)
+                .shadow(color: theme.forest.opacity(0.20), radius: 14, y: 7)
+        }
     }
 
     @ViewBuilder

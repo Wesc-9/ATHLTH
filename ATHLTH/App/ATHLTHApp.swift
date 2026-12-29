@@ -1146,6 +1146,23 @@ private struct ATHLTHCompatibilityPreviewRootView: View {
     }
 }
 
+/// The club store changes all the time while a club is open. The root only has
+/// to know when something that belongs in the calendar is different.
+private struct ATHLTHClubCalendarObserver: View {
+    @EnvironmentObject private var groups: CommunityGroupStore
+    let onChange: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: groups.eventsByGroup) { _, _ in onChange() }
+            .onChange(of: groups.eventRSVPsByGroup) { _, _ in onChange() }
+            .onChange(of: groups.calendarChallengeParticipations) { _, _ in onChange() }
+            .onChange(of: groups.calendarClubChallenges) { _, _ in onChange() }
+    }
+}
+
 private struct ATHLTHLaunchGateView: View {
     @State private var isTakingLong = false
 
@@ -1545,7 +1562,7 @@ struct AppRootView: View {
     private var realtimeSocial: ATHLTHRealtimeSocialStore { stores.realtimeSocial }
     @EnvironmentObject private var messaging: MessagingStore
     @EnvironmentObject private var communityEvents: CommunityEventStore
-    @EnvironmentObject private var communityGroups: CommunityGroupStore
+    private var communityGroups: CommunityGroupStore { stores.communityGroups }
     @EnvironmentObject private var spotifyPlayback: SpotifyPlaybackStore
     @EnvironmentObject private var homeAssistant: HomeAssistantConnectionStore
 
@@ -3385,25 +3402,6 @@ struct AppRootView: View {
                 await syncCalendarIfAllowed()
             }
         }
-        .onChange(of: communityGroups.eventsByGroup) { _, _ in
-            guard appSession.signedIn else { return }
-
-            Task {
-                await syncCalendarIfAllowed()
-            }
-        }
-        .onChange(of: communityGroups.eventRSVPsByGroup) { _, _ in
-            guard appSession.signedIn else { return }
-            Task { await syncCalendarIfAllowed() }
-        }
-        .onChange(of: communityGroups.calendarChallengeParticipations) { _, _ in
-            guard appSession.signedIn else { return }
-            Task { await syncCalendarIfAllowed() }
-        }
-        .onChange(of: communityGroups.calendarClubChallenges) { _, _ in
-            guard appSession.signedIn else { return }
-            Task { await syncCalendarIfAllowed() }
-        }
         .onChange(of: goals.goals) { _, updatedGoals in
             notifications.syncGoalEvents(from: updatedGoals)
 
@@ -3712,6 +3710,10 @@ struct AppRootView: View {
                 ATHLTHStrengthWatchSyncObserver()
                 ATHLTHBackupDirtyObserver()
                 AthleteToolsRuntimeObserver()
+                ATHLTHClubCalendarObserver {
+                    guard appSession.signedIn else { return }
+                    Task { await syncCalendarIfAllowed() }
+                }
             }
         }
         )

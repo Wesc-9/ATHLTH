@@ -2875,7 +2875,7 @@ struct CommunityShowcaseAvatar: View {
     var body: some View {
         Group {
             if let url {
-                ATHLTHStorageImage(url: url) { phase in
+                ATHLTHStorageImage(url: url, maxPixelSize: Int(size * 3)) { phase in
                     switch phase {
                     case .success(let image):
                         image
