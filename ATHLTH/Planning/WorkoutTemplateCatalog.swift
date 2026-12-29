@@ -6342,11 +6342,12 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     /// Last in the overview, right above the Coach actions.
+    /// Add-ons can be chosen before the first exercise, and are listed at once.
     private var activeWorkoutExtrasSection: AnyView {
-        guard !blocks.isEmpty else { return AnyView(EmptyView()) }
-        return AnyView(
+        AnyView(
             ATHLTHActiveWorkoutExtrasCard(
                 extras: activeWorkoutExtras,
+                workoutIsEmpty: blocks.isEmpty,
                 motionOwner: canOpenMotionSettings ? session.profile.userID : nil,
                 onOpen: openWorkoutExtra, onRemove: removeWorkoutExtra,
                 onOpenMotion: { selectedWorkoutExtra = .motion })

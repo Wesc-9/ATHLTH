@@ -37,10 +37,16 @@ enum ATHLTHActiveWorkoutExtraPolicy {
     static func isActive(chosen: Bool, enabled: Bool, followsSettings: Bool, settingsEnabled: Bool) -> Bool {
         chosen ? enabled : followsSettings && settingsEnabled
     }
+
+    /// An empty workout has no card until something is on.
+    static func showsCard(workoutIsEmpty: Bool, hasActive: Bool) -> Bool {
+        hasActive || !workoutIsEmpty
+    }
 }
 
 struct ATHLTHActiveWorkoutExtrasCard: View {
     let extras: [ATHLTHActiveWorkoutExtra]
+    let workoutIsEmpty: Bool
     /// Nil when this account cannot use ATHLTH Motion.
     let motionOwner: UUID?
     let onOpen: (ATHLTHWorkoutExtraKind) -> Void
@@ -57,6 +63,13 @@ struct ATHLTHActiveWorkoutExtrasCard: View {
     }
 
     var body: some View {
+        if ATHLTHActiveWorkoutExtraPolicy.showsCard(
+            workoutIsEmpty: workoutIsEmpty, hasActive: !extras.isEmpty || motionActive) {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(tr("Active add-ons", "Aktive tillegg"))
                 .font(.headline)

@@ -14,6 +14,12 @@ final class ATHLTHActiveWorkoutExtrasTests: XCTestCase {
         XCTAssertFalse(active(chosen: true, enabled: false, follows: false, settings: true))
     }
 
+    func testAddOnsChosenBeforeTheFirstExerciseAreShown() {
+        XCTAssertTrue(ATHLTHActiveWorkoutExtraPolicy.showsCard(workoutIsEmpty: true, hasActive: true))
+        XCTAssertFalse(ATHLTHActiveWorkoutExtraPolicy.showsCard(workoutIsEmpty: true, hasActive: false))
+        XCTAssertTrue(ATHLTHActiveWorkoutExtraPolicy.showsCard(workoutIsEmpty: false, hasActive: false))
+    }
+
     func testPlannedWorkoutWithoutItsOwnChoiceFollowsSettings() {
         XCTAssertTrue(active(chosen: false, enabled: false, follows: true, settings: true))
         XCTAssertFalse(active(chosen: false, enabled: true, follows: true, settings: false))
