@@ -467,6 +467,7 @@ jobs:
             -only-testing:ATHLTHTests/ATHLTHRepMotionPersonalizationTests \
             -only-testing:ATHLTHTests/ATHLTHMotionSetupTests \
             -only-testing:ATHLTHTests/ATHLTHEvenGridTests \
+            -only-testing:ATHLTHTests/ATHLTHWorkoutOverviewHelpTests \
             -only-testing:ATHLTHTests/ATHLTHVoiceCoachTests \
             -only-testing:ATHLTHTests/ATHLTHMotionQuestionsTests \
             -only-testing:ATHLTHTests/ATHLTHActiveWorkoutExtrasTests \

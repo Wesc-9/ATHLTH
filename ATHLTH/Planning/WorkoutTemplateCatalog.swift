@@ -8665,6 +8665,9 @@ struct WorkoutTemplateBuilderView: View {
                                 .foregroundStyle(studioAccent)
                                 .padding(.horizontal, 12)
                         }
+                        saveIssueHint
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
                         quickStartFooter(canSave, requiresDetailedExecution, prepareQuickStartSnapshot)
                         overviewCoachActions
                     }
@@ -9302,6 +9305,7 @@ struct WorkoutTemplateBuilderView: View {
     private var simplePlannedWorkoutComposer: some View {
         VStack(alignment: .leading, spacing: 13) {
             if studioPanelCount == 1 { studioPlanHeader }
+            overviewWeather
             if blocks.isEmpty && workbenchHistory.hasAvailableAction { workbenchHistoryBar }
 
             // The selected exercise is the primary content, not an option
@@ -9791,6 +9795,9 @@ struct WorkoutTemplateBuilderView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("athlth-basic-selected-exercise")
                     .accessibilityHint(tr("Edit workout targets", "Rediger øktmål"))
+                    if let first = single {
+                        overviewLastWeight(first, leading: ATHLTHWorkoutCompactRowMetrics.artworkSize + 8)
+                    }
                     }
                     if let first = single {
                         VStack(spacing: 0) {
@@ -9827,25 +9834,15 @@ struct WorkoutTemplateBuilderView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis").foregroundStyle(ATHLTHTrainDesign.bronze)
-                                .frame(minWidth: 32, minHeight: 36)
+                                .frame(minWidth: 40, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .menuOrder(.fixed)
+                        .accessibilityLabel(tr("Options", "Valg") + ": " + displayName)
                         }
+                    } else {
+                        overviewStepsMenu(item, name: displayName)
                     }
-
-                    Button {
-                        removeBasicContent(
-                            startingAt: item.id,
-                            representedSteps: item.representedSteps
-                        )
-                    } label: {
-                        Image(systemName: "xmark.circle")
-                            .font(.system(size: 18))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .frame(minWidth: 35, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Remove", "Fjern") + " " + displayName)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 3)
@@ -9958,16 +9955,6 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityValue(expanded ? tr("Expanded", "Åpent") : tr("Collapsed", "Lukket"))
                     .accessibilityIdentifier("athlth-basic-format-" + kind.rawValue)
                     basicFormatOptions(group, kind: kind, start: start, count: count, members: members)
-                    Button {
-                        removeBasicContent(startingAt: start, representedSteps: count)
-                    } label: {
-                        Image(systemName: "xmark.circle")
-                            .font(.system(size: 18))
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            .frame(minWidth: 35, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Remove", "Fjern") + " " + item.title)
                 }
             }
             if expanded {
@@ -10083,7 +10070,7 @@ struct WorkoutTemplateBuilderView: View {
         } label: {
             Image(systemName: "ellipsis")
                 .foregroundStyle(ATHLTHTrainDesign.bronze)
-                .frame(minWidth: 32, minHeight: 44)
+                .frame(minWidth: 40, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(tr("Format options", "Formatvalg") + ": " + kind.title)
@@ -10186,6 +10173,7 @@ struct WorkoutTemplateBuilderView: View {
 
     private func basicExpandedFormatRow(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind, roundPause: Bool,
                                         stations: [WorkoutTemplateBlock], stationIndex: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 4) {
             Button {
                 if !member.isRestOrActiveRecovery && member.kind == .exercise &&
@@ -10217,8 +10205,7 @@ struct WorkoutTemplateBuilderView: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    Text(member.durationSeconds.map { ATHLTHWorkoutDurationEstimator.conciseDuration($0) } ??
-                         member.repetitions.map { "\($0) reps" } ?? member.targetText ?? "")
+                    Text(basicFormatMemberTarget(member))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                         .lineLimit(1)
@@ -10229,6 +10216,125 @@ struct WorkoutTemplateBuilderView: View {
             .buttonStyle(.plain)
             basicFormatExerciseMenu(member, kind: kind, stations: stations, index: stationIndex)
         }
+        overviewLastWeight(member, leading: 50)
+        }
+    }
+
+    /// Several steps shown on one row have one choice: remove them.
+    private func overviewStepsMenu(_ item: ATHLTHBasicFormatProjection.Item, name: String) -> some View {
+        Menu {
+            Button(role: .destructive) {
+                removeBasicContent(startingAt: item.id, representedSteps: item.representedSteps)
+            } label: {
+                Label(tr("Remove", "Fjern"), systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(ATHLTHTrainDesign.bronze)
+                .frame(minWidth: 40, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("Options", "Valg") + ": " + name)
+    }
+
+    private func basicFormatMemberTarget(_ member: WorkoutTemplateBlock) -> String {
+        if let seconds = member.durationSeconds { return ATHLTHWorkoutDurationEstimator.conciseDuration(seconds) }
+        guard let repetitions = member.repetitions else { return member.targetText ?? "" }
+        let weight = member.targetWeightKilograms.flatMap { value in
+            value > 0 ? value.formatted(.number.precision(.fractionLength(0...2))) + " kg" : nil
+        }
+        return ["\(repetitions) reps", weight].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Weights in a shared workout belong to everyone, so none is suggested there.
+    @ViewBuilder
+    private func overviewLastWeight(_ block: WorkoutTemplateBlock, leading: CGFloat) -> some View {
+        if session.signedIn, !editorDestination.isShared, ATHLTHLastLift.applies(to: block),
+           let snapshot = block.exerciseSnapshot ?? exerciseLibrary.entryForWorkoutArtwork(block)?.exercise.snapshot {
+            ATHLTHOverviewLastWeightLine(
+                snapshot: snapshot, ownerID: session.profile.userID,
+                chosenWeight: block.targetWeightKilograms, leading: leading
+            ) { weight in
+                guard let index = blocks.firstIndex(where: { $0.editorDragID == block.editorDragID }),
+                      blocks[index].targetWeightKilograms == nil else { return }
+                blocks[index].targetWeightKilograms = weight
+                persistWorkoutDraft()
+            }
+        }
+    }
+
+    private var saveIssue: ATHLTHWorkoutSaveIssue? {
+        // An empty day in a plan is a rest day, not something to finish.
+        guard !canSave, !(blocks.isEmpty && planDayNavigation != nil) else { return nil }
+        return ATHLTHWorkoutSaveIssue.first(
+            in: blocks,
+            hasTraining: hasRunning || hasStrength || hasCycling || hasTimedWellness,
+            lengthMissing: editorDestination.requiresCalendarEstimate && resolvedDurationMinutes == nil)
+    }
+
+    /// Why the main button is grey. A tap goes to what is missing.
+    @ViewBuilder
+    private var saveIssueHint: some View {
+        if let issue = saveIssue {
+            Button { resolveSaveIssue(issue) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "exclamationmark.circle")
+                        .accessibilityHidden(true)
+                    Text(issue.message)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(studioInk)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(tr("Goes to what is missing", "Går til det som mangler"))
+            .accessibilityIdentifier("athlth-workout-save-issue")
+        }
+    }
+
+    private func resolveSaveIssue(_ issue: ATHLTHWorkoutSaveIssue) {
+        switch issue {
+        case .needsExercise:
+            selectedPhase = .main
+            openExercisePicker()
+        case let .tooFewExercises(group, kind, _):
+            expandedBasicFormats.insert(group)
+            if kind != .dropSet, mayInsertStrengthModes,
+               let phase = blocks.first(where: { $0.groupID == group })?.resolvedPhase {
+                studioActionAddExerciseToSuperset(phase, group)
+                persistWorkoutDraft()
+            } else {
+                basicFormatSelection = BasicFormatSelection(id: group)
+            }
+        case .dropSetWeightMissing(let block), .dropSetWeightNotLower(let block), .needsLength(let block, _):
+            openStudioStepEditor(blockID: block)
+        }
+    }
+
+    /// Outdoor workouts on a route, when it is known what time they start.
+    private var overviewWeather: AnyView {
+        guard hasOutdoorCardio, let route = activeRoute else { return AnyView(EmptyView()) }
+        let now = Date()
+        let startsNow = quickStartFooter != nil
+        let hour: Date?
+        if startsNow {
+            hour = ATHLTHPlannedWorkoutWeather.wholeHour(now)
+        } else if let plannedDate, plannedDate.timeIntervalSinceReferenceDate > 0 {
+            hour = ATHLTHPlannedWorkoutWeather.hour(for: studioBasicDate, now: now)
+        } else {
+            hour = nil
+        }
+        guard let hour else { return AnyView(EmptyView()) }
+        return AnyView(ATHLTHPlannedWorkoutWeatherRow(route: route, hour: hour, startsNow: startsNow))
     }
 
     private func basicFormatExerciseMenu(_ member: WorkoutTemplateBlock, kind: WorkoutBlockGroupKind,
@@ -13252,6 +13358,7 @@ struct WorkoutTemplateBuilderView: View {
                 .padding(.bottom, 5)
             }
 
+            saveIssueHint
             HStack(spacing: 10) {
                 Button {
                     saveWorkout()
