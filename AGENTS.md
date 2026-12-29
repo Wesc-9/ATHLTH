@@ -4,6 +4,7 @@
 - No inherited TestFlight exceptions. Do not upload 3.4.4 without new explicit user authorization and the ordinary release gates.
 - 2026-12-29: The owner asked for one internal-only TestFlight upload of 3.4.4 build 181 as an exception, only for himself. Exact parent 4613788165fe8636e4945ea2c437aac416f19dbb, first attempt only. Only the backend checks were green on that commit; the app build, XCTest and smoke tests had not run. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.4 upload needs a new build number (182 or later) and the ordinary gates.
 - 2026-12-29: That attempt (run 52557186271) stopped at a Swift compile error in the club match result card, and nothing was uploaded. The fix and one retry fulfil the same owner request: internal-only build 181, exact previous head d6b608e229e676de9174521d143e47001f57438e, first attempt only, same protections.
+- 2026-12-29: The retry (run 52569075382) never got a Mac runner and uploaded nothing. New attempt of the same request, no app changes: exact previous head 84882840082c9c952506b7424c3655600a184150, first attempt only, same protections.
 
 ---
 
