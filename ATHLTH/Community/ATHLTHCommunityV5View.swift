@@ -2692,9 +2692,14 @@ private struct ATHLTHClubLibraryItem: Identifiable, Decodable {
     let kind: ATHLTHClubLibraryKind
     let catalogID: UUID
     let title: String
+    let addedBy: UUID?
+    /// Set when it is a copy of someone's own workout.
+    let authorID: UUID?
     enum CodingKeys: String, CodingKey {
         case id, kind, title
         case catalogID = "catalog_id"
+        case addedBy = "added_by"
+        case authorID = "author_id"
     }
 }
 
@@ -2718,6 +2723,7 @@ struct ATHLTHClubLibraryView: View {
     @State private var items: [ATHLTHClubLibraryItem] = []
     @State private var kind: ATHLTHClubLibraryKind = .plan
     @State private var showAdd = false
+    @State private var showImport = false
     @State private var query = ""
     @State private var candidates: [ATHLTHClubLibraryCandidate] = []
     @State private var loading = false
@@ -2725,7 +2731,18 @@ struct ATHLTHClubLibraryView: View {
     @State private var saving = false
     @State private var error: String?
     @State private var searchError: String?
-    private var canManage: Bool { session.signedIn && groups.canManage(group) }
+    private var club: CommunityGroupRecord { groups.group(for: group.id) ?? group }
+    private var canManage: Bool { session.signedIn && groups.canManage(club) }
+    /// Follows «Who can add content» in club settings.
+    private var canAdd: Bool { session.signedIn && groups.canCreateGroupContent(club) }
+    private func canRemove(_ item: ATHLTHClubLibraryItem) -> Bool {
+        canManage || (session.signedIn && item.addedBy == session.profile.userID)
+    }
+    private func authorName(_ item: ATHLTHClubLibraryItem) -> String? {
+        guard let author = item.authorID else { return nil }
+        if author == session.profile.userID { return tr("you", "deg") }
+        return groups.profileCard(for: author)?.resolvedName
+    }
     private var taskKey: String { session.profile.userID.uuidString + "|" + kind.rawValue + "|" + query }
 
     var body: some View {
@@ -2736,12 +2753,19 @@ struct ATHLTHClubLibraryView: View {
                 Text(tr("Recommended content from the club. Add a plan to your own schedule only if it suits you.",
                         "Anbefalt innhold fra klubben. Legg en plan i din egen kalender bare hvis den passer deg."))
                     .font(.subheadline).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                if canManage {
+                if canAdd {
                     Button { kind = .plan; query = ""; showAdd = true } label: {
                         Label(tr("Add from ATHLTH library", "Legg til fra ATHLTH-biblioteket"), systemImage: "plus")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain)
+                    Button { showImport = true } label: {
+                        Label(tr("Import from my workouts", "Importer fra mine økter"), systemImage: "square.and.arrow.down")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 14))
+                            .contentShape(RoundedRectangle(cornerRadius: 14))
                     }.buttonStyle(.plain)
                 }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
@@ -2759,18 +2783,24 @@ struct ATHLTHClubLibraryView: View {
                             .foregroundStyle(ATHLTHPlanDesign.ink).accessibilityAddTraits(.isHeader)
                         ForEach(matching) { item in
                             HStack(spacing: 10) {
-                                NavigationLink { ATHLTHClubLibraryDetail(item: item) } label: {
+                                NavigationLink { ATHLTHClubLibraryDetail(item: item, authorName: authorName(item)) } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: category.icon).foregroundStyle(ATHLTHPlanDesign.accentInk)
                                             .frame(width: 36, height: 44)
-                                        Text(item.title).font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title).font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                            if let name = authorName(item) {
+                                                Text(tr("Shared by \(name)", "Delt av \(name)")).font(.caption)
+                                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                            }
+                                        }.multilineTextAlignment(.leading)
                                         Spacer()
                                         Image(systemName: "chevron.right").font(.caption)
                                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain)
-                                if canManage {
+                                if canRemove(item) {
                                     Menu {
                                         Button(role: .destructive) { Task { await remove(item) } } label: {
                                             Label(tr("Remove from club library", "Fjern fra klubbibliotek"), systemImage: "trash")
@@ -2791,8 +2821,14 @@ struct ATHLTHClubLibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: session.profile.userID) { await reload() }
-        .onChange(of: session.profile.userID) { _, _ in items = []; showAdd = false; candidates = [] }
+        .onChange(of: session.profile.userID) { _, _ in items = []; showAdd = false; showImport = false; candidates = [] }
         .refreshable { await reload() }
+        .sheet(isPresented: $showImport) {
+            ATHLTHClubOwnWorkoutPicker(
+                group: club,
+                shared: Set(items.filter { $0.authorID == session.profile.userID }.map(\.catalogID)),
+                onChange: { await reload() })
+        }
         .sheet(isPresented: $showAdd) {
             NavigationStack {
                 ScrollView {
@@ -2841,9 +2877,10 @@ struct ATHLTHClubLibraryView: View {
         guard session.signedIn else { items = []; return }
         loading = true; error = nil
         defer { if session.profile.userID == account { loading = false } }
+        await groups.loadCoachRoles()
         do {
             let rows: [ATHLTHClubLibraryItem] = try await SupabaseEnvironment.client
-                .from("community_group_library_items").select("id,kind,catalog_id,title")
+                .from("community_group_library_items").select("id,kind,catalog_id,title,added_by,author_id")
                 .eq("group_id", value: group.id).order("created_at", ascending: false).limit(100).execute().value
             guard !Task.isCancelled, session.profile.userID == account else { return }
             items = rows
@@ -2889,7 +2926,7 @@ struct ATHLTHClubLibraryView: View {
     }
 
     @MainActor private func add(_ candidate: ATHLTHClubLibraryCandidate, category: ATHLTHClubLibraryKind) async {
-        guard !saving, canManage else { return }
+        guard !saving, canAdd else { return }
         saving = true; searchError = nil
         let account = session.profile.userID
         defer { saving = false }
@@ -2905,7 +2942,7 @@ struct ATHLTHClubLibraryView: View {
     }
 
     @MainActor private func remove(_ item: ATHLTHClubLibraryItem) async {
-        guard !saving, canManage else { return }
+        guard !saving, canRemove(item) else { return }
         saving = true
         let account = session.profile.userID
         defer { saving = false }
@@ -2923,6 +2960,7 @@ struct ATHLTHClubLibraryView: View {
 
 private struct ATHLTHClubLibraryDetail: View {
     let item: ATHLTHClubLibraryItem
+    let authorName: String?
     @EnvironmentObject private var session: AppSessionStore
     @State private var plan: TrainingPlanCatalogEntry?
     @State private var workout: WorkoutTemplateCatalogEntry?
@@ -2932,6 +2970,9 @@ private struct ATHLTHClubLibraryDetail: View {
         Group {
             if item.kind == .route {
                 RouteLibraryDetailLoader(routeID: item.catalogID, sourceType: "public_trail")
+            } else if let author = item.authorID {
+                ATHLTHClubSharedWorkoutDetail(itemID: item.id, sourceID: item.catalogID, title: item.title,
+                                              owner: author, ownerName: authorName)
             } else if let plan {
                 TrainingPlanCatalogDetailView(entry: plan)
             } else if let workout {
@@ -2945,6 +2986,7 @@ private struct ATHLTHClubLibraryDetail: View {
         }
         .task(id: session.profile.userID.uuidString + "|" + item.id.uuidString) {
             plan = nil; workout = nil; failed = false
+            guard item.authorID == nil else { return }
             let account = session.profile.userID
             do {
                 switch item.kind {

@@ -1937,6 +1937,8 @@ final class CommunityGroupStore: ObservableObject {
     @Published private(set) var groups: [CommunityGroupRecord] = []
     @Published private(set) var searchResults: [CommunityGroupRecord] = []
     @Published private(set) var ownMemberships: [CommunityGroupMemberRecord] = []
+    @Published private var coachRoles: [ATHLTHClubCoachRole] = []
+    private var coachRolesOwner: UUID?
     @Published private(set) var membersByGroup: [UUID: [CommunityGroupMemberRecord]] = [:]
     @Published private(set) var announcementsByGroup: [UUID: [CommunityGroupAnnouncementRecord]] = [:]
     @Published private(set) var announcementReactionsByGroup: [UUID: [CommunityGroupAnnouncementReactionRecord]] = [:] {
@@ -2100,10 +2102,25 @@ final class CommunityGroupStore: ObservableObject {
         case "owner", "admin", "contributor":
             return true
         case "member":
-            return group.membersCanCreateContent
+            return group.membersCanCreateContent || isCoach(in: group.id)
         default:
             return false
         }
+    }
+
+    /// A coach is one of those who run the club, for as long as the role lasts.
+    func isCoach(in groupID: UUID) -> Bool {
+        coachRolesOwner == currentUserID && coachRoles.contains { $0.group_id == groupID && $0.isActive(at: Date()) }
+    }
+
+    func loadCoachRoles() async {
+        guard let owner = currentUserID else { return }
+        let rows: [ATHLTHClubCoachRole]? = try? await client
+            .from("community_group_captains").select("group_id,starts_at,ends_at")
+            .eq("user_id", value: owner).execute().value
+        guard let rows, currentUserID == owner else { return }
+        coachRolesOwner = owner
+        if coachRoles != rows { coachRoles = rows }
     }
 
     func profileCard(for userID: UUID) -> SocialProfileCard? {
@@ -5768,13 +5785,14 @@ struct CommunityGroupDetailView: View {
             if isMember ||
                 currentGroup.creatorID ==
                     session.profile.userID {
-                let plan = weekly, extras = hub
+                let plan = weekly, extras = hub, store = groups
                 let club = group.id, account = session.profile.userID
                 async let planLoaded: Void = plan.load(groupID: club)
                 async let extrasLoaded: Void = extras.load(groupID: club, userID: account)
+                async let rolesLoaded: Void = store.loadCoachRoles()
                 await groups.loadGroupContent(club)
                 contentLoaded = true
-                _ = await (planLoaded, extrasLoaded)
+                _ = await (planLoaded, extrasLoaded, rolesLoaded)
             }
         }
         .onChange(

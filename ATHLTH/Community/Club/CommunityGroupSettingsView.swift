@@ -138,7 +138,7 @@ struct CommunityGroupSettingsView: View {
     private var coverCard: some View {
         VStack(spacing: 0) {
             coverImage
-                .frame(height: 170)
+                .aspectRatio(CommunityClubCoverShape.ratio, contentMode: .fit)
                 .clipped()
                 .overlay(alignment: .topTrailing) { coverControls }
 
@@ -435,13 +435,21 @@ struct CommunityGroupSettingsView: View {
                 }
             }
             Divider()
-            menuRow(ATHLTHLocalization.choose(english: "Can create content", norwegian: "Kan lage innhold"),
+            menuRow(ATHLTHLocalization.choose(english: "Who can add content", norwegian: "Hvem kan legge til innhold"),
                     value: creatorsTitle(membersCanCreateContent)) {
                 Picker("", selection: $membersCanCreateContent) {
                     Text(creatorsTitle(true)).tag(true)
                     Text(creatorsTitle(false)).tag(false)
                 }
             }
+            Text(ATHLTHLocalization.choose(
+                english: "Covers sessions, challenges and the club library. Admins, coaches and contributors can always add content.",
+                norwegian: "Gjelder fellesøkter, utfordringer og klubbiblioteket. Admin, trenere og bidragsytere kan alltid legge til."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 14)
             if !featuredChallenges.isEmpty || selectedFeaturedChallengeID != nil {
                 Divider()
                 menuRow(ATHLTHLocalization.choose(english: "Featured challenge", norwegian: "Fremhevet utfordring"),
@@ -500,7 +508,7 @@ struct CommunityGroupSettingsView: View {
     private func creatorsTitle(_ membersCanCreate: Bool) -> String {
         membersCanCreate
             ? ATHLTHLocalization.choose(english: "All members", norwegian: "Alle medlemmer")
-            : ATHLTHLocalization.choose(english: "Admins and contributors", norwegian: "Admin og bidragsytere")
+            : ATHLTHLocalization.choose(english: "Admins and coaches", norwegian: "Admin og trenere")
     }
 
     private var featuredChallenges: [CommunityGroupChallengeRecord] {

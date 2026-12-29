@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// One shape for a club's cover: where it is cropped, previewed and shown.
+enum CommunityClubCoverShape {
+    static let ratio: CGFloat = 16 / 7
+
+    /// The whole picture on a phone. A wide screen fills the header.
+    static func height(width: CGFloat, limit: CGFloat) -> CGFloat {
+        min(max(width, 0) / ratio, max(limit, 0))
+    }
+}
+
 /// The club cover: picture fading into the club colour, the club's identity
 /// and, on the overview, the members.
 struct ATHLTHClubHeaderView<Actions: View, Members: View>: View {
@@ -26,16 +36,7 @@ struct ATHLTHClubHeaderView<Actions: View, Members: View>: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             cover
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.18), location: 0),
-                    .init(color: theme.forest.opacity(0.12), location: 0.34),
-                    .init(color: theme.forest.opacity(0.86), location: 0.70),
-                    .init(color: theme.forest, location: 0.94)
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            .allowsHitTesting(false)
+            fade.allowsHitTesting(false)
 
             VStack(spacing: 14) {
                 identity
@@ -62,17 +63,43 @@ struct ATHLTHClubHeaderView<Actions: View, Members: View>: View {
         .clipShape(.rect(bottomLeadingRadius: 30, bottomTrailingRadius: 30, style: .continuous))
     }
 
+    private var total: CGFloat { height + max(topInset, 0) }
+    private var pictureHeight: CGFloat { CommunityClubCoverShape.height(width: width, limit: total) }
+
+    /// The same part of the picture as in club settings. It used to fill the
+    /// whole header, which cut away both sides.
     private var cover: some View {
-        Color.clear
-            .overlay {
-                if let value = club.headerImageURL {
-                    ATHLTHArtworkImage(reference: value, fallbackAssetName: "CommunityHero", maxPixelSize: 1200)
-                } else {
-                    theme.gradient
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: pictureHeight)
+                .overlay {
+                    if let value = club.headerImageURL {
+                        ATHLTHArtworkImage(reference: value, fallbackAssetName: "CommunityHero", maxPixelSize: 1200)
+                    } else {
+                        theme.gradient
+                    }
                 }
-            }
-            .clipped()
-            .accessibilityHidden(true)
+                .clipped()
+            theme.forest
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Dark behind the buttons, and the club colour behind the name.
+    private var fade: some View {
+        let identityTop = total - 86 - (showsMembers ? 77 : 0)
+        let solid = max(min(pictureHeight, identityTop + 34), 1) / max(total, 1)
+        return ZStack {
+            LinearGradient(colors: [.black.opacity(0.30), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: solid * 0.6))
+            LinearGradient(
+                stops: [
+                    .init(color: theme.forest.opacity(0), location: solid * 0.45),
+                    .init(color: theme.forest.opacity(0.62), location: solid * 0.80),
+                    .init(color: theme.forest, location: solid)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+        }
     }
 
     private var identity: some View {

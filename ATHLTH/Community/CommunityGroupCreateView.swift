@@ -287,12 +287,12 @@ struct CommunityGroupCreateView: View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle(tr("Member permissions", "Medlemstillatelser"))
             Toggle(isOn: $draft.membersCanCreateContent) {
-                Label(tr("Create activities", "Opprette aktiviteter"), systemImage: "calendar.badge.plus")
+                Label(tr("Everyone can add content", "Alle kan legge til innhold"), systemImage: "calendar.badge.plus")
                     .font(.subheadline.weight(.semibold))
             }.tint(ATHLTHTheme.primaryAction)
             Text(draft.membersCanCreateContent
-                 ? tr("Members may create events and challenges.", "Medlemmer kan opprette arrangementer og utfordringer.")
-                 : tr("Only owners, administrators and contributors may create them.", "Kun eiere, administratorer og bidragsytere kan opprette dem."))
+                 ? tr("Members can add sessions, challenges and content in the club library.", "Medlemmer kan legge til fellesøkter, utfordringer og innhold i klubbiblioteket.")
+                 : tr("Only owners, admins, coaches and contributors can add content.", "Kun eier, admin, trenere og bidragsytere kan legge til innhold."))
                 .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }.padding(14).athlthPlanCard()
     }
