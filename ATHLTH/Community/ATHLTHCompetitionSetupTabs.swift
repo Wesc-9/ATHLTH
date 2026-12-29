@@ -34,8 +34,7 @@ enum ATHLTHCompetitionSetupTab: String, CaseIterable, Identifiable {
         switch scrollID {
         case "title", "format", "participants", "season": return .participants
         case "activities", "exercises", "template", "exercise-rules": return .exercises
-        case "capture": return isDuel ? .rules : .exercises
-        case "authority", "scoring", "timing", "advanced", "pre-start-warmup", "groups": return .rules
+        case "capture", "authority", "scoring", "timing", "advanced", "pre-start-warmup", "groups": return .rules
         default: return nil
         }
     }

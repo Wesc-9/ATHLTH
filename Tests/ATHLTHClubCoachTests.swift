@@ -84,13 +84,46 @@ final class ATHLTHClubCoachTests: XCTestCase {
         }
         XCTAssertEqual(allowed(.member), [.takePart])
         XCTAssertEqual(allowed(.member, true), [.takePart, .content])
-        XCTAssertEqual(allowed(.coach), [.takePart, .content, .team])
+        XCTAssertEqual(allowed(.coach), [.takePart, .content, .team, .compete])
         XCTAssertEqual(allowed(.contributor), [.takePart, .content, .posts, .weekly])
         XCTAssertEqual(allowed(.admin), Set(ATHLTHClubAbility.allCases).subtracting([.ownership]))
         XCTAssertEqual(allowed(.owner), Set(ATHLTHClubAbility.allCases))
         XCTAssertEqual(ATHLTHClubGuideRole(role: "member", isCoach: true), .coach)
         XCTAssertEqual(ATHLTHClubGuideRole(role: "admin", isCoach: true), .admin)
         XCTAssertEqual(ATHLTHClubGuideRole(role: "unknown", isCoach: false), .member)
+    }
+
+    func testEveryFormatUsesTheExerciseList() {
+        var settings = ATHLTHTournamentCompetitionSettings()
+        XCTAssertNil(settings.useExerciseList(activities: [.running]))
+        XCTAssertNil(settings.selectedExerciseIDs)
+        // An older draft where one sprint was the whole competition.
+        settings.race.discipline = .sprint
+        settings.race.targetDistanceMeters = 200
+        let sprint = settings.useExerciseList(activities: [.running])
+        XCTAssertEqual(sprint, .init(activity: .running, treadmill: false, metric: .distance, value: 200))
+        XCTAssertEqual(sprint?.isSprint, true)
+        XCTAssertEqual(settings.race.discipline, .workout)
+        XCTAssertEqual(settings.selectedExerciseIDs, [])
+        settings.race.discipline = .duration
+        settings.race.targetDurationSeconds = 600
+        XCTAssertEqual(settings.useExerciseList(activities: [.walking]),
+                       .init(activity: .walking, treadmill: false, metric: .duration, value: 600))
+        settings.race.discipline = .laps
+        XCTAssertNil(settings.useExerciseList(activities: [.running]))
+        XCTAssertEqual(settings.race.discipline, .workout)
+        for meters in ATHLTHCompetitionCardioTarget.sprintMeters {
+            XCTAssertTrue(ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false,
+                                                        metric: .distance, value: meters).isValid)
+        }
+    }
+
+    func testTheFriendListTellsHowManyFit() {
+        typealias Picker = ATHLTHCompetitionFriendPicker
+        XCTAssertEqual(Picker.selectionText(chosen: 0, limit: 20, norwegian: true), "0 valgt · plass til 20")
+        XCTAssertEqual(Picker.selectionText(chosen: 2, limit: 20, norwegian: true), "2 valgt · plass til 18 til")
+        XCTAssertEqual(Picker.selectionText(chosen: 20, limit: 20, norwegian: true), "20 valgt · det er fullt")
+        XCTAssertEqual(Picker.selectionText(chosen: 3, limit: .max, norwegian: false), "3 selected")
     }
 
     func testTheFirstStepsOfANewClub() throws {

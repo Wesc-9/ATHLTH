@@ -424,7 +424,7 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
             XCTAssertEqual(Tab.containing(scrollID: tab.firstScrollID, isDuel: true), tab)
         }
         XCTAssertEqual(Tab.containing(scrollID: "capture", isDuel: true), .rules)
-        XCTAssertEqual(Tab.containing(scrollID: "capture", isDuel: false), .exercises)
+        XCTAssertEqual(Tab.containing(scrollID: "capture", isDuel: false), .rules)
         XCTAssertNil(Tab.containing(scrollID: "unknown", isDuel: false))
         XCTAssertEqual(Tab.available(hasParticipants: false), [.exercises, .rules])
     }

@@ -15,6 +15,8 @@ struct ATHLTHClubChallengeView: View {
     @State private var choosingOpponent = false
     @State private var choosingCoach = false
     @State private var showsMore = false
+    @State private var creatingClub = false
+    @State private var clubsLoaded = false
     @State private var saving = false
     @State private var error: String?
 
@@ -32,7 +34,7 @@ struct ATHLTHClubChallengeView: View {
 
     private var manageable: [CommunityGroupRecord] {
         guard session.signedIn else { return [] }
-        return groups.groups.filter { $0.visibility == "public" && groups.canManage($0) }
+        return groups.groups.filter { $0.visibility == "public" && groups.canStartCompetition($0) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     private var sourceClub: CommunityGroupRecord? { manageable.first { $0.id == draft.source } }
@@ -47,13 +49,18 @@ struct ATHLTHClubChallengeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    cover
-                    measurementCard
-                    timeCard
-                    teamCard
-                    coachCard
-                    moreCard
-                    if draft.missing() == nil { summaryCard }
+                    // Opened from «Konkurranse», where no club is chosen yet.
+                    if initialClubID == nil { AnyView(ownClubCard) }
+                    if initialClubID != nil || !manageable.isEmpty {
+                        cover
+                        measurementCard
+                        if draft.format == "team" { AnyView(roundsCard) }
+                        timeCard
+                        teamCard
+                        coachCard
+                        moreCard
+                        if draft.missing() == nil { summaryCard }
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: 760)
@@ -69,8 +76,11 @@ struct ATHLTHClubChallengeView: View {
                     Button(tr("Cancel", "Avbryt")) { dismiss() }.disabled(saving)
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { sendBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if initialClubID != nil || !manageable.isEmpty { sendBar }
+            }
         }
+        .sheet(isPresented: $creatingClub) { CommunityGroupCreateView() }
         .sheet(isPresented: $choosingOpponent) {
             ATHLTHClubOpponentPicker(excluded: draft.source) { club in
                 opponentClub = club
@@ -93,7 +103,15 @@ struct ATHLTHClubChallengeView: View {
         .onAppear {
             if sourceClub == nil { draft.source = manageable.first?.id }
         }
+        .onChange(of: manageable.map(\.id)) { _, ids in
+            if draft.source.map({ !ids.contains($0) }) ?? true { draft.source = ids.first }
+        }
         .task { await loadChosenOpponent() }
+        .task {
+            if groups.groups.isEmpty { await groups.refresh() }
+            await groups.loadCoachRoles()
+            clubsLoaded = true
+        }
         .onChange(of: session.profile.userID) { _, _ in dismiss() }
         .interactiveDismissDisabled(saving)
     }
@@ -109,6 +127,101 @@ struct ATHLTHClubChallengeView: View {
     }
 
     // MARK: Clubs
+
+    /// Mine first, and those I can start for before the others.
+    private var ownClubs: [CommunityGroupRecord] {
+        let able = Set(manageable.map(\.id))
+        let others = groups.groups
+            .filter { !able.contains($0.id) && (groups.isMember(of: $0) || groups.isOwner(of: $0)) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return manageable + others
+    }
+
+    private var ownClubCard: some View {
+        let clubs = ownClubs
+        return ATHLTHClubSectionCard(title: tr("Which club do you compete for?", "Hvilken klubb konkurrerer du for?")) {
+            if clubs.isEmpty && !clubsLoaded {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+            }
+            VStack(spacing: 0) {
+                ForEach(clubs) { club in
+                    if club.id != clubs.first?.id { Divider() }
+                    ownClubRow(club)
+                }
+            }
+            if manageable.isEmpty && clubsLoaded {
+                if !clubs.isEmpty { Divider() }
+                Button { creatingClub = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.headline)
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(width: 44, height: 44)
+                            .background(ATHLTHPlanDesign.ink.opacity(0.06), in: .rect(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("Start your own club", "Etabler egen klubb"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(tr("Then you can challenge other clubs", "Da kan du utfordre andre klubber"))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    .frame(minHeight: 56)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-club-duel-create-club")
+            }
+        }
+    }
+
+    private func ownClubRow(_ club: CommunityGroupRecord) -> some View {
+        let canStart = manageable.contains { $0.id == club.id }
+        let isChosen = canStart && draft.source == club.id
+        let detail: String
+        if canStart {
+            let role = groups.role(in: club) ?? "member"
+            detail = ATHLTHClubMemberRole.title(role, isCoach: groups.isCoach(in: club.id))
+        } else if groups.canStartCompetition(club) {
+            detail = tr("Only public clubs can meet other clubs", "Bare offentlige klubber kan møte andre klubber")
+        } else {
+            detail = tr("Only the owner, admins and coaches can start", "Bare eier, admin og trener kan starte")
+        }
+        return Button {
+            draft.source = club.id
+            if draft.opponent == club.id { draft.opponent = nil; opponentClub = nil }
+        } label: {
+            HStack(spacing: 12) {
+                ATHLTHClubCrest(imageURL: club.imageURL, themeKey: club.themeKey, size: 44)
+                    .saturation(canStart ? 1 : 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(club.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 6)
+                if canStart {
+                    Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(isChosen ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.ink.opacity(0.2))
+                }
+            }
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canStart)
+        .opacity(canStart ? 1 : 0.5)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
 
     private var cover: some View {
         VStack(spacing: 14) {
@@ -138,7 +251,7 @@ struct ATHLTHClubChallengeView: View {
 
     @ViewBuilder
     private var ownSide: some View {
-        if manageable.count > 1 {
+        if manageable.count > 1 && initialClubID != nil {
             Menu {
                 Picker(tr("Your club", "Din klubb"), selection: $draft.source) {
                     ForEach(manageable) { club in Text(club.name).tag(Optional(club.id)) }
@@ -198,7 +311,8 @@ struct ATHLTHClubChallengeView: View {
     // MARK: What
 
     private var measurementCard: some View {
-        ATHLTHClubSectionCard(title: tr("What do you compete in?", "Hva skal dere konkurrere i?")) {
+        ATHLTHClubSectionCard(title: draft.extraRounds.isEmpty
+            ? tr("What do you compete in?", "Hva skal dere konkurrere i?") : tr("Exercise 1", "Øvelse 1")) {
             ATHLTHClubMeasurementEditor(measurement: $draft.measurement)
         }
     }
@@ -358,7 +472,7 @@ struct ATHLTHClubChallengeView: View {
                         Text(tr("More options", "Flere valg"))
                             .font(.system(.title3, design: .serif).weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(tr("Name, deadlines, rules and more exercises", "Navn, frister, regler og flere øvelser"))
+                        Text(tr("Name, deadlines and rules", "Navn, frister og regler"))
                             .font(.caption)
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
@@ -380,10 +494,6 @@ struct ATHLTHClubChallengeView: View {
                 AnyView(shortTeamOptions)
                 Divider()
                 AnyView(ruleOptions)
-                if draft.format == "team" {
-                    Divider()
-                    AnyView(roundOptions)
-                }
             }
         }
         .font(.subheadline)
@@ -512,9 +622,8 @@ struct ATHLTHClubChallengeView: View {
         }
     }
 
-    private var roundOptions: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(tr("More exercises", "Flere øvelser")).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
+    private var roundsCard: some View {
+        ATHLTHClubSectionCard(title: tr("More exercises", "Flere øvelser")) {
             if draft.extraRounds.isEmpty {
                 note(tr("The clubs can meet in up to 8 exercises. Each gets its own team.",
                         "Klubbene kan møtes i opptil 8 øvelser. Hver øvelse får sitt eget lag."))
@@ -525,11 +634,12 @@ struct ATHLTHClubChallengeView: View {
             Button {
                 draft.addRound()
             } label: {
-                ATHLTHClubCapsuleLabel(title: tr("Add exercise", "Legg til øvelse"), symbol: "plus", style: .soft)
+                ATHLTHClubCapsuleLabel(title: tr("Add exercise \(draft.extraRounds.count + 2)", "Legg til øvelse \(draft.extraRounds.count + 2)"), symbol: "plus", style: .soft)
             }
             .buttonStyle(.plain)
             .disabled(draft.extraRounds.count >= 7)
         }
+        .font(.subheadline)
     }
 
     private func roundEditor(_ round: Binding<ATHLTHClubRoundDraft>) -> some View {
@@ -588,7 +698,7 @@ struct ATHLTHClubChallengeView: View {
 
     private var hint: String? {
         switch draft.missing() {
-        case .club: return tr("You must manage a public club.", "Du må være administrator i en offentlig klubb.")
+        case .club: return tr("Choose a public club where you are owner, admin or coach.", "Velg en offentlig klubb der du er eier, admin eller trener.")
         case .opponent: return tr("Choose the club you want to meet", "Velg klubben dere vil møte")
         case .measurement: return draft.measurement.usesTemplate
             ? tr("Choose what you compete in", "Velg hva dere skal konkurrere i") : tr("Choose an exercise", "Velg en øvelse")
@@ -659,7 +769,8 @@ struct ATHLTHClubChallengeView: View {
 /// Opens the challenge on its own, straight from the club's page. The club's
 /// matches follow only when a challenge was sent.
 struct ATHLTHClubChallengeFlow: ViewModifier {
-    let clubID: UUID
+    /// Nil when the club is chosen in the challenge itself.
+    let clubID: UUID?
     @Binding var isPresented: Bool
     @State private var sent = false
     @State private var showsMatches = false

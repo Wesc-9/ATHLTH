@@ -51,6 +51,7 @@ struct ATHLTHCompetitionEntryView: View {
     @State private var selectedTournament: ATHLTHTournamentRemote?
     @State private var showingFormats = false
     @State private var showingPersonalGhost = false
+    @State private var showingClubDuel = false
     @State private var dismissAfterPersonalGhost = false
     @State private var loading = false
     @State private var errorMessage: String?
@@ -93,7 +94,10 @@ struct ATHLTHCompetitionEntryView: View {
                                     .foregroundStyle(ATHLTHTrainDesign.secondary)
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 14)], spacing: 14) {
                                     formatButtons
-                                    if !isDirectEntry { ghostButton }
+                                    if !isDirectEntry {
+                                        ghostButton
+                                        clubDuelButton
+                                    }
                                 }
                             }
                         }
@@ -103,6 +107,7 @@ struct ATHLTHCompetitionEntryView: View {
                 }
             }
             .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+            .modifier(ATHLTHClubChallengeFlow(clubID: nil, isPresented: $showingClubDuel))
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await reloadHub() }
             .toolbar {
@@ -285,8 +290,9 @@ struct ATHLTHCompetitionEntryView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: layout.formatSpacing, alignment: .top), count: count), spacing: layout.formatSpacing) {
                 formatButtons
             }
-            // Solo competition gets the full final row, not an empty grid cell.
+            // Solo and club competitions get full rows, not an empty grid cell.
             ghostButton
+            clubDuelButton
         }
         .frame(width: gridWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -304,6 +310,22 @@ struct ATHLTHCompetitionEntryView: View {
             .accessibilityValue(Text(participantLabel(format)))
             .accessibilityIdentifier("athlth-competition-entry-\(format.rawValue)")
         }
+    }
+
+    private var clubDuelButton: some View {
+        Button { showingClubDuel = true } label: {
+            competitionArtworkCard(
+                artwork: "CommunityClubsHero",
+                participants: ATHLTHLocalization.choose(english: "2–20 from each club", norwegian: "2–20 fra hver klubb"),
+                symbol: "shield.lefthalf.filled",
+                title: ATHLTHLocalization.choose(english: "Club duel", norwegian: "Klubbduell"),
+                subtitle: ATHLTHLocalization.choose(english: "Your club against another. One or more exercises.",
+                                                   norwegian: "Klubben din mot en annen. Én eller flere øvelser.")
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("athlth-competition-entry-club-duel")
     }
 
     private var ghostButton: some View {

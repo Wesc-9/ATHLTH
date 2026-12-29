@@ -49,6 +49,18 @@ struct ATHLTHCompetitionFriendPicker: View {
         return ordered.enumerated().filter { $0.offset < collapsedCount || chosen.contains($0.element.userID) }.map(\.element)
     }
 
+    /// How many are chosen, and how many more there is room for.
+    static func selectionText(chosen: Int, limit: Int,
+                              norwegian: Bool = ATHLTHLocalization.isNorwegian) -> String {
+        let first = norwegian ? "\(chosen) valgt" : "\(chosen) selected"
+        // Some lists have no limit.
+        guard limit <= 1_000 else { return first }
+        let left = max(0, limit - chosen)
+        if left == 0 { return first + (norwegian ? " · det er fullt" : " · it is full") }
+        if norwegian { return first + " · plass til \(left)" + (chosen > 0 ? " til" : "") }
+        return first + " · room for \(left)" + (chosen > 0 ? " more" : "")
+    }
+
     var body: some View {
         let all = ordered
         VStack(alignment: .leading, spacing: 8) {
@@ -147,8 +159,18 @@ struct ATHLTHCompetitionFriendPicker: View {
                                  collapsedCount: Self.lineCount)
         return NavigationStack {
             ScrollView {
-                VStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     searchField
+                    if !single {
+                        Text(Self.selectionText(chosen: chosenIDs.count, limit: limit))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.18), value: chosenIDs.count)
+                            .padding(.leading, 4)
+                            .accessibilityIdentifier("athlth-friend-picker-count")
+                    }
                     VStack(spacing: 0) {
                         ForEach(shown, id: \.userID) { friend in
                             if friend.userID != shown.first?.userID {
@@ -164,7 +186,8 @@ struct ATHLTHCompetitionFriendPicker: View {
                                 .frame(maxWidth: .infinity, minHeight: 56)
                         }
                     }
-                    .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(ATHLTHPlanDesign.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .padding(16)
             }

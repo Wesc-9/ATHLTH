@@ -425,3 +425,37 @@ enum ATHLTHMapPointPlaceholder {
             .replacingOccurrences(of: english, with: text)
     }
 }
+
+extension ATHLTHTournamentCompetitionSettings {
+    /// Every format is set up as a list of exercises. A draft made when one
+    /// sprint, distance or time was the whole competition gets a list, and
+    /// what it had chosen is returned so that it can become the first exercise.
+    mutating func useExerciseList(activities: Set<ATHLTHTournamentActivity>) -> ATHLTHCompetitionCardioTarget? {
+        guard race.discipline != .workout else { return nil }
+        let old = race
+        race.discipline = .workout
+        selectedExerciseIDs = []
+        coachExerciseIDs = []
+        let activity: ATHLTHTournamentActivity = activities == [.walking] ? .walking : .running
+        let target: ATHLTHCompetitionCardioTarget?
+        switch old.discipline {
+        case .distance:
+            target = .init(activity: activity, treadmill: false, metric: .distance, value: old.targetDistanceMeters)
+        case .duration:
+            target = .init(activity: activity, treadmill: false, metric: .duration, value: old.targetDurationSeconds)
+        case .sprint:
+            switch old.sprintTarget {
+            case .distance:
+                target = .init(activity: .running, treadmill: false, metric: .distance, value: old.targetDistanceMeters)
+            case .duration:
+                target = .init(activity: .running, treadmill: false, metric: .duration, value: old.targetDurationSeconds)
+            case .route:
+                target = nil
+            }
+        case .laps, .workout:
+            target = nil
+        }
+        guard let target, target.isValid else { return nil }
+        return target
+    }
+}

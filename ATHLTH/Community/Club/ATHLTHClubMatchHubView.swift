@@ -53,6 +53,11 @@ struct ATHLTHClubMatchHubView: View {
 
     private func manages(_ clubID: UUID) -> Bool { manageable.contains { $0.id == clubID } }
 
+    /// Whoever may start a match for the club may also take it back.
+    private func canWithdraw(_ clubID: UUID) -> Bool {
+        groups.groups.contains { $0.id == clubID && groups.canStartCompetition($0) }
+    }
+
     private var allMatches: [Match] {
         var seen = Set<UUID>()
         return proposals.compactMap { item in
@@ -278,7 +283,7 @@ struct ATHLTHClubMatchHubView: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                if manages(item.challengerClubID) {
+                if canWithdraw(item.challengerClubID) {
                     Button(tr("Withdraw the challenge", "Trekk utfordringen"), role: .destructive) {
                         Task { await respond(item, decision: "cancelled") }
                     }

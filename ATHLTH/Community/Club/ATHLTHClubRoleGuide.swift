@@ -31,7 +31,7 @@ enum ATHLTHClubGuideRole: String, CaseIterable, Identifiable {
 }
 
 enum ATHLTHClubAbility: String, CaseIterable, Identifiable {
-    case takePart, content, posts, weekly, team, members, club, ownership
+    case takePart, content, posts, weekly, team, compete, members, club, ownership
     var id: String { rawValue }
 
     var title: String {
@@ -41,8 +41,9 @@ enum ATHLTHClubAbility: String, CaseIterable, Identifiable {
         case .posts: tr("Write and pin posts", "Skrive og feste innlegg")
         case .weekly: tr("Make the weekly challenge", "Lage ukens utfordring")
         case .team: tr("Pick the team against other clubs", "Ta ut laget mot andre klubber")
+        case .compete: tr("Start competitions and challenge other clubs", "Starte konkurranser og utfordre andre klubber")
         case .members: tr("Invite and remove members, and give roles", "Invitere, fjerne og gi roller til medlemmer")
-        case .club: tr("Change the club and challenge other clubs", "Endre klubben og utfordre andre klubber")
+        case .club: tr("Change the club and answer other clubs", "Endre klubben og svare andre klubber")
         case .ownership: tr("Choose admins, hand over or delete the club", "Velge administratorer, overføre eller slette klubben")
         }
     }
@@ -53,7 +54,7 @@ enum ATHLTHClubAbility: String, CaseIterable, Identifiable {
         case .takePart: true
         case .content: role != .member || membersCreate
         case .posts, .weekly: [.contributor, .admin, .owner].contains(role)
-        case .team: [.coach, .admin, .owner].contains(role)
+        case .team, .compete: [.coach, .admin, .owner].contains(role)
         case .members, .club: [.admin, .owner].contains(role)
         case .ownership: role == .owner
         }

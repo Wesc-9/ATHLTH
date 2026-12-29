@@ -2138,6 +2138,11 @@ final class CommunityGroupStore: ObservableObject {
         memberPreviewGroupID != groupID && coachRolesOwner == currentUserID && coachRoles.contains { $0.group_id == groupID && $0.isActive(at: Date()) }
     }
 
+    /// Owners, admins and coaches start competitions for their club.
+    func canStartCompetition(_ group: CommunityGroupRecord) -> Bool {
+        canManage(group) || (isMember(of: group) && isCoach(in: group.id))
+    }
+
     func loadCoachRoles() async {
         guard let owner = currentUserID else { return }
         let rows: [ATHLTHClubCoachRole]? = try? await client
@@ -6429,7 +6434,7 @@ struct CommunityGroupDetailView: View {
     private var newCompetitionMenu: some View {
         let canPublish = groups.canPublishUpdates(currentGroup)
         let canCreate = groups.canCreateGroupContent(currentGroup)
-        let canManage = groups.canManage(currentGroup)
+        let canStart = groups.canStartCompetition(currentGroup)
         return Menu {
             if canPublish {
                 Button(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"),
@@ -6439,7 +6444,7 @@ struct CommunityGroupDetailView: View {
                 Button(ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"),
                        systemImage: "flag.checkered") { creating = .challenge }
             }
-            if canManage {
+            if canStart {
                 Button(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
                        systemImage: "person.3") { creating = .competition }
                 // Matches are between public clubs only.

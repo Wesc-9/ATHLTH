@@ -17,6 +17,11 @@ struct ATHLTHCompetitionCardioTarget: Equatable {
     static let defaultSeconds = 1_800
     static let secondsRange = 30...36_000
     static let metersRange = 50...100_000
+    static let sprintMeters = [60, 100, 200, 400]
+
+    var isSprint: Bool {
+        activity == .running && !treadmill && metric == .distance && value <= 400
+    }
 
     var isValid: Bool {
         (activity == .running || activity == .walking) &&
