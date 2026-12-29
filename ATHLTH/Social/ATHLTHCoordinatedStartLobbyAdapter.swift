@@ -9,6 +9,9 @@ struct TrainTogetherCreatorLobbyView: View {
     @StateObject private var sharedDraft = TrainTogetherLiveDraftStore()
 
     let sessionID: UUID
+    /// Set when the shared room shows these controls itself, inside its own
+    /// navigation instead of as a separate screen.
+    var hostRoomSourceID: UUID? = nil
     @State private var isStarting = false
     @State private var isMarkingReady = false
     @State private var selectedCaptureDevice: WorkoutCaptureDevice = .iPhone
@@ -94,6 +97,29 @@ struct TrainTogetherCreatorLobbyView: View {
         }
     }
 
+    private func closeLobby() {
+        if let source = hostRoomSourceID { social.leaveRoomLobby(source) }
+        else { social.minimizeCoordinatedLobby() }
+    }
+
+    private func readyRoom(source: UUID, room: SocialWorkoutSessionRecord) -> some View {
+        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
+            openedFromReady: true, readinessContent: AnyView(sharedReadinessControls),
+            readinessClose: { closeLobby() },
+            readinessCloseDisabled: isStarting || isMarkingReady || (room.coordinatedStartAt != nil && !room.lobbyClosed && !hasStarted),
+            readinessParticipantContent: AnyView(sharedParticipantControls))
+        .toolbar {
+            if canPrepare {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
+                        confirmingCancellation = true
+                    }.disabled(isStarting || isMarkingReady)
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
     private var sharedParticipantControls: some View {
         ATHLTHLobbyParticipantManagement {
             ForEach(Array(participants.enumerated()), id: \.element.id) { index, person in
@@ -111,32 +137,24 @@ struct TrainTogetherCreatorLobbyView: View {
                let draft = sharedDraft.draft, draft.sourceWorkoutID == source,
                draft.ownerID == social.currentUserID, draft.cancelledAt == nil,
                !sharedDraft.isWithdrawn(source) {
-                NavigationStack {
-                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
-                        openedFromReady: true, readinessContent: AnyView(sharedReadinessControls),
-                        readinessClose: { social.minimizeCoordinatedLobby() },
-                        readinessCloseDisabled: isStarting || isMarkingReady || (room.coordinatedStartAt != nil && !room.lobbyClosed && !hasStarted),
-                        readinessParticipantContent: AnyView(sharedParticipantControls))
-                    .toolbar {
-                        if canPrepare {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avlys"), role: .destructive) {
-                                    confirmingCancellation = true
-                                }.disabled(isStarting || isMarkingReady)
-                            }
-                        }
-                    }
-                    .interactiveDismissDisabled()
+                if hostRoomSourceID == nil {
+                    NavigationStack { readyRoom(source: source, room: room) }
+                } else {
+                    readyRoom(source: source, room: room)
                 }
             } else if let source = session?.invitePayload?.workout.id,
                       sharedDraft.isWithdrawn(source) || sharedDraft.confirmedMissingSourceID != source {
                 ATHLTHReadyRoomLookupView(withdrawn: sharedDraft.isWithdrawn(source),
                     onRetry: { Task { await sharedDraft.refresh(source) } },
-                    onClose: { social.minimizeCoordinatedLobby() })
+                    onClose: { closeLobby() })
                     .interactiveDismissDisabled()
             } else {
                 legacyReadyLobby
             }
+        }
+        .onDisappear {
+            // Popped or closed while waiting: keep the lobby reachable.
+            if let source = hostRoomSourceID { social.leaveRoomLobby(source) }
         }
         .sheet(item: $roomDestination) { destination in
             ATHLTHReadyRoomPresentation(sessionID: sessionID,
@@ -292,7 +310,7 @@ struct TrainTogetherCreatorLobbyView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) {
-                        social.minimizeCoordinatedLobby()
+                        closeLobby()
                     }
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Close lobby (keep invitation)", norwegian: "Lukk lobby (behold invitasjonen)"))
                 }

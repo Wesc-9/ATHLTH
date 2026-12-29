@@ -9923,7 +9923,8 @@ private struct ATHLTHCoordinatedLobbyPresentation: ViewModifier {
         Binding(
             get: {
                 social.coordinatedLobbySessionID != nil &&
-                !social.isCoordinatedLobbyMinimized
+                !social.isCoordinatedLobbyMinimized &&
+                !social.coordinatedLobbyShownInRoom
             },
             set: { _ in }
         )

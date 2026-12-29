@@ -972,7 +972,29 @@ struct TrainTogetherLiveDraftRoomView: View {
         } catch { invitationStatusError = error.localizedDescription }
     }
 
+    private var inlineOrganizerLobbyID: UUID? {
+        guard !openedFromReady, social.inlineLobbySourceID == sourceWorkoutID,
+              !social.isCoordinatedLobbyMinimized, social.coordinatedLobbyShownInRoom else { return nil }
+        return social.coordinatedLobbySessionID
+    }
+
+    /// My lobby exists and is waiting; leaving and reopening it is safe.
+    private var isWaitingInOwnLobby: Bool {
+        social.coordinatedLobbySessionID != nil && social.coordinatedLobbySessionID == matchingSession?.id
+    }
+
+    /// One screen: the ready controls replace the planning page in place.
     var body: some View {
+        if let lobbyID = inlineOrganizerLobbyID {
+            TrainTogetherCreatorLobbyView(sessionID: lobbyID, hostRoomSourceID: sourceWorkoutID)
+        } else if !openedFromReady, let invite = guestLobbyInvite {
+            WorkoutInviteLaunchSheet(invite: invite, onCloseInRoom: { guestLobbyInvite = nil })
+        } else {
+            roomScreen
+        }
+    }
+
+    private var roomScreen: some View {
         ScrollViewReader { proxy in
         ATHLTHLobbyPage(maxWidth: selectedTab == .overview && showsLobbyRail ? 1120 : 720, sectionSpacing: 16) {
                 if isRoomCancelled {
@@ -1193,7 +1215,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     .accessibilityLabel(tr("Close lobby", "Lukk lobby"))
-                    .disabled(readinessCloseDisabled || cancellingLobby || convertingToSolo || openingReady)
+                    .disabled(readinessCloseDisabled || cancellingLobby || convertingToSolo || (openingReady && !isWaitingInOwnLobby))
                 }
             }
             if !isRoomCancelled {
@@ -1328,11 +1350,6 @@ struct TrainTogetherLiveDraftRoomView: View {
                 return await live.save(revised, basedOn: selection.revision)
                     ? nil : (live.errorMessage ?? tr("Could not save meeting point.", "Kunne ikke lagre møtested."))
             })
-        }
-        .sheet(item: $guestLobbyInvite) { invite in
-            WorkoutInviteLaunchSheet(invite: invite)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .task(id: sourceWorkoutID) {
             await social.refresh()
@@ -1754,7 +1771,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                         togetherAction(tr("Go to start", "Gå til oppstart"), icon: "play.circle") {
                             if let onOpenReady { onOpenReady() }
                             else { Task { await openOwnerReady() } }
-                        }.disabled(openingReady || convertingToSolo || cancellingLobby || live.isWorking)
+                        }.disabled((openingReady && !isWaitingInOwnLobby) || convertingToSolo || cancellingLobby || live.isWorking)
                     } else if matchingInvite != nil {
                         togetherAction(tr("Join workout", "Bli med på økten"), icon: "person.2.fill") {
                             Task { await openGuestLobby() }
@@ -3013,7 +3030,7 @@ struct TrainTogetherLiveDraftRoomView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent).tint(accent)
-                    .disabled(live.isWorking || openingReady || matchingSession?.coordinatedStartAt != nil || matchingSession?.resolvedWorkoutPhase == .completed)
+                    .disabled(live.isWorking || (openingReady && !isWaitingInOwnLobby) || matchingSession?.coordinatedStartAt != nil || matchingSession?.resolvedWorkoutPhase == .completed)
                 } else if !isOwner, matchingInvite != nil {
                     Button { Task { await openGuestLobby() } } label: {
                         Label(tr("Join Ready lobby", "Gå til Klar-lobby"), systemImage: "person.2.fill")
@@ -3083,12 +3100,13 @@ struct TrainTogetherLiveDraftRoomView: View {
     }
 
     @MainActor private func openOwnerReady(allowPendingPartner: Bool = false, confirmedRevision: Int? = nil) async {
-        guard !openedFromReady, !openingReady, !convertingToSolo, !cancellingLobby, isOwner else { return }
+        guard !openedFromReady, isOwner else { return }
         if let current = social.coordinatedLobbySessionID {
-            if current == matchingSession?.id { social.presentCoordinatedLobby() }
+            if current == matchingSession?.id { social.hostLobbyInRoom(sourceWorkoutID) }
             else { roomDataError = tr("Another workout lobby is active.", "En annen øktlobby er aktiv.") }
             return
         }
+        guard !openingReady, !convertingToSolo, !cancellingLobby else { return }
         openingReady = true
         defer { openingReady = false }
         await live.refresh(sourceWorkoutID)
@@ -3124,6 +3142,7 @@ struct TrainTogetherLiveDraftRoomView: View {
         approved.spotifyPlaylist = local.spotifyPlaylist
         approved.spotifyAutoplayOnStart = local.spotifyAutoplayOnStart
         approved.spotifyIntervalTrack = nil
+        social.hostLobbyInRoom(sourceWorkoutID)
         let started = await social.beginWorkoutWithFriends(
             title: approved.title, kind: approved.kind, friends: [friend],
             creatorName: session.profile.displayName, creatorUsername: session.profile.username,
@@ -3134,11 +3153,13 @@ struct TrainTogetherLiveDraftRoomView: View {
             creatorCaptureDevice: .iPhone
         )
         guard started, let joinedID = social.currentJoinedWorkoutSessionID else {
+            social.leaveRoomLobby(sourceWorkoutID)
             if let error = social.errorMessage { roomDataError = error }
             return
         }
         social.requestSharedRoomLaunch(workoutID: sourceWorkoutID, sessionID: joinedID,
                                        device: social.proposedCreatorCaptureDevice(for: joinedID))
+        dismiss()
     }
 
     private func approvalRow(_ id: UUID, approved: Bool) -> some View {

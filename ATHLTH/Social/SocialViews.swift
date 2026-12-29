@@ -3373,12 +3373,16 @@ struct WorkoutInviteLaunchSheet: View {
         GhostRaceStore
 
     let invite: SocialWorkoutInviteDisplay
+    /// Set when the shared room shows these controls itself; closing then
+    /// returns to the planning page instead of leaving the room.
+    private let onCloseInRoom: (() -> Void)?
 
     @State private var captureDevice:
         WorkoutCaptureDevice
 
-    init(invite: SocialWorkoutInviteDisplay) {
+    init(invite: SocialWorkoutInviteDisplay, onCloseInRoom: (() -> Void)? = nil) {
         self.invite = invite
+        self.onCloseInRoom = onCloseInRoom
         _captureDevice = State(
             initialValue:
                 invite.participant.captureDevice ==
@@ -3581,23 +3585,16 @@ struct WorkoutInviteLaunchSheet: View {
                draft.sourceWorkoutID == source, draft.partnerID == social.currentUserID,
                ownParticipant?.state == .accepted, draft.cancelledAt == nil,
                !sharedDraft.isWithdrawn(source) {
-                NavigationStack {
-                    TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
-                        openedFromReady: true, readinessContent: AnyView(embeddedGuestControls),
-                        readinessClose: {
-                            if canUndoReady { undoReady() }
-                            else if !isStarting { dismiss() }
-                        },
-                        readinessCloseDisabled: isUndoingReady || (isStarting && !canUndoReady))
+                if onCloseInRoom == nil {
+                    NavigationStack { guestReadyRoom(source) }
+                } else {
+                    guestReadyRoom(source)
                 }
             } else if let source = payload?.workout.id,
                       sharedDraft.isWithdrawn(source) || sharedDraft.confirmedMissingSourceID != source {
                 ATHLTHReadyRoomLookupView(withdrawn: sharedDraft.isWithdrawn(source),
                     onRetry: { Task { await sharedDraft.refresh(source) } },
-                    onClose: {
-                        if canUndoReady { undoReady() }
-                        else if !isStarting { dismiss() }
-                    })
+                    onClose: { closeFromReady() })
             } else {
                 legacyReadyLobby
             }
@@ -3662,6 +3659,20 @@ struct WorkoutInviteLaunchSheet: View {
                     session
                 )
         }
+    }
+
+    private func closeFromReady() {
+        if canUndoReady { undoReady() }
+        else if !isStarting {
+            if let onCloseInRoom { onCloseInRoom() } else { dismiss() }
+        }
+    }
+
+    private func guestReadyRoom(_ source: UUID) -> some View {
+        TrainTogetherLiveDraftRoomView(sourceWorkoutID: source, showsClose: true,
+            openedFromReady: true, readinessContent: AnyView(embeddedGuestControls),
+            readinessClose: { closeFromReady() },
+            readinessCloseDisabled: isUndoingReady || (isStarting && !canUndoReady))
     }
 
     private var legacyReadyLobby: some View {

@@ -108,7 +108,12 @@ final class SocialStore: ObservableObject {
     @Published private(set) var workoutInvites: [SocialWorkoutInviteDisplay] = []
     @Published private(set) var activeWorkoutSession: SocialWorkoutSessionRecord?
     @Published private(set) var activeWorkoutParticipants: [SocialWorkoutParticipantRecord] = []
-    @Published private(set) var coordinatedLobbySessionID: UUID?
+    @Published private(set) var coordinatedLobbySessionID: UUID? {
+        didSet { if coordinatedLobbySessionID == nil { inlineLobbySourceID = nil } }
+    }
+    /// Set while the shared room shows the organizer's ready controls itself,
+    /// so no second screen is presented on top of it.
+    @Published private(set) var inlineLobbySourceID: UUID?
     @Published private(set) var isCoordinatedLobbyMinimized = false
     struct PlannedLobbyReturn: Identifiable, Equatable {
         let id: UUID
@@ -1984,7 +1989,26 @@ final class SocialStore: ObservableObject {
         isCoordinatedLobbyMinimized = true
     }
 
+    var coordinatedLobbyShownInRoom: Bool {
+        guard let id = coordinatedLobbySessionID, let source = inlineLobbySourceID else { return false }
+        let room = activeWorkoutSession?.id == id ? activeWorkoutSession : workoutSessions.first { $0.id == id }
+        return room?.invitePayload?.workout.id == source
+    }
+
+    func hostLobbyInRoom(_ sourceID: UUID) {
+        inlineLobbySourceID = sourceID
+        if coordinatedLobbySessionID != nil { isCoordinatedLobbyMinimized = false }
+    }
+
+    /// The room closed while still waiting: the return button leads back.
+    func leaveRoomLobby(_ sourceID: UUID) {
+        guard inlineLobbySourceID == sourceID else { return }
+        inlineLobbySourceID = nil
+        minimizeCoordinatedLobby()
+    }
+
     func presentCoordinatedLobby() {
+        inlineLobbySourceID = nil
         guard coordinatedLobbySessionID != nil else {
             isCoordinatedLobbyMinimized = false
             return
