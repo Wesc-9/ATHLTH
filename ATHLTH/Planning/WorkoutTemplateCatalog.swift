@@ -6297,7 +6297,6 @@ struct WorkoutTemplateBuilderView: View {
     private var activeWorkoutExtras: [ATHLTHActiveWorkoutExtra] {
         let quickStart = quickStartFooter != nil
         let followsSettings = !quickStart && !editorDestination.isShared
-        let fromSettings = tr("From Settings", "Fra Innstillinger")
         var extras: [ATHLTHActiveWorkoutExtra] = []
         if session.canAccess(.audioCoach), ATHLTHActiveWorkoutExtraPolicy.isActive(
             // Standard Audio Coach is on unless turned off, also in a quick start.
@@ -6305,12 +6304,12 @@ struct WorkoutTemplateBuilderView: View {
             followsSettings: !editorDestination.isShared,
             settingsEnabled: coachStandardActivity.map { settings.activityStandard($0).enabled }
                 ?? settings.audioCoachEnabledByDefault) {
-            extras.append(.init(kind: .audioCoach, detail: coachIsCustomized ? nil : fromSettings))
+            extras.append(.init(kind: .audioCoach))
         }
         if activeRoute != nil, ATHLTHActiveWorkoutExtraPolicy.isActive(
             chosen: routeIsCustomized, enabled: routeGuardianDraft.enabled,
             followsSettings: followsSettings, settingsEnabled: settings.routeAlertsEnabled) {
-            extras.append(.init(kind: .navigation, detail: routeIsCustomized ? nil : fromSettings))
+            extras.append(.init(kind: .navigation, detail: routeIsCustomized ? nil : tr("From Settings", "Fra Innstillinger")))
         }
         let routeGhost = activeRoute != nil && ghostDraft.targetDuration != nil
         if routeGhost || (intervalGhostConfiguration.isEnabled && intervalGhostConfiguration.isValid) {
