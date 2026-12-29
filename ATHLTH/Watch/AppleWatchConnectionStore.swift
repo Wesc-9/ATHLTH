@@ -1212,6 +1212,15 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
         sendWatchPayload(latestTodaySnapshot, kind: .todayWorkout)
     }
 
+    /// The Watch can use the head setup made on the phone right away.
+    func updateWatchHeadCalibration(_ calibration: ATHLTHMotionCalibration?, ownerID: UUID) {
+        guard latestTodaySnapshot.dashboard?.ownerID == ownerID,
+              latestTodaySnapshot.dashboard?.headCalibration != calibration else { return }
+        latestTodaySnapshot.dashboard?.headCalibration = calibration
+        latestTodaySnapshot.updatedAt = Date()
+        sendWatchPayload(latestTodaySnapshot, kind: .todayWorkout)
+    }
+
     func sendLiveSurfaceConfiguration(
         _ configuration: ATHLTHLiveWorkoutSurfaceConfiguration
     ) {

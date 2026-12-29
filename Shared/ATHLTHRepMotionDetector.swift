@@ -559,6 +559,19 @@ struct ATHLTHMotionResponseWindow {
         atan2(sin(value), cos(value))
     }
 
+    /// Moving before the window is ready only starts it over, so an answer
+    /// given a little too early can be repeated. Once the window is ready,
+    /// an unclear movement still ends it.
+    mutating func ingestFromRest(timestamp: Double, pitch: Double, yaw: Double,
+                                 acceleration: Double) -> ATHLTHMotionGesture? {
+        let wasReady = isArmed
+        let gesture = ingest(timestamp: timestamp, pitch: pitch, yaw: yaw, acceleration: acceleration)
+        if rejected && !wasReady {
+            self = Self(pitchThreshold: pitchThreshold, yawThreshold: yawThreshold)
+        }
+        return gesture
+    }
+
     mutating func ingest(timestamp: Double, pitch: Double, yaw: Double,
                          acceleration: Double) -> ATHLTHMotionGesture? {
         guard !rejected, answer == nil, timestamp.isFinite, pitch.isFinite,
@@ -622,7 +635,7 @@ struct ATHLTHMotionResponseWindow {
     }
 }
 
-struct ATHLTHMotionCalibration: Codable, Equatable {
+struct ATHLTHMotionCalibration: Codable, Hashable {
     var owner: String
     var routeUID: String
     var nodPeak: Double? = nil

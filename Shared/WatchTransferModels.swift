@@ -1726,6 +1726,9 @@ struct WatchHomeDashboardTransfer: Codable, Hashable {
     var updatedAt: Date
     var dailyForm: WatchDailyFormTransfer? = nil
     var sharedLobbies: [WatchSharedLobbyReference]? = nil
+    /// How the athlete nods and shakes, learned on the phone, so the same
+    /// setup is not needed again on the Watch.
+    var headCalibration: ATHLTHMotionCalibration? = nil
 
     func isCurrent(for owner: UUID?, now: Date = Date()) -> Bool {
         owner == ownerID && Calendar.current.isDate(updatedAt, inSameDayAs: now)

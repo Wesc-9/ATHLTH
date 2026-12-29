@@ -1,26 +1,6 @@
 import XCTest
 @testable import ATHLTH
 
-final class ATHLTHHeadMotionLabTests: XCTestCase {
-    func testRejectsDuplicateAndInvalidSamples() {
-        var value = ATHLTHHeadMotionLabAccumulator()
-        value.ingest(timestamp: 1, pitch: 0, accelerationMagnitude: 0.1, rotationMagnitude: 0.2)
-        value.ingest(timestamp: 1, pitch: 0.5, accelerationMagnitude: 0.1, rotationMagnitude: 0.2)
-        value.ingest(timestamp: 2, pitch: .nan, accelerationMagnitude: 0.1, rotationMagnitude: 0.2)
-        XCTAssertEqual(value.count, 1)
-        XCTAssertEqual(value.accelerationRMS ?? 0, 0.1, accuracy: 0.0001)
-        XCTAssertEqual(value.candidateNods, 0)
-    }
-    func testSingleDeliberateExcursionAndCooldown() {
-        var value = ATHLTHHeadMotionLabAccumulator()
-        for (time, pitch) in [(1.0, 0.0), (1.2, 0.4), (1.4, 0.0), (1.6, 0.4), (1.8, 0.0)] {
-            value.ingest(timestamp: time, pitch: pitch, accelerationMagnitude: 0.2, rotationMagnitude: 0.3)
-        }
-        XCTAssertEqual(value.candidateNods, 1)
-    }
-}
-
-
 final class ATHLTHMotionResponseWindowTests: XCTestCase {
     private func neutral(_ detector: inout ATHLTHMotionResponseWindow, yaw: Double = 0) {
         for tick in 0...7 {
@@ -64,6 +44,30 @@ final class ATHLTHMotionResponseWindowTests: XCTestCase {
         neutral(&moving)
         XCTAssertNil(moving.ingest(timestamp: 0.8, pitch: 0.5, yaw: 0, acceleration: 0.8))
         XCTAssertTrue(moving.rejected)
+    }
+
+    func testMovingTooEarlyOnlyStartsOver() {
+        var detector = ATHLTHMotionResponseWindow()
+        _ = detector.ingestFromRest(timestamp: 0, pitch: 0, yaw: 0, acceleration: 0.03)
+        // An answer before the head has been still is not used, but the next one is.
+        XCTAssertNil(detector.ingestFromRest(timestamp: 0.1, pitch: 0.4, yaw: 0, acceleration: 0.03))
+        XCTAssertFalse(detector.rejected)
+        for tick in 2...10 {
+            XCTAssertNil(detector.ingestFromRest(timestamp: Double(tick) * 0.1, pitch: 0, yaw: 0, acceleration: 0.03))
+        }
+        XCTAssertTrue(detector.isArmed)
+        XCTAssertNil(detector.ingestFromRest(timestamp: 1.1, pitch: 0.45, yaw: 0, acceleration: 0.03))
+        XCTAssertEqual(detector.ingestFromRest(timestamp: 1.4, pitch: 0.01, yaw: 0, acceleration: 0.03)?.answer, .yes)
+    }
+
+    func testUnclearMovementStillEndsAReadyWindow() {
+        var detector = ATHLTHMotionResponseWindow()
+        for tick in 0...8 {
+            _ = detector.ingestFromRest(timestamp: Double(tick) * 0.1, pitch: 0, yaw: 0, acceleration: 0.03)
+        }
+        XCTAssertTrue(detector.isArmed)
+        XCTAssertNil(detector.ingestFromRest(timestamp: 0.9, pitch: 0.45, yaw: 0.45, acceleration: 0.03))
+        XCTAssertTrue(detector.rejected)
     }
 
     func testStillnessNeverProducesAnAnswerAndWindowExpires() {

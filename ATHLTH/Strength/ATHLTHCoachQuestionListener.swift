@@ -2,19 +2,29 @@ import CoreMotion
 import Foundation
 
 /// iPhone side of spoken questions: AirPods head gestures, only when ATHLTH
-/// Motion is on and calibrated for the connected AirPods.
+/// Motion is on and the athlete has set it up.
 @MainActor
 enum ATHLTHCoachQuestionListener {
     static let enabledOwnerKey = "athlth.motion.enabledOwner.v1"
     static let calibrationKey = "athlth.motion.calibration.v1"
 
+    /// The setup, as long as AirPods are the chosen audio output.
     static func calibration(owner: UUID) -> ATHLTHMotionCalibration? {
-        let route = ATHLTHAirPodsRoute.current()
         let remembered = UserDefaults.standard.string(forKey: "athlth.airpods.recognizedAudioRoute") ?? ""
-        guard route.isRecognized(rememberedUID: remembered),
-              let data = UserDefaults.standard.data(forKey: calibrationKey),
+        guard ATHLTHAirPodsRoute.current().isRecognized(rememberedUID: remembered) else { return nil }
+        return savedCalibration(owner: owner)
+    }
+
+    /// How large a nod is belongs to the person, not to one pair of AirPods,
+    /// so the same setup follows the athlete to another pair.
+    static func savedCalibration(owner: UUID) -> ATHLTHMotionCalibration? {
+        savedCalibration(in: UserDefaults.standard.data(forKey: calibrationKey), owner: owner)
+    }
+
+    static func savedCalibration(in data: Data?, owner: UUID) -> ATHLTHMotionCalibration? {
+        guard let data,
               let value = try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: data),
-              value.owner == owner.uuidString, value.routeUID == route.uid, value.ready else { return nil }
+              value.owner == owner.uuidString, value.ready else { return nil }
         return value
     }
 
@@ -22,8 +32,12 @@ enum ATHLTHCoachQuestionListener {
         UserDefaults.standard.string(forKey: enabledOwnerKey) == owner.uuidString
     }
 
+    /// The same listening in workouts and when trying a question in Settings.
+    /// `onSample` also tells whether an answer can be given now.
     static func listen(window: ATHLTHMotionResponseWindow,
-                       valid: @MainActor () -> Bool) async -> ATHLTHMotionAnswer? {
+                       valid: @MainActor () -> Bool,
+                       onSample: @MainActor (ATHLTHMotionSample, Bool) -> Void = { _, _ in }
+    ) async -> ATHLTHMotionAnswer? {
         let motion = CMHeadphoneMotionManager()
         guard valid(), motion.isDeviceMotionAvailable,
               CMHeadphoneMotionManager.authorizationStatus() != .denied,
@@ -35,13 +49,13 @@ enum ATHLTHCoachQuestionListener {
         let deadline = ProcessInfo.processInfo.systemUptime + 6
         while !Task.isCancelled && valid() && ProcessInfo.processInfo.systemUptime < deadline {
             do { try await Task.sleep(for: .milliseconds(80)) } catch { return nil }
-            guard valid(), let sample = motion.deviceMotion, previous != sample.timestamp else { continue }
-            previous = sample.timestamp
-            let a = sample.userAcceleration
-            if let gesture = detector.ingest(timestamp: sample.timestamp, pitch: sample.attitude.pitch,
-                yaw: sample.attitude.yaw, acceleration: (a.x*a.x + a.y*a.y + a.z*a.z).squareRoot()) {
-                return valid() ? gesture.answer : nil
-            }
+            guard valid(), let reading = motion.deviceMotion, previous != reading.timestamp else { continue }
+            previous = reading.timestamp
+            let sample = ATHLTHMotionSample(reading)
+            let gesture = detector.ingestFromRest(timestamp: sample.timestamp, pitch: sample.pitch,
+                                                  yaw: sample.yaw, acceleration: sample.acceleration)
+            onSample(sample, detector.isArmed)
+            if let gesture { return valid() ? gesture.answer : nil }
             if detector.rejected { return nil }
         }
         return nil

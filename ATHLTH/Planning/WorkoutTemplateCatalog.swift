@@ -8586,7 +8586,7 @@ struct WorkoutTemplateBuilderView: View {
                 case .motion:
                     if canOpenMotionSettings {
                         NavigationStack {
-                            ATHLTHMotionPilotView()
+                            ATHLTHMotionSettingsView()
                                 .toolbar {
                                     ToolbarItem(placement: .confirmationAction) {
                                         Button(tr("Done", "Ferdig")) {

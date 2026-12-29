@@ -1917,11 +1917,11 @@ settingsSection(ATHLTHLocalization.choose(
                     title: "AirPods",
                     subtitle: connectionIsActive(.airPods)
                         ? (airPodsRoute.name ?? "AirPods")
-                        : ATHLTHLocalization.choose(english: "Audio and compatible training sensors", norwegian: "Lyd og kompatible treningssensorer")
+                        : ATHLTHLocalization.choose(english: "Your coach, head answers and pulse", norwegian: "Coachen i ørene, svar med hodet og puls")
                 ) {
                     connectionTrailing(
                         connectionIsActive(.airPods)
-                            ? ATHLTHLocalization.choose(english: "Audio selected", norwegian: "Valgt lydutgang")
+                            ? ATHLTHLocalization.choose(english: "Connected", norwegian: "Tilkoblet")
                             : ATHLTHLocalization.choose(english: "Set up", norwegian: "Konfigurer"),
                         showChevron: true
                     )

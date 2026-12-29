@@ -5,7 +5,8 @@ import SwiftUI
 struct ATHLTHCoachQuestionsCard: View {
     @Binding var draft: AudioCoachDraft
     @EnvironmentObject private var session: AppSessionStore
-    @AppStorage("athlth.motion.enabledOwner.v1") private var motionOwner = ""
+    @AppStorage(ATHLTHCoachQuestionListener.enabledOwnerKey) private var motionOwner = ""
+    @AppStorage(ATHLTHCoachQuestionListener.calibrationKey) private var storedCalibration = Data()
     @State private var editing: ATHLTHCoachQuestion?
     @State private var showingMotion = false
 
@@ -19,6 +20,9 @@ struct ATHLTHCoachQuestionsCard: View {
 
     private var questions: [ATHLTHCoachQuestion] { draft.coachQuestions ?? [] }
     private var motionOn: Bool { motionOwner == session.profile.userID.uuidString }
+    private var motionReady: Bool {
+        ATHLTHCoachQuestionListener.savedCalibration(in: storedCalibration, owner: session.profile.userID) != nil
+    }
 
     var body: some View {
         // Shown to every account that can turn ATHLTH Motion on.
@@ -75,7 +79,7 @@ struct ATHLTHCoachQuestionsCard: View {
         }
         .sheet(isPresented: $showingMotion) {
             NavigationStack {
-                ATHLTHMotionPilotView()
+                ATHLTHMotionSettingsView()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(tr("Done", "Ferdig")) { showingMotion = false }
@@ -120,16 +124,28 @@ struct ATHLTHCoachQuestionsCard: View {
                 Spacer(minLength: 8)
                 Button(tr("Turn on", "Slå på")) {
                     motionOwner = session.profile.userID.uuidString
-                    // Calibration is needed once before an answer counts.
+                    // The setup is needed once before an answer counts.
                     showingMotion = true
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(gold)
                 .accessibilityIdentifier("athlth-coach-questions-motion")
             }
+        } else if !motionReady {
+            HStack {
+                Text(tr("Set up your AirPods first. Until then, the questions are not asked.",
+                        "Sett opp AirPods først. Til da stilles ikke spørsmålene."))
+                    .font(.caption)
+                    .foregroundStyle(dim)
+                Spacer(minLength: 8)
+                Button(tr("Set up", "Sett opp")) { showingMotion = true }
+                    .buttonStyle(.borderedProminent)
+                    .tint(gold)
+                    .accessibilityIdentifier("athlth-coach-questions-setup")
+            }
         } else {
             Button { showingMotion = true } label: {
-                Label(tr("ATHLTH Motion is on · Calibration", "ATHLTH Motion er på · Kalibrering"),
+                Label(tr("ATHLTH Motion is ready", "ATHLTH Motion er klar"),
                       systemImage: "gyroscope")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)

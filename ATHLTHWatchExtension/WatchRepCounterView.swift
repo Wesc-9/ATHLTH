@@ -1020,10 +1020,18 @@ enum WatchHeadGestureSampler {
         }?.uid
     }
 
+    /// A setup made on this Watch comes first, then the one from the phone.
     static func calibration(owner: UUID, route: String) -> ATHLTHMotionCalibration? {
-        guard let data = UserDefaults.standard.data(forKey: WatchMotionPreferences.headCalibrationKey),
-              let value = try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: data),
-              value.owner == owner.uuidString, value.routeUID == route, value.ready else { return nil }
+        if let data = UserDefaults.standard.data(forKey: WatchMotionPreferences.headCalibrationKey),
+           let value = try? JSONDecoder().decode(ATHLTHMotionCalibration.self, from: data),
+           value.owner == owner.uuidString, value.routeUID == route, value.ready { return value }
+        return phoneCalibration(owner: owner)
+    }
+
+    static func phoneCalibration(owner: UUID) -> ATHLTHMotionCalibration? {
+        guard let dashboard = WatchRouteStore.shared.homeDashboard, dashboard.ownerID == owner,
+              let value = dashboard.headCalibration,
+              value.owner == owner.uuidString, value.ready else { return nil }
         return value
     }
 
@@ -1045,7 +1053,7 @@ enum WatchHeadGestureSampler {
             guard previousTimestamp != sample.timestamp else { continue }
             previousTimestamp = sample.timestamp
             let a = sample.userAcceleration
-            if let answer = detector.ingest(timestamp: sample.timestamp, pitch: sample.attitude.pitch,
+            if let answer = detector.ingestFromRest(timestamp: sample.timestamp, pitch: sample.attitude.pitch,
                 yaw: sample.attitude.yaw, acceleration: (a.x*a.x + a.y*a.y + a.z*a.z).squareRoot()) {
                 return valid() ? answer : nil
             }
@@ -1062,11 +1070,24 @@ private struct WatchHeadCalibrationView: View {
     @State private var saved: ATHLTHMotionCalibration?
     private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
 
+    private var usesPhoneSetup: Bool {
+        WatchRouteStore.shared.companionAccountID
+            .flatMap { WatchHeadGestureSampler.phoneCalibration(owner: $0) } != nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text(tr("Connect AirPods. Hold still for one second, then perform the chosen gesture.",
-                        "Koble til AirPods. Hold hodet i ro i ett sekund, og gjør deretter valgt gest.")).font(.caption2)
+                if usesPhoneSetup {
+                    Label(tr("Set up on iPhone", "Satt opp på iPhone"), systemImage: "checkmark.circle")
+                        .foregroundStyle(WatchNightTheme.accent)
+                }
+                Text(usesPhoneSetup
+                    ? tr("You are ready. Calibrate here only if answers are missed.",
+                         "Du er klar. Kalibrer her bare hvis svarene ikke blir fanget opp.")
+                    : tr("Easiest on iPhone: Settings → AirPods → ATHLTH Motion. Or calibrate here: hold still for one second, then nod or shake.",
+                         "Enklest på iPhone: Innstillinger → AirPods → ATHLTH Motion. Eller kalibrer her: Hold hodet i ro i ett sekund, og nikk eller rist."))
+                    .font(.caption2)
                 Button(tr("Calibrate nod", "Kalibrer nikk")) { request = .yes }.disabled(request != nil)
                 Button(tr("Calibrate shake", "Kalibrer hoderisting")) { request = .no }.disabled(request != nil)
                 if saved?.ready == true {
