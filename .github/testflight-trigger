@@ -554,3 +554,4 @@ ATHLTH 3.4.4 build 181 — retry of the same one-time internal-only TestFlight r
 ATHLTH 3.4.4 build 181 — new attempt of the same internal-only request 2026-12-29; run 52569075382 got no Mac runner.
 ATHLTH 3.4.4 build 181 — new attempt of the same internal-only request 2026-12-29; run 52572252779 got no Mac runner.
 ATHLTH 3.4.4 build 181 — new attempt of the same internal-only request 2026-12-29; run 52575867848 got no Mac runner.
+ATHLTH 3.4.5 build 182 — one-time internal-only TestFlight requested by owner 2026-12-30 without extra tests; privacy checks, archive, signing and Apple validation retained.
