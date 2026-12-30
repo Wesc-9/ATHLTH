@@ -355,6 +355,7 @@ jobs:
           result=$?
           set -e
           tail -n 120 "$LOG" || true
+          grep -E "error:" "$LOG" | sort -u | head -n 40 || true
           test "$result" -eq 0
           APP="$RUNNER_TEMP/ReleaseDerivedData/Build/Products/Release-iphonesimulator/ATHLTH.app"
           test -x "$APP/ATHLTH"

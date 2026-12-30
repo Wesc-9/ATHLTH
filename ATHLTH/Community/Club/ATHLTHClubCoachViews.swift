@@ -78,9 +78,12 @@ struct ATHLTHClubCoachEditor: View {
             .disabled(saving)
             .interactiveDismissDisabled(saving)
             .sheet(isPresented: $choosingExercise) {
-                ATHLTHClubExercisePicker { choice, name in
-                    exerciseID = choice.id
-                    exerciseName = name
+                // The same choices as in a club match, so a coach can have any of them.
+                ATHLTHCompetitionExercisePicker(allowed: [.strength], selected: [], templatesOnly: false) { item in
+                    exerciseID = item.id
+                    exerciseName = exerciseLibrary.entry(withID: item.id)
+                        .map { exerciseLibrary.localizedExerciseName($0) } ?? item.name
+                    choosingExercise = false
                 }
             }
             .confirmationDialog(tr("End the coach role now?", "Avslutte trenerrollen nå?"),

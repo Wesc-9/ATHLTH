@@ -213,6 +213,7 @@ jobs:
           result=$?
           set -e
           tail -n 120 "$LOG" || true
+          grep -E "error:" "$LOG" | sort -u | head -n 40 || true
           if [ "$result" -ne 0 ]; then
             echo "::group::Compiler diagnostics from complete build log"
             grep -nE '(^|[[:space:]])(fatal )?error:|Swift compiler error' "$LOG" | tail -n 100 || true
