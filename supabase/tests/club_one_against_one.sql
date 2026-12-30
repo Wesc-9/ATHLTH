@@ -68,6 +68,11 @@ begin
    perform public.athlth_tournament_acknowledge_rules(event);
   end loop;
   perform public.arena_approve_club_event_link(made,away);
+  -- The agreed time comes, for the match and its event alike.
+  alter table public.arena_club_match_proposals disable trigger user;
+  update public.arena_club_match_proposals set registration_deadline=now()-interval '3 seconds',lineup_deadline=now()-interval '2 seconds',
+   starts_at=now()-interval '1 second',schedule_state='ready' where id=made;
+  alter table public.arena_club_match_proposals enable trigger user;
   update public.athlth_tournaments set planned_starts_at=now()-interval '1 second' where id=event;
   perform set_config('request.jwt.claim.sub','',true);
   perform set_config('request.jwt.claims','',true);
