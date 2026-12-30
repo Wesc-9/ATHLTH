@@ -4,6 +4,7 @@ do $test$
 declare
  home uuid:=gen_random_uuid(); away uuid:=gen_random_uuid(); boss uuid:=gen_random_uuid(); rival uuid:=gen_random_uuid();
  made uuid; found_row public.arena_club_match_proposals%rowtype; refused boolean; mode text;
+ exercise uuid; event uuid; who uuid; coach uuid:=gen_random_uuid();
 begin
  insert into auth.users(id) values(boss),(rival);
  insert into public.profiles(id) values(boss),(rival) on conflict(id) do nothing;
@@ -32,5 +33,43 @@ begin
   now()+interval '2 days',now()+interval '3 days','manual','normal',1,false,false);
  exception when raise_exception then refused:=true; end;
  if not refused then raise exception 'The minimum was ignored'; end if;
+ update public.arena_club_match_proposals set status='cancelled' where challenger_club_id=home;
+
+ -- One from each all the way to the start. The home club's coach does not play.
+ insert into auth.users(id) values(coach);
+ insert into public.profiles(id) values(coach) on conflict(id) do nothing;
+ insert into public.community_group_members(group_id,user_id,role) values(home,coach,'admin');
+ select e.id into strict exercise from public.exercise_catalog e where e.is_published and not e.competition_hold_only
+  and e.category in ('strength','core','strength-endurance','carry','conditioning') order by e.id limit 1;
+ foreach who in array array[boss,coach] loop
+  made:=gen_random_uuid();
+  insert into public.arena_club_match_proposals(id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,
+   format,starts_at,ends_at,status,created_by,team_size,short_team_policy,minimum_team_size,aggregation,metric,exercise_id,
+   registration_deadline,lineup_deadline,schedule_state)
+  values(made,home,away,'Test Home','Test Away','One duel','team',now()+interval '1 hour',now()+interval '2 days','accepted',boss,
+   1,'cancel',1,'points','repetitions',exercise,now()-interval '2 hours',now()-interval '1 hour','ready');
+  insert into public.arena_club_match_roster(match_id,club_id,user_id,slot,response)
+  values(made,home,boss,1,'accepted'),(made,away,rival,1,'accepted');
+  insert into private.arena_club_representation(scope_id,user_id,club_id) values(made,boss,home),(made,rival,away) on conflict do nothing;
+  insert into public.arena_club_match_locks(match_id,club_id) values(made,home),(made,away);
+  perform set_config('request.jwt.claim.sub',who::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',who,'role','authenticated')::text,true);
+  event:=public.arena_prepare_club_event(made,home);
+  if (select race_rules->>'clubDuel' from public.athlth_tournaments where id=event) is distinct from 'true' then raise exception 'Not marked as a duel'; end if;
+  if (select count(*) from public.athlth_tournament_entries where tournament_id=event)<>2 then raise exception 'Not two athletes'; end if;
+  foreach who in array array[boss,rival] loop
+   perform set_config('request.jwt.claim.sub',who::text,true);
+   perform set_config('request.jwt.claims',json_build_object('sub',who,'role','authenticated')::text,true);
+   if exists(select 1 from public.athlth_tournament_entries where tournament_id=event and user_id=who and response='invited') then
+    perform public.athlth_tournament_respond(event,true); end if;
+   perform public.athlth_tournament_acknowledge_rules(event);
+  end loop;
+  perform public.arena_approve_club_event_link(made,away);
+  update public.athlth_tournaments set planned_starts_at=now()-interval '1 second' where id=event;
+  perform set_config('request.jwt.claim.sub','',true);
+  perform set_config('request.jwt.claims','',true);
+  perform private.athlth_competition_start_internal(event);
+  if (select status from public.athlth_tournaments where id=event) is distinct from 'active' then raise exception 'One against one did not start'; end if;
+ end loop;
 end $test$;
 rollback;

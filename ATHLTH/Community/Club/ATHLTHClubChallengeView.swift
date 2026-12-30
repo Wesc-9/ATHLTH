@@ -853,19 +853,9 @@ struct ATHLTHClubOpponentPicker: View {
 
 // MARK: - Measurement
 
-struct ATHLTHClubExerciseChoice: Decodable, Identifiable, Hashable {
-    let id: UUID
-    let name: String
-
+enum ATHLTHClubExerciseChoice {
     /// The kinds of exercise a club match can be held in.
     static let categories = ["strength", "core", "strength-endurance", "carry", "conditioning"]
-
-    static func load() async throws -> [Self] {
-        try await SupabaseEnvironment.client
-            .from("exercise_catalog").select("id,name").eq("is_published", value: true)
-            .eq("competition_hold_only", value: false).in("category", values: categories)
-            .order("name").limit(500).execute().value
-    }
 }
 
 /// Fastest, longest, most or heaviest, and then in what.
@@ -875,6 +865,10 @@ struct ATHLTHClubMeasurementEditor: View {
     @State private var failed = false
     @State private var retry = 0
     @State private var choosingExercise = false
+    @State private var cardioEdit: ATHLTHCompetitionCardioEdit?
+    @State private var cardioError: String?
+    @State private var savingCardio = false
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -910,9 +904,32 @@ struct ATHLTHClubMeasurementEditor: View {
         }
         .task(id: "\(measurement.metric)|\(retry)") { await loadTemplates() }
         .sheet(isPresented: $choosingExercise) {
-            ATHLTHClubExercisePicker { choice, name in
-                measurement.exerciseID = choice.id
-                measurement.name = name
+            // The whole library from Train, without what has no result to compare.
+            ATHLTHCompetitionExercisePicker(allowed: [.strength], selected: [], templatesOnly: false) { item in
+                measurement.exerciseID = item.id
+                measurement.name = exerciseLibrary.entry(withID: item.id)
+                    .map { exerciseLibrary.localizedExerciseName($0) } ?? item.name
+                choosingExercise = false
+            }
+        }
+        .modifier(ATHLTHCompetitionCardioEditing(edit: $cardioEdit, error: $cardioError) { _, target in
+            saveCardio(target)
+        })
+    }
+
+    /// The athlete's own distance or time becomes something both clubs can use.
+    private func saveCardio(_ target: ATHLTHCompetitionCardioTarget) {
+        guard !savingCardio else { return }
+        savingCardio = true
+        Task {
+            defer { savingCardio = false }
+            do {
+                let item = try await ATHLTHTournamentLobbyCloudService().competitionCardioTarget(target)
+                measurement.change(to: target.metric == .distance ? "time" : "distance")
+                measurement.templateID = item.id
+                measurement.name = item.name
+            } catch {
+                cardioError = tr("Check your connection and try again.", "Sjekk nettet og prøv igjen.")
             }
         }
     }
@@ -978,12 +995,58 @@ struct ATHLTHClubMeasurementEditor: View {
                 if templates.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 80)
                 }
+                // An own distance or time is not among the ready-made ones.
+                if let id = measurement.templateID, !templates.isEmpty, !templates.contains(where: { $0.id == id }) {
+                    templateRow(ATHLTHClubArenaTemplate(id: id, title: measurement.name))
+                    Divider()
+                }
                 ForEach(templates) { item in
                     if item.id != templates.first?.id { Divider() }
                     templateRow(item)
                 }
+                Text(measurement.metric == "time"
+                     ? tr("Your own distance", "Egen distanse") : tr("Your own time", "Egen varighet"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(.top, 18)
+                    .padding(.bottom, 4)
+                ForEach([false, true], id: \.self) { walking in
+                    ForEach([ATHLTHCardioChoice.ordinary, .treadmill]) { choice in
+                        cardioRow(choice, walking: walking)
+                        if !(walking && choice == .treadmill) { Divider() }
+                    }
+                }
             }
         }
+    }
+
+    /// Running and walking from the library, with a distance or time of your own.
+    private func cardioRow(_ choice: ATHLTHCardioChoice, walking: Bool) -> some View {
+        Button {
+            let isDistance = measurement.metric == "time"
+            cardioEdit = ATHLTHCompetitionCardioEdit(id: UUID(), target: ATHLTHCompetitionCardioTarget(
+                activity: walking ? .walking : .running, treadmill: choice == .treadmill,
+                metric: isDistance ? .distance : .duration, value: isDistance ? 5_000 : 1_800))
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: choice.symbol(walking: walking))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                Text(choice.title(walking: walking))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer(minLength: 8)
+                Image(systemName: "plus.circle")
+                    .font(.title3)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(savingCardio)
     }
 
     private func templateRow(_ item: ATHLTHClubArenaTemplate) -> some View {
@@ -1013,7 +1076,8 @@ struct ATHLTHClubMeasurementEditor: View {
 
     private var exerciseButton: some View {
         Button { choosingExercise = true } label: {
-            valueLabel(tr("Exercise", "Øvelse"), value: measurement.exerciseID == nil ? tr("Choose", "Velg") : measurement.name,
+            valueLabel(tr("Exercise", "Øvelse"),
+                       value: measurement.exerciseID == nil ? tr("Choose from the library", "Velg fra biblioteket") : measurement.name,
                        isChosen: measurement.exerciseID != nil, symbol: "chevron.right")
         }
         .buttonStyle(.plain)
@@ -1052,6 +1116,8 @@ struct ATHLTHClubMeasurementEditor: View {
             let rows: [ATHLTHClubArenaTemplate] = try await SupabaseEnvironment.client
                 .from("athlth_tournament_activity_templates").select("id,title")
                 .eq("is_active", value: true).eq("metric", value: metric == "time" ? "distance" : "duration")
+                // Targets that others have chosen are not ready-made ones.
+                .filter("slug", operator: "not.like", value: "custom-%")
                 .order("title").limit(100).execute().value
             guard !Task.isCancelled, metric == measurement.metric else { return }
             templates = rows.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -1060,100 +1126,5 @@ struct ATHLTHClubMeasurementEditor: View {
             guard !Task.isCancelled else { return }
             templates = []; failed = true
         }
-    }
-}
-
-struct ATHLTHClubExercisePicker: View {
-    let onSelect: (ATHLTHClubExerciseChoice, String) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
-    @State private var rows: [Row] = []
-    @State private var search = ""
-    @State private var loading = true
-    @State private var failed = false
-
-    private struct Row: Identifiable {
-        let choice: ATHLTHClubExerciseChoice
-        let name: String
-        var id: UUID { choice.id }
-    }
-
-    private func tr(_ en: String, _ no: String) -> String {
-        ATHLTHLocalization.choose(english: en, norwegian: no)
-    }
-
-    private var visible: [Row] {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return rows }
-        return rows.filter { $0.name.localizedStandardContains(query) || $0.choice.name.localizedStandardContains(query) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ATHLTHLibrarySearchField(text: $search, englishPlaceholder: "Search exercise",
-                                             norwegianPlaceholder: "Søk etter øvelse")
-                        .padding(.bottom, 10)
-                    if loading { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
-                    if failed {
-                        Button(tr("Could not load the exercises. Try again", "Kunne ikke hente øvelsene. Prøv igjen")) {
-                            Task { await load() }
-                        }
-                        .frame(minHeight: 60)
-                    } else if !loading && visible.isEmpty {
-                        ContentUnavailableView(tr("No exercises found", "Fant ingen øvelser"), systemImage: "dumbbell")
-                    }
-                    ForEach(visible) { row in
-                        Button {
-                            onSelect(row.choice, row.name)
-                            dismiss()
-                        } label: {
-                            Text(row.name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        Divider()
-                    }
-                }
-                .padding(16)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-            .navigationTitle(tr("Choose exercise", "Velg øvelse"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Close", "Lukk")) { dismiss() }
-                }
-            }
-        }
-        .task { await load() }
-    }
-
-    private func load() async {
-        loading = true; failed = false
-        do {
-            let choices = try await ATHLTHClubExerciseChoice.load()
-            guard !Task.isCancelled else { return }
-            // The same movement can exist twice in the catalogue. Offer it once.
-            var seen = Set<String>()
-            rows = choices.map { choice in
-                Row(choice: choice, name: exerciseLibrary.entry(withID: choice.id)
-                    .map { exerciseLibrary.localizedExerciseName($0) }
-                    ?? (ATHLTHLocalization.isNorwegian
-                        ? ATHLTHExerciseNameLocalization.norwegianName(for: choice.name) : choice.name))
-            }
-            .filter { seen.insert($0.name.lowercased()).inserted }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        } catch {
-            if !Task.isCancelled { failed = true }
-        }
-        loading = false
     }
 }
