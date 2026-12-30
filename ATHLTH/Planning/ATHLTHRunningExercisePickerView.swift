@@ -55,7 +55,7 @@ struct ATHLTHRunningExercisePickerView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(combinedCardio ? [false, true] : [walkingOnly], id: \.self) { walking in
+                    ForEach(combinedCardio ? [walkingOnly, !walkingOnly] : [walkingOnly], id: \.self) { walking in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(walking
                                  ? ATHLTHLocalization.choose(english: "Walking", norwegian: "Gå")

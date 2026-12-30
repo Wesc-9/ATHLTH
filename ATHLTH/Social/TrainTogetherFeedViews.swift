@@ -128,6 +128,7 @@ struct TrainTogetherFeaturedCard: View {
                 .kerning(1)
                 .foregroundStyle(Color.white.opacity(0.85))
             Spacer(minLength: 20)
+            TrainTogetherTypeTag(type: item.post.activityType)
             Text(item.post.title)
                 .font(.system(.title, design: .serif, weight: .bold))
                 .foregroundStyle(.white)
@@ -211,7 +212,11 @@ struct TrainTogetherFeedRow: View {
                             .font(.caption)
                             .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
                             .lineLimit(2)
-                        TrainTogetherRelationTag(relation: item.relation)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) { tags }
+                            VStack(alignment: .leading, spacing: 5) { tags }
+                        }
+                        .padding(.top, 2)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -230,6 +235,12 @@ struct TrainTogetherFeedRow: View {
         }
         .padding(14)
         .athlthTrainTogetherCard(radius: 18, subtle: true)
+    }
+
+    @ViewBuilder
+    private var tags: some View {
+        TrainTogetherTypeTag(type: item.post.activityType)
+        TrainTogetherRelationTag(relation: item.relation)
     }
 
     @ViewBuilder

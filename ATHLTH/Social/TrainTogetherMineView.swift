@@ -201,6 +201,8 @@ struct TrainTogetherIncomingInviteCard: View {
             Text("\(TrainTogetherDayLabel.title(for: post.scheduledStart)) \(post.scheduledStart.formatted(date: .omitted, time: .shortened)) · \(post.broadArea)")
                 .font(.subheadline)
                 .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+            TrainTogetherTypeTag(type: post.activityType)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -293,6 +295,8 @@ struct TrainTogetherUpcomingCard: View {
                         Text(post.broadArea)
                             .font(.caption)
                             .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                        TrainTogetherTypeTag(type: post.activityType)
+                            .padding(.top, 2)
                     }
                     Spacer(minLength: 0)
                     if isHost {
@@ -346,7 +350,7 @@ struct TrainTogetherMemoryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: post.trainingKind.systemImage)
+            Image(systemName: post.activityType.symbol)
                 .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
                 .frame(width: 38, height: 38)
                 .background(ATHLTHTrainTogetherDesign.accentSoft, in: .rect(cornerRadius: 11))

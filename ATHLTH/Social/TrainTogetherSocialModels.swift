@@ -145,6 +145,29 @@ struct TrainTogetherRelationTag: View {
     }
 }
 
+/// The type of workout, in the same navy and gold as the setup page.
+struct TrainTogetherTypeTag: View {
+    let type: ATHLTHPlannedWorkoutType
+    /// On photos and navy cards the tag is light instead.
+    var onDark = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: type.symbol)
+                .foregroundStyle(ATHLTHSetupStyle.champagne)
+                .accessibilityHidden(true)
+            Text(type.title)
+                .foregroundStyle(.white)
+        }
+        .font(.caption2.weight(.semibold))
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(onDark ? Color.white.opacity(0.16) : ATHLTHSetupStyle.midnight, in: Capsule())
+    }
+}
+
 enum TrainTogetherAudienceFilter: String, CaseIterable, Identifiable {
     case all
     case friends
@@ -179,6 +202,19 @@ extension TrainTogetherPost {
         case WorkoutKind.walking.rawValue: return .walking
         case WorkoutKind.strength.rawValue: return .strength
         default: return .custom
+        }
+    }
+
+    /// What the organizer chose. Older workouts are read from their content.
+    var activityType: ATHLTHPlannedWorkoutType {
+        if let chosen = workoutPayload?.activityType.flatMap(ATHLTHPlannedWorkoutType.init(rawValue:)) {
+            return chosen
+        }
+        switch trainingKind {
+        case .running: return .running
+        case .walking: return .walking
+        case .strength: return .strength
+        default: return workoutPayload.map { ATHLTHPlannedWorkoutType.from($0.workout) } ?? .custom
         }
     }
 

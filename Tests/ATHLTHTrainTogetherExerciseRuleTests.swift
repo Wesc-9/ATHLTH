@@ -114,4 +114,34 @@ final class ATHLTHTrainTogetherExerciseRuleTests: XCTestCase {
         XCTAssertEqual(TrainTogetherAgreedCompetition.payload("teamDistance").flatMap(TrainTogetherLiveScore.basis), "distance")
         XCTAssertTrue(TrainTogetherAgreedCompetition.targets("reps").isEmpty)
     }
+
+    /// The type the organizer picked follows the workout; older ones are read
+    /// from their content.
+    func testSharedWorkoutShowsTheChosenType() throws {
+        let workout = PlannedSession(
+            id: UUID(), title: "Tur", kind: .custom, scheduledStart: nil,
+            durationMinutes: 45, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil)
+        var payload = SocialWorkoutInvitePayload(workout: workout)
+        XCTAssertNil(payload.activityType)
+        XCTAssertEqual(post("walking", payload).activityType, .walking)
+        XCTAssertEqual(post("strength", nil).activityType, .strength)
+
+        payload.activityType = ATHLTHPlannedWorkoutType.cycling.rawValue
+        let restored = try JSONDecoder().decode(
+            SocialWorkoutInvitePayload.self, from: JSONEncoder().encode(payload))
+        XCTAssertEqual(post("custom", restored).activityType, .cycling)
+        payload.activityType = "something-newer"
+        XCTAssertEqual(post("running", payload).activityType, .running)
+    }
+
+    private func post(_ kind: String, _ payload: SocialWorkoutInvitePayload?) -> TrainTogetherPost {
+        TrainTogetherPost(
+            id: UUID(), creatorID: UUID(), creatorDisplayName: "Kari", creatorUsername: nil,
+            creatorAvatarURL: nil, title: "Tur", workoutKind: kind, scheduledStart: Date(),
+            durationMinutes: 45, distanceKilometers: nil, level: "all", broadArea: "Hamar",
+            note: nil, maxGuests: 2, acceptedGuests: 0, status: .open, participationMode: nil,
+            joinPolicy: nil, workoutPayload: payload, sourcePlannedSessionID: nil,
+            socialWorkoutSessionID: nil, createdAt: Date(), updatedAt: nil)
+    }
 }

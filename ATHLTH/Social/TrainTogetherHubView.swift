@@ -28,7 +28,7 @@ struct TrainTogetherMarketplaceView: View {
 
     @State private var tab: TrainTogetherHubTab = .join
     @State private var audience: TrainTogetherAudienceFilter
-    @State private var kindFilter: WorkoutKind?
+    @State private var kindFilter: ATHLTHPlannedWorkoutType?
     @State private var modeFilter: SocialWorkoutParticipationMode?
     @State private var searchText = ""
     @State private var showingMap = false
@@ -207,7 +207,7 @@ struct TrainTogetherMarketplaceView: View {
                   post.status == .open || post.status == .full,
                   post.scheduledStart > now,
                   !social.isMuted(post.creatorID) else { return nil }
-            if let kindFilter, post.trainingKind != kindFilter { return nil }
+            if let kindFilter, post.activityType != kindFilter { return nil }
             if let modeFilter, post.resolvedParticipationMode != modeFilter { return nil }
             if !query.isEmpty,
                !post.title.localizedCaseInsensitiveContains(query),
@@ -482,7 +482,7 @@ struct TrainTogetherInvitationBanner: View {
 
 struct TrainTogetherFilterBar: View {
     @Binding var audience: TrainTogetherAudienceFilter
-    @Binding var kind: WorkoutKind?
+    @Binding var kind: ATHLTHPlannedWorkoutType?
     @Binding var mode: SocialWorkoutParticipationMode?
     @Binding var showingMap: Bool
     let showsWorkoutFilters: Bool
@@ -499,10 +499,10 @@ struct TrainTogetherFilterBar: View {
                     Menu {
                         Picker(ATHLTHLocalization.choose(english: "Activity", norwegian: "Aktivitet"), selection: $kind) {
                             Text(ATHLTHLocalization.choose(english: "All activities", norwegian: "Alle aktiviteter"))
-                                .tag(WorkoutKind?.none)
-                            ForEach([WorkoutKind.running, .walking, .strength, .custom], id: \.self) { value in
-                                Label(TrainTogetherSport.title(value), systemImage: value.systemImage)
-                                    .tag(WorkoutKind?.some(value))
+                                .tag(ATHLTHPlannedWorkoutType?.none)
+                            ForEach(ATHLTHPlannedWorkoutType.defaultOrder) { value in
+                                Label(value.title, systemImage: value.symbol)
+                                    .tag(ATHLTHPlannedWorkoutType?.some(value))
                             }
                         }
                         Picker(ATHLTHLocalization.choose(english: "Where", norwegian: "Oppmøte"), selection: $mode) {
@@ -536,6 +536,8 @@ struct TrainTogetherFilterBar: View {
 struct TrainTogetherChip: View {
     let title: String
     let selected: Bool
+    /// The setup pages use navy for what is chosen.
+    var navy = false
     let action: () -> Void
 
     var body: some View {
@@ -545,7 +547,8 @@ struct TrainTogetherChip: View {
                 .foregroundStyle(selected ? Color.white : ATHLTHTrainTogetherDesign.ink)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.surface,
+                .background(selected ? (navy ? ATHLTHSetupStyle.midnight : ATHLTHTrainTogetherDesign.accent)
+                                : ATHLTHTrainTogetherDesign.surface,
                             in: Capsule())
                 .overlay {
                     Capsule().strokeBorder(selected ? Color.clear : ATHLTHTrainTogetherDesign.outline, lineWidth: 1)

@@ -758,9 +758,7 @@ struct AroundYouExploreView: View {
                                     selectPublicWorkout(pin.post)
                                 } label: {
                                     Image(
-                                        systemName: pin.post.workoutKind == "strength"
-                                            ? "dumbbell.fill"
-                                            : "person.2.fill"
+                                        systemName: pin.post.activityType.symbol
                                     )
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(.white)
@@ -1985,6 +1983,8 @@ struct AroundYouExploreView: View {
                     )
                     .font(.caption)
                     .foregroundStyle(ATHLTHTheme.mutedText)
+                    TrainTogetherTypeTag(type: post.activityType)
+                        .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 Button {

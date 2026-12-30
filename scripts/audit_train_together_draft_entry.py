@@ -44,7 +44,9 @@ view = composer[start:end]
 assert "_preparedWorkout = State(initialValue: initialWorkout)" in view, (
     "Existing workout must populate invitation composer"
 )
-assert "if preparedWorkout == nil {" in view and "sourceCard" in view, (
+assert re.search(r"if preparedWorkout == nil \{\s*(?://[^\n]*\s*)*sourcePage\s*\} else \{", view) and (
+    len(re.findall(r"\bsourcePage\b", view)) == 2  # one use and its declaration
+), (
     "Source selection must be restricted to entry without an existing workout"
 )
 assert "preparedWorkoutSummary(preparedWorkout)" in view, (

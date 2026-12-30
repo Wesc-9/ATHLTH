@@ -5186,8 +5186,6 @@ struct WorkoutTemplateBuilderView: View {
     @State private var environmentChosenManually = false
     @State private var manualEnvironmentStepIDs: Set<UUID> = []
     @State private var studioBasicDate = Date()
-    @State private var pendingBasicActivityReplacement: String?
-    @State private var confirmingBasicActivityReplacement = false
     @State private var pendingBasicLibraryWorkout: PlannedSession?
     @State private var confirmingBasicLibraryReplacement = false
     @State private var studioBasicOwnedBlockIDs: Set<UUID> = []
@@ -6544,7 +6542,7 @@ struct WorkoutTemplateBuilderView: View {
                             showingExercisePicker = true
                             resumeExercisePickerAfterWake = false
                         } else if resumeRunningPickerAfterWake {
-                            if initialActivity == nil && !studioAdvanced {
+                            if offersCombinedCardio && !studioAdvanced {
                                 combinedCardioPicker = true
                             }
                             showingRunningExercisePicker = true
@@ -8367,36 +8365,6 @@ struct WorkoutTemplateBuilderView: View {
                 Text(tr("Replace all existing content or add each part of the selected workout to its matching section.",
                         "Erstatt alt eksisterende innhold, eller legg oppvarming, hoveddel og avslutning til i sine respektive kategorier."))
             }
-            .confirmationDialog(
-                tr("Replace workout content?", "Erstatte øktinnholdet?"),
-                isPresented: $confirmingBasicActivityReplacement,
-                titleVisibility: .visible
-            ) {
-                Button(
-                    pendingBasicActivityReplacement == "freeRunning"
-                        ? tr("Use free running", "Velg fri løping")
-                        : tr("Replace activity", "Bytt aktivitet"),
-                    role: .destructive
-                ) {
-                    if let choice = pendingBasicActivityReplacement {
-                        applyBasicQuickActivity(choice)
-                    }
-                    pendingBasicActivityReplacement = nil
-                }
-                Button(tr("Cancel", "Avbryt"), role: .cancel) {
-                    pendingBasicActivityReplacement = nil
-                }
-            } message: {
-                Text(pendingBasicActivityReplacement == "freeRunning"
-                    ? tr(
-                        "Replace the existing exercises or intervals with a free run? Your saved workouts are not changed.",
-                        "Erstatte øvelsene eller intervallene i denne økten med fri løping? Lagrede økter endres ikke."
-                      )
-                    : tr(
-                        "The existing workout steps will be replaced. Open the workout builder if you want to keep them.",
-                        "Dagens øktdeler blir erstattet. Åpne øktbyggeren hvis du vil beholde dem."
-                      ))
-            }
             .sheet(isPresented: $showingBlockPicker.keepingPresentedWhenInactive(scenePhase), onDismiss: {
                 guard !showingBlockPicker else { return }
                 showingPickerTrainingForms = false
@@ -9325,7 +9293,8 @@ struct WorkoutTemplateBuilderView: View {
                 .accessibilityAddTraits(.isHeader)
 
             ATHLTHEvenGrid(minimumWidth: studioDynamicType.isAccessibilitySize ? 280 : 145) {
-                if initialActivity == nil {
+                // Run, walk, treadmill and incline always come from the library.
+                if offersCombinedCardio {
                     basicAddAction(title: tr("Running and walking", "Løping og gå"),
                         detail: tr("Normal, treadmill and incline", "Normal, tredemølle og stigning"),
                         symbol: "figure.run", emphasized: true) {
@@ -9336,6 +9305,8 @@ struct WorkoutTemplateBuilderView: View {
                         persistWorkoutDraft()
                     }
                     .accessibilityIdentifier("athlth-basic-cardio")
+                }
+                if initialActivity == nil {
                     basicAddAction(title: tr("Strength training", "Styrketrening"),
                         detail: tr("Train without a fixed program", "Tren uten fast program"),
                         symbol: "dumbbell", emphasized: false) {
@@ -9344,42 +9315,6 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .accessibilityIdentifier("athlth-basic-add-free-strength")
                 }
-                if initialActivity == .running && !isBasicFreeRunningSelected {
-                    basicAddAction(
-                        title: tr("Free running", "Fri løping"),
-                        detail: tr(
-                            "No fixed time or distance. Run until you finish.",
-                            "Ingen fast tid eller distanse. Løp så lenge du vil."
-                        ),
-                        symbol: "figure.run",
-                        emphasized: true,
-                        selected: isBasicFreeRunningSelected
-                    ) {
-                        if isBasicFreeRunningSelected { return }
-                        if !blocks.isEmpty {
-                            pendingBasicActivityReplacement = "freeRunning"
-                            confirmingBasicActivityReplacement = true
-                        } else {
-                            applyBasicQuickActivity("freeRunning")
-                        }
-                    }
-                    .accessibilityIdentifier("athlth-basic-free-running")
-                }
-
-                if initialActivity == .running || initialActivity == .walking {
-                    basicAddAction(
-                        title: tr("Free walking", "Fri gå"),
-                        detail: tr("Add walking without a fixed time or distance.",
-                                   "Legg til gåing uten fast tid eller distanse."),
-                        symbol: "figure.walk",
-                        emphasized: true
-                    ) {
-                        appendOpenWalkingStep(in: .main)
-                        persistWorkoutDraft()
-                    }
-                    .accessibilityIdentifier("athlth-basic-free-walking")
-                }
-
                 if let activity = initialActivity,
                    ATHLTHBasicWorkoutQuickStepPolicy.makeStep(
                        for: activity
@@ -9586,6 +9521,13 @@ struct WorkoutTemplateBuilderView: View {
             }
         }
         .accessibilityIdentifier("athlth-basic-workout-route")
+    }
+
+    private var offersCombinedCardio: Bool {
+        switch initialActivity {
+        case nil, .running, .walking, .custom: return true
+        default: return false
+        }
     }
 
     private var isBasicFreeRunningSelected: Bool {
@@ -10897,14 +10839,6 @@ struct WorkoutTemplateBuilderView: View {
         manualDurationMinutes = nil
         durationInputText = ""
         switch choice {
-        case "freeRunning":
-            title = tr("Free running", "Fri løping")
-            studioBasicRunMode = .free
-            studioBasicGoalSelected = false
-            studioBasicGhostSelected = false
-            studioBasicWorkoutTitle = nil
-            blocks = [ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()]
-            synchronizeRunningEnvironment()
         case "walking", "running":
             title = choice == "walking" ? tr("Walk", "Gå") : tr("Run", "Løping")
             addRunBlock(activity: choice == "walking" ? .walking : .running)
@@ -13539,17 +13473,6 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     /// The same open-ended walking step for Basic and Advanced.
-    private func appendOpenWalkingStep(in phase: WorkoutPhaseKind) {
-        selectedPhase = phase
-        studioVisiblePhases.insert(phase)
-        var block = ATHLTHBasicFreeRunPolicy.makeOpenRunningBlock()
-        block.title = tr("Walking", "Gå")
-        block.cardioActivity = .walking
-        block.phase = phase
-        insertBlock(block, toGroup: nil)
-        synchronizeRunningEnvironment()
-    }
-
     private func addRunBlock(
         toGroup groupID: UUID? = nil,
         activity: WorkoutCardioActivity = .running

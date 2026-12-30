@@ -1394,6 +1394,9 @@ struct SocialWorkoutInvitePayload: Codable, Hashable {
     // their shared lobby or live workout progress.
     var startIndependently: Bool? = nil
 
+    /// The type the organizer chose, so others see the same one in the lists.
+    var activityType: String? = nil
+
     var resolvedParticipationMode:
         SocialWorkoutParticipationMode {
         participationMode ?? .physical

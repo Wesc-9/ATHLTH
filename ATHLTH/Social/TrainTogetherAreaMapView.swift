@@ -65,9 +65,7 @@ struct TrainTogetherAreaMapView: View {
                         } label: {
                             VStack(spacing: 3) {
                                 Image(
-                                    systemName: pin.post.workoutKind == "strength"
-                                        ? "dumbbell.fill"
-                                        : "figure.run"
+                                    systemName: pin.post.activityType.symbol
                                 )
                                 .font(.headline)
                                 .foregroundStyle(.white)
@@ -93,7 +91,7 @@ struct TrainTogetherAreaMapView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(
-                            pin.post.title + ", " + pin.post.broadArea
+                            pin.post.title + ", " + pin.post.activityType.title + ", " + pin.post.broadArea
                         )
                     }
                 }

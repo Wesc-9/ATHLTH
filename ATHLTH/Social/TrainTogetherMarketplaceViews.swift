@@ -390,6 +390,8 @@ struct TrainTogetherPostDetailView:
                     Spacer()
                 }
 
+                TrainTogetherTypeTag(type: post.activityType)
+
                 Text(post.title)
                     .font(
                         .title2
@@ -481,8 +483,8 @@ struct TrainTogetherPostDetailView:
                             "Økten"
                     ),
                     systemImage:
-                        postKind(post)
-                            .systemImage
+                        post.activityType
+                            .symbol
                 )
                 .font(
                     .headline
@@ -550,7 +552,7 @@ struct TrainTogetherPostDetailView:
                     }
                 } else {
                     Text(
-                        postKind(post).title
+                        post.activityType.title
                     )
                     .font(
                         .title3
@@ -1471,15 +1473,18 @@ struct TrainTogetherPostCreateView:
         UUID?
     /// The universal builder prepares the recipe; this sheet owns invitations.
     @State private var preparedWorkout: PlannedSession?
+    /// The type picked at the start; shown to others wherever the workout is.
+    @State private var chosenType: ATHLTHPlannedWorkoutType = .custom
     private struct SharedEditorSelection: Identifiable {
         let id = UUID()
         let activity: ATHLTHPlannedWorkoutType
         let source: PlannedSession?
+        /// Changing the workout that is already prepared on this page.
+        var isEdit = false
     }
     @State private var sharedWorkoutEditor: SharedEditorSelection?
     @State private var queuedSharedWorkoutEditor: SharedEditorSelection?
     @State private var showingPlannedWorkoutPicker = false
-    @State private var sharedPickerPurpose: ATHLTHWorkoutTypePickerPurpose = .useExisting
     @State private var sharedEditorDate = Date()
     @State private var sharedEditorDraftID = UUID()
     @State private var title = ""
@@ -1546,6 +1551,7 @@ struct TrainTogetherPostCreateView:
             // Prefill the existing invitation composer from the unsaved
             // workout draft. Never publish it until the user taps Publish.
             _preparedWorkout = State(initialValue: initialWorkout)
+            _chosenType = State(initialValue: .from(initialWorkout))
             _title = State(initialValue: initialWorkout.title)
             _kind = State(initialValue: initialWorkout.kind)
             _durationMinutes = State(initialValue: initialWorkout.durationMinutes ?? 0)
@@ -1580,30 +1586,15 @@ struct TrainTogetherPostCreateView:
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                createSectionHeader(
-                    preparedWorkout == nil
-                        ? ATHLTHLocalization.choose(
-                            english: "Choose a workout",
-                            norwegian: "Velg treningsøkt"
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "Train Together",
-                            norwegian: "Tren sammen"
-                        ),
-                    subtitle: preparedWorkout == nil
-                        ? ATHLTHLocalization.choose(
-                            english: "Build or choose a workout to invite people to.",
-                            norwegian: "Bygg eller velg en økt før du inviterer deltakere."
-                        )
-                        : ATHLTHLocalization.choose(
-                            english: "Choose how, when and with whom to train.",
-                            norwegian: "Velg hvordan, når og med hvem du vil trene."
-                        )
-                )
                 if preparedWorkout == nil {
                     // Community entry point: no workout exists yet.
-                    sourceCard
+                    sourcePage
                 } else {
+                    ATHLTHSessionDetailsCard(
+                        name: $title, scheduledTime: $scheduledStart, type: chosenType,
+                        footnote: ATHLTHLocalization.choose(
+                            english: "Others see the type, name and time in Train Together.",
+                            norwegian: "Andre ser type, navn og tid i Tren sammen."))
                     if let preparedWorkout {
                         preparedWorkoutSummary(preparedWorkout)
                     }
@@ -1618,16 +1609,6 @@ struct TrainTogetherPostCreateView:
                     )
                     participantCard
                     if participationMode == .physical {
-                        createSectionHeader(
-                            ATHLTHLocalization.choose(
-                                english: "Meeting point",
-                                norwegian: "Møtested"
-                            ),
-                            subtitle: ATHLTHLocalization.choose(
-                                english: "Exact meetup details are shown only to accepted participants.",
-                                norwegian: "Nøyaktig møtested vises bare til godkjente deltakere."
-                            )
-                        )
                         meetupCard
                     }
                 }
@@ -1640,7 +1621,10 @@ struct TrainTogetherPostCreateView:
         .scrollDismissesKeyboard(
             .interactively
         )
-        .background(ATHLTHTrainTogetherDesign.canvas.ignoresSafeArea())
+        .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if preparedWorkout != nil { publishFooter }
+        }
         .navigationTitle(
             ATHLTHLocalization.choose(
                 english:
@@ -1671,29 +1655,6 @@ struct TrainTogetherPostCreateView:
                 ) {
                     dismiss()
                 }
-            }
-
-            ToolbarItem(
-                placement:
-                    .confirmationAction
-            ) {
-                Button(
-                    ATHLTHLocalization.choose(
-                        english:
-                            "Publish",
-                        norwegian:
-                            "Publiser"
-                    )
-                ) {
-                    publish()
-                }
-                .fontWeight(.semibold)
-                .disabled(
-                    !canPublish ||
-                    marketplace.isWorking ||
-                    isPublishing ||
-                    publishedSuccessfully
-                )
             }
         }
         .alert(
@@ -1736,11 +1697,8 @@ struct TrainTogetherPostCreateView:
             sharedWorkoutEditor = selection
         }) {
             ATHLTHPlannedWorkoutTypePickerView(
-                purpose: sharedPickerPurpose,
-                onCreateNew: sharedPickerPurpose == .createFromScratch
-                    ? { activity in
-                        queueSharedWorkoutEditor(activity: activity, source: nil)
-                    } : nil,
+                purpose: .useExisting,
+                onCreateNew: nil,
                 onSelect: { workout, _ in
                     queueSharedWorkoutEditor(
                         activity: ATHLTHPlannedWorkoutType.from(workout),
@@ -1768,75 +1726,205 @@ struct TrainTogetherPostCreateView:
         }
     }
 
-    /// Show the current draft as a read-only source. Changes to invitation
-    /// settings must not replace exercises, intervals, route or coaching data.
+    /// Show the current draft. Changes to invitation settings must not
+    /// replace exercises, intervals, route or coaching data.
     private func preparedWorkoutSummary(_ workout: PlannedSession) -> some View {
-        ATHLTHTrainTogetherSurface {
+        ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "The workout", norwegian: "Økten")) {
             HStack(spacing: 12) {
-                Image(systemName: workout.kind.systemImage)
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-                    .frame(width: 43, height: 43)
-                    .background(
-                        ATHLTHTrainTogetherDesign.accentSoft,
-                        in: RoundedRectangle(cornerRadius: 13)
-                    )
+                Image(systemName: chosenType.symbol)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(ATHLTHSetupStyle.champagne)
+                    .frame(width: 46, height: 46)
+                    .background(ATHLTHSetupStyle.midnightFill,
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(ATHLTHLocalization.choose(
-                        english: "THIS WORKOUT",
-                        norwegian: "DENNE ØKTEN"
-                    ))
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-
-                    Text(workout.title)
+                    Text(chosenType.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                        .lineLimit(2)
-
-                    HStack(spacing: 6) {
-                        Text(workout.kind.title)
-                        if let duration = workout.durationMinutes, duration > 0 {
-                            Text("·")
-                            Text("\(duration) min")
-                        }
-                        let stepCount = workout.resolvedWorkoutBlocks.count
-                        if stepCount > 0 {
-                            Text("·")
-                            Text(ATHLTHLocalization.format(
-                                english: "%d steps",
-                                norwegian: "%d deløkter",
-                                stepCount
-                            ))
-                        }
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    let facts = workoutFacts(workout)
+                    if !facts.isEmpty {
+                        Text(facts)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
-                    .font(.caption)
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
+                Button(ATHLTHLocalization.choose(english: "Edit", norwegian: "Endre")) {
+                    sharedEditorDate = scheduledStart
+                    sharedWorkoutEditor = SharedEditorSelection(
+                        activity: chosenType, source: workout, isEdit: true)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(minWidth: 44, minHeight: 44)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("athlth-shared-workout-edit")
             }
         }
     }
 
-    /// The already prepared workout is the source; never ask to select it again.
-    private var sourceCard: some View {
-        ATHLTHTrainTogetherWorkoutSourceCard(
-            context: ATHLTHLocalization.choose(
-                english: "Choose or build a workout before inviting participants.",
-                norwegian: "Velg eller bygg en økt før du inviterer deltakere."
-            ),
-            onCreateNew: {
-                openSharedWorkoutPicker(.createFromScratch)
-            },
-            onUsePlanned: {
-                openSharedWorkoutPicker(.useExisting)
-            }
-        )
+    private func workoutFacts(_ workout: PlannedSession) -> String {
+        var parts: [String] = []
+        if let duration = workout.durationMinutes, duration > 0 { parts.append("\(duration) min") }
+        let stepCount = workout.resolvedWorkoutBlocks.count
+        if stepCount > 0 {
+            parts.append(stepCount == 1
+                ? ATHLTHLocalization.choose(english: "1 step", norwegian: "1 deløkt")
+                : ATHLTHLocalization.format(english: "%d steps", norwegian: "%d deløkter", stepCount))
+        }
+        return parts.joined(separator: " · ")
     }
 
-    private func openSharedWorkoutPicker(_ purpose: ATHLTHWorkoutTypePickerPurpose) {
+    /// First choice: what kind of workout, or one that already exists.
+    private var sourcePage: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "TRAIN TOGETHER", norwegian: "TREN SAMMEN"))
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(ATHLTHSetupStyle.champagne)
+                Text(ATHLTHLocalization.choose(english: "What will you train?", norwegian: "Hva skal dere trene?"))
+                    .font(.system(.title, design: .serif).weight(.medium))
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                Text(ATHLTHLocalization.choose(
+                    english: "Choose a type and build the workout. Time and participants come next.",
+                    norwegian: "Velg type og bygg økten. Tid og deltakere kommer etterpå."))
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.78))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ATHLTHSetupStyle.midnightFill,
+                        in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+
+            ATHLTHSetupSection(title: ATHLTHLocalization.choose(
+                english: "Build a new workout", norwegian: "Bygg en ny økt")) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                    ForEach(ATHLTHPlannedWorkoutType.defaultOrder) { type in
+                        typeTile(type)
+                    }
+                }
+            }
+
+            Button { openSharedWorkoutPicker() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "books.vertical")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(ATHLTHSetupStyle.champagne)
+                        .frame(width: 46, height: 46)
+                        .background(ATHLTHSetupStyle.midnightFill,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(ATHLTHLocalization.choose(english: "Use a workout you have", norwegian: "Bruk en økt du har"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                        Text(ATHLTHLocalization.choose(
+                            english: "Choose from the library and adapt it.",
+                            norwegian: "Velg fra biblioteket og tilpass den."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .accessibilityHidden(true)
+                }
+                .padding(16)
+                .background { ATHLTHSetupStyle.cardBackground(radius: 24) }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("athlth-shared-workout-library")
+        }
+    }
+
+    private func typeTile(_ type: ATHLTHPlannedWorkoutType) -> some View {
+        Button {
+            sharedEditorDate = scheduledStart
+            sharedWorkoutEditor = SharedEditorSelection(activity: type, source: nil)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: type.symbol)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                Text(type.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(ATHLTHPlanDesign.accent.opacity(0.24), lineWidth: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("athlth-shared-type-\(type.rawValue)")
+    }
+
+    private var publishFooter: some View {
+        VStack(spacing: 6) {
+            if let hint = publishHint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .multilineTextAlignment(.center)
+            }
+            Button { publish() } label: {
+                Text(ATHLTHLocalization.choose(english: "Publish", norwegian: "Publiser"))
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHSetupStyle.midnightFill,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .opacity(publishDisabled ? 0.45 : 1)
+            }
+            .buttonStyle(.plain)
+            .disabled(publishDisabled)
+            .accessibilityIdentifier("athlth-shared-workout-publish")
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea(edges: .bottom))
+    }
+
+    private var publishDisabled: Bool {
+        !canPublish || marketplace.isWorking || isPublishing || publishedSuccessfully
+    }
+
+    /// The first thing that is still missing, in the order of the page.
+    private var publishHint: String? {
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return ATHLTHLocalization.choose(english: "Give the workout a name.", norwegian: "Gi økten et navn.")
+        }
+        if scheduledStart <= Date().addingTimeInterval(10 * 60) {
+            return ATHLTHLocalization.choose(english: "Choose a time at least 10 minutes from now.",
+                                             norwegian: "Velg et tidspunkt minst 10 minutter frem i tid.")
+        }
+        if participationMode != .remote,
+           broadArea.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
+            return ATHLTHLocalization.choose(english: "Choose a meeting point.", norwegian: "Velg et møtested.")
+        }
+        return nil
+    }
+
+    private func openSharedWorkoutPicker() {
         queuedSharedWorkoutEditor = nil
-        sharedPickerPurpose = purpose
         showingPlannedWorkoutPicker = true
     }
 
@@ -1889,7 +1977,8 @@ struct TrainTogetherPostCreateView:
                     prepared.targetDistanceKilometers = edited.targetDistanceKilometers ?? source.targetDistanceKilometers
                     prepared.targetPaceSecondsPerKilometer = edited.targetPaceSecondsPerKilometer ?? source.targetPaceSecondsPerKilometer
                 }
-                selectedSourceID = source?.id
+                if !selection.isEdit { selectedSourceID = source?.id }
+                chosenType = selection.activity
                 applyPreparedWorkout(prepared)
                 return true
             },
@@ -1899,382 +1988,6 @@ struct TrainTogetherPostCreateView:
         )
     }
 
-    private var workoutCard:
-        some View {
-        ATHLTHTrainTogetherSurface {
-            VStack(spacing: 0) {
-                createTextFieldRow(
-                    icon: "text.cursor",
-                    title:
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Workout title",
-                            norwegian:
-                                "Navn på økten"
-                        ),
-                    text: $title
-                )
-
-                createDivider
-
-                HStack(spacing: 12) {
-                    createIcon(
-                        kind.systemImage
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Activity",
-                            norwegian:
-                                "Aktivitet"
-                        )
-                    )
-
-                    Spacer()
-
-                    Picker(
-                        "",
-                        selection: $kind
-                    ) {
-                        Text(
-                            WorkoutKind
-                                .running
-                                .title
-                        )
-                        .tag(
-                            WorkoutKind
-                                .running
-                        )
-                        Text(
-                            WorkoutKind
-                                .strength
-                                .title
-                        )
-                        .tag(
-                            WorkoutKind
-                                .strength
-                        )
-                        Text(
-                            WorkoutKind
-                                .walking
-                                .title
-                        )
-                        .tag(
-                            WorkoutKind
-                                .walking
-                        )
-                        Text(
-                            WorkoutKind
-                                .custom
-                                .title
-                        )
-                        .tag(
-                            WorkoutKind
-                                .custom
-                        )
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .tint(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                }
-                .padding(.vertical, 13)
-
-                createDivider
-
-                HStack(spacing: 12) {
-                    createIcon(
-                        "calendar"
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "When",
-                            norwegian:
-                                "Når"
-                        )
-                    )
-
-                    Spacer()
-
-                    DatePicker(
-                        "",
-                        selection:
-                            $scheduledStart,
-                        in:
-                            Date()
-                                .addingTimeInterval(
-                                    15 * 60
-                                )...,
-                        displayedComponents: [
-                            .date,
-                            .hourAndMinute
-                        ]
-                    )
-                    .labelsHidden()
-                }
-                .padding(.vertical, 11)
-
-                createDivider
-
-                HStack(spacing: 12) {
-                    createIcon(
-                        "timer"
-                    )
-
-                    Text(
-                        ATHLTHLocalization.format(
-                            english:
-                                "Duration: %d min",
-                            norwegian:
-                                "Varighet: %d min",
-                            durationMinutes
-                        )
-                    )
-
-                    Spacer()
-
-                    Stepper(
-                        "",
-                        value:
-                            $durationMinutes,
-                        in: 10...360,
-                        step: 5
-                    )
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                .padding(.vertical, 11)
-
-                if kind == .running ||
-                    kind == .walking {
-                    createDivider
-
-                    HStack(spacing: 12) {
-                        createIcon(
-                            "point.topleft.down.to.point.bottomright.curvepath"
-                        )
-
-                        VStack(
-                            alignment: .leading,
-                            spacing: 2
-                        ) {
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Distance",
-                                    norwegian:
-                                        "Distanse"
-                                )
-                            )
-
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english:
-                                        "Optional",
-                                    norwegian:
-                                        "Valgfritt"
-                                )
-                            )
-                            .font(.caption2)
-                            .foregroundStyle(
-                                .secondary
-                            )
-                        }
-
-                        Spacer()
-
-                        TextField(
-                            "km",
-                            text:
-                                $distanceText
-                        )
-                        .keyboardType(
-                            .decimalPad
-                        )
-                        .multilineTextAlignment(
-                            .trailing
-                        )
-                        .frame(width: 88)
-
-                        Text("km")
-                            .foregroundStyle(
-                                .secondary
-                            )
-                    }
-                    .padding(.vertical, 11)
-                }
-
-                createDivider
-
-                HStack(spacing: 12) {
-                    createIcon(
-                        "gauge.with.dots.needle.50percent"
-                    )
-
-                    Text(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "Level",
-                            norwegian:
-                                "Nivå"
-                        )
-                    )
-
-                    Spacer()
-
-                    Picker(
-                        "",
-                        selection: $level
-                    ) {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "All levels",
-                                norwegian:
-                                    "Alle nivåer"
-                            )
-                        )
-                        .tag("all")
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Beginner",
-                                norwegian:
-                                    "Nybegynner"
-                            )
-                        )
-                        .tag("beginner")
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Intermediate",
-                                norwegian:
-                                    "Middels"
-                            )
-                        )
-                        .tag(
-                            "intermediate"
-                        )
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Advanced",
-                                norwegian:
-                                    "Avansert"
-                            )
-                        )
-                        .tag("advanced")
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .tint(
-                        ATHLTHTheme
-                            .primaryText
-                    )
-                }
-                .padding(.vertical, 13)
-
-                createDivider
-
-                VStack(
-                    alignment: .leading,
-                    spacing: 9
-                ) {
-                    HStack(spacing: 12) {
-                        createIcon(
-                            "text.alignleft"
-                        )
-
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Description",
-                                norwegian:
-                                    "Beskrivelse"
-                            )
-                        )
-
-                        Spacer()
-
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "Optional",
-                                norwegian:
-                                    "Valgfritt"
-                            )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(
-                            .secondary
-                        )
-                    }
-
-                    TextField(
-                        ATHLTHLocalization.choose(
-                            english:
-                                "A short note about the workout",
-                            norwegian:
-                                "Kort om økten"
-                        ),
-                        text: $note,
-                        axis: .vertical
-                    )
-                    .lineLimit(2...5)
-                    .padding(12)
-                    .background(
-                        ATHLTHTheme
-                            .surfaceSage,
-                        in:
-                            RoundedRectangle(
-                                cornerRadius: 14,
-                                style:
-                                    .continuous
-                            )
-                    )
-                }
-                .padding(.vertical, 13)
-
-                createDivider
-
-                HStack(spacing: 12) {
-                    createIcon(
-                        "person.2.fill"
-                    )
-
-                    Text(
-                        ATHLTHLocalization.format(
-                            english:
-                                "Open spots: %d",
-                            norwegian:
-                                "Ledige plasser: %d",
-                            maxGuests
-                        )
-                    )
-
-                    Spacer()
-
-                    Stepper(
-                        "",
-                        value:
-                            $maxGuests,
-                        in: 1...15
-                    )
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                .padding(.vertical, 11)
-            }
-        }
-    }
-
-    // Keep the guest capacity valid when a previous draft or repeated post
-    // contains an out-of-range value, or the selected friends change.
     private func normalizeGuestCapacity() {
         let upper = format == .event ? 199 : 15
         maxGuests = min(upper, max(1, max(maxGuests, selectedInviteeIDs.count)))
@@ -2297,119 +2010,52 @@ struct TrainTogetherPostCreateView:
     }
 
     private var socialWorkoutCard: some View {
-        ATHLTHTrainTogetherSurface(spacing: 14) {
-            Text(ATHLTHLocalization.choose(english: "Workout setup", norwegian: "Øktoppsett"))
-                .font(.headline)
-                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                .accessibilityAddTraits(.isHeader)
-            WorkoutSocialModePicker(mode: $participationMode)
-            createDivider
-            Text(ATHLTHLocalization.choose(
-                english: "START MODE", norwegian: "HVORDAN STARTER DERE?"
-            ))
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+        ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "How you train", norwegian: "Gjennomføring")) {
             HStack(spacing: 8) {
-                startModeChoice(false)
-                startModeChoice(true)
-            }
-            Text(startIndependently
-                 ? ATHLTHLocalization.choose(english: "Everyone starts when ready.", norwegian: "Alle starter når de er klare.")
-                 : ATHLTHLocalization.choose(english: "The organizer starts a shared countdown when everyone is ready.", norwegian: "Arrangøren starter felles nedtelling når alle er klare."))
-                .font(.caption)
-                .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-            createDivider
-            DatePicker(
-                selection: $scheduledStart,
-                displayedComponents: [.date, .hourAndMinute]
-            ) {
-                Label(ATHLTHLocalization.choose(english: "Start time", norwegian: "Starttid"),
-                      systemImage: "calendar.badge.clock")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .tint(ATHLTHTrainTogetherDesign.accent)
-        }
-    }
-
-    private func startModeChoice(_ independent: Bool) -> some View {
-        let selected = startIndependently == independent
-        return Button {
-            startIndependently = independent
-        } label: {
-            Text(independent
-                 ? ATHLTHLocalization.choose(english: "Individually", norwegian: "Individuelt")
-                 : ATHLTHLocalization.choose(english: "Together", norwegian: "Samtidig"))
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(selected ? ATHLTHTrainTogetherDesign.accentSoft : ATHLTHTrainTogetherDesign.surface,
-                            in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline,
-                                      lineWidth: selected ? 1.2 : 0.7)
+                ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "In person", norwegian: "Fysisk sammen"),
+                                subtitle: ATHLTHLocalization.choose(english: "You meet at the same place.", norwegian: "Dere møtes på samme sted."),
+                                icon: "person.2.fill", selected: participationMode == .physical) {
+                    participationMode = .physical
                 }
-                .contentShape(Rectangle())
+                ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Separately", norwegian: "Hver for dere"),
+                                subtitle: ATHLTHLocalization.choose(english: "Same workout, different places.", norwegian: "Samme økt, hvert deres sted."),
+                                icon: "network", selected: participationMode == .remote) {
+                    participationMode = .remote
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Text(ATHLTHLocalization.choose(english: "Start", norwegian: "Start"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .padding(.top, 2)
+            HStack(spacing: 8) {
+                ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Together", norwegian: "Samtidig"),
+                                subtitle: ATHLTHLocalization.choose(english: "You start a shared countdown.", norwegian: "Du starter felles nedtelling."),
+                                icon: "timer", selected: !startIndependently) {
+                    startIndependently = false
+                }
+                ATHLTHSetupTile(title: ATHLTHLocalization.choose(english: "Individually", norwegian: "Individuelt"),
+                                subtitle: ATHLTHLocalization.choose(english: "Everyone starts when ready.", norwegian: "Alle starter når de er klare."),
+                                icon: "figure.run", selected: startIndependently) {
+                    startIndependently = true
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     private var participantCard: some View {
-        ATHLTHTrainTogetherSurface(spacing: 14) {
-            HStack {
-                Text(ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere"))
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Text(ATHLTHLocalization.format(english: "%d selected", norwegian: "%d valgt", selectedInviteeIDs.count))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-            }
-            Text(ATHLTHLocalization.choose(english: "WHO CAN JOIN?", norwegian: "HVEM KAN BLI MED?"))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
-
-            ForEach(TrainTogetherJoinPolicy.allCases) { policy in
-                Button {
-                    joinPolicy = policy
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: policy == .open ? "person.3.fill" : "person.badge.plus")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(joinPolicy == policy ? Color.white : ATHLTHTrainTogetherDesign.accent)
-                            .frame(width: 40, height: 40)
-                            .background(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.accentSoft,
-                                        in: RoundedRectangle(cornerRadius: 12))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(policy.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHTrainTogetherDesign.ink)
-                            Text(policy.subtitle)
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 6)
-                        Image(systemName: joinPolicy == policy ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.secondary)
-                            .accessibilityHidden(true)
+        ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "Participants", norwegian: "Deltakere")) {
+            HStack(spacing: 8) {
+                ForEach(TrainTogetherJoinPolicy.allCases) { policy in
+                    ATHLTHSetupTile(title: policy.title, subtitle: policy.subtitle,
+                                    icon: policy == .open ? "person.3.fill" : "person.badge.plus",
+                                    selected: joinPolicy == policy) {
+                        joinPolicy = policy
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                    .background(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accentSoft : ATHLTHTrainTogetherDesign.surface,
-                                in: RoundedRectangle(cornerRadius: 15))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 15)
-                            .strokeBorder(joinPolicy == policy ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline,
-                                          lineWidth: joinPolicy == policy ? 1.2 : 0.7)
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(joinPolicy == policy ? [.isSelected] : [])
             }
+            .fixedSize(horizontal: false, vertical: true)
             createDivider
             HStack(spacing: 10) {
                 Label(ATHLTHLocalization.choose(english: "Available spots", norwegian: "Ledige plasser"),
@@ -2450,11 +2096,16 @@ struct TrainTogetherPostCreateView:
 
     private var meetupCard:
         some View {
-        ATHLTHTrainTogetherSurface {
+        ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtested")) {
             VStack(
                 alignment: .leading,
                 spacing: 14
             ) {
+                Text(ATHLTHLocalization.choose(
+                    english: "Exact meetup details are shown only to accepted participants.",
+                    norwegian: "Nøyaktig møtested vises bare til godkjente deltakere."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 Button {
                     showingMeetingSearch =
                         true
@@ -2597,30 +2248,6 @@ struct TrainTogetherPostCreateView:
         }
     }
 
-    private func createSectionHeader(
-        _ title: String, subtitle: String? = nil
-    ) -> some View {
-        ATHLTHTrainTogetherSectionTitle(title: title, subtitle: subtitle ?? "")
-            .padding(.horizontal, 3)
-    }
-
-    private func createTextFieldRow(
-        icon: String,
-        title: String,
-        text:
-            Binding<String>
-    ) -> some View {
-        HStack(spacing: 12) {
-            createIcon(icon)
-
-            TextField(
-                title,
-                text: text
-            )
-        }
-        .padding(.vertical, 13)
-    }
-
     private func createIcon(
         _ systemImage: String
     ) -> some View {
@@ -2665,62 +2292,6 @@ struct TrainTogetherPostCreateView:
                 .leading,
                 44
             )
-    }
-
-    private var selectedWorkout:
-        PlannedSession? {
-        guard let selectedSourceID
-        else {
-            return nil
-        }
-
-        return availablePlannedSessions
-            .first {
-                $0.id ==
-                    selectedSourceID
-            }
-    }
-
-    private var availablePlannedSessions:
-        [PlannedSession] {
-        var workouts =
-            session
-                .standalonePlannedSessions
-
-        if let plan =
-                session.activePlan {
-            workouts.append(
-                contentsOf:
-                    plan.weeks
-                        .flatMap {
-                            $0.days
-                        }
-                        .flatMap {
-                            $0.sessions
-                        }
-            )
-        }
-
-        var seen:
-            Set<UUID> = []
-
-        return workouts
-            .filter {
-                seen.insert(
-                    $0.id
-                )
-                .inserted
-            }
-            .sorted {
-                (
-                    $0.scheduledStart ??
-                    .distantFuture
-                ) <
-                (
-                    $1.scheduledStart ??
-                    .distantFuture
-                )
-            }
     }
 
     private var distanceKilometers:
@@ -2816,52 +2387,6 @@ struct TrainTogetherPostCreateView:
             meetingLongitude = point.longitude
             broadArea = point.name
         }
-    }
-
-    private func addExercise(
-        _ exercise: Exercise
-    ) {
-        let planned =
-            PlannedExercise(
-                id: UUID(),
-                exerciseID:
-                    exercise.id,
-                embeddedExercise:
-                    exercise.snapshot,
-                sets: 3,
-                reps: 8,
-                targetWeightKilograms:
-                    nil,
-                targetRPE: nil,
-                restSeconds: 90,
-                notes: nil,
-                targetRIR: nil,
-                supersetGroupID:
-                    nil,
-                progression:
-                    StrengthProgressionRule
-                        .none
-            )
-
-        plannedExercises.append(
-            planned
-        )
-    }
-
-    private func exerciseSummary(
-        _ exercise:
-            PlannedExercise
-    ) -> String {
-        [
-            exercise
-                .compactTargetSummary,
-            exercise
-                .compactLoadSummary
-        ]
-        .compactMap { $0 }
-        .joined(
-            separator: " · "
-        )
     }
 
     private func applyMeetingPlace(
@@ -2984,6 +2509,7 @@ struct TrainTogetherPostCreateView:
             )
 
         payload.startIndependently = startIndependently
+        payload.activityType = chosenType.rawValue
 
         let post =
             TrainTogetherPostWrite(
@@ -3907,21 +3433,6 @@ struct TrainTogetherMapPlacePickerView:
             longitude:
                 coordinate.longitude
         )
-    }
-}
-
-private func postKind(
-    _ post: TrainTogetherPost
-) -> WorkoutKind {
-    switch post.workoutKind {
-    case WorkoutKind.running.rawValue:
-        return .running
-    case WorkoutKind.walking.rawValue:
-        return .walking
-    case WorkoutKind.strength.rawValue:
-        return .strength
-    default:
-        return .custom
     }
 }
 

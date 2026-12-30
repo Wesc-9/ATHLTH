@@ -14,10 +14,7 @@ struct TrainTogetherAudienceCard: View {
     @State private var pendingAudience = TrainTogetherVisibility.everyone
 
     var body: some View {
-        ATHLTHTrainTogetherSurface(spacing: 14) {
-            Text(ATHLTHLocalization.choose(english: "Format", norwegian: "Format"))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+        ATHLTHSetupSection(title: ATHLTHLocalization.choose(english: "Format", norwegian: "Format")) {
             ForEach(TrainTogetherFormat.allCases) { value in
                 TrainTogetherFormatRow(format: value, selected: format == value) {
                     format = value
@@ -31,7 +28,7 @@ struct TrainTogetherAudienceCard: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(audiences) { value in
-                        TrainTogetherChip(title: value.title, selected: visibility == value) {
+                        TrainTogetherChip(title: value.title, selected: visibility == value, navy: true) {
                             choose(value)
                         }
                     }
@@ -123,33 +120,35 @@ struct TrainTogetherFormatRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: format.systemImage)
-                    .foregroundStyle(selected ? Color.white : ATHLTHTrainTogetherDesign.accent)
+                    .foregroundStyle(selected ? ATHLTHSetupStyle.champagne : ATHLTHTrainTogetherDesign.accent)
                     .frame(width: 40, height: 40)
-                    .background(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.accentSoft,
+                    .background(selected ? Color.white.opacity(0.12) : ATHLTHTrainTogetherDesign.accentSoft,
                                 in: .rect(cornerRadius: 12))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(format.title)
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Color.white : ATHLTHTrainTogetherDesign.ink)
                     Text(format.subtitle)
                         .font(.caption)
-                        .foregroundStyle(ATHLTHTrainTogetherDesign.secondary)
+                        .foregroundStyle(selected ? Color.white.opacity(0.72) : ATHLTHTrainTogetherDesign.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 6)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(ATHLTHTrainTogetherDesign.accent)
+                    .foregroundStyle(selected ? ATHLTHSetupStyle.champagne : ATHLTHTrainTogetherDesign.secondary.opacity(0.5))
                     .accessibilityHidden(true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(selected ? ATHLTHTrainTogetherDesign.accentSoft : ATHLTHTrainTogetherDesign.surface,
-                        in: .rect(cornerRadius: 15))
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .strokeBorder(selected ? ATHLTHTrainTogetherDesign.accent : ATHLTHTrainTogetherDesign.outline,
-                                  lineWidth: selected ? 1.2 : 0.7)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                if selected {
+                    shape.fill(ATHLTHSetupStyle.midnightFill)
+                } else {
+                    shape.strokeBorder(ATHLTHPlanDesign.accent.opacity(0.24), lineWidth: 1)
+                }
             }
             .contentShape(.rect)
         }

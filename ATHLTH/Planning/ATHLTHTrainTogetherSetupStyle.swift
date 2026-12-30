@@ -95,6 +95,10 @@ struct ATHLTHSetupTile: View {
 struct ATHLTHSessionDetailsCard: View {
     @Binding var name: String
     @Binding var scheduledTime: Date
+    var type: ATHLTHPlannedWorkoutType? = nil
+    var footnote = ATHLTHLocalization.choose(
+        english: "Your friend approves the workout and can suggest another time.",
+        norwegian: "Vennen godkjenner økten, og kan foreslå et annet tidspunkt.")
     @State private var showsCalendar = false
 
     private var locale: Locale {
@@ -114,10 +118,14 @@ struct ATHLTHSessionDetailsCard: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(ATHLTHLocalization.choose(english: "SESSION DETAILS", norwegian: "ØKTDETALJER"))
-                .font(.caption.weight(.semibold))
-                .tracking(1.6)
-                .foregroundStyle(ATHLTHSetupStyle.champagne)
+            HStack(spacing: 8) {
+                Text(ATHLTHLocalization.choose(english: "SESSION DETAILS", norwegian: "ØKTDETALJER"))
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(ATHLTHSetupStyle.champagne)
+                Spacer(minLength: 4)
+                if let type { TrainTogetherTypeTag(type: type, onDark: true) }
+            }
             HStack(spacing: 10) {
                 TextField("", text: $name, prompt: Text(ATHLTHLocalization.choose(
                     english: "Name the workout", norwegian: "Navn på treningsøkten"))
@@ -172,9 +180,7 @@ struct ATHLTHSessionDetailsCard: View {
                     .fill(ATHLTHPlanDesign.accent)
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
-                Text(ATHLTHLocalization.choose(
-                    english: "Your friend approves the workout and can suggest another time.",
-                    norwegian: "Vennen godkjenner økten, og kan foreslå et annet tidspunkt."))
+                Text(footnote)
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
