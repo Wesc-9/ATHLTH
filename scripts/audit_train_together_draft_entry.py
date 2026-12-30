@@ -115,7 +115,14 @@ assert "initialStudioAdvanced:" not in revision
 assert 'draftContext: "quick-walk-overview"' in quick
 strength = Path("ATHLTH/Strength/WorkoutStartOptionsView.swift").read_text()
 root = Path("ATHLTH/Views/ProductRootTabView.swift").read_text()
-assert root.count("WorkoutStartOptionsView(") >= 2
+# The strength quick start keeps its setup. Planned workouts, single or from a
+# plan, are opened on one page and started by one engine.
+assert root.count("WorkoutStartOptionsView(") == 1
+assert root.count("ATHLTHPlannedWorkoutPage(") == 2
+train = root.split("struct ATHLTHTrainView: View {", 1)[1].split("struct ATHLTHProfileView: View {", 1)[0]
+for removed in ("selectedStrengthSession", "pendingPlannedEnduranceWorkout", "beginTrainStandaloneWorkout",
+                "sendPreparedWorkout(", "plannedSession:"):
+    assert removed not in train, removed
 editor = strength.split(".sheet(isPresented: $showingStrengthBuilder)", 1)[1].split(".presentationDetents", 1)[0]
 assert "WorkoutTemplateBuilderView(" in editor
 assert 'draftContext: "quick-strength-compose-' in editor

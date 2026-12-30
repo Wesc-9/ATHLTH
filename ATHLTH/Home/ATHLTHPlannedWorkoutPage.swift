@@ -22,6 +22,24 @@ struct ATHLTHPlannedWorkoutRequest: Identifiable, Equatable {
     let action: ATHLTHPlannedWorkoutAction
 }
 
+extension AppSessionStore {
+    /// The plan that holds a workout, the active one first.
+    func planID(containing workoutID: UUID) -> UUID? {
+        plansForLookup.first { plan in
+            plan.weeks.flatMap(\.days).flatMap(\.sessions).contains { $0.id == workoutID }
+        }?.id
+    }
+
+    func workoutInPlan(_ workoutID: UUID) -> PlannedSession? {
+        plansForLookup.flatMap(\.weeks).flatMap(\.days).flatMap(\.sessions)
+            .first { $0.id == workoutID }
+    }
+
+    private var plansForLookup: [TrainingPlan] {
+        [activePlan].compactMap { $0 } + scheduledPlans
+    }
+}
+
 /// The one page for a planned workout, wherever it is opened. It decides what
 /// can be done and never records anything itself.
 struct ATHLTHPlannedWorkoutPage: View {
@@ -38,7 +56,7 @@ struct ATHLTHPlannedWorkoutPage: View {
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
 
     private var planID: UUID? {
-        HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: session.activePlan)
+        session.planID(containing: workout.id)
     }
 
     private var isCompleted: Bool {
@@ -62,6 +80,12 @@ struct ATHLTHPlannedWorkoutPage: View {
            strengthWorkout.activeWorkout?.plannedSessionID == workout.id { return true }
         return ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id
             || workoutMirroring.matchesCalendarWorkout(workout.id, owner: owner)
+    }
+
+    /// The Watch is recording it, but its live view is not on this iPhone.
+    private var isOnWatch: Bool {
+        guard let times = session.recordedTimes(for: workout.id), times.endedAt == nil else { return false }
+        return times.startedOnWatch && watchConnection.hasActiveWatchWorkout
     }
 
     var body: some View {
@@ -93,13 +117,13 @@ struct ATHLTHPlannedWorkoutPage: View {
             onDelayOnPhone: { perform(.startLater(seconds: $0)) },
             onDelayOnWatch: { perform(.startLaterOnWatch) },
             isCalendarWorkout: true,
-            canStart: !completed && !cancelled && !workout.isExplicitRestDay
-                && session.recordedTimes(for: workout.id) == nil,
+            // An attempt that was never finished does not lock the workout.
+            canStart: !completed && !cancelled && !canResume && !isOnWatch && !workout.isExplicitRestDay,
             isCancelled: cancelled,
             isCompleted: completed,
+            isBeingRecorded: isOnWatch,
             onResume: canResume ? { perform(.resume) } : nil,
             calendarPlanID: plan,
-            opensStandaloneDetailsInline: plan == nil,
             onDelete: canDelete ? { perform(.delete) } : nil
         )
     }

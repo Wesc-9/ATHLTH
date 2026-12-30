@@ -6,7 +6,7 @@ import SwiftUI
 struct ATHLTHStudioTrainWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var navigationRequest: ATHLTHTrainNavigationRequest?
-    var onOpenPlannedWorkout: ((PlannedSession) -> Void)? = nil
+    var onOpenPlannedWorkout: ((PlannedSession, UUID?) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {

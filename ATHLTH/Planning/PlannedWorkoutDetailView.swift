@@ -225,6 +225,19 @@ struct PlannedWorkoutDetailView: View {
                         structuredWorkoutStartButton
                     }
 
+                    if !simplePresentation, !currentWorkout.isStructuredWorkout, !isCompleted,
+                       !currentWorkout.isExplicitRestDay, let onStartWorkout,
+                       !session.isPlanSessionSkipped(planID: planID, sessionID: currentWorkout.id) {
+                        Button { onStartWorkout(planID, currentWorkout) } label: {
+                            Label(ATHLTHLocalization.choose(english: "Start workout", norwegian: "Start økt"),
+                                  systemImage: "play.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(ATHLTHTheme.accentDeep)
+                    }
+
                     if let notes = cleanNotes {
                         notesCard(notes)
                     }

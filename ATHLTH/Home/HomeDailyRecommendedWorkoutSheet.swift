@@ -17,11 +17,10 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     var canStart = true
     var isCancelled = false
     var isCompleted = false
+    var isBeingRecorded = false
     var onResume: (() -> Void)? = nil
     var onChooseDevice: (() -> Void)? = nil
     var calendarPlanID: UUID? = nil
-    var opensStandaloneDetailsInline = false
-    @State private var showingStandaloneDetails = false
     var onEdit: (() -> Void)? = nil
     var onCancel: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
@@ -39,7 +38,7 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     }
 
     private var planIDForEditing: UUID? {
-        calendarPlanID ?? HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: calendarSession.activePlan)
+        calendarPlanID ?? calendarSession.planID(containing: workout.id)
     }
 
     private func liveRecord() -> PlannedSession? {
@@ -53,11 +52,11 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     /// Everything that is still ahead can be changed. A workout with others is
     /// changed in its own invitation, so that everyone sees it.
     private var canEditHere: Bool {
-        guard calendarSession.signedIn, isCalendarWorkout, !isCompleted, !isCancelled, onResume == nil,
+        guard calendarSession.signedIn, isCalendarWorkout, !isCompleted, !isCancelled, !isBeingRecorded, onResume == nil,
               !workout.isExplicitRestDay, workout.trainTogetherMode == nil, workout.cancelledAt == nil,
               !PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout),
               ATHLTHStructuredCaptureAdmission.activeWorkoutID != workout.id,
-              calendarSession.recordedTimes(for: workout.id) == nil else { return false }
+              calendarSession.recordedTimes(for: workout.id)?.endedAt == nil else { return false }
         return liveRecord() != nil
     }
 
@@ -92,41 +91,77 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                     .foregroundStyle(ATHLTHTrainDesign.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                if onEdit != nil || canEditHere {
-                    Button(action: beginEditing) {
-                        Label(tr("Edit", "Rediger"), systemImage: "pencil")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("athlth-planned-workout-edit")
-                }
             }
             ATHLTHLobbyExerciseCard(workout: workout, routes: calendarRoutes, flatPresentation: true) { EmptyView() }
         }
     }
 
+    private func headerCircle(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ATHLTHTrainDesign.ink)
+            .frame(width: 42, height: 42)
+            .background(ATHLTHPlanDesign.selectedSurface, in: Circle())
+            .contentShape(Circle())
+    }
+
+    private var canDelete: Bool {
+        onDelete != nil && !PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout)
+    }
+
+    private var opensPlan: Bool { isCalendarWorkout && isPlanWorkout }
+
+    private var hasMenu: Bool { opensPlan || onCancel != nil || canDelete }
+
+    private var actionsMenu: some View {
+        Menu {
+            if opensPlan {
+                Button {
+                    onOpenPlannedWorkout()
+                    dismiss()
+                } label: {
+                    Label(tr("Open in the training plan", "Åpne i treningsplanen"), systemImage: "calendar")
+                }
+            }
+            if onCancel != nil {
+                Button { confirmingCancellation = true } label: {
+                    Label(tr("Cancel workout", "Avlys økt"), systemImage: "calendar.badge.minus")
+                }
+            }
+            if canDelete {
+                Button(role: .destructive) { confirmingDeletion = true } label: {
+                    Label(tr("Delete workout", "Slett økt"), systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+                .frame(width: 42, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("Workout actions", "Økthandlinger"))
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Button(action: {
-                        if isCalendarWorkout && opensStandaloneDetailsInline { showingStandaloneDetails = true }
-                        else if isCalendarWorkout { onOpenPlannedWorkout(); dismiss() } else { dismiss() }
-                    }) {
-                        Image(systemName: isCalendarWorkout ? "list.bullet.rectangle" : "xmark")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ATHLTHTrainDesign.ink)
-                            .frame(width: 42, height: 42)
-                            .background(
-                                ATHLTHPlanDesign.selectedSurface,
-                                in: Circle()
-                            )
+                HStack(spacing: 6) {
+                    HStack(spacing: 0) {
+                        if !isCalendarWorkout {
+                            Button { dismiss() } label: {
+                                headerCircle("xmark")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tr("Close", "Lukk"))
+                        } else if onEdit != nil || canEditHere {
+                            // The same builder the workout was made in.
+                            Button(action: beginEditing) { headerCircle("pencil") }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(tr("Edit workout", "Rediger økt"))
+                                .accessibilityIdentifier("athlth-planned-workout-edit")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isCalendarWorkout ? tr("Workout details", "Øktdetaljer") : tr("Close", "Lukk"))
+                    .frame(minWidth: isCalendarWorkout ? 96 : 42, alignment: .leading)
 
                     Spacer(minLength: 0)
 
@@ -143,42 +178,22 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                     Spacer(minLength: 0)
                     // Calendar actions are distinct: edit, cancel and delete.
                     // Never display these controls for a completed workout.
-                    if isCalendarWorkout {
-                        Button(tr("Done", "Ferdig")) { dismiss() }.font(.subheadline.weight(.semibold))
-                    }
-                    if onEdit != nil || canEditHere || onCancel != nil || onDelete != nil {
-                        Menu {
-                            if onEdit != nil || canEditHere {
-                                Button(action: beginEditing) {
-                                    Label(tr("Edit workout", "Rediger økt"),
-                                          systemImage: "pencil")
-                                }
+                    HStack(spacing: 2) {
+                        if hasMenu { actionsMenu }
+                        if isCalendarWorkout {
+                            Button { dismiss() } label: {
+                                Text(tr("Done", "Ferdig"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
-                            if onCancel != nil {
-                                Button {
-                                    confirmingCancellation = true
-                                } label: {
-                                    Label(tr("Cancel workout", "Avlys økt"),
-                                          systemImage: "calendar.badge.minus")
-                                }
-                            }
-                            if onDelete != nil && !PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout) {
-                                Button(role: .destructive) {
-                                    confirmingDeletion = true
-                                } label: {
-                                    Label(tr("Delete workout", "Slett økt"),
-                                          systemImage: "trash")
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .foregroundStyle(ATHLTHTrainDesign.ink)
-                                .frame(width: 42, height: 42)
+                            .buttonStyle(.plain)
                         }
-                        .accessibilityLabel(tr("Workout actions", "Økthandlinger"))
-                    } else {
-                        Color.clear.frame(width: 42, height: 42).accessibilityHidden(true)
                     }
+                    .frame(minWidth: isCalendarWorkout ? 96 : 42, alignment: .trailing)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 12)
@@ -288,10 +303,6 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                 ) { edited, start in
                     save(edited, start: start, original: original)
                 }
-            }
-            .sheet(isPresented: $showingStandaloneDetails) {
-                HomeWeeklyStandaloneWorkoutDetailView(workout: workout)
-                    .presentationDetents([.large])
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isCalendarWorkout && isCompleted {

@@ -257,7 +257,7 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     @State private var selectedStandaloneWorkout: PlannedSession?
-    @State private var pendingTrainPlannedWorkout: PlannedSession?
+    @State private var pendingTrainPlannedWorkout: ATHLTHStudioSchedule.Occurrence?
     @State private var showingPlanSync = false
     @State private var showingPresentation = false
 
@@ -388,12 +388,12 @@ struct ATHLTHiPadStudioRootView: View {
     private func studioTrainPresentations(_ content: AnyView) -> AnyView {
         AnyView(content
         .fullScreenCover(isPresented: $showingTrain.keepingPresentedWhenInactive(scenePhase), onDismiss: {
-            guard let workout = pendingTrainPlannedWorkout else { return }
+            guard let item = pendingTrainPlannedWorkout else { return }
             pendingTrainPlannedWorkout = nil
-            selectedStandaloneWorkout = workout
+            openPlannedWorkoutFromTrain(item.workout, planID: item.planID)
         }) {
-            ATHLTHStudioTrainWorkspaceView(navigationRequest: $trainRequest) { workout in
-                pendingTrainPlannedWorkout = workout
+            ATHLTHStudioTrainWorkspaceView(navigationRequest: $trainRequest) { workout, planID in
+                pendingTrainPlannedWorkout = studioOccurrence(workout, planID: planID)
                 showingTrain = false
             }
         }
@@ -1487,7 +1487,7 @@ struct ATHLTHiPadStudioRootView: View {
                     self.root.planFromWeekDay(.now)
                 },
                 onStudioTrainTogether: { self.root.openSidebarPage(.trainTogether) },
-                onOpenPlannedWorkout: { self.root.selectedStandaloneWorkout = $0 }
+                onOpenPlannedWorkout: { self.root.openPlannedWorkoutFromTrain($0, planID: $1) }
             )
             .environment(\.athlthStudioFullscreenEditing, true)
             .athlthStablePresentationBoundary())
@@ -1497,12 +1497,12 @@ struct ATHLTHiPadStudioRootView: View {
         func makePlannerPage() -> AnyView {
             AnyView(ATHLTHStudioPlannerView(
                 onStartWorkout: { planID, workoutID in
-                    self.root.trainRequest = .startPlannedWorkout(planID: planID, workoutID: workoutID)
-                    self.root.showingTrain = true
+                    guard let workout = self.root.session.workoutInPlan(workoutID) else { return }
+                    self.root.openPlannedWorkoutFromTrain(workout, planID: planID)
                 },
                 onSendToWatch: { planID, workoutID in
-                    self.root.trainRequest = .sendPlannedWorkoutToWatch(planID: planID, workoutID: workoutID)
-                    self.root.showingTrain = true
+                    guard let workout = self.root.session.workoutInPlan(workoutID) else { return }
+                    self.root.relayStudioWorkout(self.root.studioOccurrence(workout, planID: planID), device: .appleWatch)
                 },
                 onStartAfter: { planID, workoutID, seconds in
                     self.root.trainRequest = .startPlannedWorkoutAfter(planID: planID, workoutID: workoutID, seconds: seconds)
@@ -1653,6 +1653,22 @@ struct ATHLTHiPadStudioRootView: View {
         default:
             return false
         }
+    }
+
+    private func studioOccurrence(_ workout: PlannedSession, planID: UUID?) -> ATHLTHStudioSchedule.Occurrence {
+        ATHLTHStudioSchedule.Occurrence(
+            id: "train-\(workout.id)", workout: workout, date: workout.scheduledStart ?? .now,
+            planTitle: planID.flatMap { session.trainingPlan(withID: $0) }?.title, planID: planID)
+    }
+
+    /// Single workouts have a page of their own. One from a plan goes
+    /// straight to the choice of device.
+    private func openPlannedWorkoutFromTrain(_ workout: PlannedSession, planID: UUID?) {
+        guard let planID else {
+            selectedStandaloneWorkout = workout
+            return
+        }
+        openStudioWorkoutStart(studioOccurrence(workout, planID: planID))
     }
 
     private func openStudioWorkoutStart(_ item: ATHLTHStudioSchedule.Occurrence) {
@@ -1998,7 +2014,7 @@ struct ATHLTHiPadStudioRootView: View {
                 pendingCalendarPlanDetail = true
                 selectedCalendarPlanOverview = nil
             }, onStartOnPhone: {}, onStartOnWatch: {}, isCalendarWorkout: true,
-            canStart: session.signedIn && !completed && !cancelled && !workout.isExplicitRestDay && session.recordedTimes(for: workout.id) == nil,
+            canStart: session.signedIn && !completed && !cancelled && !workout.isExplicitRestDay && session.recordedTimes(for: workout.id)?.endedAt == nil,
             isCancelled: cancelled, isCompleted: completed,
             onResume: !completed && !cancelled && ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id ? {
                 pendingCalendarPlanResume = item

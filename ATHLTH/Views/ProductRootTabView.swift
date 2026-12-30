@@ -1783,9 +1783,7 @@ struct ATHLTHHomeView: View {
                 // recorder rather than starting an empty strength log.
                 StructuredWorkoutSessionView(
                     workout: workout,
-                    linkedPlanID: HomeWeeklyProgressCalendar.containingPlanID(
-                        for: workout, in: session.activePlan
-                    )
+                    linkedPlanID: session.planID(containing: workout.id)
                 )
             }
             .fullScreenCover(isPresented: $showingHomeStrengthWorkout.keepingPresentedWhenInactive(homeScenePhase)) {
@@ -2860,7 +2858,7 @@ struct ATHLTHHomeView: View {
         showingHomeTodayCalendarAll = false
         switch action {
         case .start(let device):
-            let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: session.activePlan)
+            let planID = session.planID(containing: workout.id)
             startCalendarPreview(workout, planID: planID, device: device)
         case .sendToWatch:
             prepareHomeCalendarWorkoutForWatch(workout, mode: .onWatch)
@@ -2882,6 +2880,7 @@ struct ATHLTHHomeView: View {
         plannedWorkoutRequest.wrappedValue = nil
         guard session.signedIn, request.ownerID == session.profile.userID,
               let workout = session.standalonePlannedSessions.first(where: { $0.id == request.workoutID })
+                ?? session.workoutInPlan(request.workoutID)
         else { return }
         performPlannedWorkoutAction(request.action, workout: workout)
     }
@@ -2895,15 +2894,12 @@ struct ATHLTHHomeView: View {
         guard seconds >= 1, seconds <= 7_200,
               let workout = session.standalonePlannedSessions.first(where: {
                   $0.id == selected.id
-              }) ?? session.activePlan?.weeks.flatMap(\.days)
-                .flatMap(\.sessions).first(where: { $0.id == selected.id }),
+              }) ?? session.workoutInPlan(selected.id),
               !workout.isExplicitRestDay,
               session.recordedTimes(for: workout.id)?.endedAt == nil,
               !universalRecordingOccupied
         else { return }
-        let planID = HomeWeeklyProgressCalendar.containingPlanID(
-            for: workout, in: session.activePlan
-        )
+        let planID = session.planID(containing: workout.id)
         if let planID, (
             session.isPlanSessionSkipped(planID: planID, sessionID: workout.id) ||
             session.isPlanSessionCompleted(
@@ -2934,8 +2930,7 @@ struct ATHLTHHomeView: View {
         guard watchConnection.isReady,
               let workout = session.standalonePlannedSessions.first(where: {
                   $0.id == selected.id
-              }) ?? session.activePlan?.weeks.flatMap(\.days)
-                .flatMap(\.sessions).first(where: { $0.id == selected.id }),
+              }) ?? session.workoutInPlan(selected.id),
               let watchKind = ATHLTHWorkoutCaptureAdmission.watchKind(
                   for: workout
               ),
@@ -2952,9 +2947,7 @@ struct ATHLTHHomeView: View {
             )
             return
         }
-        let planID = HomeWeeklyProgressCalendar.containingPlanID(
-            for: workout, in: session.activePlan
-        )
+        let planID = session.planID(containing: workout.id)
         if let planID, (
             session.isPlanSessionSkipped(planID: planID, sessionID: workout.id) ||
             session.isPlanSessionCompleted(
@@ -3007,8 +3000,10 @@ struct ATHLTHHomeView: View {
                 // Preserve the original training-plan link, separate from
                 // this ephemeral prepared card's UUID.
                 plannedPlanID: planID,
-                plannedSessionID: planID == nil ? nil : workout.id,
-                updatedAt: Date()
+                plannedSessionID: workout.id,
+                updatedAt: Date(),
+                sharedLobbySourceID: (workout.trainTogetherMode != nil || workout.invitedPartnerID != nil)
+                    ? (workout.sharedSourceSessionID ?? workout.id) : nil
             )
         )
         homeWatchTransferMessage = ATHLTHLocalization.choose(
@@ -3040,9 +3035,7 @@ struct ATHLTHHomeView: View {
         // Organizer-owned shared sessions must go through the confirmed
         // withdrawal action, not a local calendar deletion.
         guard !PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout) else { return }
-        if let planID = HomeWeeklyProgressCalendar.containingPlanID(
-            for: workout, in: session.activePlan
-        ), let plan = session.trainingPlan(withID: planID) {
+        if let planID = session.planID(containing: workout.id), let plan = session.trainingPlan(withID: planID) {
             guard let day = plan.weeks.flatMap(\.days).first(where: {
                 $0.sessions.contains(where: { $0.id == workout.id })
             }) else { return }
@@ -3720,13 +3713,10 @@ struct ATHLTHHomeView: View {
     ) {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
-            let planID = HomeWeeklyProgressCalendar.containingPlanID(
-                for: workout, in: session.activePlan
-            )
+            let planID = session.planID(containing: workout.id)
             let storedWorkout = session.standalonePlannedSessions.first(
                 where: { $0.id == workout.id }
-            ) ?? session.activePlan?.weeks.flatMap(\.days)
-                .flatMap(\.sessions).first(where: { $0.id == workout.id })
+            ) ?? session.workoutInPlan(workout.id)
             guard let persisted = storedWorkout, !persisted.isExplicitRestDay, persisted.cancelledAt == nil,
                   session.recordedTimes(for: persisted.id)?.endedAt == nil,
                   planID.map({ !session.isPlanSessionSkipped(
@@ -3942,9 +3932,7 @@ struct ATHLTHHomeView: View {
             return
         }
 
-        let planID = HomeWeeklyProgressCalendar.containingPlanID(
-            for: workout, in: session.activePlan
-        )
+        let planID = session.planID(containing: workout.id)
         let treadmill = RunEnvironment.forPlannedSession(workout) == .treadmill
         let selectedRoute: TrainingRoute? =
             treadmill ? nil : PlannedWorkoutWatchBuilder.route(
@@ -4069,8 +4057,10 @@ struct ATHLTHHomeView: View {
                     indoor: treadmill,
                     startMode: startMode,
                     plannedPlanID: planID,
-                    plannedSessionID: planID == nil ? nil : workout.id,
-                    updatedAt: Date()
+                    plannedSessionID: workout.id,
+                    updatedAt: Date(),
+                    sharedLobbySourceID: (workout.trainTogetherMode != nil || workout.invitedPartnerID != nil)
+                        ? (workout.sharedSourceSessionID ?? workout.id) : nil
                 )
             )
 
@@ -4402,7 +4392,7 @@ struct ATHLTHTrainView: View {
     private let onReturnFromSideMenu: (Int) -> Void
     private let onPlannedWorkoutAction: (ATHLTHPlannedWorkoutRequest) -> Void
     /// iPad opens the workout in Studio, which hands it to the iPhone.
-    private let onOpenPlannedWorkout: ((PlannedSession) -> Void)?
+    private let onOpenPlannedWorkout: ((PlannedSession, UUID?) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.athlthStudioFullscreenEditing) private var studioFullscreenEditing
@@ -4458,19 +4448,18 @@ struct ATHLTHTrainView: View {
     @State private var delayedPlanStart: DelayedTrainPlanStart?
     @State private var isRecheckingWatchActivity = false
     @State private var watchActivityCheckMessage: String?
-    @State private var selectedStrengthSession: PlannedSession?
     @State private var selectedPlanWorkout: PlannedWorkoutSelection?
     @State private var selectedSuggestedWorkout: WorkoutTemplateCatalogEntry?
     // Recommendation snapshots are updated on source changes, never during
     // scrolling. The detail sheet keeps the exact advice the athlete tapped.
-    @State private var selectedTrainStandaloneWorkout: PlannedSession?
+    @State private var selectedTrainPlannedWorkout: PlannedSession?
     // Reuse the immutable published catalog and search cache already shared
     // with other workout-library entry points. Avoid rebuilding all bundled
     // recipes or fetching the same remote data on the first Train tab tap.
     @ObservedObject private var trainWorkoutCatalog =
         WorkoutTemplateCatalogStore.shared
     @State private var pendingRunningTemplate: RunningWorkoutTemplate?
-    @State private var pendingPlannedEnduranceWorkout: PlannedWorkoutSelection?
+    @State private var pendingPlannedPage: PlannedSession?
     @State private var showingRunQuickStart = false
     @State private var showingWalkQuickStart = false
     @State private var showingStrengthQuickStart = false
@@ -4511,7 +4500,7 @@ struct ATHLTHTrainView: View {
         sideMenuReturnTab: Binding<Int?> = .constant(nil),
         onReturnFromSideMenu: @escaping (Int) -> Void = { _ in },
         onPlannedWorkoutAction: @escaping (ATHLTHPlannedWorkoutRequest) -> Void = { _ in },
-        onOpenPlannedWorkout: ((PlannedSession) -> Void)? = nil
+        onOpenPlannedWorkout: ((PlannedSession, UUID?) -> Void)? = nil
     ) {
         _navigationRequest = navigationRequest
         _sideMenuReturnTab = sideMenuReturnTab
@@ -4642,7 +4631,6 @@ struct ATHLTHTrainView: View {
                 section: section,
                 onStartRunning: { workout in
                     sideMenuReturnTab = nil
-                    pendingPlannedEnduranceWorkout = nil
                     pendingRunningTemplate = workout
                 },
                 onOpenPlan: openPlanFromTrainingLibrary
@@ -4719,7 +4707,6 @@ struct ATHLTHTrainView: View {
             guard scenePhase == .active else { return }
             if let selected = trainRunningWorkoutSelection {
                 trainRunningWorkoutSelection = nil
-                pendingPlannedEnduranceWorkout = nil
                 pendingRunningTemplate = selected
             }
         }) {
@@ -4802,100 +4789,44 @@ struct ATHLTHTrainView: View {
         // This prevents one enormous nested modifier type from propagating
         // through the entire Train root view graph on iOS 27.3.
         .athlthStablePresentationBoundary()
-        .athlthStudioEditor(item: $selectedTrainStandaloneWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { workout in
+        .athlthStudioEditor(item: $selectedTrainPlannedWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { workout in
             // The same page and the same engine as in the Home calendar.
             ATHLTHPlannedWorkoutPage(workout: workout) { action in
-                selectedTrainStandaloneWorkout = nil
-                onPlannedWorkoutAction(ATHLTHPlannedWorkoutRequest(
-                    ownerID: session.profile.userID, workoutID: workout.id, action: action))
+                selectedTrainPlannedWorkout = nil
+                requestPlannedWorkout(action, workout: workout)
             }
             .presentationDetents(workout.trainTogetherMode != nil ? [.large] : [.fraction(0.76), .large])
             .presentationDragIndicator(.visible)
         }
-        .athlthStudioEditor(item: $selectedPlanWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { selection in
+        .athlthStudioEditor(item: $selectedPlanWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing, onDismiss: {
+            guard let workout = pendingPlannedPage else { return }
+            pendingPlannedPage = nil
+            guard let planID = session.planID(containing: workout.id) else { return }
+            openTodayPrimaryWorkout(workout, planID: planID, isHealthCompleted: false)
+        }) { selection in
             PlannedWorkoutDetailView(
                 planID: selection.planID,
                 workout: selection.workout,
-                isHealthCompleted: selection.isHealthCompleted
+                isHealthCompleted: selection.isHealthCompleted,
+                onStartWorkout: { _, workout in
+                    pendingPlannedPage = workout
+                    selectedPlanWorkout = nil
+                }
             )
             .environmentObject(session)
-        }
-        .athlthStudioEditor(item: $selectedStrengthSession.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing, onDismiss: {
-            guard scenePhase == .active else { return }
-            guard ATHLTHScratchComposerPresentationPolicy
-                .startsLiveAfterSetupDismiss(
-                    queued: pendingTrainStrengthLiveAfterDismiss,
-                    setupIsPresented: selectedStrengthSession != nil
-                ) else { return }
-            pendingTrainStrengthLiveAfterDismiss = false
-            showingStrengthWorkout = true
-        }) { workout in
-            WorkoutStartOptionsView(
-                session: workout,
-                trainingDeviceProvider:
-                    watchConnection.isReady ? .appleWatch : .none,
-                watchConnected: watchConnection.isReady,
-                defaultCapture: .automatic,
-                defaultTracking: settings.defaultStrengthTracking
-            ) { configuredWorkout, captureDevice, trackingMode, selectedFriends, socialMode, audioCoach, advancedConfiguration in
-                // Return the launch failure to the sheet that owns the
-                // unsaved exercise/set configuration. Do not show a global
-                // Home alert or dismiss the setup on a locked Watch.
-                do {
-                    let didStart = try await WorkoutLaunchCoordinator.startStrength(
-                        workout: configuredWorkout,
-                        captureDevice: captureDevice,
-                        trackingMode: trackingMode,
-                        selectedFriends: selectedFriends,
-                        participationMode: socialMode,
-                        audioCoach: audioCoach,
-                        advancedConfiguration: advancedConfiguration,
-                        session: session,
-                        settings: settings,
-                        social: social,
-                        strengthWorkout: strengthWorkout,
-                        watchConnection: watchConnection,
-                        spotify: spotifyPlayback
-                    )
-                    if didStart {
-                        pendingTrainStrengthLiveAfterDismiss = true
-                        selectedStrengthSession = nil
-                        return nil
-                    }
-                    // The iPad sends an envelope to the paired iPhone;
-                    // a successful enqueue deliberately returns false.
-                    if ATHLTHDeviceRole.isIPad { return nil }
-                    return social.errorMessage ?? ATHLTHLocalization.choose(
-                        english: "The workout could not start. Check Apple Watch and try again.",
-                        norwegian: "Økten kunne ikke startes. Kontroller Apple Watch og prøv igjen."
-                    )
-                } catch {
-                    return error.localizedDescription
-                }
-            }
         }
         .athlthStablePresentationBoundary()
     }
 
     private var trainQuickStartPresentations: some View {
         trainPlanningPresentations
-        .athlthStudioEditor(isPresented: $showingRunQuickStart.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing, onDismiss: {
-            guard scenePhase == .active else { return }
-            pendingPlannedEnduranceWorkout = nil
-        }) {
+        .athlthStudioEditor(isPresented: $showingRunQuickStart.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) {
             RunQuickStartSheet(
                 trainingDeviceProvider:
                     watchConnection.isReady ? .appleWatch : .none,
                 watchConnected: watchConnection.isReady,
-                initialRoute: pendingPlannedEnduranceWorkout?.workout
-                    .routeID.flatMap { id in
-                        session.workoutRoutes.first { $0.id == id }
-                    },
-                plannedSession: pendingPlannedEnduranceWorkout?.workout
+                initialRoute: nil
             ) { configuration in
-                let planOrigin = matchedPlanOriginForRun(
-                    pendingPlannedEnduranceWorkout, configuration: configuration
-                )
                 // Solo workouts are local-first and must never require a
                 // social backend connection to begin recording.
                 let needsSocialLobby = !configuration.friends.isEmpty
@@ -4931,9 +4862,7 @@ struct ATHLTHTrainView: View {
                         watchConnection: watchConnection,
                         spotify: spotifyPlayback,
                         ghostRace: ghostRace,
-                        workoutMirroring: workoutMirroring,
-                        plannedPlanID: planOrigin?.planID,
-                        plannedSessionID: planOrigin?.workout.id
+                        workoutMirroring: workoutMirroring
                     )
                     if needsSocialLobby {
                         _ = await social.confirmCurrentJoinedWorkoutStarted()
@@ -4951,19 +4880,12 @@ struct ATHLTHTrainView: View {
                 }
             }
         }
-        .athlthStudioEditor(isPresented: $showingWalkQuickStart.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing, onDismiss: {
-            guard scenePhase == .active else { return }
-            pendingPlannedEnduranceWorkout = nil
-        }) {
+        .athlthStudioEditor(isPresented: $showingWalkQuickStart.keepingPresentedWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) {
             WalkQuickStartSheet(
                 trainingDeviceProvider:
                     watchConnection.isReady ? .appleWatch : .none,
-                watchConnected: watchConnection.isReady,
-                plannedSession: pendingPlannedEnduranceWorkout?.workout
+                watchConnected: watchConnection.isReady
             ) { configuration in
-                let planOrigin = validPendingPlanOrigin(
-                    pendingPlannedEnduranceWorkout, kind: .walking
-                )
                 let needsSocialLobby = !configuration.friends.isEmpty
                 let lobbyReady: Bool
                 if needsSocialLobby {
@@ -4995,8 +4917,6 @@ struct ATHLTHTrainView: View {
                         watchConnection: watchConnection,
                         spotify: spotifyPlayback,
                         workoutMirroring: workoutMirroring,
-                        plannedPlanID: planOrigin?.planID,
-                        plannedSessionID: planOrigin?.workout.id,
                         session: session
                     )
                     if needsSocialLobby {
@@ -5078,10 +4998,7 @@ struct ATHLTHTrainView: View {
                 }
             }
         }
-        .athlthStudioEditor(item: $pendingRunningTemplate.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing, onDismiss: {
-            guard scenePhase == .active else { return }
-            pendingPlannedEnduranceWorkout = nil
-        }) { workout in
+        .athlthStudioEditor(item: $pendingRunningTemplate.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { workout in
             RunQuickStartSheet(
                 trainingDeviceProvider:
                     watchConnection.isReady
@@ -5089,12 +5006,8 @@ struct ATHLTHTrainView: View {
                         : .none,
                 watchConnected:
                     watchConnection.isReady,
-                initialWorkout: workout,
-                plannedSession: pendingPlannedEnduranceWorkout?.workout
+                initialWorkout: workout
             ) { configuration in
-                let planOrigin = matchedPlanOriginForRun(
-                    pendingPlannedEnduranceWorkout, configuration: configuration
-                )
                 // Solo workouts are local-first and must never require a
                 // social backend connection to begin recording.
                 let needsSocialLobby = !configuration.friends.isEmpty
@@ -5127,9 +5040,7 @@ struct ATHLTHTrainView: View {
                         watchConnection: watchConnection,
                         spotify: spotifyPlayback,
                         ghostRace: ghostRace,
-                        workoutMirroring: workoutMirroring,
-                        plannedPlanID: planOrigin?.planID,
-                        plannedSessionID: planOrigin?.workout.id
+                        workoutMirroring: workoutMirroring
                     )
                     if needsSocialLobby {
                         _ = await social.confirmCurrentJoinedWorkoutStarted()
@@ -6179,12 +6090,12 @@ struct ATHLTHTrainView: View {
                 )
             },
             onOpenStandaloneWorkout: { workout in
-                if let onOpenPlannedWorkout { onOpenPlannedWorkout(workout) }
-                else { selectedTrainStandaloneWorkout = workout }
+                if let onOpenPlannedWorkout { onOpenPlannedWorkout(workout, nil) }
+                else { selectedTrainPlannedWorkout = workout }
             },
             onSendWorkoutToWatch: { workout in
                 guard let activePlanID else { return }
-                prepareTodayWorkoutForAppleWatch(workout, planID: activePlanID)
+                sendPlanWorkoutToWatch(workout, planID: activePlanID)
             },
             onDelayWorkout: { workout, seconds in
                 guard let activePlanID else { return }
@@ -6323,64 +6234,6 @@ struct ATHLTHTrainView: View {
         })
     }
 
-
-    // A change from the planned run to a different quick-start mode
-    // must not silently credit an unrelated workout to the plan.
-    // The quick-start sheet may stay open while the plan changes elsewhere.
-    // Never attach recorded evidence to a removed, skipped or finished session.
-    private func validPendingPlanOrigin(
-        _ origin: PlannedWorkoutSelection?,
-        kind: WorkoutKind
-    ) -> PlannedWorkoutSelection? {
-        guard let origin,
-              let current = session.trainingPlan(withID: origin.planID)?
-                .weeks.flatMap(\.days).flatMap(\.sessions)
-                .first(where: { $0.id == origin.workout.id }),
-              current.kind == kind,
-              !session.isPlanSessionSkipped(
-                planID: origin.planID, sessionID: current.id
-              ),
-              !session.isPlanSessionCompleted(
-                planID: origin.planID,
-                sessionID: current.id,
-                healthWorkouts: health.workouts,
-                strengthHistory: strengthWorkout.workoutHistory
-              ) else { return nil }
-        return PlannedWorkoutSelection(
-            planID: origin.planID,
-            workout: current,
-            isHealthCompleted: false
-        )
-    }
-
-    private func matchedPlanOriginForRun(
-        _ origin: PlannedWorkoutSelection?,
-        configuration: RunQuickStartConfiguration
-    ) -> PlannedWorkoutSelection? {
-        guard let origin = validPendingPlanOrigin(origin, kind: .running) else {
-            return nil
-        }
-        let planned = origin.workout
-        if let expected = planned.resolvedRunningWorkouts.first {
-            guard configuration.mode == .structured,
-                  configuration.workout?.id == expected.id else {
-                return nil
-            }
-        } else if let routeID = planned.routeID {
-            guard configuration.mode == .route,
-                  configuration.route?.id == routeID else {
-                return nil
-            }
-        } else {
-            guard configuration.mode == .free else {
-                return nil
-            }
-        }
-        return origin
-    }
-
-    /// Sending a planned session never calls HealthKit's Watch start API.
-    /// The prepared card is durable and launches only on Watch START.
     /// A deferred start is local to the user and never creates a HealthKit
     /// session while the phone is locked or the application is backgrounded.
     private func scheduleTodayWorkoutStart(
@@ -6456,125 +6309,17 @@ struct ATHLTHTrainView: View {
         )
     }
 
-    private func prepareTodayWorkoutForAppleWatch(
-        _ selected: PlannedSession, planID: UUID
-    ) {
-        let stored = session.trainingPlan(withID: planID)?
-            .weeks.flatMap(\.days).flatMap(\.sessions)
-            .first(where: { $0.id == selected.id })
-        guard watchConnection.isReady,
-              !hasOngoingTrainWorkout,
-              let workout = stored,
-              !workout.isExplicitRestDay,
-              session.recordedTimes(for: workout.id)?.endedAt == nil,
-              !session.isPlanSessionSkipped(planID: planID, sessionID: workout.id),
-              !session.isPlanSessionCompleted(
-                  planID: planID, sessionID: workout.id,
-                  healthWorkouts: health.workouts,
-                  strengthHistory: strengthWorkout.workoutHistory
-              ),
-              ATHLTHPlannedWorkoutCaptureRoute.resolve(
-                  workout, device: .appleWatch
-              ).canUsePreparedWatchTransfer,
-              let watchKind = ATHLTHWorkoutCaptureAdmission.watchKind(
-                for: workout)
-        else {
-            watchTransferError = ATHLTHLocalization.choose(
-                english: "This workout cannot be sent to Apple Watch now.",
-                norwegian: "Denne økten kan ikke sendes til Apple Watch nå."
-            )
-            return
-        }
-
-        if workout.kind == .running, workout.trainTogetherMode != nil || workout.sharedSourceSessionID != nil {
-            let account = session.profile.userID
-            Task { @MainActor in
-                let local = await LobbyPaceGoal.localLaunchWorkout(workout, userID: account, routes: session.workoutRoutes)
-                guard !Task.isCancelled, session.profile.userID == account,
-                      watchConnection.isReady, !hasOngoingTrainWorkout,
-                      session.recordedTimes(for: workout.id)?.endedAt == nil,
-                      session.standalonePlannedSessions.contains(where: { $0.id == workout.id && $0.cancelledAt == nil }) else { return }
-                sendTodayPreparedWorkout(local, planID: planID, watchKind: watchKind)
-            }
+    private func sendPlanWorkoutToWatch(_ workout: PlannedSession, planID: UUID) {
+        if let onOpenPlannedWorkout {
+            onOpenPlannedWorkout(workout, planID)
         } else {
-            sendTodayPreparedWorkout(workout, planID: planID, watchKind: watchKind)
+            requestPlannedWorkout(.sendToWatch, workout: workout)
         }
     }
 
-    private func sendTodayPreparedWorkout(
-        _ workout: PlannedSession, planID: UUID?, watchKind: WatchWorkoutKind
-    ) {
-        let indoor = workout.kind == .running
-            && RunEnvironment.forPlannedSession(workout) == .treadmill
-        let route = indoor ? nil : PlannedWorkoutWatchBuilder.route(
-            for: workout, routes: session.workoutRoutes)
-        if workout.routeID != nil && route == nil && !indoor {
-            watchTransferError = ATHLTHLocalization.choose(
-                english: "The planned route is missing.",
-                norwegian: "Den planlagte ruten mangler."
-            )
-            return
-        }
-        if let route {
-            do {
-                try watchConnection.sendRoute(route)
-            } catch {
-                watchTransferError = error.localizedDescription
-                return
-            }
-        }
-
-        // The prepared card owns its Ghost transfer. Never carry a previous
-        // workout's Ghost into a new invitation or invent a route.
-        var ghostTransfer: WatchGhostRaceTransfer?
-        if !indoor, let duration = workout.ghostTargetDurationSeconds, let route {
-            do {
-                try ghostRace.prepareTarget(route: route, targetDurationSeconds: duration)
-                ghostTransfer = GhostRaceStartService.preparedTransfer(
-                    ghostRace: ghostRace, audio: workout.ghostUpdates ?? .disabled)
-            } catch {
-                watchTransferError = error.localizedDescription
-                return
-            }
-        }
-        let running: WatchRunningWorkoutTransfer? =
-            watchKind == .running || watchKind == .walking
-            ? PlannedWorkoutWatchBuilder.runningTransfer(
-                from: workout,
-                routeAlerts: settings.routeAlertConfiguration,
-                autoPauseEnabled: workout.autoPauseEnabled
-                    ?? settings.autoPauseOutdoorWorkouts)
-            : nil
-        watchConnection.sendPreparedWorkout(
-            WatchPreparedWorkoutTransfer(
-                id: UUID(),
-                title: workout.title,
-                summary: workout.durationMinutes.map { "\($0) min" }
-                    ?? workout.kind.title,
-                kind: watchKind,
-                routeID: route?.id,
-                runningWorkout: running,
-                audioCoach: PlannedWorkoutWatchBuilder.audioCoachConfiguration(
-                    for: workout,
-                    selectedRoute: route,
-                    defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)),
-                ghostRace: ghostTransfer,
-                indoor: indoor,
-                startMode: .onWatch,
-                strengthWorkout: watchKind == .strength
-                    ? PlannedWorkoutWatchBuilder.strengthSnapshot(workout)
-                    : nil,
-                plannedPlanID: planID,
-                plannedSessionID: workout.id,
-                updatedAt: Date(),
-                sharedLobbySourceID: (workout.trainTogetherMode != nil || workout.invitedPartnerID != nil)
-                    ? (workout.sharedSourceSessionID ?? workout.id) : nil
-            )
-        )
-        watchTransferMessage = ATHLTHLocalization.choose(
-            english: "Sent to Apple Watch. Tap the ready card there to start.",
-            norwegian: "Sendt til Apple Watch. Trykk på kortet der når du vil starte."
-        )
+    private func requestPlannedWorkout(_ action: ATHLTHPlannedWorkoutAction, workout: PlannedSession) {
+        onPlannedWorkoutAction(ATHLTHPlannedWorkoutRequest(
+            ownerID: session.profile.userID, workoutID: workout.id, action: action))
     }
 
     private func structuredSourcePlanID(for workoutID: UUID) -> UUID? {
@@ -6629,69 +6374,18 @@ struct ATHLTHTrainView: View {
             return
         }
 
-        // A minimized structured session reopens its single authoritative
-        // checkpoint, never a second session with a new workout ID.
-        if ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id {
-            selectedStructuredWorkout = workout
+        guard !workout.isExplicitRestDay else {
+            selectedPlanWorkout = PlannedWorkoutSelection(
+                planID: planID, workout: workout, isHealthCompleted: isHealthCompleted)
             return
         }
-        // Never replace a live workout with a second one from the plan.
-        if universalRecordingOccupied {
-            watchTransferError = ATHLTHLocalization.choose(
-                english: "A workout is already in progress. Finish it before starting a planned session.",
-                norwegian: "En økt pågår allerede. Avslutt den før du starter en planlagt økt."
-            )
-            return
+        // The same page and engine as every other planned workout. It also
+        // continues one that is already being recorded.
+        if let onOpenPlannedWorkout {
+            onOpenPlannedWorkout(workout, planID)
+        } else {
+            selectedTrainPlannedWorkout = workout
         }
-
-        // Structured sessions must use their block-aware recorder,
-        // including structured strength sessions. Routing strength first
-        // silently discards the programmed blocks and their completion link.
-        if workout.isStructuredWorkout {
-            selectedStructuredWorkout = workout
-            return
-        }
-
-        if let timedProjection = ATHLTHUnifiedWorkout
-            .timedNonCardioProjection(from: workout) {
-            selectedStructuredWorkout = timedProjection
-            return
-        }
-
-        if workout.kind == .strength {
-            selectedStrengthSession = workout
-            return
-        }
-
-        if workout.kind == .running {
-            pendingPlannedEnduranceWorkout = PlannedWorkoutSelection(
-                planID: planID, workout: workout,
-                isHealthCompleted: false
-            )
-            if let running = workout.resolvedRunningWorkouts.first {
-                pendingRunningTemplate = running
-            } else {
-                showingRunQuickStart = true
-            }
-            return
-        }
-
-        if workout.kind == .walking {
-            pendingPlannedEnduranceWorkout = PlannedWorkoutSelection(
-                planID: planID, workout: workout,
-                isHealthCompleted: false
-            )
-            showingWalkQuickStart = true
-            return
-        }
-
-        selectedPlanWorkout =
-            PlannedWorkoutSelection(
-                planID: planID,
-                workout: workout,
-                isHealthCompleted:
-                    isHealthCompleted
-            )
     }
 
     /// A factual plan summary for the compact Today card.
@@ -7026,7 +6720,6 @@ struct ATHLTHTrainView: View {
         TrainingLibraryHomeView(
             onStartRunning: { workout in
                 sideMenuReturnTab = nil
-                pendingPlannedEnduranceWorkout = nil
                 pendingRunningTemplate = workout
             },
             onOpenPlan: openPlanFromTrainingLibrary,
@@ -7041,7 +6734,6 @@ struct ATHLTHTrainView: View {
 
 
     private func handleQuickStart(_ kind: WorkoutKind) {
-        pendingPlannedEnduranceWorkout = nil
         switch kind {
         case .running:
             if let active = phoneWorkout.active,
@@ -7161,7 +6853,6 @@ struct ATHLTHTrainView: View {
         social.quickTrainFriendIDs.removeAll()
         social.discardPreparedQuickTrainFriends()
         social.prepareForAnotherWorkout()
-        pendingPlannedEnduranceWorkout = nil
 
         if category == .sports {
             startCustomQuick(as: .sports)
@@ -7464,7 +7155,7 @@ struct ATHLTHTrainView: View {
             if let workout = session.trainingPlan(withID: planID)?
                 .weeks.flatMap(\.days).flatMap(\.sessions)
                 .first(where: { $0.id == workoutID }) {
-                prepareTodayWorkoutForAppleWatch(workout, planID: planID)
+                sendPlanWorkoutToWatch(workout, planID: planID)
             } else {
                 selectedSection = .plan
             }
