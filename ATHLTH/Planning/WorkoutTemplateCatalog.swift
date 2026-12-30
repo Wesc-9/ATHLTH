@@ -9315,7 +9315,8 @@ struct WorkoutTemplateBuilderView: View {
                     }
                     .accessibilityIdentifier("athlth-basic-add-free-strength")
                 }
-                if let activity = initialActivity,
+                // Walking uses the library choices above, never a loose step.
+                if let activity = initialActivity, activity != .walking,
                    ATHLTHBasicWorkoutQuickStepPolicy.makeStep(
                        for: activity
                    ) != nil {
@@ -13472,7 +13473,6 @@ struct WorkoutTemplateBuilderView: View {
         resequence()
     }
 
-    /// The same open-ended walking step for Basic and Advanced.
     private func addRunBlock(
         toGroup groupID: UUID? = nil,
         activity: WorkoutCardioActivity = .running
