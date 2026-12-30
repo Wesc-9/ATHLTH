@@ -257,6 +257,7 @@ struct ATHLTHiPadStudioRootView: View {
     }
 
     @State private var selectedStandaloneWorkout: PlannedSession?
+    @State private var pendingTrainPlannedWorkout: PlannedSession?
     @State private var showingPlanSync = false
     @State private var showingPresentation = false
 
@@ -386,8 +387,15 @@ struct ATHLTHiPadStudioRootView: View {
     @inline(never)
     private func studioTrainPresentations(_ content: AnyView) -> AnyView {
         AnyView(content
-        .fullScreenCover(isPresented: $showingTrain.keepingPresentedWhenInactive(scenePhase)) {
-            ATHLTHStudioTrainWorkspaceView(navigationRequest: $trainRequest)
+        .fullScreenCover(isPresented: $showingTrain.keepingPresentedWhenInactive(scenePhase), onDismiss: {
+            guard let workout = pendingTrainPlannedWorkout else { return }
+            pendingTrainPlannedWorkout = nil
+            selectedStandaloneWorkout = workout
+        }) {
+            ATHLTHStudioTrainWorkspaceView(navigationRequest: $trainRequest) { workout in
+                pendingTrainPlannedWorkout = workout
+                showingTrain = false
+            }
         }
         .athlthStablePresentationBoundary()
         .fullScreenCover(item: $studioLocalLaunch) { launch in
@@ -1478,7 +1486,8 @@ struct ATHLTHiPadStudioRootView: View {
                     self.root.openStudio(.overview)
                     self.root.planFromWeekDay(.now)
                 },
-                onStudioTrainTogether: { self.root.openSidebarPage(.trainTogether) }
+                onStudioTrainTogether: { self.root.openSidebarPage(.trainTogether) },
+                onOpenPlannedWorkout: { self.root.selectedStandaloneWorkout = $0 }
             )
             .environment(\.athlthStudioFullscreenEditing, true)
             .athlthStablePresentationBoundary())
@@ -1593,6 +1602,7 @@ struct ATHLTHiPadStudioRootView: View {
         pendingCalendarPlanResume = nil
         pendingStandaloneStart = nil
         pendingStandaloneResume = nil
+        pendingTrainPlannedWorkout = nil
         selectedStandaloneWorkout = nil
         studioStartChoice = nil
         pendingStudioStart = nil

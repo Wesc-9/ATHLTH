@@ -3,6 +3,17 @@ import XCTest
 @testable import ATHLTH
 
 final class ATHLTHTrainTodayLayoutTests: XCTestCase {
+    /// Deleting stays where you are. Everything else is done by the engine
+    /// that the Home calendar uses.
+    func testAPlannedWorkoutFromTrainIsHandedToTheSharedEngine() {
+        let actions: [ATHLTHPlannedWorkoutAction] = [
+            .start(.iPhone), .start(.appleWatch), .sendToWatch,
+            .startLater(seconds: 30), .startLaterOnWatch, .resume, .openPlan(UUID())
+        ]
+        XCTAssertTrue(actions.allSatisfy(\.opensEngine))
+        XCTAssertFalse(ATHLTHPlannedWorkoutAction.delete.opensEngine)
+    }
+
     @MainActor
     func testDeferredTrainContentDoesNotBuildDuringParentConstruction() {
         var builds = 0

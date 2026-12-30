@@ -6,6 +6,7 @@ import SwiftUI
 struct ATHLTHStudioTrainWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var navigationRequest: ATHLTHTrainNavigationRequest?
+    var onOpenPlannedWorkout: ((PlannedSession) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +43,8 @@ struct ATHLTHStudioTrainWorkspaceView: View {
 
             ATHLTHTrainView(
                 navigationRequest: $navigationRequest,
-                isActive: true
+                isActive: true,
+                onOpenPlannedWorkout: onOpenPlannedWorkout
             )
             .environment(\.athlthStudioFullscreenEditing, true)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

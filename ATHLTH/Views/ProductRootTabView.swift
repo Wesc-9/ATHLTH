@@ -132,6 +132,7 @@ struct ProductRootTabView: View {
     // A force-quit must not turn an actively edited plan into a Home launch.
     // Do this once per signed-in account, never for a manually closed draft.
     @State private var routedInterruptedPlanAccount: UUID?
+    @State private var plannedWorkoutRequest: ATHLTHPlannedWorkoutRequest?
     @State private var trainNavigationRequest:
         ATHLTHTrainNavigationRequest?
     @State private var showingDailyCheckInFromNotification = false
@@ -351,7 +352,8 @@ struct ProductRootTabView: View {
                     openSideMenu()
                 },
                 sideMenuUnreadCount: visibleAppBadgeCount,
-                isActive: selectedTab == 0
+                isActive: selectedTab == 0,
+                plannedWorkoutRequest: $plannedWorkoutRequest
             )
                 .modifier(ATHLTHHomeLiveStoresModifier())
                 .onAppear {
@@ -375,7 +377,11 @@ struct ProductRootTabView: View {
                 isActive: selectedTab == 1,
                 deferInitialDashboard: true,
                 sideMenuReturnTab: $sideMenuReturnTab,
-                onReturnFromSideMenu: { selectedTab = $0 }
+                onReturnFromSideMenu: { selectedTab = $0 },
+                onPlannedWorkoutAction: { request in
+                    plannedWorkoutRequest = request
+                    if request.action.opensEngine { selectedTab = 0 }
+                }
             )
                 .tabItem { Label("Train", systemImage: "dumbbell.fill") }
                 .onAppear {
@@ -1465,6 +1471,8 @@ struct ATHLTHHomeView: View {
     // TabView can instantiate inactive tabs while rendering the first frame.
     // Defer Home's network/Health loads until it is the selected tab.
     var isActive: Bool = true
+    /// A planned workout that was opened in another tab.
+    var plannedWorkoutRequest: Binding<ATHLTHPlannedWorkoutRequest?> = .constant(nil)
 
     @EnvironmentObject private var health: HealthKitManager
     @EnvironmentObject private var session: AppSessionStore
@@ -1841,6 +1849,9 @@ struct ATHLTHHomeView: View {
                 }
                 onSelectTab(0)
                 startCalendarPreview(workout, planID: nil, device: request.device)
+            }
+            .onChange(of: plannedWorkoutRequest.wrappedValue?.id, initial: true) { _, _ in
+                takePlannedWorkoutRequest()
             }
             .sheet(item: $selectedHomeStandaloneWorkout.keepingPresentedItemWhenInactive(homeScenePhase)) { workout in
                 homeCalendarWorkoutSheet(workout)
@@ -2831,68 +2842,48 @@ struct ATHLTHHomeView: View {
         }
     }
 
-    @ViewBuilder private func homeCalendarWorkoutSheet(_ workout: PlannedSession) -> some View {
-        let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: session.activePlan)
-        let completed = session.recordedTimes(for: workout.id)?.endedAt != nil || (planID.map { homeIsPlanSessionCompleted(planID: $0, workout: workout) } ?? false)
-        let skipped = homeCalendarIsCancelled(workout) || (planID.map { session.isPlanSessionSkipped(planID: $0, sessionID: workout.id) } ?? false)
-        let owner = session.profile.userID
-        let canResume = session.signedIn && !completed && !skipped && ((phoneWorkout.recordingAccountID == owner && phoneWorkout.active?.plannedSessionID == workout.id) || (strengthWorkout.recordingAccountID == owner && strengthWorkout.activeWorkout?.plannedSessionID == workout.id) || ATHLTHStructuredCaptureAdmission.activeWorkoutID == workout.id || workoutMirroring.matchesCalendarWorkout(workout.id, owner: owner))
-        if workout.trainTogetherMode != nil {
-            NavigationStack {
-                PlannedWorkoutLobbyView(workout: workout, onStartWorkout: { selected, device in
-                    startCalendarPreview(selected, planID: planID, device: device)
-                }, calendarOverview: true, onResumeWorkout: canResume ? {
-                    selectedHomeStandaloneWorkout = nil
-                    selectedHomeAllStandaloneWorkout = nil
-                    showingHomeTodayCalendarAll = false
-                    resumeHomeCalendarWorkout(workout)
-                } : nil)
-            }
-        } else {
-        HomeDailyRecommendedWorkoutSheet(
-            workout: workout,
-            isPlanWorkout: planID != nil,
-            canStartWithWatch: watchConnection.isReady,
-            onOpenPlannedWorkout: {
-                selectedHomeStandaloneWorkout = nil
-                selectedHomeAllStandaloneWorkout = nil
-                showingHomeTodayCalendarAll = false
-                if let planID { onOpenTrain(.workout(planID: planID, workoutID: workout.id)) }
-            },
-            onStartOnPhone: { startCalendarPreview(workout, planID: planID, device: .iPhone) },
-            onStartOnWatch: { startCalendarPreview(workout, planID: planID, device: .appleWatch) },
-            onSendToWatch: {
-                selectedHomeStandaloneWorkout = nil
-                selectedHomeAllStandaloneWorkout = nil
-                prepareHomeCalendarWorkoutForWatch(workout, mode: .onWatch)
-            },
-            onDelayOnPhone: { seconds in
-                selectedHomeStandaloneWorkout = nil
-                selectedHomeAllStandaloneWorkout = nil
-                deferHomeCalendarWorkoutOnPhone(workout, after: seconds)
-            },
-            onDelayOnWatch: {
-                selectedHomeStandaloneWorkout = nil
-                selectedHomeAllStandaloneWorkout = nil
-                prepareHomeCalendarWorkoutForWatch(workout, mode: .afterThirtySeconds)
-            },
-            isCalendarWorkout: true,
-            canStart: !completed && !skipped && !workout.isExplicitRestDay
-                && session.recordedTimes(for: workout.id) == nil,
-            isCancelled: skipped,
-            isCompleted: completed,
-            onResume: canResume ? {
-                selectedHomeStandaloneWorkout = nil
-                selectedHomeAllStandaloneWorkout = nil
-                showingHomeTodayCalendarAll = false
-                resumeHomeCalendarWorkout(workout)
-            } : nil,
-            calendarPlanID: planID,
-            opensStandaloneDetailsInline: planID == nil,
-            onDelete: completed || skipped || PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout)
-                ? nil : { removeHomeCalendarWorkout(workout) }
-        )
+    private func homeCalendarWorkoutSheet(_ workout: PlannedSession) -> some View {
+        ATHLTHPlannedWorkoutPage(workout: workout, isWithdrawn: homeCalendarIsCancelled(workout)) { action in
+            performPlannedWorkoutAction(action, workout: workout)
         }
+    }
+
+    /// The only place a planned workout is started, resumed or sent to the
+    /// Watch on iPhone, also when it was opened in Train.
+    private func performPlannedWorkoutAction(_ action: ATHLTHPlannedWorkoutAction, workout: PlannedSession) {
+        if action == .delete {
+            removeHomeCalendarWorkout(workout)
+            return
+        }
+        selectedHomeStandaloneWorkout = nil
+        selectedHomeAllStandaloneWorkout = nil
+        showingHomeTodayCalendarAll = false
+        switch action {
+        case .start(let device):
+            let planID = HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: session.activePlan)
+            startCalendarPreview(workout, planID: planID, device: device)
+        case .sendToWatch:
+            prepareHomeCalendarWorkoutForWatch(workout, mode: .onWatch)
+        case .startLater(let seconds):
+            deferHomeCalendarWorkoutOnPhone(workout, after: seconds)
+        case .startLaterOnWatch:
+            prepareHomeCalendarWorkoutForWatch(workout, mode: .afterThirtySeconds)
+        case .resume:
+            resumeHomeCalendarWorkout(workout)
+        case .openPlan(let planID):
+            onOpenTrain(.workout(planID: planID, workoutID: workout.id))
+        case .delete:
+            break
+        }
+    }
+
+    private func takePlannedWorkoutRequest() {
+        guard let request = plannedWorkoutRequest.wrappedValue else { return }
+        plannedWorkoutRequest.wrappedValue = nil
+        guard session.signedIn, request.ownerID == session.profile.userID,
+              let workout = session.standalonePlannedSessions.first(where: { $0.id == request.workoutID })
+        else { return }
+        performPlannedWorkoutAction(request.action, workout: workout)
     }
 
     /// Validates the live calendar record before offering any delayed start.
@@ -4409,6 +4400,9 @@ struct ATHLTHTrainView: View {
     private let onStudioTrainTogether: () -> Void
     @Binding private var sideMenuReturnTab: Int?
     private let onReturnFromSideMenu: (Int) -> Void
+    private let onPlannedWorkoutAction: (ATHLTHPlannedWorkoutRequest) -> Void
+    /// iPad opens the workout in Studio, which hands it to the iPhone.
+    private let onOpenPlannedWorkout: ((PlannedSession) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.athlthStudioFullscreenEditing) private var studioFullscreenEditing
@@ -4515,11 +4509,15 @@ struct ATHLTHTrainView: View {
         onStudioPlanWorkout: @escaping () -> Void = {},
         onStudioTrainTogether: @escaping () -> Void = {},
         sideMenuReturnTab: Binding<Int?> = .constant(nil),
-        onReturnFromSideMenu: @escaping (Int) -> Void = { _ in }
+        onReturnFromSideMenu: @escaping (Int) -> Void = { _ in },
+        onPlannedWorkoutAction: @escaping (ATHLTHPlannedWorkoutRequest) -> Void = { _ in },
+        onOpenPlannedWorkout: ((PlannedSession) -> Void)? = nil
     ) {
         _navigationRequest = navigationRequest
         _sideMenuReturnTab = sideMenuReturnTab
         self.onReturnFromSideMenu = onReturnFromSideMenu
+        self.onPlannedWorkoutAction = onPlannedWorkoutAction
+        self.onOpenPlannedWorkout = onOpenPlannedWorkout
         self.isActive = isActive
         self.studioLanding = studioLanding
         self.onStudioPlanWorkout = onStudioPlanWorkout
@@ -4805,30 +4803,13 @@ struct ATHLTHTrainView: View {
         // through the entire Train root view graph on iOS 27.3.
         .athlthStablePresentationBoundary()
         .athlthStudioEditor(item: $selectedTrainStandaloneWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { workout in
-            HomeDailyRecommendedWorkoutSheet(
-                workout: workout,
-                isPlanWorkout: false,
-                canStartWithWatch: watchConnection.isReady &&
-                    ATHLTHPlannedWorkoutCaptureRoute.resolve(
-                        workout, device: .appleWatch
-                    ).canUsePreparedWatchTransfer,
-                onOpenPlannedWorkout: {
-                    beginTrainStandaloneWorkout(workout, device: .iPhone)
-                },
-                onStartOnPhone: {
-                    beginTrainStandaloneWorkout(workout, device: .iPhone)
-                },
-                onStartOnWatch: {
-                    beginTrainStandaloneWorkout(workout, device: .appleWatch)
-                },
-                onSendToWatch: {
-                    beginTrainStandaloneWorkout(workout, device: .appleWatch)
-                },
-                isCalendarWorkout: true,
-                canStart: !hasOngoingTrainWorkout && !workout.isExplicitRestDay &&
-                    session.recordedTimes(for: workout.id)?.endedAt == nil
-            )
-            .presentationDetents([.fraction(0.82), .large])
+            // The same page and the same engine as in the Home calendar.
+            ATHLTHPlannedWorkoutPage(workout: workout) { action in
+                selectedTrainStandaloneWorkout = nil
+                onPlannedWorkoutAction(ATHLTHPlannedWorkoutRequest(
+                    ownerID: session.profile.userID, workoutID: workout.id, action: action))
+            }
+            .presentationDetents(workout.trainTogetherMode != nil ? [.large] : [.fraction(0.76), .large])
             .presentationDragIndicator(.visible)
         }
         .athlthStudioEditor(item: $selectedPlanWorkout.keepingPresentedItemWhenInactive(scenePhase), useFullScreen: studioFullscreenEditing) { selection in
@@ -5571,130 +5552,6 @@ struct ATHLTHTrainView: View {
     }
 
     /// Verify the original calendar record before selecting an existing recorder.
-    private func beginTrainStandaloneWorkout(
-        _ selected: PlannedSession, device: WorkoutCaptureDevice
-    ) {
-        guard let original = session.standalonePlannedSessions.first(where: {
-            $0.id == selected.id
-        }), !original.isExplicitRestDay, original.cancelledAt == nil,
-            session.recordedTimes(for: original.id)?.endedAt == nil,
-            !hasOngoingTrainWorkout else { return }
-
-        selectedTrainStandaloneWorkout = nil
-        if device == .appleWatch {
-            prepareTodayWorkoutForAppleWatch(original, planID: nil)
-            return
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(360))
-            guard !hasOngoingTrainWorkout,
-                  let current = session.standalonePlannedSessions.first(where: {
-                      $0.id == original.id
-                  }), !current.isExplicitRestDay, current.cancelledAt == nil,
-                  session.recordedTimes(for: current.id)?.endedAt == nil
-            else { return }
-
-            if current.isStructuredWorkout {
-                selectedStructuredWorkout = current
-            } else if let timed = ATHLTHUnifiedWorkout.timedNonCardioProjection(from: current) {
-                selectedStructuredWorkout = timed
-            } else if current.kind == .strength {
-                selectedStrengthSession = current
-            } else if current.kind == .running || current.kind == .walking {
-                let account = session.profile.userID
-                let local = await LobbyPaceGoal.localLaunchWorkout(current, userID: account, routes: session.workoutRoutes)
-                guard !Task.isCancelled, session.profile.userID == account,
-                      !hasOngoingTrainWorkout,
-                      session.standalonePlannedSessions.contains(where: { $0.id == current.id && $0.cancelledAt == nil }),
-                      session.recordedTimes(for: current.id)?.endedAt == nil else { return }
-                startTrainStandalonePhoneEndurance(local)
-            } else {
-                watchTransferError = ATHLTHLocalization.choose(
-                    english: "No compatible recorder for this scheduled workout.",
-                    norwegian: "Ingen kompatibel opptaker for denne planlagte økten."
-                )
-            }
-        }
-    }
-
-    /// Use the same authoritative iPhone endurance store as the Home calendar.
-    /// The standalone workout ID is retained even without an active plan.
-    private func startTrainStandalonePhoneEndurance(_ workout: PlannedSession) {
-        guard !hasOngoingTrainWorkout else { return }
-        let treadmill = RunEnvironment.forPlannedSession(workout) == .treadmill
-        let route = treadmill ? nil : PlannedWorkoutWatchBuilder.route(
-            for: workout, routes: session.workoutRoutes
-        )
-        guard workout.routeID == nil || route != nil || treadmill else {
-            watchTransferError = ATHLTHLocalization.choose(
-                english: "The planned route is missing.",
-                norwegian: "Den planlagte ruten mangler."
-            )
-            return
-        }
-        let autoPause = !treadmill && (workout.autoPauseEnabled ??
-            settings.autoPauseOutdoorWorkouts)
-        var alerts = settings.routeAlertConfiguration
-        if treadmill { alerts.enabled = false }
-        let coach = PlannedWorkoutWatchBuilder.audioCoachConfiguration(
-            for: workout, selectedRoute: route,
-            defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)
-        )
-        if !treadmill, let target = workout.ghostTargetDurationSeconds {
-            guard let route else {
-                watchTransferError = ATHLTHLocalization.choose(
-                    english: "Ghost requires a saved route.",
-                    norwegian: "Ghost krever en lagret rute."
-                )
-                return
-            }
-            do {
-                try ghostRace.prepareTarget(
-                    route: route, targetDurationSeconds: target
-                )
-            } catch {
-                watchTransferError = error.localizedDescription
-                return
-            }
-        } else {
-            ghostRace.cancel()
-        }
-        if let gearIDs = workout.gearIDs {
-            gear.prepareNextWorkoutGear(Set(gearIDs))
-        } else {
-            gear.clearPreparedWorkoutGear()
-        }
-        let transfer = workout.kind == .running
-            ? PlannedWorkoutWatchBuilder.runningTransfer(
-                from: workout, routeAlerts: alerts, autoPauseEnabled: autoPause
-            ) : nil
-        phoneWorkout.start(
-            walking: workout.kind == .walking,
-            route: route, title: workout.title,
-            environment: treadmill ? .treadmill : .outdoor,
-            audioCoach: coach, structuredWorkout: transfer,
-            routeAlerts: alerts,
-            ghostUpdates: treadmill ? nil : workout.ghostUpdates,
-            autoPauseEnabled: autoPause,
-            plannedPlanID: nil, plannedSessionID: workout.id
-        )
-        if let active = phoneWorkout.active {
-            _ = session.recordPlannedWorkoutStarted(
-                workoutID: workout.id,
-                startedAt: active.start,
-                startedOnWatch: false
-            )
-            watchConnection.updateLocalWorkoutActivity(
-                isActive: true, title: workout.title
-            )
-            session.beginTrainingStatus(for: workout)
-            WorkoutLaunchCoordinator.startLinkedSpotifyIfNeeded(
-                workout: workout, session: session, settings: settings,
-                spotify: spotifyPlayback
-            )
-        }
-    }
-
     // Every Train section has exactly one shared navigation row, embedded
     // in its scrollable content rather than pinned to the viewport.
     @ViewBuilder
@@ -6322,7 +6179,8 @@ struct ATHLTHTrainView: View {
                 )
             },
             onOpenStandaloneWorkout: { workout in
-                selectedTrainStandaloneWorkout = workout
+                if let onOpenPlannedWorkout { onOpenPlannedWorkout(workout) }
+                else { selectedTrainStandaloneWorkout = workout }
             },
             onSendWorkoutToWatch: { workout in
                 guard let activePlanID else { return }
@@ -6599,26 +6457,22 @@ struct ATHLTHTrainView: View {
     }
 
     private func prepareTodayWorkoutForAppleWatch(
-        _ selected: PlannedSession, planID: UUID?
+        _ selected: PlannedSession, planID: UUID
     ) {
-        let stored = planID.flatMap { id in
-            session.trainingPlan(withID: id)?
-                .weeks.flatMap(\.days).flatMap(\.sessions)
-                .first(where: { $0.id == selected.id })
-        } ?? session.standalonePlannedSessions.first(where: { $0.id == selected.id })
+        let stored = session.trainingPlan(withID: planID)?
+            .weeks.flatMap(\.days).flatMap(\.sessions)
+            .first(where: { $0.id == selected.id })
         guard watchConnection.isReady,
               !hasOngoingTrainWorkout,
               let workout = stored,
               !workout.isExplicitRestDay,
               session.recordedTimes(for: workout.id)?.endedAt == nil,
-              (planID.map { id in
-                  !session.isPlanSessionSkipped(planID: id, sessionID: workout.id) &&
-                  !session.isPlanSessionCompleted(
-                      planID: id, sessionID: workout.id,
-                      healthWorkouts: health.workouts,
-                      strengthHistory: strengthWorkout.workoutHistory
-                  )
-              } ?? true),
+              !session.isPlanSessionSkipped(planID: planID, sessionID: workout.id),
+              !session.isPlanSessionCompleted(
+                  planID: planID, sessionID: workout.id,
+                  healthWorkouts: health.workouts,
+                  strengthHistory: strengthWorkout.workoutHistory
+              ),
               ATHLTHPlannedWorkoutCaptureRoute.resolve(
                   workout, device: .appleWatch
               ).canUsePreparedWatchTransfer,
