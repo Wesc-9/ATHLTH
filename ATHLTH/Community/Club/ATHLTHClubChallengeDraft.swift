@@ -162,6 +162,23 @@ struct ATHLTHClubChallengeDraft {
         ownDeadlines ? ownLineup : Self.deadlines(start: startsAt, now: now).lineup
     }
 
+    /// One against one can be a single duel. The other ways to count are about
+    /// a team, which has at least two.
+    static func teamSizes(_ aggregation: String) -> ClosedRange<Int> {
+        aggregation == "points" ? 1...20 : 2...20
+    }
+
+    mutating func count(by value: String) {
+        guard value != aggregation else { return }
+        if value == "points" {
+            teamSize = 1
+        } else if aggregation == "points" {
+            teamSize = max(3, teamSize)
+            for index in extraRounds.indices { extraRounds[index].teamSize = max(2, extraRounds[index].teamSize) }
+        }
+        aggregation = value
+    }
+
     mutating func moveStart(to date: Date) {
         let length = endsAt.timeIntervalSince(startsAt)
         startsAt = date

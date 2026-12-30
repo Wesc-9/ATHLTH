@@ -384,11 +384,6 @@ struct ATHLTHClubChallengeView: View {
 
     private var teamCard: some View {
         ATHLTHClubSectionCard(title: tr("How do you count?", "Hvordan teller dere?")) {
-            Stepper(value: $draft.teamSize, in: 2...20) {
-                Text(tr("\(draft.teamSize) from each club", "\(draft.teamSize) fra hver klubb"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-            }
             VStack(spacing: 0) {
                 scoringRow("average", tr("Team average", "Snittet av laget"),
                            tr("The usual choice", "Det vanligste valget"))
@@ -403,7 +398,30 @@ struct ATHLTHClubChallengeView: View {
                            tr("Each athlete meets one opponent. A win is 1 point, a draw ½.",
                               "Hver utøver møter én motstander. Seier gir 1 poeng, uavgjort ½."))
             }
+            Divider()
+            Stepper(value: $draft.teamSize, in: ATHLTHClubChallengeDraft.teamSizes(draft.aggregation)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sizeText(draft.teamSize))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    if draft.aggregation == "points" {
+                        Text(draft.teamSize == 1
+                             ? tr("One athlete from each club", "Én utøver fra hver klubb")
+                             : tr("\(draft.teamSize) athletes from each club", "\(draft.teamSize) utøvere fra hver klubb"))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
+            }
         }
+    }
+
+    /// One against one is counted in duels, everything else in athletes.
+    private func sizeText(_ size: Int) -> String {
+        guard draft.aggregation == "points" else {
+            return tr("\(size) from each club", "\(size) fra hver klubb")
+        }
+        return size == 1 ? tr("1 duel", "1 duell") : tr("\(size) duels", "\(size) dueller")
     }
 
     private var coachCard: some View {
@@ -441,7 +459,7 @@ struct ATHLTHClubChallengeView: View {
     }
 
     private func scoringRow(_ value: String, _ title: String, _ detail: String) -> some View {
-        Button { draft.aggregation = value } label: {
+        Button { draft.count(by: value) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
@@ -592,7 +610,7 @@ struct ATHLTHClubChallengeView: View {
                     Text(tr("Start with a handicap", "Start med handicap")).tag("handicap")
                 }
             }
-            if draft.shortTeamPolicy != "cancel" {
+            if draft.shortTeamPolicy != "cancel", draft.teamSize > 2 {
                 Stepper(tr("At least \(min(draft.minimumTeamSize, draft.teamSize)) per team",
                            "Minst \(min(draft.minimumTeamSize, draft.teamSize)) per lag"),
                         value: $draft.minimumTeamSize, in: 2...max(2, draft.teamSize))
@@ -671,8 +689,8 @@ struct ATHLTHClubChallengeView: View {
                 .accessibilityLabel(tr("Remove exercise", "Fjern øvelse"))
             }
             ATHLTHClubMeasurementEditor(measurement: round.measurement)
-            Stepper(tr("\(round.wrappedValue.teamSize) from each club", "\(round.wrappedValue.teamSize) fra hver klubb"),
-                    value: round.teamSize, in: 2...20)
+            Stepper(sizeText(round.wrappedValue.teamSize),
+                    value: round.teamSize, in: ATHLTHClubChallengeDraft.teamSizes(draft.aggregation))
             DatePicker(tr("Team ready", "Laget er klart"), selection: round.lineupDeadline)
             DatePicker("Start", selection: round.startsAt)
             DatePicker(tr("End", "Slutt"), selection: round.endsAt)
@@ -706,7 +724,10 @@ struct ATHLTHClubChallengeView: View {
         let intro = what.isEmpty
             ? tr("\(own) challenges \(other).", "\(own) utfordrer \(other).")
             : tr("\(own) challenges \(other): \(what).", "\(own) utfordrer \(other): \(what).")
-        return intro + " " + tr("\(draft.teamSize) from each club. ", "\(draft.teamSize) fra hver klubb. ") + count + " "
+        let size = draft.aggregation == "points" && draft.teamSize == 1
+            ? tr("One athlete from each club. ", "Én utøver fra hver klubb. ")
+            : tr("\(draft.teamSize) from each club. ", "\(draft.teamSize) fra hver klubb. ")
+        return intro + " " + size + count + " "
             + tr("It starts \(moment(draft.startsAt)). \(other) must approve before \(moment(draft.registration(now: Date()))).",
                  "Det starter \(moment(draft.startsAt)). \(other) må godkjenne før \(moment(draft.registration(now: Date()))).")
     }

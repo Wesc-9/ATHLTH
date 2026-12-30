@@ -16,7 +16,7 @@ final class ATHLTHClubFormationTests: XCTestCase {
     }
 
     func testAllSupportedTeamSizesHaveExactlyOneSlotPerAthlete() {
-        for count in 2...20 {
+        for count in 1...20 {
             let rows = ATHLTHClubFormation.rows(for: count)
             XCTAssertEqual(rows.flatMap { $0 }, Array(0..<count))
             XCTAssertTrue(rows.allSatisfy { !$0.isEmpty && $0.count <= 4 })
@@ -35,7 +35,7 @@ final class ATHLTHClubFormationTests: XCTestCase {
         XCTAssertNil(ATHLTHClubScoringRule.aggregate([.nan, 20, 30], teamSize: 3, mode: "best", metric: "repetitions"))
     }
     func testAccessibilityFormationHasAtMostTwoPlayersPerRow() {
-        for count in 2...20 {
+        for count in 1...20 {
             let rows = ATHLTHClubFormation.rows(for: count, maxColumns: 2)
             XCTAssertEqual(rows.flatMap { $0 }, Array(0..<count))
             XCTAssertTrue(rows.allSatisfy { !$0.isEmpty && $0.count <= 2 })

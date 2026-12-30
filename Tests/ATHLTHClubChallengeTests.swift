@@ -66,6 +66,25 @@ final class ATHLTHClubChallengeTests: XCTestCase {
         XCTAssertNotNil(points.p_exercise)
     }
 
+    func testOneAgainstOneIsOneAthleteFromEachClub() throws {
+        var draft = ready()
+        draft.shortTeamPolicy = "normal"
+        draft.count(by: "points")
+        XCTAssertEqual(draft.teamSize, 1)
+        let duel = try XCTUnwrap(draft.parameters(title: "A mot B", now: now)?.first)
+        XCTAssertEqual(duel.p_team_size, 1)
+        XCTAssertEqual(duel.p_minimum_team_size, 1)
+        draft.teamSize = 4
+        draft.count(by: "points")
+        XCTAssertEqual(draft.teamSize, 4, "Choosing the same again changes nothing")
+        draft.teamSize = 1
+        draft.addRound()
+        draft.count(by: "total")
+        XCTAssertEqual(draft.teamSize, 3)
+        XCTAssertEqual(draft.extraRounds.first?.teamSize, 2)
+        XCTAssertFalse(ATHLTHClubChallengeDraft.teamSizes("average").contains(1))
+    }
+
     func testSeveralExercisesFollowEachOther() throws {
         var draft = ready()
         draft.addRound()
