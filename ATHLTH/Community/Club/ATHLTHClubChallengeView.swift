@@ -20,14 +20,25 @@ struct ATHLTHClubChallengeView: View {
     @State private var clubsLoaded = false
     @State private var saving = false
     @State private var error: String?
+    @State private var editing: ExerciseTarget?
+
+    private enum ExerciseTarget: Identifiable {
+        case new, first
+        case round(UUID)
+        var id: String {
+            switch self {
+            case .new: return "new"
+            case .first: return "first"
+            case .round(let id): return id.uuidString
+            }
+        }
+    }
 
     init(initialClubID: UUID?, opponentID: UUID? = nil, onSent: @escaping () -> Void) {
         self.initialClubID = initialClubID
         self.onSent = onSent
         _draft = State(initialValue: ATHLTHClubChallengeDraft(source: initialClubID, opponent: opponentID))
     }
-
-    private var theme: CommunityClubTheme { .midnight }
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -53,10 +64,9 @@ struct ATHLTHClubChallengeView: View {
                     // Opened from «Konkurranse», where no club is chosen yet.
                     if initialClubID == nil { AnyView(ownClubCard) }
                     if initialClubID != nil || !manageable.isEmpty {
-                        cover
-                        measurementCard
-                        if draft.format == "team" { AnyView(roundsCard) }
-                        timeCard
+                        cover.equatable()
+                        exercisesCard.equatable()
+                        timeCard.equatable()
                         teamCard
                         coachCard
                         moreCard
@@ -91,6 +101,7 @@ struct ATHLTHClubChallengeView: View {
                 draft.opponent = club.id
             }
         }
+        .sheet(item: $editing) { exerciseSheet($0) }
         .sheet(isPresented: $choosingCoach) {
             if let source = draft.source {
                 ATHLTHClubCoachPicker(
@@ -238,147 +249,97 @@ struct ATHLTHClubChallengeView: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
-    private var cover: some View {
-        VStack(spacing: 14) {
-            HStack(alignment: .top, spacing: 8) {
-                ownSide
-                Text(tr("vs", "mot"))
-                    .font(.system(.title, design: .serif).weight(.semibold))
-                    .foregroundStyle(theme.highlight)
-                    .padding(.top, 20)
-                    .accessibilityHidden(true)
-                opponentSide
-            }
-            Text(opponent == nil
-                 ? tr("Who do you want to meet?", "Hvem vil dere møte?")
-                 : tr("The match starts when both clubs have said yes.", "Det blir oppgjør når begge klubbene har sagt ja."))
-                .font(.subheadline)
-                .foregroundStyle(theme.cardSecondaryInk)
-                .multilineTextAlignment(.center)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(ATHLTHClubCover.gradient)
-                .shadow(color: theme.forest.opacity(0.20), radius: 14, y: 7)
-        }
+    private func coverClub(_ club: CommunityGroupRecord) -> ATHLTHClubChallengeCover.Club {
+        .init(id: club.id, name: club.name, imageURL: club.imageURL, themeKey: club.themeKey)
     }
 
-    @ViewBuilder
-    private var ownSide: some View {
-        if manageable.count > 1 && initialClubID != nil {
-            Menu {
-                Picker(tr("Your club", "Din klubb"), selection: $draft.source) {
-                    ForEach(manageable) { club in Text(club.name).tag(Optional(club.id)) }
-                }
-            } label: {
-                side(sourceClub, placeholder: tr("Your club", "Din klubb"), action: tr("Change", "Bytt"))
-            }
-            .buttonStyle(.plain)
-            .onChange(of: draft.source) { _, source in
-                if draft.opponent == source { draft.opponent = nil; opponentClub = nil }
-            }
-        } else {
-            side(sourceClub, placeholder: tr("Your club", "Din klubb"), action: nil)
-        }
-    }
-
-    private var opponentSide: some View {
-        Button { choosingOpponent = true } label: {
-            side(opponent, placeholder: tr("Opponent", "Motstander"),
-                 action: opponent == nil ? tr("Choose club", "Velg klubb") : tr("Change", "Bytt"))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("athlth-club-challenge-opponent")
-    }
-
-    private func side(_ club: CommunityGroupRecord?, placeholder: String, action: String?) -> some View {
-        VStack(spacing: 7) {
-            if let club {
-                ATHLTHClubCrest(imageURL: club.imageURL, themeKey: club.themeKey, size: 74)
-            } else {
-                Image(systemName: "plus")
-                    .font(.title2.weight(.medium))
-                    .foregroundStyle(theme.highlight)
-                    .frame(width: 74, height: 74)
-                    .background(.white.opacity(0.06), in: .rect(cornerRadius: 19))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 19)
-                            .strokeBorder(theme.highlight.opacity(0.7), style: StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
-                    }
-            }
-            Text(club?.name ?? placeholder)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-            if let action {
-                Text(action)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(theme.highlight)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+    private var cover: ATHLTHClubChallengeCover {
+        ATHLTHClubChallengeCover(
+            title: draft.title, suggestedTitle: suggestedTitle,
+            own: sourceClub.map(coverClub),
+            ownChoices: initialClubID == nil ? [] : manageable.map(coverClub),
+            opponent: opponent.map(coverClub),
+            onTitle: { draft.title = $0 },
+            onOwn: { id in
+                draft.source = id
+                if draft.opponent == id { draft.opponent = nil; opponentClub = nil }
+            },
+            onOpponent: { choosingOpponent = true })
     }
 
     // MARK: What
 
-    private var measurementCard: some View {
-        ATHLTHClubSectionCard(title: draft.extraRounds.isEmpty
-            ? tr("What do you compete in?", "Hva skal dere konkurrere i?") : tr("Exercise 1", "Øvelse 1")) {
-            ATHLTHClubMeasurementEditor(measurement: $draft.measurement)
+    private var exercisesCard: ATHLTHClubExercisesCard {
+        var lines: [ATHLTHClubExercisesCard.Line] = []
+        if draft.measurement.isComplete {
+            lines.append(.init(round: nil, symbol: draft.measurement.symbol, name: draft.measurement.name,
+                               detail: draft.measurement.kindTitle + " · " + sizeText(draft.teamSize)))
+        }
+        if draft.format == "team" {
+            for round in draft.extraRounds {
+                lines.append(.init(
+                    round: round.id, symbol: round.measurement.symbol, name: round.resolvedTitle,
+                    detail: [round.measurement.kindTitle, sizeText(round.teamSize), ATHLTHClubDateText.moment(round.startsAt)]
+                        .joined(separator: " · ")))
+            }
+        }
+        return ATHLTHClubExercisesCard(
+            lines: lines,
+            canAdd: lines.isEmpty || (draft.format == "team" && draft.extraRounds.count < 7),
+            onAdd: { editing = draft.measurement.isComplete ? .new : .first },
+            onEdit: { id in
+                if let id { editing = .round(id) } else { editing = .first }
+            },
+            onRemove: { id in
+                withAnimation(.easeInOut(duration: 0.2)) { draft.removeExercise(id) }
+            })
+    }
+
+    private func exerciseSheet(_ target: ExerciseTarget) -> some View {
+        let edit: ATHLTHClubExerciseEdit
+        let round: UUID?
+        var isFirst = false
+        switch target {
+        case .first:
+            edit = .init(measurement: draft.measurement, teamSize: draft.teamSize,
+                         startsAt: draft.startsAt, endsAt: draft.endsAt)
+            round = nil
+            isFirst = true
+        case .new:
+            let next = draft.nextRound()
+            edit = .init(measurement: next.measurement, teamSize: next.teamSize, startsAt: next.startsAt, endsAt: next.endsAt)
+            round = nil
+        case .round(let id):
+            let current = draft.extraRounds.first { $0.id == id } ?? draft.nextRound()
+            edit = .init(measurement: current.measurement, teamSize: current.teamSize,
+                         startsAt: current.startsAt, endsAt: current.endsAt)
+            round = id
+        }
+        let savesFirst = isFirst
+        return ATHLTHClubExerciseSheet(
+            edit: edit, isNew: savesFirst ? !draft.measurement.isComplete : round == nil,
+            hasOwnTeamAndTime: !savesFirst, earliest: draft.earliestStart(ofRound: round),
+            sizes: ATHLTHClubChallengeDraft.teamSizes(draft.aggregation), sizeText: { sizeText($0) }
+        ) { result in
+            if savesFirst {
+                draft.measurement = result.measurement
+            } else {
+                draft.save(result, round: round)
+            }
         }
     }
 
     // MARK: When
 
-    private struct Length: Identifiable {
-        let days: Int
-        let en: String
-        let no: String
-        var id: Int { days }
+    private var timeCard: ATHLTHClubTimeCard {
+        let now = Date()
+        return ATHLTHClubTimeCard(
+            startsAt: draft.startsAt, endsAt: draft.endsAt, earliest: now.addingTimeInterval(3_600),
+            registration: moment(draft.registration(now: now)), lineup: moment(draft.lineup(now: now)),
+            onStart: { draft.moveStart(to: $0) }, onEnd: { draft.moveEnd(to: $0) })
     }
 
-    private static let lengths = [
-        Length(days: 1, en: "1 day", no: "1 dag"), Length(days: 3, en: "3 days", no: "3 dager"),
-        Length(days: 7, en: "1 week", no: "1 uke"), Length(days: 14, en: "2 weeks", no: "2 uker")
-    ]
-
-    private var lengthInDays: Int? {
-        let days = draft.endsAt.timeIntervalSince(draft.startsAt) / 86_400
-        // A change to or from summer time moves the end by an hour.
-        return Self.lengths.first { abs(Double($0.days) - days) < 0.06 }?.days
-    }
-
-    private var timeCard: some View {
-        ATHLTHClubSectionCard(title: tr("When?", "Når?")) {
-            DatePicker(tr("Start", "Start"), selection: Binding(
-                get: { draft.startsAt }, set: { draft.moveStart(to: $0) }
-            ), in: Date().addingTimeInterval(3_600)...)
-                .font(.subheadline)
-            HStack(spacing: 8) {
-                ForEach(Self.lengths) { length in
-                    choiceChip(tr(length.en, length.no), isSelected: lengthInDays == length.days) {
-                        draft.endsAt = Calendar.current.date(byAdding: .day, value: length.days, to: draft.startsAt)
-                            ?? draft.startsAt.addingTimeInterval(Double(length.days) * 86_400)
-                    }
-                }
-            }
-            VStack(spacing: 0) {
-                ATHLTHClubFactRow(title: tr("Sign-up closes", "Påmeldingen stenger"), value: moment(draft.registration(now: Date())))
-                Divider()
-                ATHLTHClubFactRow(title: tr("Teams ready", "Lagene er klare"), value: moment(draft.lineup(now: Date())))
-                Divider()
-                ATHLTHClubFactRow(title: tr("Ends", "Slutt"), value: moment(draft.endsAt))
-            }
-        }
-    }
-
-    private func moment(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
-    }
+    private func moment(_ date: Date) -> String { ATHLTHClubDateText.moment(date) }
 
     // MARK: Teams
 
@@ -478,21 +439,6 @@ struct ATHLTHClubChallengeView: View {
         .accessibilityAddTraits(draft.aggregation == value ? .isSelected : [])
     }
 
-    private func choiceChip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .foregroundStyle(isSelected ? Color.white : ATHLTHPlanDesign.ink)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(isSelected ? theme.forest : ATHLTHPlanDesign.ink.opacity(0.06), in: Capsule())
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
     // MARK: More
 
     private var moreCard: some View {
@@ -505,7 +451,7 @@ struct ATHLTHClubChallengeView: View {
                         Text(tr("More options", "Flere valg"))
                             .font(.system(.title3, design: .serif).weight(.semibold))
                             .foregroundStyle(ATHLTHPlanDesign.ink)
-                        Text(tr("Name, deadlines and rules", "Navn, frister og regler"))
+                        Text(tr("Type, deadlines and rules", "Type, frister og regler"))
                             .font(.caption)
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
@@ -520,7 +466,7 @@ struct ATHLTHClubChallengeView: View {
             .buttonStyle(.plain)
             .accessibilityValue(showsMore ? tr("Open", "Åpen") : tr("Closed", "Lukket"))
             if showsMore {
-                AnyView(nameAndFormat)
+                AnyView(formatOptions)
                 Divider()
                 AnyView(deadlineOptions)
                 Divider()
@@ -549,13 +495,8 @@ struct ATHLTHClubChallengeView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var nameAndFormat: some View {
+    private var formatOptions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Name", "Navn")).foregroundStyle(ATHLTHPlanDesign.ink)
-            TextField(suggestedTitle, text: $draft.title)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 46)
-                .background(ATHLTHPlanDesign.ink.opacity(0.05), in: .rect(cornerRadius: 14))
             optionRow(tr("Type", "Type")) {
                 Picker(tr("Type", "Type"), selection: $draft.format) {
                     Text(tr("Team match", "Lagoppgjør")).tag("team")
@@ -586,7 +527,6 @@ struct ATHLTHClubChallengeView: View {
             if draft.ownDeadlines {
                 DatePicker(tr("Sign-up closes", "Påmeldingen stenger"), selection: $draft.ownRegistration)
                 DatePicker(tr("Teams ready", "Lagene er klare"), selection: $draft.ownLineup)
-                DatePicker(tr("End", "Slutt"), selection: $draft.endsAt)
             }
             optionRow(tr("Who picks the team?", "Hvem velger laget?")) {
                 Picker(tr("Who picks the team?", "Hvem velger laget?"), selection: $draft.selectionMode) {
@@ -655,50 +595,6 @@ struct ATHLTHClubChallengeView: View {
         }
     }
 
-    private var roundsCard: some View {
-        ATHLTHClubSectionCard(title: tr("More exercises", "Flere øvelser")) {
-            if draft.extraRounds.isEmpty {
-                note(tr("The clubs can meet in up to 8 exercises. Each gets its own team.",
-                        "Klubbene kan møtes i opptil 8 øvelser. Hver øvelse får sitt eget lag."))
-            }
-            ForEach($draft.extraRounds) { $round in
-                AnyView(roundEditor($round))
-            }
-            Button {
-                draft.addRound()
-            } label: {
-                ATHLTHClubCapsuleLabel(title: tr("Add exercise \(draft.extraRounds.count + 2)", "Legg til øvelse \(draft.extraRounds.count + 2)"), symbol: "plus", style: .soft)
-            }
-            .buttonStyle(.plain)
-            .disabled(draft.extraRounds.count >= 7)
-        }
-        .font(.subheadline)
-    }
-
-    private func roundEditor(_ round: Binding<ATHLTHClubRoundDraft>) -> some View {
-        let id = round.wrappedValue.id
-        let number = (draft.extraRounds.firstIndex { $0.id == id } ?? 0) + 2
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(tr("Exercise \(number)", "Øvelse \(number)")).font(.headline).foregroundStyle(ATHLTHPlanDesign.ink)
-                Spacer()
-                Button(role: .destructive) { draft.extraRounds.removeAll { $0.id == id } } label: {
-                    Image(systemName: "trash").frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr("Remove exercise", "Fjern øvelse"))
-            }
-            ATHLTHClubMeasurementEditor(measurement: round.measurement)
-            Stepper(sizeText(round.wrappedValue.teamSize),
-                    value: round.teamSize, in: ATHLTHClubChallengeDraft.teamSizes(draft.aggregation))
-            DatePicker(tr("Team ready", "Laget er klart"), selection: round.lineupDeadline)
-            DatePicker("Start", selection: round.startsAt)
-            DatePicker(tr("End", "Slutt"), selection: round.endsAt)
-        }
-        .padding(14)
-        .background(ATHLTHPlanDesign.ink.opacity(0.035), in: .rect(cornerRadius: 18))
-    }
-
     // MARK: Sending
 
     private var summaryCard: some View {
@@ -736,8 +632,7 @@ struct ATHLTHClubChallengeView: View {
         switch draft.missing() {
         case .club: return tr("Choose a club where you are owner, admin or coach.", "Velg en klubb der du er eier, admin eller trener.")
         case .opponent: return tr("Choose the club you want to meet", "Velg klubben dere vil møte")
-        case .measurement: return draft.measurement.usesTemplate
-            ? tr("Choose what you compete in", "Velg hva dere skal konkurrere i") : tr("Choose an exercise", "Velg en øvelse")
+        case .measurement: return tr("Add an exercise", "Legg til en øvelse")
         case .title: return tr("The name must have 3 to 80 characters", "Navnet må ha 3 til 80 tegn")
         case .dates: return tr("Check the times: sign-up, teams, start, end", "Sjekk tidene: påmelding, lag, start og slutt")
         case .rounds: return tr("Fill in every exercise, one after the other", "Fyll ut alle øvelsene, den ene etter den andre")
@@ -1074,25 +969,41 @@ struct ATHLTHClubMeasurementEditor: View {
             }
             .buttonStyle(.plain)
         } else {
-            Menu {
-                ForEach(templates) { item in
-                    Button {
-                        choose(item)
-                    } label: {
-                        if item.id == measurement.templateID {
-                            Label(item.title, systemImage: "checkmark")
-                        } else {
-                            Text(item.title)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .padding(.top, 6)
+                    .padding(.bottom, 4)
+                if templates.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 80)
                 }
-            } label: {
-                valueLabel(title, value: measurement.templateID == nil ? tr("Choose", "Velg") : measurement.name,
-                           isChosen: measurement.templateID != nil, symbol: "chevron.up.chevron.down")
+                ForEach(templates) { item in
+                    if item.id != templates.first?.id { Divider() }
+                    templateRow(item)
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(templates.isEmpty)
         }
+    }
+
+    private func templateRow(_ item: ATHLTHClubArenaTemplate) -> some View {
+        let isChosen = item.id == measurement.templateID
+        return Button { choose(item) } label: {
+            HStack(spacing: 12) {
+                Text(item.title)
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isChosen ? ATHLTHPlanDesign.accentInk : ATHLTHPlanDesign.ink.opacity(0.2))
+            }
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     private func choose(_ item: ATHLTHClubArenaTemplate) {
@@ -1136,6 +1047,7 @@ struct ATHLTHClubMeasurementEditor: View {
     private func loadTemplates() async {
         guard measurement.usesTemplate else { templates = []; failed = false; return }
         let metric = measurement.metric
+        templates = []
         do {
             let rows: [ATHLTHClubArenaTemplate] = try await SupabaseEnvironment.client
                 .from("athlth_tournament_activity_templates").select("id,title")

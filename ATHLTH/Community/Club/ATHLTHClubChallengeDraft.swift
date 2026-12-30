@@ -179,10 +179,26 @@ struct ATHLTHClubChallengeDraft {
         aggregation = value
     }
 
+    /// Keeps the length. Exercises that come after move along.
     mutating func moveStart(to date: Date) {
         let length = endsAt.timeIntervalSince(startsAt)
         startsAt = date
-        endsAt = date.addingTimeInterval(max(3_600, length))
+        moveEnd(to: date.addingTimeInterval(max(3_600, length)))
+    }
+
+    mutating func moveEnd(to date: Date) {
+        let end = max(date, startsAt.addingTimeInterval(3_600))
+        shiftRounds(from: 0, by: end.timeIntervalSince(endsAt))
+        endsAt = end
+    }
+
+    private mutating func shiftRounds(from first: Int, by seconds: TimeInterval) {
+        guard seconds != 0 else { return }
+        for index in extraRounds.indices where index >= first {
+            extraRounds[index].lineupDeadline += seconds
+            extraRounds[index].startsAt += seconds
+            extraRounds[index].endsAt += seconds
+        }
     }
 
     func resolvedTitle(sourceName: String, opponentName: String) -> String {
@@ -222,13 +238,49 @@ struct ATHLTHClubChallengeDraft {
         return true
     }
 
-    mutating func addRound() {
+    /// The next exercise starts after the last one, with time to pick a team.
+    func nextRound() -> ATHLTHClubRoundDraft {
         let previousEnd = extraRounds.last?.endsAt ?? endsAt
         var round = ATHLTHClubRoundDraft(lineupDeadline: previousEnd.addingTimeInterval(3_600),
                                          startsAt: previousEnd.addingTimeInterval(7_200),
                                          endsAt: previousEnd.addingTimeInterval(7_200 + 86_400))
         round.teamSize = teamSize
-        extraRounds.append(round)
+        return round
+    }
+
+    mutating func addRound() { extraRounds.append(nextRound()) }
+
+    /// Where an exercise can start at the earliest: when the one before ends.
+    func earliestStart(ofRound id: UUID?) -> Date {
+        guard let index = extraRounds.firstIndex(where: { $0.id == id }) else {
+            return extraRounds.last?.endsAt ?? endsAt
+        }
+        return index == 0 ? endsAt : extraRounds[index - 1].endsAt
+    }
+
+    /// Saves an exercise that comes after the first. Later ones move along.
+    mutating func save(_ edit: ATHLTHClubExerciseEdit, round id: UUID?) {
+        if id == nil { addRound() }
+        guard let index = id == nil ? extraRounds.indices.last : extraRounds.firstIndex(where: { $0.id == id }) else { return }
+        shiftRounds(from: index + 1, by: edit.endsAt.timeIntervalSince(extraRounds[index].endsAt))
+        extraRounds[index].measurement = edit.measurement
+        extraRounds[index].teamSize = edit.teamSize
+        extraRounds[index].startsAt = edit.startsAt
+        extraRounds[index].endsAt = edit.endsAt
+        extraRounds[index].lineupDeadline = edit.startsAt.addingTimeInterval(-3_600)
+    }
+
+    /// Nil removes the first exercise. The second then takes its place.
+    mutating func removeExercise(_ id: UUID?) {
+        if let id {
+            extraRounds.removeAll { $0.id == id }
+        } else if let next = extraRounds.first {
+            measurement = next.measurement
+            teamSize = next.teamSize
+            extraRounds.removeFirst()
+        } else {
+            measurement = ATHLTHClubMeasurement()
+        }
     }
 
     /// One entry per exercise. Nil while something is missing.

@@ -99,6 +99,39 @@ final class ATHLTHClubChallengeTests: XCTestCase {
         XCTAssertEqual(draft.missing(now: now), .rounds)
     }
 
+    func testLaterExercisesFollowWhenTheTimeChanges() throws {
+        var draft = ready()
+        let first = draft.nextRound()
+        draft.save(.init(measurement: first.measurement, teamSize: 2, startsAt: first.startsAt, endsAt: first.endsAt), round: nil)
+        draft.addRound()
+        func gaps() -> [TimeInterval] {
+            [draft.extraRounds[0].startsAt.timeIntervalSince(draft.endsAt),
+             draft.extraRounds[1].startsAt.timeIntervalSince(draft.extraRounds[0].endsAt)]
+        }
+        XCTAssertEqual(gaps(), [7_200, 7_200])
+        draft.moveStart(to: draft.startsAt.addingTimeInterval(5 * 86_400))
+        draft.moveEnd(to: draft.endsAt.addingTimeInterval(86_400))
+        XCTAssertEqual(gaps(), [7_200, 7_200])
+        draft.moveEnd(to: draft.startsAt)
+        XCTAssertEqual(draft.endsAt.timeIntervalSince(draft.startsAt), 3_600, "Never ends before it starts")
+
+        let id = draft.extraRounds[0].id
+        XCTAssertEqual(draft.earliestStart(ofRound: id), draft.endsAt)
+        draft.save(.init(measurement: ATHLTHClubMeasurement(metric: "weight"), teamSize: 4,
+                         startsAt: draft.extraRounds[0].startsAt,
+                         endsAt: draft.extraRounds[0].endsAt.addingTimeInterval(3_600)), round: id)
+        XCTAssertEqual(gaps(), [7_200, 7_200])
+        XCTAssertLessThan(draft.extraRounds[0].lineupDeadline, draft.extraRounds[0].startsAt)
+
+        draft.removeExercise(nil)
+        XCTAssertEqual(draft.measurement.metric, "weight", "The second exercise takes the first place")
+        XCTAssertEqual(draft.teamSize, 4)
+        XCTAssertEqual(draft.extraRounds.count, 1)
+        draft.removeExercise(draft.extraRounds[0].id)
+        draft.removeExercise(nil)
+        XCTAssertFalse(draft.measurement.isComplete)
+    }
+
     func testACalledOffMatchIsNeverShownAsAgreed() {
         func stage(_ status: String, _ state: String? = nil, signUp: Double = 1, teams: Double = 2,
                    start: Double = 3, end: Double = 10, canAnswer: Bool = false) -> ATHLTHClubMatchStage {
