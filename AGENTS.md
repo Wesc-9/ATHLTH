@@ -1,8 +1,14 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-29 — 3.4.5)
-- Current active development: `release/v3.4.5`, marketing version 3.4.5, build 182. All new code, fixes, tests and release workflow changes belong exclusively here.
-- 3.4.5 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
-- No inherited TestFlight exceptions. Do not upload 3.4.5 without new explicit user authorization and the ordinary release gates.
-- 2026-12-30: The owner asked for one internal-only TestFlight upload of 3.4.5 build 182 as an exception, without extra tests, only for himself. Exact parent 39652059a53f7ad48b80266982ebd1ad9a8ef5d7, where build, backend, XCTest, Watch build, iPad smokes and iPhone standard and large had passed (iPhone mini and compact do not run). One attempt, queued once more only when no Mac started. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.5 upload needs a new build number (183 or later), new owner authorization and the ordinary gates.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-30 — 3.4.6)
+- Current active development: `release/v3.4.6`, marketing version 3.4.6, build 183. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.4.6 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
+- No inherited TestFlight exceptions. Do not upload 3.4.6 without new explicit user authorization and the ordinary release gates.
+
+---
+
+# FROZEN: ATHLTH 3.4.5 (2026-12-30)
+- Development of 3.4.5 took place in `release/v3.4.5`, marketing version 3.4.5, build 182. Frozen; no further changes here.
+- 3.4.5 build 182 was uploaded to Apple (internal-only, TestFlight run 52713014474, commit d81672f) with a user-authorized one-time exception. The app tests had passed on the same app code (3965205). It is frozen at `79d5946b8ffe6404f2bd65ed31ec2edc6f290a31` (only AGENTS.md differs from the uploaded commit, no app code) in `release/v3.4.5`, `locked/v3.4.5` and `backup/v3.4.5-locked`. Never move or modify these refs.
+- 2026-12-30: The owner asked for one internal-only TestFlight upload of 3.4.5 build 182 as an exception, without extra tests, only for himself. Exact parent 39652059a53f7ad48b80266982ebd1ad9a8ef5d7, where build, backend, XCTest, Watch build, iPad smokes and iPhone standard and large had passed (iPhone mini and compact do not run). One attempt, queued once more only when no Mac started. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. A later upload needs a new build number (183 or later), new owner authorization and the ordinary gates.
 - 2026-12-30: 3.4.5 build 182 was uploaded to Apple (internal-only, TestFlight run 52713014474, commit d81672f). The one-time request is used up.
 
 ---
