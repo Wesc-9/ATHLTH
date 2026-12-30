@@ -39,6 +39,9 @@ begin
  insert into auth.users(id) values(coach);
  insert into public.profiles(id) values(coach) on conflict(id) do nothing;
  insert into public.community_group_members(group_id,user_id,role) values(home,coach,'admin');
+ -- Competition invitations follow each athlete's own privacy choice, also here.
+ insert into public.profile_follows(follower_id,following_id)
+ select x,y from unnest(array[boss,rival,coach]) x cross join unnest(array[boss,rival,coach]) y where x<>y on conflict do nothing;
  select e.id into strict exercise from public.exercise_catalog e where e.is_published and not e.competition_hold_only
   and e.category in ('strength','core','strength-endurance','carry','conditioning') order by e.id limit 1;
  foreach organizer in array array[boss,coach] loop
