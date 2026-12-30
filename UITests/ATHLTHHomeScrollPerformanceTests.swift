@@ -37,6 +37,10 @@ final class ATHLTHHomeScrollPerformanceTests: XCTestCase {
                       "The search field did not open the search\n" + app.debugDescription)
         // The athlete writes in the field itself, and no sheet opens.
         search.typeText("qzx")
+        // A slow simulator can still be writing when typeText returns. Every
+        // letter must arrive, in order.
+        let written = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "qzx"), object: search)
+        _ = XCTWaiter.wait(for: [written], timeout: 10)
         XCTAssertEqual(search.value as? String, "qzx")
         XCTAssertTrue(app.descendants(matching: .any)["athlth-explore-search-results"].firstMatch
             .waitForExistence(timeout: 10))
