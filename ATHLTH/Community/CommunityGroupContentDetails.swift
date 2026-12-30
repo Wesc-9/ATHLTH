@@ -1288,7 +1288,9 @@ struct CommunityGroupChallengeDetailView: View {
                         .font(.headline)
 
                     Text(
-                        current.joinRequired
+                        current.challengeKind == "weekly"
+                            ? ATHLTHLocalization.choose(english: "Everyone in the club takes part", norwegian: "Alle i klubben er med")
+                            : current.joinRequired
                             ? ATHLTHLocalization.choose(english: "\(joinedCount) joined", norwegian: "\(joinedCount) har blitt med")
                             : ATHLTHLocalization.choose(english: "Open participation", norwegian: "Åpen for alle")
                     )

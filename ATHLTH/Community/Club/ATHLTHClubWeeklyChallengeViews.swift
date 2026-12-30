@@ -142,7 +142,7 @@ private struct ATHLTHClubWeeklyBottomButton: View {
     }
 }
 
-/// One goal for the whole club, or the same goal for everyone who joins.
+/// One goal for the whole club, or the same goal for each member.
 private struct ATHLTHClubWeeklyGoalKind: View {
     @Binding var individual: Bool
 
@@ -154,10 +154,10 @@ private struct ATHLTHClubWeeklyGoalKind: View {
             }
             .pickerStyle(.segmented)
             Text(individual
-                 ? tr("Everyone who joins has the same goal. The club sees how many make it.",
-                      "Alle som blir med, har samme mål hver. Klubben ser hvor mange som klarer det.")
-                 : tr("Everyone who joins adds to one shared goal.",
-                      "Alle som blir med, bidrar til ett felles mål."))
+                 ? tr("Everyone in the club has the same goal. The club sees how many make it.",
+                      "Alle i klubben har samme mål hver. Klubben ser hvor mange som klarer det.")
+                 : tr("Everyone in the club adds to one shared goal.",
+                      "Alle i klubben bidrar til ett felles mål."))
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)

@@ -5,6 +5,7 @@ declare
  club uuid:=gen_random_uuid(); away uuid:=gen_random_uuid(); fixture uuid:=gen_random_uuid();
  boss uuid:=gen_random_uuid(); rival uuid:=gen_random_uuid(); auto uuid:=gen_random_uuid(); quiet uuid:=gen_random_uuid(); mate uuid:=gen_random_uuid();
  shared uuid:=gen_random_uuid(); alone uuid:=gen_random_uuid(); empty uuid:=gen_random_uuid();
+ running uuid:=gen_random_uuid(); late uuid:=gen_random_uuid();
  exercise uuid; n integer; body text; blocked boolean;
 begin
  if has_function_privilege('anon','public.set_club_weekly_auto_join(uuid,boolean)','execute')
@@ -42,11 +43,10 @@ begin
  insert into public.community_group_challenges(id,group_id,creator_id,title,summary,metric,target_value,starts_at,ends_at,challenge_kind,status,join_required,goal_per_member)
  values(alone,club,boss,'Alone','','workouts',2,now()-interval '9 days',now()-interval '10 hours','weekly','upcoming',true,true),
        (empty,club,boss,'Empty','','workouts',2,now()-interval '9 days',now()-interval '10 hours','weekly','upcoming',true,false);
- insert into public.community_group_challenge_participants(group_id,challenge_id,user_id,status) values(club,alone,mate,'joined');
  select count(*) into n from public.community_group_challenge_participants p
-  where p.status='joined' and p.user_id in (auto,quiet) and p.challenge_id in (shared,alone,empty);
- if n<>6 then raise exception 'Weekly join mismatch: %',n; end if;
- if exists(select 1 from public.community_group_challenge_participants where challenge_id=shared and user_id=mate) then raise exception 'Joined without asking'; end if;
+  where p.status='joined' and p.user_id in (boss,auto,quiet,mate) and p.challenge_id in (shared,alone,empty);
+ if n<>12 then raise exception 'Weekly join mismatch: %',n; end if;
+ if exists(select 1 from public.community_group_challenge_participants where challenge_id in (shared,alone,empty) and user_id=rival) then raise exception 'An outsider takes part'; end if;
  delete from public.social_inbox_events where recipient_id in (boss,rival,auto,quiet,mate);
 
  -- The goal is reached while the week runs, and is told once.
@@ -57,17 +57,17 @@ begin
  perform private.finish_club_weekly_challenges();
  perform private.finish_club_weekly_challenges();
  select count(*) into n from public.social_inbox_events where entity_id=shared;
- if n<>1 then raise exception 'Goal notice mismatch: %',n; end if;
+ if n<>3 then raise exception 'Goal notice mismatch: %',n; end if;
  select message into strict body from public.social_inbox_events where entity_id=shared and recipient_id=auto;
  if body<>'Shared: målet på 3 økter er nådd.' then raise exception 'Goal text: %',body; end if;
 
  -- The week that ended.
  select message into strict body from public.social_inbox_events where entity_id=alone and recipient_id=auto;
- if body<>'1 av 3 nådde målet. Du fikk 2 økter.' then raise exception 'Own goal text: %',body; end if;
+ if body<>'1 av 4 nådde målet. Du fikk 2 økter.' then raise exception 'Own goal text: %',body; end if;
  select message into strict body from public.social_inbox_events where entity_id=alone and recipient_id=mate;
- if body<>'1 of 3 reached the goal. You got 1 workout.' then raise exception 'English text: %',body; end if;
+ if body<>'1 of 4 reached the goal. You got 1 workout.' then raise exception 'English text: %',body; end if;
  if exists(select 1 from public.social_inbox_events where recipient_id=quiet or entity_id=empty) then raise exception 'Someone was disturbed'; end if;
- if (select detail from public.community_group_activity where entity_id=alone and kind='challenge_finished') is distinct from '1 / 3 members' then raise exception 'Log mismatch'; end if;
+ if (select detail from public.community_group_activity where entity_id=alone and kind='challenge_finished') is distinct from '1 / 4 members' then raise exception 'Log mismatch'; end if;
  -- The shared one ends too.
  alter table public.community_group_challenges disable trigger user;
  update public.community_group_challenges set ends_at=now()-interval '10 hours' where id=shared;
@@ -105,5 +105,15 @@ begin
  select count(*) into n from public.social_inbox_events where entity_id=fixture and recipient_id=auto and title='Du er trener for laget'
   and message like 'Test Home mot Test Away. Ta ut laget før %';
  if n<>1 then raise exception 'Match coach notice mismatch: %',n; end if;
+ -- A new member is in the week that runs. Whoever leaves a week stays out of it.
+ insert into public.community_group_challenges(id,group_id,creator_id,title,summary,metric,target_value,starts_at,ends_at,challenge_kind,status,join_required)
+ values(running,club,boss,'Running','','workouts',3,now()-interval '1 day',now()+interval '3 days','weekly','upcoming',true);
+ update public.community_group_challenge_participants set status='left' where challenge_id=running and user_id=mate;
+ insert into auth.users(id) values(late);
+ insert into public.profiles(id) values(late) on conflict(id) do nothing;
+ insert into public.community_group_members(group_id,user_id,role) values(club,late,'member');
+ if (select status from public.community_group_challenge_participants where challenge_id=running and user_id=late) is distinct from 'joined' then raise exception 'The new member is not in'; end if;
+ if exists(select 1 from public.community_group_challenge_participants where challenge_id in (alone,empty) and user_id=late) then raise exception 'Joined a week that is over'; end if;
+ if (select status from public.community_group_challenge_participants where challenge_id=running and user_id=mate) is distinct from 'left' then raise exception 'Someone was put back'; end if;
 end $test$;
 rollback;

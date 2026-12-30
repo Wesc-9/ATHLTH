@@ -582,9 +582,11 @@ final class AppleCalendarSyncStore: ObservableObject {
         }
 
         // Club challenges require an explicit joined/accepted record.
-        // Simply being a club member never confirms participation.
+        // Simply being a club member never confirms participation. The weekly
+        // one is for everyone all week, so it is never an appointment.
         for record in snapshot.clubChallenges {
-            guard (record.status == "upcoming" ||
+            guard record.challengeKind != "weekly",
+                  (record.status == "upcoming" ||
                    record.status == "active" ||
                    record.status == "live"),
                   record.endsAt >= now,

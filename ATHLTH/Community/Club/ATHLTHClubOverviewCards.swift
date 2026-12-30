@@ -265,23 +265,21 @@ extension View {
     }
 }
 
-/// The club's weekly challenge, or a way to start one.
+/// The club's weekly challenge as one picture with everything inside it, in
+/// the look of Community's weekly challenge. Every member takes part.
 struct ATHLTHClubWeeklyCard: View {
     let group: CommunityGroupRecord
     let challenge: CommunityGroupChallengeRecord?
     let progress: Double
     /// How many have reached a goal that each member has alone.
     let finishers: Int
-    /// Set for members, who can take part every week without signing up.
-    var joinsEveryWeek: Binding<Bool>?
-    var savingJoin = false
+    let members: [SocialProfileCard]
+    let memberCount: Int
     /// Set for those who can start and plan weekly challenges.
     let onPlan: (() -> Void)?
 
-    private var theme: CommunityClubTheme { group.clubTheme }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             if let challenge {
                 NavigationLink {
                     CommunityGroupChallengeDetailView(group: group, challenge: challenge)
@@ -289,24 +287,17 @@ struct ATHLTHClubWeeklyCard: View {
                     current(challenge)
                 }
                 .buttonStyle(.plain)
-                if let joinsEveryWeek, challenge.challengeKind == "weekly" {
-                    Divider()
-                    Toggle(isOn: joinsEveryWeek) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ATHLTHLocalization.choose(english: "Join every week", norwegian: "Bli med hver uke"))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(ATHLTHPlanDesign.ink)
-                            Text(ATHLTHLocalization.choose(
-                                english: "Your workouts count without signing up each time",
-                                norwegian: "Øktene dine teller uten at du melder deg på hver gang"))
-                                .font(.caption)
-                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .tint(theme.emerald)
-                    .disabled(savingJoin)
-                }
+            } else {
+                badge(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"))
+                Text(ATHLTHLocalization.choose(english: "Something to do together", norwegian: "Noe å få til sammen"))
+                    .font(.system(.title, design: .serif).weight(.semibold))
+                    .foregroundStyle(.white)
+                Text(ATHLTHLocalization.choose(
+                    english: "Everyone in the club is in from the start.",
+                    norwegian: "Alle i klubben er med fra start."))
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.94))
+                Spacer(minLength: 8)
             }
             if let onPlan {
                 Button(action: onPlan) {
@@ -315,64 +306,116 @@ struct ATHLTHClubWeeklyCard: View {
                           : ATHLTHLocalization.choose(english: "Plan the coming weeks", norwegian: "Planlegg ukene fremover"),
                           systemImage: challenge == nil ? "trophy" : "calendar")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.emerald)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(theme.mint, in: .rect(cornerRadius: 15))
-                        .contentShape(.rect(cornerRadius: 15))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(.black.opacity(0.32), in: .rect(cornerRadius: 14))
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.32), lineWidth: 1) }
+                        .contentShape(.rect(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .athlthPlanCard(radius: 24)
+        .multilineTextAlignment(.leading)
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 230, alignment: .leading)
+        .background { picture }
+        .clipShape(.rect(cornerRadius: 24))
+        .accessibilityIdentifier("athlth-club-weekly-challenge")
+    }
+
+    private func badge(_ text: String) -> some View {
+        Label(text, systemImage: "trophy.fill")
+            .font(.caption2.bold())
+            .textCase(.uppercase)
+            .tracking(0.7)
+            .foregroundStyle(ATHLTHTrainDesign.bronze)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(ATHLTHTrainDesign.paleGold, in: Capsule())
     }
 
     private func current(_ challenge: CommunityGroupChallengeRecord) -> some View {
         let counts = challenge.targetValue > 0 && challenge.metric != .fastestTime
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                ATHLTHClubKicker(text: challenge.challengeKind == "weekly"
-                    ? ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring")
-                    : ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"))
-                Spacer()
-                Text(challenge.clubTiming())
-                    .font(.footnote)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        return VStack(alignment: .leading, spacing: 8) {
+            badge(challenge.challengeKind == "weekly"
+                ? ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring")
+                : ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"))
+            Text(challenge.title)
+                .font(.system(.title, design: .serif).weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            if !challenge.summary.isEmpty {
+                Text(challenge.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.94))
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .firstTextBaseline) {
-                Text(challenge.title)
-                    .font(.headline)
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                if counts {
-                    Text("\(Text(amount(progress)).font(.headline)) / \(amount(challenge.targetValue))")
-                        .font(.subheadline)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-            }
-            if counts {
-                Capsule().fill(theme.mint)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { size in
-                            Capsule().fill(theme.gradient)
-                                .frame(width: size.size.width * min(max(progress / challenge.targetValue, 0), 1))
-                        }
-                    }
-                    .frame(height: 7)
+            Spacer(minLength: 10)
+            if counts { status(challenge) }
+            HStack(spacing: 10) {
+                ATHLTHClubAvatarStack(profiles: members, size: 28, limit: 3)
                     .accessibilityHidden(true)
-                if challenge.isGoalPerMember {
-                    Text(ATHLTHLocalization.choose(
-                        english: "Your own goal · \(finishers) made it",
-                        norwegian: "Ditt eget mål · \(finishers) i mål"))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(challenge.challengeKind == "weekly"
+                         ? ATHLTHLocalization.choose(english: "Everyone is in · \(memberCount)", norwegian: "Alle er med · \(memberCount)")
+                         : ATHLTHLocalization.choose(english: "Members: \(memberCount)", norwegian: "Medlemmer: \(memberCount)"))
+                    Label(challenge.clubTiming(), systemImage: "clock")
                 }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 38, height: 38)
+                    .background(.white, in: Circle())
+                    .accessibilityHidden(true)
+            }
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+    }
+
+    private func status(_ challenge: CommunityGroupChallengeRecord) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(challenge.isGoalPerMember
+                     ? ATHLTHLocalization.choose(english: "Your progress", norwegian: "Din fremgang")
+                     : ATHLTHLocalization.choose(english: "The club together", norwegian: "Klubben sammen"))
+                Spacer(minLength: 8)
+                Text(progress >= challenge.targetValue
+                     ? ATHLTHLocalization.choose(english: "Goal reached", norwegian: "Mål nådd")
+                     : "\(amount(progress)) / \(ATHLTHClubWeeklyGoal.text(challenge.targetValue, metric: challenge.metric))")
+                    .monospacedDigit()
+            }
+            .font(.caption.weight(.semibold))
+            ProgressView(value: min(max(progress / challenge.targetValue, 0), 1))
+                .tint(ATHLTHTrainDesign.gold)
+            if challenge.isGoalPerMember {
+                Text(ATHLTHLocalization.choose(english: "\(finishers) made it", norwegian: "\(finishers) i mål"))
+                    .font(.caption2)
             }
         }
-        .contentShape(.rect)
+        .foregroundStyle(.white)
+    }
+
+    private var picture: some View {
+        ZStack {
+            group.clubTheme.gradient
+            ATHLTHArtworkImage(reference: challenge?.imageURL, fallbackAssetName: "ATHLTHTrackTeam")
+                .athlthBoundedFill()
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.80), location: 0),
+                .init(color: .black.opacity(0.52), location: 0.55),
+                .init(color: .black.opacity(0.14), location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [.black.opacity(0.20), .clear, .black.opacity(0.50)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .accessibilityHidden(true)
     }
 
     private func amount(_ value: Double) -> String {
