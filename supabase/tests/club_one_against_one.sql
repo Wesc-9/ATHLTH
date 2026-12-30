@@ -4,7 +4,7 @@ do $test$
 declare
  home uuid:=gen_random_uuid(); away uuid:=gen_random_uuid(); boss uuid:=gen_random_uuid(); rival uuid:=gen_random_uuid();
  made uuid; found_row public.arena_club_match_proposals%rowtype; refused boolean; mode text;
- exercise uuid; event uuid; who uuid; coach uuid:=gen_random_uuid();
+ exercise uuid; event uuid; who uuid; organizer uuid; coach uuid:=gen_random_uuid();
 begin
  insert into auth.users(id) values(boss),(rival);
  insert into public.profiles(id) values(boss),(rival) on conflict(id) do nothing;
@@ -41,19 +41,19 @@ begin
  insert into public.community_group_members(group_id,user_id,role) values(home,coach,'admin');
  select e.id into strict exercise from public.exercise_catalog e where e.is_published and not e.competition_hold_only
   and e.category in ('strength','core','strength-endurance','carry','conditioning') order by e.id limit 1;
- foreach who in array array[boss,coach] loop
+ foreach organizer in array array[boss,coach] loop
   made:=gen_random_uuid();
   insert into public.arena_club_match_proposals(id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,
    format,starts_at,ends_at,status,created_by,team_size,short_team_policy,minimum_team_size,aggregation,metric,exercise_id,
    registration_deadline,lineup_deadline,schedule_state)
   values(made,home,away,'Test Home','Test Away','One duel','team',now()+interval '1 hour',now()+interval '2 days','accepted',boss,
-   1,'cancel',1,'points','repetitions',exercise,now()-interval '2 hours',now()-interval '1 hour','ready');
+   1,'cancel',1,'points','repetitions',exercise,now()+interval '10 minutes',now()+interval '20 minutes','selection');
   insert into public.arena_club_match_roster(match_id,club_id,user_id,slot,response)
   values(made,home,boss,1,'accepted'),(made,away,rival,1,'accepted');
   insert into private.arena_club_representation(scope_id,user_id,club_id) values(made,boss,home),(made,rival,away) on conflict do nothing;
   insert into public.arena_club_match_locks(match_id,club_id) values(made,home),(made,away);
-  perform set_config('request.jwt.claim.sub',who::text,true);
-  perform set_config('request.jwt.claims',json_build_object('sub',who,'role','authenticated')::text,true);
+  perform set_config('request.jwt.claim.sub',organizer::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',organizer,'role','authenticated')::text,true);
   event:=public.arena_prepare_club_event(made,home);
   if (select race_rules->>'clubDuel' from public.athlth_tournaments where id=event) is distinct from 'true' then raise exception 'Not marked as a duel'; end if;
   if (select count(*) from public.athlth_tournament_entries where tournament_id=event)<>2 then raise exception 'Not two athletes'; end if;
