@@ -16,8 +16,7 @@ begin
             select 1 from public.arena_club_match_roster agreed
              where agreed.match_id=nullif(current_setting('athlth.club_match',true),'')::uuid
                and agreed.user_id=target.user_id and agreed.response='accepted'
-          ) and (coalesce(settings.allow_challenge_invites,'friends')='nobody'$t$),
-    ('public.athlth_tournament_create(text,text,uuid,uuid,integer,integer,uuid[],text[])',
+          ) and (coalesce(settings.allow_challenge_invites,'friends')='nobody'$t$,
      $f$          )
     ) then
         raise exception 'One or more athletes cannot receive this invitation';$f$,
@@ -27,18 +26,18 @@ begin
     ('public.arena_prepare_club_event(uuid,uuid)',
      $f$ event_id:=public.athlth_tournament_create_competition($f$,
      $t$ perform set_config('athlth.club_match',v.id::text,true);
- event_id:=public.athlth_tournament_create_competition($t$),
-    ('public.arena_prepare_club_event(uuid,uuid)',
+ event_id:=public.athlth_tournament_create_competition($t$,
      $f$ 'raceRules',rules));$f$,
      $t$ 'raceRules',rules));
  perform set_config('athlth.club_match','',true);$t$)
-  ) as listed(signature, old_text, new_text)
+  ) as listed(signature, first_old, first_new, second_old, second_new)
   loop
     target := change.signature::regprocedure;
     body := pg_get_functiondef(target);
-    if (length(body) - length(replace(body, change.old_text, ''))) <> length(change.old_text) then
+    if (length(body) - length(replace(body, change.first_old, ''))) <> length(change.first_old)
+      or (length(body) - length(replace(body, change.second_old, ''))) <> length(change.second_old) then
       raise exception 'Unexpected definition of %', change.signature;
     end if;
-    execute replace(body, change.old_text, change.new_text);
+    execute replace(replace(body, change.first_old, change.first_new), change.second_old, change.second_new);
   end loop;
 end $change$;
