@@ -39,9 +39,10 @@ begin
  insert into auth.users(id) values(coach);
  insert into public.profiles(id) values(coach) on conflict(id) do nothing;
  insert into public.community_group_members(group_id,user_id,role) values(home,coach,'admin');
- -- Competition invitations follow each athlete's own privacy choice, also here.
- insert into public.profile_follows(follower_id,following_id)
- select x,y from unnest(array[boss,rival,coach]) x cross join unnest(array[boss,rival,coach]) y where x<>y on conflict do nothing;
+ -- Nobody follows anyone, and the rival takes no invitations. The yes to the
+ -- match is enough.
+ insert into public.profile_social_settings(user_id,allow_challenge_invites) values(rival,'nobody')
+ on conflict(user_id) do update set allow_challenge_invites='nobody';
  select e.id into strict exercise from public.exercise_catalog e where e.is_published and not e.competition_hold_only
   and e.category in ('strength','core','strength-endurance','carry','conditioning') order by e.id limit 1;
  foreach organizer in array array[boss,coach] loop
@@ -57,7 +58,25 @@ begin
   insert into public.arena_club_match_locks(match_id,club_id) values(made,home),(made,away);
   perform set_config('request.jwt.claim.sub',organizer::text,true);
   perform set_config('request.jwt.claims',json_build_object('sub',organizer,'role','authenticated')::text,true);
+  -- A block still stops it.
+  refused:=false;
+  begin
+   insert into public.user_blocks(blocker_id,blocked_id) values(rival,organizer);
+   perform public.arena_prepare_club_event(made,home);
+  exception when raise_exception then
+   if sqlerrm<>'One or more athletes cannot receive this invitation' then raise; end if;
+   refused:=true;
+  end;
+  if not refused then raise exception 'A block was ignored'; end if;
   event:=public.arena_prepare_club_event(made,home);
+  -- The yes counts for this match only, not for other competitions.
+  refused:=false;
+  begin perform public.athlth_tournament_create('Something else','league',null,null,4,2,array[rival],array[]::text[]);
+  exception when raise_exception then
+   if sqlerrm<>'One or more athletes cannot receive this invitation' then raise; end if;
+   refused:=true;
+  end;
+  if not refused then raise exception 'The invitation setting was ignored'; end if;
   if (select race_rules->>'clubDuel' from public.athlth_tournaments where id=event) is distinct from 'true' then raise exception 'Not marked as a duel'; end if;
   if (select count(*) from public.athlth_tournament_entries where tournament_id=event)<>2 then raise exception 'Not two athletes'; end if;
   foreach who in array array[boss,rival] loop
