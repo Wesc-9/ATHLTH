@@ -439,7 +439,8 @@ final class ATHLTHCompletionRecapSpeaker: NSObject, AVSpeechSynthesizerDelegate 
 
     func speak(_ phrase: String, configuration: WatchAudioCoachConfiguration) {
         stop()
-        guard !phrase.isEmpty, UIApplication.shared.applicationState == .active else { return }
+        guard configuration.enabled, !phrase.isEmpty,
+              UIApplication.shared.applicationState == .active else { return }
         let utterance = AVSpeechUtterance(string: phrase)
         utterance.voice = ATHLTHCoachPreferredSystemVoice.resolve(
             selectedIdentifier: configuration.voiceIdentifier, language: configuration.language

@@ -27,7 +27,8 @@ struct HomeDailyRecommendedWorkoutSheet: View {
     var onDelete: (() -> Void)? = nil
     @State private var confirmingDeletion = false
     @State private var confirmingCancellation = false
-    @State private var exercisesExpanded = false
+    @State private var editedWorkout: PlannedSession?
+    @State private var editWasSaved = false
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var calendarSession: AppSessionStore
@@ -35,6 +36,76 @@ struct HomeDailyRecommendedWorkoutSheet: View {
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
+    }
+
+    private var planIDForEditing: UUID? {
+        calendarPlanID ?? HomeWeeklyProgressCalendar.containingPlanID(for: workout, in: calendarSession.activePlan)
+    }
+
+    private func liveRecord() -> PlannedSession? {
+        if let planID = planIDForEditing {
+            return calendarSession.trainingPlan(withID: planID)?.weeks.flatMap(\.days)
+                .flatMap(\.sessions).first { $0.id == workout.id }
+        }
+        return calendarSession.standalonePlannedSessions.first { $0.id == workout.id }
+    }
+
+    /// Everything that is still ahead can be changed. A workout with others is
+    /// changed in its own invitation, so that everyone sees it.
+    private var canEditHere: Bool {
+        guard calendarSession.signedIn, isCalendarWorkout, !isCompleted, !isCancelled, onResume == nil,
+              !workout.isExplicitRestDay, workout.trainTogetherMode == nil, workout.cancelledAt == nil,
+              !PlannedWorkoutWithdrawalPolicy.isOrganizerWorkout(workout),
+              ATHLTHStructuredCaptureAdmission.activeWorkoutID != workout.id,
+              calendarSession.recordedTimes(for: workout.id) == nil else { return false }
+        return liveRecord() != nil
+    }
+
+    private func beginEditing() {
+        if let onEdit {
+            onEdit()
+            dismiss()
+        } else {
+            editedWorkout = liveRecord()
+        }
+    }
+
+    private func save(_ edited: PlannedSession, start: Date, original: PlannedSession) -> Bool {
+        guard canEditHere, let live = liveRecord(), live == original else { return false }
+        let updated = live.applyingCalendarEdit(edited, start: start)
+        if let planID = planIDForEditing {
+            calendarSession.updateSession(updated, inPlan: planID)
+        } else {
+            calendarSession.updateStandalonePlannedSession(updated)
+        }
+        editWasSaved = liveRecord() == updated
+        return editWasSaved
+    }
+
+    private var isEndurance: Bool { workout.kind == .running || workout.kind == .walking }
+
+    private var exercisesCard: some View {
+        ATHLTHTrainTogetherSurface {
+            HStack {
+                Text(isEndurance ? tr("The workout", "Slik er økten") : tr("Exercises", "Øvelser"))
+                    .font(.headline)
+                    .foregroundStyle(ATHLTHTrainDesign.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if onEdit != nil || canEditHere {
+                    Button(action: beginEditing) {
+                        Label(tr("Edit", "Rediger"), systemImage: "pencil")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-planned-workout-edit")
+                }
+            }
+            ATHLTHLobbyExerciseCard(workout: workout, routes: calendarRoutes, flatPresentation: true) { EmptyView() }
+        }
     }
 
     var body: some View {
@@ -75,13 +146,10 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                     if isCalendarWorkout {
                         Button(tr("Done", "Ferdig")) { dismiss() }.font(.subheadline.weight(.semibold))
                     }
-                    if onEdit != nil || onCancel != nil || onDelete != nil {
+                    if onEdit != nil || canEditHere || onCancel != nil || onDelete != nil {
                         Menu {
-                            if let onEdit {
-                                Button {
-                                    onEdit()
-                                    dismiss()
-                                } label: {
+                            if onEdit != nil || canEditHere {
+                                Button(action: beginEditing) {
                                     Label(tr("Edit workout", "Rediger økt"),
                                           systemImage: "pencil")
                                 }
@@ -125,11 +193,7 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                         }
 
                         if isCalendarWorkout {
-                            ATHLTHTrainTogetherSurface {
-                                DisclosureGroup(isExpanded: $exercisesExpanded) {
-                                    ATHLTHLobbyExerciseCard(workout: workout, routes: calendarRoutes) { EmptyView() }
-                                } label: { Label(tr("Exercises and intervals", "Øvelser og deløkter"), systemImage: "list.bullet.rectangle").font(.headline) }
-                            }
+                            exercisesCard
                         } else if !workout.resolvedWorkoutBlocks.isEmpty {
                             // Use the same grouped phases as the Simple
                             // workout details, never 26 flat repetitions.
@@ -214,6 +278,17 @@ struct HomeDailyRecommendedWorkoutSheet: View {
                 Text(tr("This removes the planned workout. Completed training stays in your history.", "Dette sletter den planlagte økten. Fullført trening beholdes i historikken."))
             }
             .toolbar(.hidden, for: .navigationBar)
+            .fullScreenCover(item: $editedWorkout, onDismiss: {
+                // The page still shows the workout as it was before the change.
+                if editWasSaved { dismiss() }
+            }) { original in
+                ATHLTHPlannedWorkoutEditor(
+                    workout: original, ownerID: calendarSession.profile.userID,
+                    fallbackDate: original.scheduledStart ?? Date(), isInPlan: planIDForEditing != nil
+                ) { edited, start in
+                    save(edited, start: start, original: original)
+                }
+            }
             .sheet(isPresented: $showingStandaloneDetails) {
                 HomeWeeklyStandaloneWorkoutDetailView(workout: workout)
                     .presentationDetents([.large])

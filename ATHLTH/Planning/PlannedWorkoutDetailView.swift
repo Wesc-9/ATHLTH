@@ -967,8 +967,7 @@ struct PlannedWorkoutDetailView: View {
         currentWorkout
             .audioCoachConfiguration?
             .enabled ??
-        settings
-            .audioCoachEnabledByDefault
+        settings.defaultAudioCoachConfiguration(for: currentWorkout).enabled
     }
 
     private var ghostDetailText:

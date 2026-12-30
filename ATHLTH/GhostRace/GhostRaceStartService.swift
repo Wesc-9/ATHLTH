@@ -186,7 +186,7 @@ enum GhostRaceStartService {
     /// The Ghost Race voice choices apply to digital pacers too. If only the
     /// ghost voice is on, ordinary Audio Coach readouts stay silent.
     static func soloAudio(settings: AppSettingsStore, distanceMeters: Double?) -> WatchAudioCoachConfiguration {
-        let coachEnabled = settings.audioCoachEnabledByDefault
+        let coachEnabled = settings.audioCoachIsStandard(.running)
         let ghost = settings.ghostRaceAudioConfiguration
         var audio = settings.audioCoachConfiguration(enabled: coachEnabled || ghost.enabled,
                                                      routeDistanceMeters: distanceMeters)
@@ -215,6 +215,10 @@ enum GhostRaceStartService {
         audio.announceCurrentWorkoutStep = false
         audio.announceRemainingStepTime = false
         audio.announceRemainingStepDistance = false
+        // Only the ghost was chosen, so Audio Coach must not introduce itself.
+        audio.announceWorkoutStart = false
+        audio.announcePauseResume = false
+        audio.announceWorkoutComplete = false
         return audio
     }
 
@@ -555,8 +559,7 @@ enum GhostRaceStartService {
                 var coach =
                     settings.audioCoachConfiguration(
                         enabled:
-                            settings
-                                .audioCoachEnabledByDefault,
+                            settings.audioCoachIsStandard(.running),
                         routeDistanceMeters:
                             route.map {
                                 max(
@@ -622,7 +625,7 @@ enum GhostRaceStartService {
             }
 
             var liveCoach = settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault,
+                enabled: settings.audioCoachIsStandard(.running),
                 routeDistanceMeters: route.map {
                     max($0.distanceKilometers * 1_000, 0)
                 }
@@ -812,8 +815,7 @@ enum GhostRaceStartService {
             var standardAudioCoach =
                 settings.audioCoachConfiguration(
                     enabled:
-                        settings
-                            .audioCoachEnabledByDefault,
+                        settings.audioCoachIsStandard(.running),
                     routeDistanceMeters:
                         raceRoute
                             .distanceKilometers *

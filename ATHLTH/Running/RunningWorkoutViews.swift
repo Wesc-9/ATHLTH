@@ -484,7 +484,7 @@ struct RunningWorkoutDetailView: View {
         var draft = AudioCoachDraft()
         draft.load(configuration: privateOptions.audioCoachConfiguration ??
             settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault
+                enabled: settings.audioCoachIsStandard(.running)
             ))
         privateCoachDraft = draft
         showingPrivateCoach = true
@@ -655,7 +655,7 @@ struct RunningWorkoutDetailView: View {
         var draft = AudioCoachDraft()
         draft.load(configuration: oneTimeOptions.audioCoachConfiguration ??
             settings.audioCoachConfiguration(
-                enabled: settings.audioCoachEnabledByDefault
+                enabled: settings.audioCoachIsStandard(.running)
             ))
         oneTimeCoachDraft = draft
         showingOneTimeCoach = true

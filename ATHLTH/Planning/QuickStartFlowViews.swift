@@ -223,9 +223,8 @@ struct AudioCoachDraft {
             return
         }
         strengthCues = nil
-        // The user can turn off the coach in global Settings. Fresh Quick
-        // sessions inherit that explicit choice, defaulting to on otherwise.
-        enabled = settings.audioCoachEnabledByDefault
+        // Without a workout type there is no saved choice to follow.
+        enabled = false
         distanceTriggerEnabled =
             settings.audioCoachDistanceTriggerEnabled
         timeTriggerEnabled =

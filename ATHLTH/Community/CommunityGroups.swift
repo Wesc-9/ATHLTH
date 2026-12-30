@@ -6276,6 +6276,12 @@ struct CommunityGroupDetailView: View {
                         ATHLTHClubMatchHubView(initialClubID: group.id)
                     }
                     Divider()
+                    manageLink("hands.clap",
+                               ATHLTHLocalization.choose(english: "Friends and rivals", norwegian: "Venner og rivaler"),
+                               ATHLTHLocalization.choose(english: "Clubs suggested when you challenge", norwegian: "Klubber som foreslås når dere utfordrer")) {
+                        ATHLTHClubCircleView(clubID: group.id)
+                    }
+                    Divider()
                     manageButton("list.bullet",
                                  ATHLTHLocalization.choose(english: "All competitions", norwegian: "Alle konkurranser"),
                                  ATHLTHLocalization.choose(english: "Running, planned and earlier", norwegian: "Pågående, planlagte og tidligere")) {

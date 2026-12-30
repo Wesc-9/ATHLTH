@@ -12,7 +12,7 @@ struct ATHLTHStudioStandaloneWorkoutDetailView: View {
     var onStartSharedWorkout: ((PlannedSession, WorkoutCaptureDevice) -> Void)? = nil
     var onStartIndividualWorkout: ((PlannedSession) -> Void)? = nil
     var onResumeIndividualWorkout: ((PlannedSession) -> Void)? = nil
-    @State private var exercisesExpanded = false
+    @State private var exercisesExpanded = true
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var showingCheckIn = false
     @State private var showingLobby = false

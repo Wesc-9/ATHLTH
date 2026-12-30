@@ -3619,7 +3619,7 @@ struct ATHLTHHomeView: View {
         if workout.routeID != nil && route == nil { return nil }
         if let route { try? watchConnection.sendRoute(route) }
         let running = (kind == .running || kind == .walking)
-            ? PlannedWorkoutWatchBuilder.runningTransfer(from: workout, routeAlerts: .standard,
+            ? PlannedWorkoutWatchBuilder.runningTransfer(from: workout, routeAlerts: settings.routeAlertConfiguration,
                 autoPauseEnabled: workout.autoPauseEnabled ?? settings.autoPauseOutdoorWorkouts) : nil
         let strength = kind == .strength ? PlannedWorkoutWatchBuilder.strengthSnapshot(workout) : nil
         guard ATHLTHWatchPreparedRecipeAdmissionPolicy.permits(kind: kind,

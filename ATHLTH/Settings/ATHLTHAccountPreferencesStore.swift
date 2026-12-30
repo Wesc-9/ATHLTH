@@ -109,7 +109,7 @@ enum ATHLTHAccountPreferenceKeys {
         "settings.achievements.effects",
         "settings.achievements.unlockSounds",
         "settings.achievements.unlockHaptics",
-        "settings.routeAlerts.enabled",
+        "settings.routeAlerts.chosenOn.v1",
         "settings.routeAlerts.deviationMeters",
         "settings.routeAlerts.graceSeconds",
         "settings.routeAlerts.repeatSeconds",

@@ -86,7 +86,7 @@ struct ATHLTHClubChallengeView: View {
             Task { await groups.refresh(force: true) }
         }) { ATHLTHClubFinderView() }
         .sheet(isPresented: $choosingOpponent) {
-            ATHLTHClubOpponentPicker(excluded: draft.source) { club in
+            ATHLTHClubOpponentPicker(excluded: Set([draft.source].compactMap { $0 }), circleOf: draft.source) { club in
                 opponentClub = club
                 draft.opponent = club.id
             }
@@ -807,23 +807,28 @@ struct ATHLTHClubChallengeFlow: ViewModifier {
 
 // MARK: - Opponent
 
-private struct ATHLTHClubOpponentPicker: View {
-    let excluded: UUID?
+/// Friendly clubs and rivals first, then the others.
+struct ATHLTHClubOpponentPicker: View {
+    let excluded: Set<UUID>
+    /// The club whose friends and rivals are suggested.
+    let circleOf: UUID?
+    var title: String? = nil
     let onSelect: (CommunityGroupRecord) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var groups: CommunityGroupStore
     @State private var search = ""
     @State private var searching = false
+    @State private var circle = ATHLTHClubCircle()
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
     }
 
     private var clubs: [CommunityGroupRecord] {
-        var seen = Set<UUID>()
+        var seen = excluded.union(circle.ids)
         return (groups.groups + groups.searchResults).filter {
-            $0.id != excluded && seen.insert($0.id).inserted &&
+            seen.insert($0.id).inserted &&
                 ATHLTHCommunityDiscoveryPolicy.matches(search, in: [$0.name, $0.locationName])
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -835,36 +840,10 @@ private struct ATHLTHClubOpponentPicker: View {
                     ATHLTHLibrarySearchField(text: $search, englishPlaceholder: "Club or place",
                                              norwegianPlaceholder: "Klubb eller sted")
                     if searching { ProgressView().frame(maxWidth: .infinity) }
-                    ForEach(clubs) { club in
-                        Button {
-                            onSelect(club)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                ATHLTHClubCrest(imageURL: club.imageURL, themeKey: club.themeKey, size: 48)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(club.name)
-                                        .font(.system(.headline, design: .serif))
-                                        .foregroundStyle(ATHLTHPlanDesign.ink)
-                                    if !club.placeLine.isEmpty {
-                                        Text(club.placeLine)
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                    }
-                                }
-                                .multilineTextAlignment(.leading)
-                                Spacer(minLength: 8)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                            }
-                            .padding(12)
-                            .athlthPlanCard(radius: 20)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if clubs.isEmpty && !searching {
+                    ForEach(ATHLTHClubCircle.Kind.allCases) { kind in suggestions(kind) }
+                    if hasSuggestions && !clubs.isEmpty { heading(tr("Other clubs", "Andre klubber")) }
+                    ForEach(clubs) { club in row(club) }
+                    if clubs.isEmpty && !searching && !hasSuggestions {
                         ContentUnavailableView(
                             search.isEmpty ? tr("Find a club", "Finn en klubb") : tr("No clubs found", "Fant ingen klubber"),
                             systemImage: "shield",
@@ -877,7 +856,7 @@ private struct ATHLTHClubOpponentPicker: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
-            .navigationTitle(tr("Choose opponent", "Velg motstander"))
+            .navigationTitle(title ?? tr("Choose opponent", "Velg motstander"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -892,6 +871,67 @@ private struct ATHLTHClubOpponentPicker: View {
             await groups.search(search)
             if !Task.isCancelled { searching = false }
         }
+        .task(id: circleOf) {
+            guard let circleOf else { return }
+            // Without the list, every club can still be found below.
+            let found = try? await groups.clubCircle(of: circleOf)
+            if let found, !Task.isCancelled { circle = found }
+        }
+    }
+
+    private func suggested(_ kind: ATHLTHClubCircle.Kind) -> [CommunityGroupRecord] {
+        circle.matching(kind, search: search, excluding: excluded)
+    }
+
+    private var hasSuggestions: Bool {
+        ATHLTHClubCircle.Kind.allCases.contains { !suggested($0).isEmpty }
+    }
+
+    @ViewBuilder
+    private func suggestions(_ kind: ATHLTHClubCircle.Kind) -> some View {
+        let found = suggested(kind)
+        if !found.isEmpty {
+            heading(kind.title)
+            ForEach(found) { club in row(club) }
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            .padding(.top, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ club: CommunityGroupRecord) -> some View {
+        Button {
+            onSelect(club)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                ATHLTHClubCrest(imageURL: club.imageURL, themeKey: club.themeKey, size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(club.name)
+                        .font(.system(.headline, design: .serif))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    if !club.placeLine.isEmpty {
+                        Text(club.placeLine)
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .padding(12)
+            .athlthPlanCard(radius: 20)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 

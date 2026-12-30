@@ -642,7 +642,7 @@ final class WatchRouteStore: NSObject, ObservableObject {
                 WatchRunningWorkoutTransfer(
                     title: workout.title,
                     steps: [],
-                    routeAlerts: .standard
+                    routeAlerts: .silent
                 )
             )
         }
@@ -1190,6 +1190,13 @@ final class WatchRouteStore: NSObject, ObservableObject {
         guard let sentAt else {
             // Keep compatibility with older iPhone builds.
             return true
+        }
+
+        // A choice made for an earlier workout can still wait in the queue. It
+        // must not make this one speak before the new choice arrives.
+        if kind == WatchTransferKind.audioCoachConfiguration.rawValue,
+           Date().timeIntervalSince1970 - sentAt > 600 {
+            return false
         }
 
         if let latest =

@@ -466,7 +466,7 @@ struct ATHLTHLibraryWorkoutLaunchSheet: View {
                     var draft = AudioCoachDraft()
                     draft.load(configuration: draftOptions.audioCoachConfiguration ??
                         settings.audioCoachConfiguration(
-                            enabled: settings.audioCoachEnabledByDefault
+                            enabled: false
                         ))
                     coachDraft = draft
                     showingCoach = true

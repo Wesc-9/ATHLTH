@@ -1185,6 +1185,14 @@ struct WatchRouteAlertConfiguration: Codable, Hashable {
         delivery: .both,
         announceBackOnRoute: true
     )
+
+    /// Following a route without the navigation add-on: only a tap on the
+    /// wrist when far off it, never a voice.
+    static let silent: WatchRouteAlertConfiguration = {
+        var value = standard
+        value.delivery = .haptic
+        return value
+    }()
 }
 
 struct WatchWorkoutTargetAlertConfiguration: Codable, Hashable {

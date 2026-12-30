@@ -89,7 +89,7 @@ final class AudioCoachVoicePausePolicyTests: XCTestCase {
     func testIndependentCriticalAndGhostAlertsRemainAllowedDuringCoachMute() {
         for priority in [
             ATHLTHGuidancePriority.routeCritical,
-            .targetCritical, .ghostPeriodic, .ghostImportant
+            .ghostPeriodic, .ghostImportant
         ] {
             XCTAssertTrue(
                 ATHLTHCoachVoicePausePolicy.allowsSpeech(
@@ -99,6 +99,44 @@ final class AudioCoachVoicePausePolicyTests: XCTestCase {
                 )
             )
         }
+    }
+
+    /// Zones, pace and countdowns belong to Audio Coach.
+    func testNothingFromTheCoachIsSpokenWhenItIsOff() {
+        for priority in [ATHLTHGuidancePriority.routineCoach, .structuredStep, .targetCritical] {
+            XCTAssertFalse(ATHLTHCoachVoicePausePolicy.allowsSpeech(
+                coachEnabled: false, speechPaused: false, priority: priority))
+        }
+        XCTAssertTrue(ATHLTHCoachVoicePausePolicy.allowsSpeech(
+            coachEnabled: true, speechPaused: true, priority: .targetCritical))
+    }
+
+    /// Following a route is not the same as asking for spoken directions.
+    func testARouteWithoutTheAddOnNeverSpeaks() {
+        XCTAssertFalse(WatchRouteAlertConfiguration.silent.delivery.usesVoice)
+    }
+
+    @MainActor
+    func testANewAccountHasNoVoiceUntilItIsChosen() throws {
+        let name = "voice-opt-in-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        // The old default was stored as if somebody had chosen it.
+        defaults.set(true, forKey: "settings.audioCoach.enabledByDefault")
+        defaults.set(true, forKey: "settings.routeAlerts.enabled")
+        let settings = AppSettingsStore(defaults: defaults)
+        for activity in ATHLTHCoachStandardActivity.allCases {
+            XCTAssertFalse(settings.activityCoach(activity).enabled)
+        }
+        XCTAssertFalse(settings.routeAlertConfiguration.enabled)
+        XCTAssertNotEqual(GhostRaceStartService.soloAudio(settings: settings, distanceMeters: 5_000).announceWorkoutStart, true)
+
+        var draft = AudioCoachDraft()
+        draft.load(from: settings, standardActivity: .running)
+        draft.enabled = true
+        settings.saveActivityStandard(.running, draft: draft)
+        XCTAssertTrue(settings.activityCoach(.running).enabled)
+        XCTAssertFalse(settings.activityCoach(.strength).enabled)
     }
 
     func testStructuredAudioCoachRespectsMute() {

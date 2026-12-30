@@ -1897,8 +1897,7 @@ struct ATHLTHiPadStudioRootView: View {
                         ),
                         watchAudioCoach: PlannedWorkoutWatchBuilder.audioCoachConfiguration(
                             for: workout, selectedRoute: route,
-                            defaultConfiguration: settings.audioCoachConfiguration(
-                                enabled: settings.audioCoachEnabledByDefault)
+                            defaultConfiguration: settings.defaultAudioCoachConfiguration(for: workout)
                         ),
                         ghostTargetDurationSeconds: workout.ghostTargetDurationSeconds,
                         ghostUpdates: workout.ghostUpdates,

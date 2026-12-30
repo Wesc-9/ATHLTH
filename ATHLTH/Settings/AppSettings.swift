@@ -1001,8 +1001,8 @@ final class AppSettingsStore: ObservableObject {
 
         routeAlertsEnabled =
             defaults.object(
-                forKey: "settings.routeAlerts.enabled"
-            ) as? Bool ?? true
+                forKey: "settings.routeAlerts.chosenOn.v1"
+            ) as? Bool ?? false
         routeAlertDeviationMeters =
             defaults.object(
                 forKey: "settings.routeAlerts.deviationMeters"
@@ -1037,7 +1037,7 @@ final class AppSettingsStore: ObservableObject {
         audioCoachEnabledByDefault =
             defaults.object(
                 forKey: "settings.audioCoach.enabledByDefault"
-            ) as? Bool ?? true
+            ) as? Bool ?? false
         audioCoachLanguage =
             WatchAudioCoachLanguage(
                 rawValue: defaults.string(
@@ -1485,7 +1485,7 @@ final class AppSettingsStore: ObservableObject {
 
         defaults.set(
             routeAlertsEnabled,
-            forKey: "settings.routeAlerts.enabled"
+            forKey: "settings.routeAlerts.chosenOn.v1"
         )
         defaults.set(
             routeAlertDeviationMeters,
@@ -1891,7 +1891,8 @@ final class AppSettingsStore: ObservableObject {
     /// workout-scoped circle editor. Missing entries inherit the old defaults.
     func activityStandard(_ activity: ATHLTHCoachStandardActivity) -> WatchAudioCoachConfiguration {
         if let saved = audioCoachActivityStandards[activity.rawValue] { return saved }
-        var value = audioCoachConfiguration(enabled: audioCoachEnabledByDefault)
+        // Silent until the athlete turns it on for this kind of workout.
+        var value = audioCoachConfiguration(enabled: false)
         // Migration is non-destructive: preserve the original general profile
         // and the separate legacy strength preferences until edited explicitly.
         if activity == .walking { value.announceAveragePace = false }
@@ -1917,6 +1918,12 @@ final class AppSettingsStore: ObservableObject {
         value.preferIPhoneAudioWhenReachable = nil
         value.useAcknowledgedVoiceLease = nil
         return value
+    }
+
+    /// The athlete has turned Audio Coach on for every workout of this kind.
+    /// A value that was only ever a default does not count as a choice.
+    func audioCoachIsStandard(_ activity: ATHLTHCoachStandardActivity) -> Bool {
+        audioCoachActivityStandards[activity.rawValue]?.enabled == true
     }
 
     /// What a new workout of this type uses: the athlete's preferred coach
@@ -1957,7 +1964,7 @@ final class AppSettingsStore: ObservableObject {
 
     func defaultAudioCoachConfiguration(for workout: PlannedSession) -> WatchAudioCoachConfiguration {
         guard let activity = ATHLTHCoachStandardActivity.resolve(for: workout) else {
-            return audioCoachConfiguration(enabled: audioCoachEnabledByDefault)
+            return audioCoachConfiguration(enabled: false)
         }
         return applyingFuelVoice(to: activityCoach(activity))
     }

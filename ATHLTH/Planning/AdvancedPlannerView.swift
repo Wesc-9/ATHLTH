@@ -5746,7 +5746,7 @@ struct SessionEditorView: View {
                     defaultConfiguration:
                         settings.audioCoachConfiguration(
                             enabled:
-                                settings.audioCoachEnabledByDefault
+                                settings.audioCoachIsStandard(.running)
                         ),
                     showRouteOptions: runEnvironment == .outdoor &&
                         selectedRoute != nil,
@@ -6794,8 +6794,7 @@ struct SessionEditorView: View {
         Bool {
         audioCoachOverride?
             .enabled ??
-        settings
-            .audioCoachEnabledByDefault
+        settings.audioCoachIsStandard(.running)
     }
 
 

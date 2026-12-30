@@ -193,4 +193,42 @@ final class ATHLTHClubCoachTests: XCTestCase {
         XCTAssertEqual(Set(texts).count, 4)
         XCTAssertFalse(texts.contains(""))
     }
+
+    private func club(_ name: String) -> CommunityGroupRecord {
+        CommunityGroupRecord(
+            id: UUID(), creatorID: UUID(), name: name, summary: "", locationName: "Oslo",
+            visibility: "public", imageURL: nil, headerImageURL: nil, featuredChallengeID: nil,
+            joinMode: "open", membersCanCreateContent: true, createdAt: Date(), updatedAt: Date())
+    }
+
+    func testFriendsAndRivalsAreSuggestedInTheirOwnGroups() {
+        let friend = club("Alfa"), rival = club("Beta"), hidden = club("Gamma")
+        let circle = ATHLTHClubCircle.make(entries: [
+            .init(other_club_id: rival.id, kind: "rival"), .init(other_club_id: friend.id, kind: "friend"),
+            // One club is gone, and one has a kind this version does not know.
+            .init(other_club_id: UUID(), kind: "friend"), .init(other_club_id: hidden.id, kind: "other")
+        ], cards: [friend, rival, hidden])
+        XCTAssertEqual(circle.ids, [friend.id, rival.id])
+        XCTAssertEqual(circle.matching(.friend, search: "", excluding: []).map(\.id), [friend.id])
+        XCTAssertEqual(circle.matching(.rival, search: "beta", excluding: []).map(\.id), [rival.id])
+        XCTAssertTrue(circle.matching(.rival, search: "alfa", excluding: []).isEmpty)
+        XCTAssertTrue(circle.matching(.rival, search: "", excluding: [rival.id]).isEmpty)
+    }
+
+    func testEditingAPlannedWorkoutKeepsWhatTheEditorDoesNotShow() throws {
+        var planned = PlannedSession(id: UUID(), title: "Styrke", kind: .strength, scheduledStart: try day(5, 1),
+                                     durationMinutes: 45, routeID: nil, exercises: [], notes: "Husk matte")
+        planned.audioCoachConfiguration = .disabled
+        var edited = PlannedSession(id: UUID(), title: "Styrke B", kind: .strength, scheduledStart: nil,
+                                    durationMinutes: 60, routeID: nil, exercises: [], notes: nil)
+        edited.gearIDs = [UUID()]
+        let start = try day(5, 2)
+        let result = planned.applyingCalendarEdit(edited, start: start)
+        XCTAssertEqual(result.id, planned.id)
+        XCTAssertEqual(result.notes, "Husk matte")
+        XCTAssertEqual(result.title, "Styrke B")
+        XCTAssertEqual(result.durationMinutes, 60)
+        XCTAssertEqual(result.scheduledStart, start)
+        XCTAssertEqual(result.gearIDs, edited.gearIDs)
+    }
 }

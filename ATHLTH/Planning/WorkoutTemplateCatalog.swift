@@ -6303,11 +6303,10 @@ struct WorkoutTemplateBuilderView: View {
         let followsSettings = !quickStart && !editorDestination.isShared
         var extras: [ATHLTHActiveWorkoutExtra] = []
         if session.canAccess(.audioCoach), ATHLTHActiveWorkoutExtraPolicy.isActive(
-            // Standard Audio Coach is on unless turned off, also in a quick start.
+            // Listed whenever it will speak, also in a workout with others.
             chosen: coachIsCustomized, enabled: audioCoachDraft.enabled,
-            followsSettings: !editorDestination.isShared,
-            settingsEnabled: coachStandardActivity.map { settings.activityStandard($0).enabled }
-                ?? settings.audioCoachEnabledByDefault) {
+            followsSettings: true,
+            settingsEnabled: coachStandardActivity.map { settings.audioCoachIsStandard($0) } ?? false) {
             extras.append(.init(kind: .audioCoach))
         }
         if activeRoute != nil, ATHLTHActiveWorkoutExtraPolicy.isActive(

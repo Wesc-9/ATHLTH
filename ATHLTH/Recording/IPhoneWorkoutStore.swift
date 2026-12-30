@@ -1260,7 +1260,7 @@ final class IPhoneWorkoutStore:
         let structuredWorkout =
             pendingStructuredWorkout
         let routeAlerts =
-            pendingRouteAlerts ?? .standard
+            pendingRouteAlerts ?? .silent
         let ghostUpdates =
             pendingGhostAudio
         let autoPauseEnabled =

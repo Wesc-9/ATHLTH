@@ -89,7 +89,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     @Published private(set) var returningToRouteStart = false
     private var routeLegDistanceOffsetMeters: Double = 0
     @Published private(set) var routeAlertConfiguration:
-        WatchRouteAlertConfiguration = .standard
+        WatchRouteAlertConfiguration = .silent
     /// Read-only HRmax used by all active Watch pulse-zone screens.
     /// The planned transfer or explicit coach value takes precedence; no
     /// arbitrary default BPM is fabricated on the watch.
@@ -5288,7 +5288,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             self.routeNavigationCourseDegrees = nil
             self.routeNavigationNearestPointIndex = nil
             self.routeNavigationRevision = 0
-            self.routeAlertConfiguration = .standard
+            self.routeAlertConfiguration = .silent
             self.targetAlertConfiguration = nil
             self.liveTargetStatus = nil
             self.ghostRaceTitle = nil
@@ -5612,7 +5612,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             self.routeRemainingMeters = nil
             self.routeDeviationMeters = nil
             self.routeDistanceToStartMeters = nil
-            self.routeAlertConfiguration = .standard
+            self.routeAlertConfiguration = .silent
             self.targetAlertConfiguration = nil
             self.liveTargetStatus = nil
             self.ghostRaceTitle = nil

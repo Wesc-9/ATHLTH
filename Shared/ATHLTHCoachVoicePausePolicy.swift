@@ -12,10 +12,13 @@ enum ATHLTHCoachVoicePausePolicy {
         switch priority {
         case .routineCoach, .structuredStep:
             return coachEnabled && !speechPaused
-        case .ghostPeriodic, .ghostImportant,
-             .targetCritical, .routeCritical:
-            // These alerts have their own user-controlled enable/delivery
-            // settings; an Audio Coach-only mute must not override them.
+        case .targetCritical:
+            // Zones, pace and countdowns are Audio Coach too. A mute during the
+            // workout keeps them, but a coach that is off never speaks.
+            return coachEnabled
+        case .ghostPeriodic, .ghostImportant, .routeCritical:
+            // Ghost and navigation are add-ons of their own. They are only
+            // asked to speak when they are on for this workout.
             return true
         }
     }

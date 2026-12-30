@@ -618,7 +618,7 @@ struct PlannedWorkoutLobbyView: View {
     var calendarOverview = false
     var onResumeWorkout: (() -> Void)? = nil
     @State private var showingFullLobby = false
-    @State private var exercisesExpanded = false
+    @State private var exercisesExpanded = true
     private var compactCalendar: Bool { calendarOverview && !showingFullLobby }
     private var calendarCancelled: Bool {
         workout.cancelledAt != nil || session.standalonePlannedSessions.first(where: { $0.id == workout.id })?.cancelledAt != nil || hasCancelledInvitation || sharedDraft.isWithdrawn(sourceWorkoutID) || lobbySession?.resolvedWorkoutPhase == .cancelled
