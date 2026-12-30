@@ -143,7 +143,7 @@ struct ATHLTHCoachWorkoutIntentPatch: Equatable {
         if let running = result.treadmillMinutes {
             result.method = .traditional
             result.alternatives = 1
-            if result.place != .gym || result.forTogether == true || !result.isStrengthFocus || !(5...ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: result.minutes)).contains(running) { review = true }
+            if result.place != .gym || result.forTogether == true || !result.isStrengthFocus || !(ATHLTHCoachChatWorkoutIntake.minimumHybridRun...ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: result.minutes)).contains(running) { review = true }
         }
         result.submitted = false
         result.rememberPreferences = nil
@@ -382,6 +382,8 @@ struct ATHLTHCoachChatWorkoutIntake: Codable, Hashable {
         focus == .recovery ? 5...Self.maximumRecoveryMinutes : (treadmillMinutes == nil ? 15 : 20)...Self.maximumTrainingMinutes
     }
     static func maximumHybridRun(total: Int) -> Int { min(120, total - 15) }
+    /// Ten percent of half an hour.
+    static let minimumHybridRun = 3
 
     var minutes = 30
     var alternatives = 1
@@ -627,6 +629,8 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
     var forTogether: Bool? = nil
     var requestedMinutes: Int? = nil
     var personalEstimateMinutes: Int? = nil
+    /// Set for a workout that is divided between running and strength.
+    var requestedRunMinutes: Int? = nil
 
     /// Ground the explanation in the executable recipe, never a generated
     /// health claim or an assumed personal training load.
@@ -673,6 +677,15 @@ struct ATHLTHCoachChatWorkoutDraft: Codable, Hashable, Identifiable {
             return summary + "\n" + ATHLTHLocalization.choose(
                 english: "Coach uses recent recorded endurance exposure and your selected phases rather than adding artificial intervals to fill the requested time.",
                 norwegian: "Coach tar hensyn til registrert utholdenhetstrening og valgte faser, fremfor å fylle tiden med kunstige intervaller.")
+        }
+        if let requestedRunMinutes {
+            let seconds = workout.resolvedWorkoutBlocks.filter { $0.kind == .run }.reduce(0.0) { $0 + ($1.durationSeconds ?? 0) }
+            let planned = Int((seconds / 60).rounded())
+            if planned < requestedRunMinutes {
+                return summary + "\n" + ATHLTHLocalization.choose(
+                    english: "Running is \(planned) min instead of \(requestedRunMinutes), based on how long you have run recently.",
+                    norwegian: "Løpingen er \(planned) min i stedet for \(requestedRunMinutes), ut fra hvor lenge du har løpt i det siste.")
+            }
         }
         guard workout.kind == .strength else { return summary }
         let steps = workout.resolvedWorkoutBlocks.expandedForExecution()
@@ -766,8 +779,10 @@ enum ATHLTHCoachChatWorkoutFactory {
               intake.date >= Calendar.current.startOfDay(for: Date()) else { return [] }
         if let requestedRun = intake.treadmillMinutes {
             guard intake.isStrengthFocus, intake.place == .gym, intake.forTogether != true,
-                  intake.alternatives == 1, (5...ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: intake.minutes)).contains(requestedRun) else { return [] }
-            let runMinutes = ATHLTHUniversalCoachPolicy.aerobicBudget(requested: requestedRun, evidence: aerobicEvidence[.running])
+                  intake.alternatives == 1, (ATHLTHCoachChatWorkoutIntake.minimumHybridRun...ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: intake.minutes)).contains(requestedRun) else { return [] }
+            // The budget starts at five minutes. A shorter run was chosen as such.
+            let runMinutes = min(requestedRun, ATHLTHUniversalCoachPolicy.aerobicBudget(
+                requested: requestedRun, evidence: aerobicEvidence[.running]))
             guard let run = ATHLTHHybridWorkoutLaunchPlan.quickTreadmillPart(minutes: runMinutes) else { return [] }
             var strengthIntake = intake
             strengthIntake.treadmillMinutes = nil
@@ -806,7 +821,8 @@ enum ATHLTHCoachChatWorkoutFactory {
             guard ATHLTHHybridWorkoutLaunchPlan.parts(for: workout) != nil,
                   ATHLTHUniversalCoachPolicy.passesRecipeQualityGate(workout, libraryIDs: Set(library.map(\.id)),
                     maximumMinutes: intake.minutes) else { return [] }
-            return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, requestedMinutes: intake.minutes)]
+            return [ATHLTHCoachChatWorkoutDraft(workout: workout, date: intake.date, requestedMinutes: intake.minutes,
+                requestedRunMinutes: requestedRun)]
         }
         if intake.hasExerciseConstraints && [.running, .walking, .recovery].contains(intake.focus) { return [] }
         if intake.focus == .recovery {

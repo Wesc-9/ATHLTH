@@ -5139,6 +5139,8 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingWorkbenchCoach = false
     @State private var workbenchCoachIntake = ATHLTHCoachChatWorkoutIntake()
     @State private var workbenchCoachPlaceTouched = false
+    /// The share of running the athlete asked for, kept when the length changes.
+    @State private var workbenchCoachRunShare = 50
     @ScaledMetric(relativeTo: .subheadline) private var workbenchCoachDurationTileWidth: CGFloat = 118
     @State private var workbenchCoachDrafts: [ATHLTHCoachChatWorkoutDraft] = []
     @State private var workbenchCoachRecoveryRequest: UUID?
@@ -7155,6 +7157,7 @@ struct WorkoutTemplateBuilderView: View {
         workbenchCoachSupplementPhase = .main
         workbenchCoachReplacement = nil
         workbenchCoachPlaceTouched = false
+        workbenchCoachRunShare = 50
         var intake = ATHLTHCoachChatWorkoutIntake()
         if !editorDestination.isShared {
             let preferences = ATHLTHTrainingProfile.load(userID: session.profile.userID).coachPreferences
@@ -7317,7 +7320,8 @@ struct WorkoutTemplateBuilderView: View {
                     workout.trainTogetherIndoor = selectedEnvironment != .outdoor
                 }
                 return ATHLTHCoachChatWorkoutDraft(id: draft.id, workout: workout, date: draft.date,
-                    used: draft.used, forTogether: draft.forTogether, requestedMinutes: draft.requestedMinutes)
+                    used: draft.used, forTogether: draft.forTogether, requestedMinutes: draft.requestedMinutes,
+                    requestedRunMinutes: draft.requestedRunMinutes)
             }
             if workbenchCoachDrafts.isEmpty {
                 if improving {
@@ -7378,7 +7382,7 @@ struct WorkoutTemplateBuilderView: View {
         if combined {
             next.place = .gym
             next.minutes = max(20, next.minutes)
-            next.treadmillMinutes = max(5, min(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: next.minutes), next.minutes / 10 * 5))
+            next.treadmillMinutes = ATHLTHCoachWorkoutMix.runMinutes(share: workbenchCoachRunShare, total: next.minutes)
             next.method = .traditional
         }
         if !workbenchCoachPlaceAllowed(next.place, combined: combined) {
@@ -7388,14 +7392,66 @@ struct WorkoutTemplateBuilderView: View {
         workbenchCoachIntake = next
     }
 
+    /// Strength and running can both be on. Everything else is chosen alone.
+    private func workbenchCoachTap(_ part: ATHLTHCoachWorkoutMix.Part) {
+        guard workbenchCoachCanCombine else {
+            workbenchCoachChoose(part == .strength ? .fullBody : .running)
+            return
+        }
+        let current = ATHLTHCoachWorkoutMix.Selection(
+            strength: workbenchCoachIntake.isStrengthFocus,
+            running: workbenchCoachCombined || workbenchCoachIntake.focus == .running)
+        let next = ATHLTHCoachWorkoutMix.tapped(part, in: current)
+        guard next != current else { return }
+        if next.strength {
+            workbenchCoachChoose(.fullBody, combined: next.running)
+        } else {
+            workbenchCoachChoose(.running)
+        }
+    }
+
+    private var workbenchCoachMix: some View {
+        ATHLTHCoachWorkoutMixCard(
+            total: workbenchCoachIntake.minutes,
+            runShare: ATHLTHCoachWorkoutMix.fitted(workbenchCoachRunShare, total: workbenchCoachIntake.minutes),
+            ink: studioInk, accent: studioAccent
+        ) { share in
+            let fitted = ATHLTHCoachWorkoutMix.fitted(share, total: workbenchCoachIntake.minutes)
+            guard fitted != workbenchCoachRunShare else { return }
+            workbenchCoachRunShare = fitted
+            workbenchCoachIntake.treadmillMinutes = ATHLTHCoachWorkoutMix.runMinutes(
+                share: fitted, total: workbenchCoachIntake.minutes)
+        }
+    }
+
+    private var workbenchCoachSummary: String {
+        let activity: String
+        if workbenchCoachCombined { activity = tr("Strength and running", "Styrke og løping") }
+        else if workbenchCoachIntake.isStrengthFocus { activity = tr("Strength", "Styrke") }
+        else if workbenchCoachIntake.focus == .running { activity = tr("Running", "Løping") }
+        else if workbenchCoachIntake.focus == .walking { activity = tr("Walking", "Gåtur") }
+        else { activity = tr("Recovery", "Restitusjon") }
+        return [activity, "\(workbenchCoachIntake.minutes) min", workbenchCoachIntake.place.title].joined(separator: " · ")
+    }
+
+    private var workbenchCoachArtwork: String {
+        if workbenchCoachCombined { return "TreadmillRecentCardHero" }
+        if workbenchCoachIntake.isStrengthFocus { return "StrengthQuickHero" }
+        if workbenchCoachIntake.focus == .running { return "GoalRunning" }
+        return workbenchCoachIntake.focus == .walking ? "TrainHero" : "RecoveryHero"
+    }
+
     private func workbenchCoachTile(_ title: String, symbol: String, selected: Bool,
                                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Image(systemName: symbol).font(.title2.weight(.medium))
+                    Image(systemName: symbol).font(.title2.weight(.medium)).frame(minHeight: 30)
                     Spacer(minLength: 0)
-                    if selected { Image(systemName: "checkmark.circle.fill").font(.caption) }
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.body)
+                        .opacity(selected ? 1 : 0.28)
+                        .accessibilityHidden(true)
                 }
                 Text(title).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             }
@@ -7422,12 +7478,23 @@ struct WorkoutTemplateBuilderView: View {
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
-            .padding(14).frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
     }
+
+    private func workbenchCoachGroup<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundStyle(studioInk).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { rows() }
+                .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
+    private var workbenchCoachRowDivider: some View { Divider().padding(.leading, 54) }
 
     private var workbenchCoachEnduranceChoices: [ATHLTHUniversalCoachPolicy.EndurancePreference] {
         ATHLTHUniversalCoachPolicy.EndurancePreference.choices(
@@ -7445,18 +7512,42 @@ struct WorkoutTemplateBuilderView: View {
          ("massage", tr("Self-massage", "Egenmassasje"))]
     }
 
-    private func workbenchCoachSetup(healthWorkouts: [WorkoutSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("ATHLTH COACH", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(studioAccent)
-                Text(workbenchCoachImproving ? tr("Complete your workout.", "Bygg videre på økten.") : tr("Your next workout.", "Din neste økt."))
-                    .font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(studioInk)
-                    .accessibilityAddTraits(.isHeader)
-                Text(workbenchCoachImproving
-                    ? tr("Choose what to add. Your existing exercises stay unchanged.", "Velg hva du vil supplere med. Øvelsene du har valgt beholdes uendret.")
-                    : tr("Choose your training. Coach creates a new workout.", "Velg treningen din. Coach bygger en helt ny økt."))
-                    .font(.subheadline).foregroundStyle(.secondary)
+    private var workbenchCoachTiles: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: studioDynamicType.isAccessibilitySize ? 220 : 135), spacing: 10)], spacing: 10) {
+            if workbenchCoachFocuses.contains(.fullBody) {
+                workbenchCoachTile(tr("Strength", "Styrke"), symbol: "dumbbell",
+                    selected: workbenchCoachIntake.isStrengthFocus) { workbenchCoachTap(.strength) }
+            }
+            if workbenchCoachFocuses.contains(.running) {
+                workbenchCoachTile(tr("Running", "Løping"), symbol: "figure.run",
+                    selected: workbenchCoachCombined || workbenchCoachIntake.focus == .running) { workbenchCoachTap(.running) }
+            }
+            if workbenchCoachFocuses.contains(.walking) {
+                workbenchCoachTile(tr("Walking", "Gå"), symbol: "figure.walk",
+                    selected: workbenchCoachIntake.focus == .walking) { workbenchCoachChoose(.walking) }
+            }
+            if workbenchCoachFocuses.contains(.recovery) {
+                workbenchCoachTile(tr("Recovery", "Restitusjon"), symbol: "heart.text.square",
+                    selected: workbenchCoachIntake.focus == .recovery) { workbenchCoachChoose(.recovery) }
+            }
+        }
+    }
+
+    private var workbenchCoachSetup: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if workbenchCoachImproving {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("ATHLTH COACH", systemImage: "sparkles")
+                        .font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(studioAccent)
+                    Text(tr("Complete your workout.", "Bygg videre på økten."))
+                        .font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(studioInk)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(tr("Choose what to add. Your existing exercises stay unchanged.", "Velg hva du vil supplere med. Øvelsene du har valgt beholdes uendret."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else {
+                ATHLTHCoachWorkoutCover(title: tr("Your next workout.", "Din neste økt."),
+                    summary: workbenchCoachSummary, artwork: workbenchCoachArtwork)
             }
 
             if workbenchCoachImproving {
@@ -7481,97 +7572,89 @@ struct WorkoutTemplateBuilderView: View {
                     }
                 }
             }
-            Text(workbenchCoachImproving ? tr("What to add", "Hva vil du legge til?") : tr("Training type", "Treningsform"))
-                .font(.headline).foregroundStyle(studioInk)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: studioDynamicType.isAccessibilitySize ? 220 : 135), spacing: 10)], spacing: 10) {
-                if workbenchCoachFocuses.contains(.fullBody) {
-                    workbenchCoachTile(tr("Strength", "Styrke"), symbol: "dumbbell",
-                        selected: workbenchCoachIntake.isStrengthFocus && !workbenchCoachCombined) {
-                        workbenchCoachChoose(.fullBody)
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(workbenchCoachImproving ? tr("What to add", "Hva vil du legge til?") : tr("Training type", "Treningsform"))
+                        .font(.headline).foregroundStyle(studioInk).accessibilityAddTraits(.isHeader)
+                    if workbenchCoachCanCombine {
+                        Text(tr("Strength and running can be combined.", "Styrke og løping kan velges sammen."))
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                if workbenchCoachFocuses.contains(.running) {
-                    workbenchCoachTile(tr("Running", "Løping"), symbol: "figure.run",
-                        selected: workbenchCoachIntake.focus == .running) { workbenchCoachChoose(.running) }
-                }
-                if workbenchCoachFocuses.contains(.walking) {
-                    workbenchCoachTile(tr("Walking", "Gå"), symbol: "figure.walk",
-                        selected: workbenchCoachIntake.focus == .walking) { workbenchCoachChoose(.walking) }
-                }
-                if workbenchCoachCanCombine {
-                    workbenchCoachTile(tr("Strength + running", "Styrke + løping"), symbol: "figure.mixed.cardio",
-                        selected: workbenchCoachCombined) { workbenchCoachChoose(.fullBody, combined: true) }
-                }
-                if workbenchCoachFocuses.contains(.recovery) {
-                    workbenchCoachTile(tr("Recovery", "Restitusjon"), symbol: "heart.text.square",
-                        selected: workbenchCoachIntake.focus == .recovery) { workbenchCoachChoose(.recovery) }
-                }
+                workbenchCoachTiles
+                if workbenchCoachCombined { workbenchCoachMix }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                if workbenchCoachIntake.isStrengthFocus {
-                    Label(tr("Strength", "Styrke"), systemImage: "dumbbell")
-                        .font(.headline).foregroundStyle(studioInk)
+            if workbenchCoachIntake.isStrengthFocus {
+                workbenchCoachGroup(tr("Strength", "Styrke")) {
                     workbenchCoachRow(tr("Muscle groups", "Muskelgrupper"), value: workbenchCoachIntake.workoutFocusTitle,
                         symbol: "figure.strengthtraining.traditional", menu: .muscles)
+                    workbenchCoachRowDivider
                     workbenchCoachRow(tr("Training method", "Treningsmetode"), value: (workbenchCoachIntake.method ?? .traditional).title,
                         symbol: "square.stack.3d.up", menu: .format)
-                    if workbenchCoachCombined, let running = workbenchCoachIntake.treadmillMinutes {
-                        Label(tr("Easy treadmill running · \(running) min", "Rolig løping på mølle · \(running) min"), systemImage: "figure.run")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(studioAccent)
-                        Text(tr("The remaining \(workbenchCoachIntake.minutes - running) min are allocated to strength.",
-                                "De resterende \(workbenchCoachIntake.minutes - running) minuttene er satt av til styrke."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                } else if workbenchCoachIntake.focus == .recovery {
+                }
+            } else if workbenchCoachIntake.focus == .recovery {
+                workbenchCoachGroup(tr("Recovery", "Restitusjon")) {
                     workbenchCoachRow(tr("Recovery type", "Restitusjonsform"),
                         value: workbenchCoachRecoveryChoices.first { $0.0 == workbenchCoachIntake.recoveryGoal }?.1 ?? workbenchCoachRecoveryChoices[0].1,
                         symbol: "heart.text.square", menu: .recovery)
-                } else {
+                }
+            } else {
+                workbenchCoachGroup(workbenchCoachIntake.focus == .walking ? tr("Walking", "Gåtur") : tr("Running", "Løping")) {
                     workbenchCoachRow(tr("Training method", "Treningsmetode"),
                         value: workbenchCoachEnduranceChoices.first { $0.rawValue == workbenchCoachIntake.enduranceGoal }?.title ?? tr("Let Coach choose", "La Coach velge"),
-                        symbol: "figure.run", menu: .endurance)
+                        symbol: workbenchCoachIntake.focus == .walking ? "figure.walk" : "figure.run", menu: .endurance)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(tr("Time & place", "Tid og sted")).font(.headline).foregroundStyle(studioInk)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        workbenchCoachRow(workbenchCoachImproving ? tr("Extra time", "Tid til tillegg") : tr("Duration", "Treningslengde"), value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
-                        workbenchCoachRow(tr("Location", "Treningssted"), value: workbenchCoachIntake.place.title, symbol: "mappin.and.ellipse", menu: .place)
-                    }
-                    VStack(spacing: 8) {
-                        workbenchCoachRow(workbenchCoachImproving ? tr("Extra time", "Tid til tillegg") : tr("Duration", "Treningslengde"), value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
-                        workbenchCoachRow(tr("Location", "Treningssted"), value: workbenchCoachIntake.place.title, symbol: "mappin.and.ellipse", menu: .place)
-                    }
-                }
+            workbenchCoachGroup(tr("Time & place", "Tid og sted")) {
+                workbenchCoachRow(workbenchCoachImproving ? tr("Extra time", "Tid til tillegg") : tr("Duration", "Treningslengde"),
+                    value: "\(workbenchCoachIntake.minutes) min", symbol: "clock", menu: .duration)
+                workbenchCoachRowDivider
+                workbenchCoachRow(tr("Location", "Treningssted"), value: workbenchCoachIntake.place.title,
+                    symbol: "mappin.and.ellipse", menu: .place)
             }
 
-            workbenchCoachRow(tr("Further customization", "Ytterligere tilpasning"),
-                value: editorDestination.isShared ? tr("Shared training level", "Felles treningsnivå") : tr("Goals, preferences & level", "Mål, øvelsesønsker og nivå"),
-                symbol: "slider.horizontal.3", menu: .additional)
+            workbenchCoachGroup(tr("Level & preferences", "Nivå og ønsker")) {
+                workbenchCoachRow(tr("Further customization", "Ytterligere tilpasning"),
+                    value: editorDestination.isShared ? tr("Shared training level", "Felles treningsnivå") : tr("Goals, preferences & level", "Mål, øvelsesønsker og nivå"),
+                    symbol: "slider.horizontal.3", menu: .additional)
+            }
 
             if editorDestination.isShared {
                 Label(tr("Shared workout · no personal history or weights", "Fellesøkt · uten personlig historikk eller vektmål"), systemImage: "person.2")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
 
-            Button { generateWorkbenchSuggestions(healthWorkouts: healthWorkouts) } label: {
-                HStack(spacing: 10) {
-                    if workbenchCoachRecoveryRequest != nil { ProgressView().tint(.white) }
-                    else { Image(systemName: "sparkles") }
-                    Text(workbenchCoachRecoveryRequest != nil ? (workbenchCoachImproving ? tr("Finding additions", "Finner tillegg") : tr("Building your workout", "Bygger økten din")) :
-                            (workbenchCoachImproving ? tr("Suggest additions", "Foreslå tillegg") : tr("Build my workout", "Bygg min økt"))).font(.headline)
-                }
-                .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 54)
-                .background(studioAccent, in: Capsule())
+    /// Builds the workout, and takes it into use once it is shown.
+    private func workbenchCoachBar(healthWorkouts: [WorkoutSummary], showChoices: @escaping () -> Void) -> some View {
+        let proposal = workbenchCoachDrafts.first
+        let working = workbenchCoachRecoveryRequest != nil
+        let title: String
+        if proposal != nil {
+            title = workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
+                (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt"))
+        } else if working {
+            title = workbenchCoachImproving ? tr("Finding additions", "Finner tillegg") : tr("Building your workout", "Bygger økten din")
+        } else {
+            title = workbenchCoachImproving ? tr("Suggest additions", "Foreslå tillegg") : tr("Build my workout", "Bygg min økt")
+        }
+        return ATHLTHCoachBuildBar(
+            title: title, symbol: proposal == nil ? "sparkles" : "checkmark", isWorking: working,
+            accent: studioAccent, background: studioBackground,
+            onChoices: proposal == nil ? nil : showChoices
+        ) {
+            guard let draft = proposal else {
+                generateWorkbenchSuggestions(healthWorkouts: healthWorkouts)
+                return
             }
-            .buttonStyle(.plain).disabled(workbenchCoachRecoveryRequest != nil)
-            .accessibilityIdentifier("athlth-workbench-coach-generate")
-            Text(workbenchCoachImproving ? tr("Review the new exercises before adding them.", "Se gjennom de nye øvelsene før du legger dem til.") :
-                tr("Review the new workout before using it.", "Se gjennom den nye økten før du tar den i bruk."))
-                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            if !workbenchCoachImproving && !workbenchCoachOriginal.isEmpty {
+                workbenchCoachReplacement = draft
+            } else {
+                applyWorkbenchCoachDraft(draft)
+            }
         }
     }
 
@@ -7632,7 +7715,9 @@ struct WorkoutTemplateBuilderView: View {
     private func workbenchCoachSetMinutes(_ minutes: Int) {
         var next = workbenchCoachIntake
         next.minutes = minutes
-        if let run = next.treadmillMinutes { next.treadmillMinutes = max(5, min(run, ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: minutes))) }
+        if next.treadmillMinutes != nil {
+            next.treadmillMinutes = ATHLTHCoachWorkoutMix.runMinutes(share: workbenchCoachRunShare, total: minutes)
+        }
         workbenchCoachIntake = next
     }
 
@@ -7702,17 +7787,9 @@ struct WorkoutTemplateBuilderView: View {
                     workbenchCoachDurationOption(minutes)
                 }
             }
-            if let running = workbenchCoachIntake.treadmillMinutes {
+            if workbenchCoachCombined {
                 Text(tr("Time distribution", "Tidsfordeling")).font(.headline).foregroundStyle(studioInk)
-                Text(tr("Running \(running) min · Strength \(workbenchCoachIntake.minutes - running) min",
-                        "Løping \(running) min · Styrke \(workbenchCoachIntake.minutes - running) min"))
-                    .font(.subheadline)
-                if workbenchCoachIntake.minutes > 20 {
-                    Slider(value: Binding(get: { Double(running) }, set: { workbenchCoachIntake.treadmillMinutes = Int($0) }),
-                           in: 5...Double(ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: workbenchCoachIntake.minutes)), step: 5)
-                        .tint(studioAccent)
-                        .accessibilityLabel(tr("Running minutes", "Minutter løping"))
-                }
+                workbenchCoachMix
             }
             Text(tr("Coach fits the actual workout to your available time and training background. It may suggest a shorter session rather than add unnecessary load.",
                     "Coach tilpasser økten til tilgjengelig tid og treningsgrunnlag. Den kan foreslå en kortere økt fremfor unødvendig belastning."))
@@ -7861,11 +7938,49 @@ struct WorkoutTemplateBuilderView: View {
         }
     }
 
+    private func workbenchCoachProposal(_ draft: ATHLTHCoachChatWorkoutDraft) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(draft.workout.title).font(.system(.title2, design: .serif).weight(.semibold))
+                .foregroundStyle(studioInk).accessibilityAddTraits(.isHeader)
+            if let minutes = draft.workout.durationMinutes {
+                Text(tr("Estimated", "Estimert") + " \(minutes) min")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !workbenchCoachImproving, let duration = draft.durationDescription {
+                Label(duration, systemImage: "clock")
+                    .font(.caption.weight(.medium)).foregroundStyle(studioAccent)
+            }
+            if workbenchCoachImproving {
+                Label(tr("Existing exercises are kept", "Eksisterende øvelser beholdes"), systemImage: "checkmark.shield")
+                    .font(.caption.weight(.medium)).foregroundStyle(studioAccent)
+            }
+            ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind, reason: draft.recipeReason)
+            ATHLTHWorkoutCompactOutlineView(
+                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: draft.workout),
+                isRunning: draft.workout.kind == .running,
+                showsExerciseArtwork: true, opensLibraryExerciseDetails: true,
+                showsPhaseLabels: true, showsCoachWeightSuggestions: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    /// Waits until the new content is in place, so there is something to show.
+    private func workbenchCoachScroll(_ reader: ScrollViewProxy, to target: String, anchor: UnitPoint) {
+        Task { @MainActor in
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.3)) {
+                reader.scrollTo(target, anchor: anchor)
+            }
+        }
+    }
+
     private func workbenchCoachSheet(healthWorkouts: [WorkoutSummary]) -> some View {
         NavigationStack {
+            ScrollViewReader { reader in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    workbenchCoachSetup(healthWorkouts: healthWorkouts)
+                VStack(alignment: .leading, spacing: 18) {
+                    workbenchCoachSetup.id("coach-choices")
                     .onChange(of: workbenchCoachIntake) { _, _ in
                         workbenchCoachRecoveryRequest = nil
                         workbenchCoachDrafts = []
@@ -7877,49 +7992,30 @@ struct WorkoutTemplateBuilderView: View {
                         workbenchCoachNotice = nil
                     }
                     if let notice = workbenchCoachNotice {
-                        Text(notice).font(.subheadline).foregroundStyle(.secondary)
+                        Label(notice, systemImage: "info.circle")
+                            .font(.subheadline).foregroundStyle(studioInk)
+                            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 20))
+                            .id("coach-notice")
                     }
                     ForEach(workbenchCoachDrafts) { draft in
-                        VStack(alignment: .leading, spacing: 9) {
-                            Text(draft.workout.title).font(.title3.weight(.semibold))
-                            if let minutes = draft.workout.durationMinutes {
-                                Text(tr("Estimated", "Estimert") + " \(minutes) min")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            if !workbenchCoachImproving, let duration = draft.durationDescription {
-                                Label(duration, systemImage: "clock")
-                                    .font(.caption.weight(.medium)).foregroundStyle(studioAccent)
-                            }
-                            if workbenchCoachImproving {
-                                Label(tr("Existing exercises are kept", "Eksisterende øvelser beholdes"), systemImage: "checkmark.shield")
-                                    .font(.caption.weight(.medium)).foregroundStyle(studioAccent)
-                            }
-                            ATHLTHCoachWorkoutRationale(blocks: draft.workout.resolvedWorkoutBlocks, kind: draft.workout.kind, reason: draft.recipeReason)
-                            ATHLTHWorkoutCompactOutlineView(
-                                blocks: ATHLTHUnifiedWorkout.editorBlocks(from: draft.workout),
-                                isRunning: draft.workout.kind == .running,
-                                showsExerciseArtwork: true, opensLibraryExerciseDetails: true,
-                                showsPhaseLabels: true, showsCoachWeightSuggestions: true)
-                            Button {
-                                if !workbenchCoachImproving && !workbenchCoachOriginal.isEmpty {
-                                    workbenchCoachReplacement = draft
-                                } else {
-                                    applyWorkbenchCoachDraft(draft)
-                                }
-                            } label: {
-                                Text(workbenchCoachImproving ? tr("Add exercises", "Legg til øvelser") :
-                                    (workbenchCoachOriginal.isEmpty ? tr("Use workout", "Bruk økten") : tr("Replace with new workout", "Erstatt med ny økt")))
-                                    .font(.headline)
-                                    .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 50)
-                                    .background(studioAccent, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 16))
+                        workbenchCoachProposal(draft).id("coach-proposal")
                     }
                 }.padding(20).frame(maxWidth: 650).frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                workbenchCoachBar(healthWorkouts: healthWorkouts) {
+                    workbenchCoachScroll(reader, to: "coach-choices", anchor: .top)
+                }
+            }
+            .onChange(of: workbenchCoachDrafts.first?.id) { _, shown in
+                guard shown != nil else { return }
+                workbenchCoachScroll(reader, to: "coach-proposal", anchor: .top)
+            }
+            .onChange(of: workbenchCoachNotice) { _, shown in
+                guard shown != nil else { return }
+                workbenchCoachScroll(reader, to: "coach-notice", anchor: .center)
+            }
             }
             .background(studioBackground)
             .navigationTitle(workbenchCoachImproving ? tr("Improve workout", "Forbedre økten") : "ATHLTH Coach")

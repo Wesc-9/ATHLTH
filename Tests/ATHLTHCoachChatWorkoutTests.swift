@@ -284,6 +284,65 @@ final class ATHLTHCoachChatWorkoutTests: XCTestCase {
         XCTAssertTrue(ATHLTHCoachLibraryGate.hasOnlyLibraryReferences(extended.workout, library: entries))
     }
 
+    func testStrengthAndRunningAreDividedByShare() {
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.runShares(total: 30), 10...50)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.runMinutes(share: 10, total: 30), 3)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.runMinutes(share: 10, total: 60), 6)
+        // A share that leaves too little strength moves to the closest that fits.
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.fitted(90, total: 60), 75)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.runMinutes(share: 90, total: 60), 45)
+        for total in stride(from: 20, through: 180, by: 5) {
+            let shares = ATHLTHCoachWorkoutMix.runShares(total: total)
+            XCTAssertLessThan(shares.lowerBound, shares.upperBound, "\(total)")
+            for share in stride(from: shares.lowerBound, through: shares.upperBound, by: ATHLTHCoachWorkoutMix.step) {
+                let run = ATHLTHCoachWorkoutMix.runMinutes(share: share, total: total)
+                XCTAssertGreaterThanOrEqual(run, ATHLTHCoachChatWorkoutIntake.minimumHybridRun)
+                XCTAssertLessThanOrEqual(run, ATHLTHCoachChatWorkoutIntake.maximumHybridRun(total: total))
+                XCTAssertGreaterThanOrEqual(total - run, 15)
+            }
+        }
+    }
+
+    func testStrengthAndRunningCanBothBeOnAndOneStaysOn() {
+        let strength = ATHLTHCoachWorkoutMix.Selection(strength: true, running: false)
+        let both = ATHLTHCoachWorkoutMix.Selection(strength: true, running: true)
+        let running = ATHLTHCoachWorkoutMix.Selection(strength: false, running: true)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.tapped(.running, in: strength), both)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.tapped(.strength, in: both), running)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.tapped(.running, in: both), strength)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.tapped(.strength, in: strength), strength)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.tapped(.running, in: running), running)
+        // From walking or recovery, a tap starts with that one alone.
+        let neither = ATHLTHCoachWorkoutMix.Selection(strength: false, running: false)
+        XCTAssertEqual(ATHLTHCoachWorkoutMix.tapped(.running, in: neither), running)
+    }
+
+    @MainActor func testTenPercentRunningGivesAShortRunBeforeStrength() throws {
+        func entry(_ name: String, slug: String?, muscles: [String], equipment: [String], category: String) -> ExerciseLibraryEntry {
+            let exercise = Exercise(id: UUID(), origin: .publicCatalog, ownerID: nil,
+                name: name, instructions: [], primaryMuscles: muscles,
+                secondaryMuscles: [], equipment: equipment, imageURL: nil,
+                isVisibleOutsideOwnerLibrary: true)
+            return ExerciseLibraryEntry(id: exercise.id, exercise: exercise,
+                source: .athlthCatalog, sourceIdentifier: slug, summary: nil, tips: [],
+                category: category, difficulty: nil, bodyPart: muscles.first, imageStartURL: nil, imagePeakURL: nil)
+        }
+        var library = (1...9).map {
+            entry("Movement \($0)", slug: nil, muscles: ["Back"], equipment: ["Dumbbell"], category: "Strength")
+        }
+        library.append(entry("Treadmill running", slug: "treadmill-running", muscles: ["Legs"], equipment: ["Treadmill"], category: "Cardio"))
+        var intake = ATHLTHCoachChatWorkoutIntake()
+        intake.focus = .back
+        intake.minutes = 30
+        intake.treadmillMinutes = ATHLTHCoachWorkoutMix.runMinutes(share: 10, total: 30)
+        let draft = try XCTUnwrap(ATHLTHCoachChatWorkoutFactory.makeDrafts(intake, library: library).first)
+        let blocks = draft.workout.resolvedWorkoutBlocks
+        XCTAssertEqual(blocks.first?.kind, .run)
+        XCTAssertEqual(blocks.filter { $0.kind == .run }.compactMap(\.durationSeconds), [180])
+        XCTAssertTrue(blocks.contains { $0.kind == .exercise && $0.resolvedPhase == .main })
+        XCTAssertEqual(draft.requestedRunMinutes, 3)
+    }
+
     @MainActor func testEmptyLibraryCannotInventStrengthExercises() {
         var intake = ATHLTHCoachChatWorkoutIntake()
         intake.focus = .back
