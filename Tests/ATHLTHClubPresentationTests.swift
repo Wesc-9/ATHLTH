@@ -13,16 +13,8 @@ final class ATHLTHClubPresentationTests: XCTestCase {
         XCTAssertEqual(ATHLTHInitials.letters(name: nil), "?")
     }
 
-    func testAPersonKeepsTheSameColour() throws {
-        let account = try XCTUnwrap(UUID(uuidString: "29120000-0000-0000-0000-000000000001"))
-        XCTAssertEqual(ATHLTHInitials.toneIndex(for: account), (0x29 + 0x01) % ATHLTHInitials.tones.count)
-        var used: Set<Int> = []
-        for _ in 0..<400 {
-            let tone = ATHLTHInitials.toneIndex(for: UUID())
-            XCTAssertTrue(ATHLTHInitials.tones.indices.contains(tone))
-            used.insert(tone)
-        }
-        XCTAssertEqual(used.count, ATHLTHInitials.tones.count)
+    func testEveryoneWithoutAPictureHasTheBlueOfTheStartButton() {
+        XCTAssertEqual(ATHLTHInitials.tones, [0x2C4054, 0x293B4E])
     }
 
     func testWhiteLettersCanBeReadOnEveryColour() {

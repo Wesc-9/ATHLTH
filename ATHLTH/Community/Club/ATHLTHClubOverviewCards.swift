@@ -199,7 +199,7 @@ struct ATHLTHClubRankingCard: View {
             if let profile = row.profile {
                 CommunityGroupProfileAvatar(profile: profile, size: 38)
             } else {
-                ATHLTHInitialsAvatar(account: row.id, name: row.name, size: 38)
+                ATHLTHInitialsAvatar(name: row.name, size: 38)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(isViewer(row.id)

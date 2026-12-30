@@ -6139,13 +6139,8 @@ struct ATHLTHHomeQuickStartCard: View {
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 40)
             .background(
-                LinearGradient(
-                    colors: [
-                        Color(red: 44.0 / 255, green: 64.0 / 255, blue: 84.0 / 255),
-                        Color(red: 41.0 / 255, green: 59.0 / 255, blue: 78.0 / 255)
-                    ],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                ),
+                // The same blue as friends without a picture, just below.
+                ATHLTHInitials.fill,
                 in: RoundedRectangle(cornerRadius: 12)
             )
             .overlay {

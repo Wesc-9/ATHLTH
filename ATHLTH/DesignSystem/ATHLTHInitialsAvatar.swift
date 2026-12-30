@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The letters and colour of a person without a picture. The colour comes from
-/// the account, so the same person looks the same everywhere, every time.
+/// The letters and colour of a person without a picture. Everyone has the blue
+/// of «Start trening» on Home, so the circles look like one family.
 enum ATHLTHInitials {
     /// «Stian Johansen» is SJ, «Per Olav Hansen» is PH and «@kari» is K.
     static func letters(name: String?, username: String? = nil) -> String {
@@ -15,40 +15,31 @@ enum ATHLTHInitials {
         return "?"
     }
 
-    /// Deep enough for white letters.
-    static let tones: [UInt32] = [
-        0x26374A, 0x3D6B57, 0x5B4A78, 0x94533A, 0x2F6673, 0x7A3B46, 0x786024, 0x55606E
-    ]
+    /// From the top left to the bottom right. Deep enough for white letters.
+    static let tones: [UInt32] = [0x2C4054, 0x293B4E]
 
-    static func toneIndex(for account: UUID) -> Int {
-        let bytes = account.uuid
-        let sum = [bytes.0, bytes.3, bytes.5, bytes.9, bytes.12, bytes.15].reduce(0) { $0 + Int($1) }
-        return sum % tones.count
-    }
-
-    static func color(for account: UUID) -> Color {
-        let value = tones[toneIndex(for: account)]
-        return Color(red: Double((value >> 16) & 255) / 255,
-                     green: Double((value >> 8) & 255) / 255,
-                     blue: Double(value & 255) / 255)
+    static var fill: LinearGradient {
+        LinearGradient(colors: tones.map { value in
+            Color(red: Double((value >> 16) & 255) / 255,
+                  green: Double((value >> 8) & 255) / 255,
+                  blue: Double(value & 255) / 255)
+        }, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
 struct ATHLTHInitialsAvatar: View {
-    let account: UUID
     let name: String?
     var username: String?
     let size: CGFloat
 
-    init(account: UUID, name: String?, username: String? = nil, size: CGFloat) {
-        self.account = account
+    init(name: String?, username: String? = nil, size: CGFloat) {
         self.name = name
         self.username = username
         self.size = size
     }
 
     init(_ profile: SocialProfileCard, size: CGFloat) {
-        self.init(account: profile.userID, name: profile.displayName, username: profile.username, size: size)
+        self.init(name: profile.displayName, username: profile.username, size: size)
     }
 
     var body: some View {
@@ -58,7 +49,9 @@ struct ATHLTHInitialsAvatar: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .frame(width: size, height: size)
-            .background(ATHLTHInitials.color(for: account), in: Circle())
+            .background(ATHLTHInitials.fill, in: Circle())
+            // Keeps the edge on the dark blue cards.
+            .overlay { Circle().strokeBorder(.white.opacity(0.13), lineWidth: 0.8) }
             .accessibilityHidden(true)
     }
 }

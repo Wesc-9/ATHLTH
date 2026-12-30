@@ -320,7 +320,7 @@ struct ATHLTHClubExitSheet: View {
                 if let profile = groups.profileCard(for: member.userID) {
                     CommunityGroupProfileAvatar(profile: profile, size: 38)
                 } else {
-                    ATHLTHInitialsAvatar(account: member.userID, name: name(of: member.userID), size: 38)
+                    ATHLTHInitialsAvatar(name: name(of: member.userID), size: 38)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name(of: member.userID))

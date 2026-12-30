@@ -183,7 +183,7 @@ struct ATHLTHClubPlayerAvatar: View {
     }
 
     private var initial: some View {
-        ATHLTHInitialsAvatar(account: player.userID, name: player.name, username: player.username, size: size)
+        ATHLTHInitialsAvatar(name: player.name, username: player.username, size: size)
     }
 }
 
