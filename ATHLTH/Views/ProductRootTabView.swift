@@ -7500,23 +7500,16 @@ private struct ATHLTHProfileContentView: View, Equatable {
         )
         .toolbar {
             ATHLTHProfileHeroToolbarItem {
+                // Customize profile is under the pencil, and in the settings. The
+                // link gives nobody access: who sees what is decided when it opens.
                 if session.signedIn {
-                    NavigationLink {
-                        ATHLTHCustomizeProfileView(onLayoutChanged: applyProfileLayout)
-                    } label: {
-                        ATHLTHProfileHeroToolbarIcon(systemName: "slider.horizontal.3")
-                    }
-                    .accessibilityLabel(ATHLTHLocalization.choose(english: "Customize profile", norwegian: "Tilpass profil"))
-                    .accessibilityIdentifier("athlth-profile-customize")
-                }
-                if social.privacy?.userID == session.profile.userID,
-                   social.privacy?.profileVisibility == "public" {
                     Button {
                         profileTool = .share
                     } label: {
                         ATHLTHProfileHeroToolbarIcon(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel(ATHLTHLocalization.choose(english: "Share profile", norwegian: "Del profil"))
+                    .accessibilityIdentifier("athlth-profile-share")
                 }
             }
             if showsCloseButton {
@@ -7901,7 +7894,7 @@ private struct ATHLTHProfileContentView: View, Equatable {
 
     @ViewBuilder
     private func profileToolContent(_ tool: ProfileTool, owner: UUID) -> some View {
-        if social.privacy?.userID == owner, social.privacy?.profileVisibility == "public" {
+        if session.signedIn {
             ATHLTHProfileShareView(link: .init(id: owner), showsDone: true)
         }
     }
