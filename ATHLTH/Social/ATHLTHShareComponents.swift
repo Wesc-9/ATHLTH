@@ -315,6 +315,15 @@ enum ATHLTHStoryLauncher {
         return await hand(over: transfer, allowed: allowed)
     }
 
+    /// The moving route, as a sticker in the app's camera.
+    static func open(_ platform: ATHLTHStoryPlatform, clientID: String, sticker: ATHLTHShareAnimatedSticker.File,
+                     ink: ATHLTHWorkoutShareInk, allowed: () -> Bool) async -> Outcome {
+        let longest = max(sticker.size.width, sticker.size.height, 1)
+        return await hand(over: .init(platform: platform, clientID: clientID, format: .sticker, png: sticker.data,
+            stickerWidth: max(1, Int((sticker.size.width / longest * 400).rounded())),
+            stickerHeight: max(1, Int((sticker.size.height / longest * 400).rounded())), ink: ink), allowed: allowed)
+    }
+
     static func open(_ platform: ATHLTHStoryPlatform, clientID: String, video url: URL,
                      allowed: () -> Bool) async -> Outcome {
         guard let data = await Task.detached(priority: .userInitiated, operation: { try? Data(contentsOf: url) }).value else { return .failed }

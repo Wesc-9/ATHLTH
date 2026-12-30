@@ -5461,7 +5461,7 @@ struct HomeFollowingWorkoutDetailView: View {
     private var shareContent: some View {
         Group {
             if shareReady, let sharePayload {
-                ATHLTHWorkoutShareComposer(payload: sharePayload)
+                ATHLTHWorkoutShareComposer(payload: sharePayload).equatable()
             } else if shareReady {
                 ContentUnavailableView(tr("This workout cannot be shared", "Denne økten kan ikke deles"),
                                        systemImage: "square.and.arrow.up")

@@ -86,7 +86,8 @@ struct ATHLTHShareVideoScene: Sendable, Identifiable {
     private static let drawing = 0.5...4.6
 
     let id = UUID()
-    let background: UIImage
+    /// Nil for a video without a background.
+    let background: UIImage?
     let brand: UIImage?
     let ink: UIColor
     let shadow: UIColor?
@@ -102,7 +103,7 @@ struct ATHLTHShareVideoScene: Sendable, Identifiable {
     private let lengths: [CGFloat]
     private let order: [Int]
 
-    init(background: UIImage, brand: UIImage?, ink: UIColor, shadow: UIColor?, title: String, metrics: [Metric],
+    init(background: UIImage?, brand: UIImage?, ink: UIColor, shadow: UIColor?, title: String, metrics: [Metric],
          notes: [String], line: [CGPoint], base: [CGPoint] = [], efforts: [Double?], onMap: Bool, showsEnds: Bool) {
         self.background = background
         self.brand = brand
@@ -147,10 +148,18 @@ struct ATHLTHShareVideoScene: Sendable, Identifiable {
         context.translateBy(x: bounds.midX, y: bounds.midY)
         context.scaleBy(x: zoom, y: zoom)
         context.translateBy(x: -bounds.midX, y: -bounds.midY)
-        background.draw(in: bounds)
+        background?.draw(in: bounds)
         drawRoute(in: context, progress: progress, time: time)
         context.restoreGState()
         drawText(in: context, progress: progress, alpha: CGFloat(min(max(time / 0.45, 0), 1)))
+    }
+
+    /// The part of the picture with something on it.
+    var contentBounds: CGRect {
+        let bounds = CGRect(origin: .zero, size: Self.size)
+        var used = CGRect(x: Self.left - 6, y: Self.size.height - 56 - textHeight, width: Self.textWidth + 12, height: textHeight + 8)
+        for point in line + base { used = used.union(CGRect(x: point.x, y: point.y, width: 0.1, height: 0.1).insetBy(dx: -20, dy: -20)) }
+        return used.intersection(bounds)
     }
 
     private func color(_ index: Int) -> UIColor {
@@ -308,11 +317,16 @@ struct ATHLTHShareVideoPreview: View {
             let length = ATHLTHShareVideoScene.duration + 0.5
             let time = reduceMotion ? ATHLTHShareVideoScene.duration
                 : max(0, timeline.date.timeIntervalSince(start)).truncatingRemainder(dividingBy: length)
-            Canvas(opaque: true) { context, size in
+            Canvas(opaque: scene.background != nil) { context, size in
                 context.withCGContext { graphics in
                     graphics.scaleBy(x: size.width / ATHLTHShareVideoScene.size.width, y: size.height / ATHLTHShareVideoScene.size.height)
                     scene.draw(in: graphics, at: min(time, ATHLTHShareVideoScene.duration))
                 }
+            }
+        }
+        .background {
+            if scene.background == nil {
+                ATHLTHWorkoutSharePreviewMat(lightInk: scene.ink != ATHLTHShareVideoScene.midnight).equatable()
             }
         }
         .onChange(of: scene.id) { _, _ in start = Date() }
@@ -326,12 +340,13 @@ enum ATHLTHShareVideoExporter {
 
     /// A new folder for each file, so an earlier share is never replaced
     /// while another app is still reading it.
-    static func temporaryURL() throws -> URL {
+    /// Only a QuickTime file can keep a clear background.
+    static func temporaryURL(transparent: Bool = false) throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("athlth-share-video", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appendingPathComponent("ATHLTH.mp4")
+        return folder.appendingPathComponent(transparent ? "ATHLTH.mov" : "ATHLTH.mp4")
     }
 
     static func removeOldFiles() {
@@ -344,16 +359,19 @@ enum ATHLTHShareVideoExporter {
                                    pixels: CGSize = CGSize(width: 1080, height: 1920),
                                    duration: Double = ATHLTHShareVideoScene.duration) async throws {
         let width = Int(pixels.width), height = Int(pixels.height)
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
+        let transparent = scene.background == nil
+        let writer = try AVAssetWriter(outputURL: url, fileType: transparent ? .mov : .mp4)
+        var compression: [String: Any] = [AVVideoAverageBitRateKey: max(1_000_000, width * height * 5)]
+        if !transparent { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
+        let settings: [String: Any] = [
+            AVVideoCodecKey: transparent ? AVVideoCodecType.hevcWithAlpha : AVVideoCodecType.h264,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(1_000_000, width * height * 5),
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
-            ] as [String: Any]
-        ])
+            AVVideoCompressionPropertiesKey: compression
+        ]
+        // Some devices cannot write a clear background. Fail, instead of crashing.
+        guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw Failure.notWritten }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -383,6 +401,8 @@ enum ATHLTHShareVideoExporter {
                     guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height,
                         bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
                         bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { throw Failure.notWritten }
+                    // The memory is used again, and may hold an earlier picture.
+                    if transparent { context.clear(CGRect(x: 0, y: 0, width: width, height: height)) }
                     // Core Graphics counts from the bottom, the scene from the top.
                     context.translateBy(x: 0, y: CGFloat(height))
                     context.scaleBy(x: CGFloat(width) / ATHLTHShareVideoScene.size.width, y: -CGFloat(height) / ATHLTHShareVideoScene.size.height)

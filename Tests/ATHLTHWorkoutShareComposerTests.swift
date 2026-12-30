@@ -1,6 +1,7 @@
 import XCTest
 import AVFoundation
 import CoreImage
+import ImageIO
 import Vision
 import CoreLocation
 import MapKit
@@ -389,6 +390,64 @@ extension ATHLTHWorkoutShareComposerTests {
         let tracks = try await asset.loadTracks(withMediaType: .video)
         let size = try await XCTUnwrap(tracks.first).load(.naturalSize)
         XCTAssertEqual(size, CGSize(width: 180, height: 320))
+    }
+
+    private func clearScene() -> ATHLTHShareVideoScene {
+        let line = (0...20).map { CGPoint(x: 60 + Double($0) * 10, y: 120 + Double($0 % 5) * 12) }
+        return ATHLTHShareVideoScene(background: nil, brand: nil, ink: .white, shadow: nil, title: "Run",
+            metrics: [.init(title: "Distance", counter: .init("5.00 km")), .init(title: "Duration", counter: .init("25:00"))],
+            notes: [], line: line, efforts: [], onMap: false, showsEnds: true)
+    }
+
+    func testVideoWithoutBackgroundKeepsItClear() async throws {
+        let url = try ATHLTHShareVideoExporter.temporaryURL(transparent: true)
+        XCTAssertEqual(url.pathExtension, "mov")
+        defer { ATHLTHShareVideoExporter.removeOldFiles() }
+        do {
+            try await ATHLTHShareVideoExporter.export(clearScene(), to: url, pixels: CGSize(width: 360, height: 640), duration: 0.5)
+        } catch {
+            throw XCTSkip("This simulator has no encoder for a clear background: \(error)")
+        }
+        let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)
+        let kinds = try await XCTUnwrap(tracks.first).load(.mediaCharacteristics)
+        XCTAssertTrue(kinds.contains(.containsAlphaChannel))
+    }
+
+    func testMovingStickerIsClearAndSmallAndStartsWithTheWholeRoute() throws {
+        let file = try XCTUnwrap(ATHLTHShareAnimatedSticker.make(clearScene(), widths: [240]))
+        XCTAssertLessThanOrEqual(file.data.count, ATHLTHShareAnimatedSticker.maximumBytes)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(file.data as CFData, nil))
+        XCTAssertEqual(CGImageSourceGetCount(source), ATHLTHShareAnimatedSticker.moments.count)
+        /// The part of the picture that is not clear, from 0 to 1.
+        func covered(_ index: Int) throws -> Double {
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, index, nil))
+            XCTAssertEqual(CGSize(width: image.width, height: image.height), file.size)
+            var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            try pixels.withUnsafeMutableBytes { bytes in
+                let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: image.width, height: image.height,
+                    bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            }
+            let solid = stride(from: 3, to: pixels.count, by: 4).reduce(0) { $0 + (pixels[$1] > 127 ? 1 : 0) }
+            return Double(solid) / Double(image.width * image.height)
+        }
+        let whole = try covered(0), beginning = try covered(2)
+        XCTAssertGreaterThan(whole, 0.01)
+        XCTAssertLessThan(whole, 0.5)
+        // Nothing is left from the picture before.
+        XCTAssertLessThan(beginning, whole)
+    }
+
+    func testTooLargeStickerIsNeverSent() throws {
+        XCTAssertNil(try ATHLTHShareAnimatedSticker.make(clearScene(), maximumBytes: 10, widths: [60]))
+    }
+
+    func testNumbersCanBeAddedUntilThePictureIsFull() {
+        typealias Sheet = ATHLTHShareNumbersSheet
+        XCTAssertEqual(Sheet.toggled(.pace, in: [.distance], limit: 2), [.distance, .pace])
+        XCTAssertEqual(Sheet.toggled(.speed, in: [.distance, .pace], limit: 2), [.distance, .pace])
+        XCTAssertEqual(Sheet.toggled(.pace, in: [.distance, .pace], limit: 2), [.distance])
     }
 
     func testVideoUsesEachPlatformsOwnVideoKey() {
