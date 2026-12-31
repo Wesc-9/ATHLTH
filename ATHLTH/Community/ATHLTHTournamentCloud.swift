@@ -681,6 +681,18 @@ struct ATHLTHTournamentCloudService {
         return list
     }
 
+    /// The newest cups, leagues and shared competitions of one club.
+    func clubTournaments(_ club: UUID) async throws -> [ATHLTHTournamentRemote] {
+        try await client
+            .from("athlth_tournaments")
+            .select()
+            .eq("club_id", value: club)
+            .neq("status", value: "cancelled")
+            .order("created_at", ascending: false)
+            .limit(200)
+            .execute().value
+    }
+
     func athleteProgress(
         for tournamentID: UUID
     ) async throws -> [ATHLTHTournamentAthleteProgress] {

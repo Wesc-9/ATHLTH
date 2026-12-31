@@ -69,6 +69,30 @@ final class CommunityClubNavigationTests: XCTestCase {
                        friday.addingTimeInterval(3_600))
     }
 
+    func testCupsAndLeaguesFillTheirDaysInTheClubCalendar() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 22)))
+        func day(_ offset: Int) -> Date { now.addingTimeInterval(Double(offset) * 86_400) }
+        func period(_ status: String, planned: Date? = nil, started: Date? = nil,
+                    ends: Date? = nil, completed: Date? = nil) -> ClosedRange<Date>? {
+            CommunityClubCalendarPolicy.competitionPeriod(
+                status: status, planned: planned, started: started, created: day(-3),
+                ends: ends, completed: completed, now: now)
+        }
+        func days(_ period: ClosedRange<Date>) -> [Int] {
+            (-5...8).filter { CommunityClubCalendarPolicy.includes(period, on: day($0), calendar: calendar) }
+        }
+        // Planned for later: not on the days before it starts.
+        XCTAssertEqual(days(try XCTUnwrap(period("inviting", planned: day(2), ends: day(5)))), [2, 3, 4, 5])
+        // A planned start without an end is shown on the day it starts.
+        XCTAssertEqual(days(try XCTUnwrap(period("inviting", planned: day(2)))), [2])
+        // Running without an end: until today, never into the future.
+        XCTAssertEqual(days(try XCTUnwrap(period("active", started: day(-1)))), [-1, 0])
+        XCTAssertEqual(days(try XCTUnwrap(period("completed", started: day(-2), ends: day(6), completed: day(-1)))), [-2, -1])
+        XCTAssertNil(period("cancelled", planned: day(1)))
+    }
+
     func testCalendarWeekCrossesMonthBoundaryAndStartsMonday() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))

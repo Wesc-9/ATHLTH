@@ -58,8 +58,15 @@ final class ATHLTHClubHubModel: ObservableObject {
     @Published private(set) var records: [Record] = []
     @Published private(set) var months: [Month] = []
     @Published private(set) var sharesRecords = false
+    @Published private(set) var competitions: [ATHLTHTournamentRemote] = []
 
     private var client: SupabaseClient { SupabaseEnvironment.client }
+
+    /// Keeps what is shown when the request fails.
+    func loadCompetitions(groupID: UUID) async {
+        guard let rows = try? await ATHLTHTournamentCloudService().clubTournaments(groupID) else { return }
+        competitions = rows
+    }
 
     func load(groupID: UUID, userID: UUID) async {
         async let cheerRows: [Cheer] = client

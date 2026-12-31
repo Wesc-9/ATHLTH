@@ -36,6 +36,27 @@ enum CommunityClubCalendarPolicy {
             (calendar.isDate(challenge.startsAt, inSameDayAs: day) ||
              calendar.isDate(challenge.endsAt, inSameDayAs: day))
     }
+
+    /// From the start to the end of a cup or league. Without a date to start,
+    /// it counts from the day it was made; without one to end, until today.
+    static func competitionPeriod(status: String, planned: Date?, started: Date?, created: Date,
+                                  ends: Date?, completed: Date?, now: Date) -> ClosedRange<Date>? {
+        guard status != "cancelled" else { return nil }
+        let start = started ?? planned ?? created
+        let end = status == "completed" ? (completed ?? ends ?? start) : (ends ?? now)
+        return start...max(start, end)
+    }
+
+    static func period(_ competition: ATHLTHTournamentRemote, now: Date) -> ClosedRange<Date>? {
+        competitionPeriod(status: competition.status, planned: competition.plannedStartsAt,
+                          started: competition.startedAt, created: competition.createdAt,
+                          ends: competition.raceRules.endDate, completed: competition.completedAt, now: now)
+    }
+
+    static func includes(_ period: ClosedRange<Date>, on day: Date, calendar: Calendar) -> Bool {
+        guard let interval = calendar.dateInterval(of: .day, for: day) else { return false }
+        return period.lowerBound < interval.end && period.upperBound >= interval.start
+    }
 }
 
 /// Calendar is a presentation of existing club events and challenges. All
@@ -49,6 +70,7 @@ struct ATHLTHClubCalendarView: View {
     let group: CommunityGroupRecord
     let events: [CommunityGroupEventRecord]
     let challenges: [CommunityGroupChallengeRecord]
+    var competitions: [ATHLTHTournamentRemote] = []
 
     private var cover: CommunityClubTheme { .midnight }
 
@@ -74,10 +96,29 @@ struct ATHLTHClubCalendarView: View {
             .sorted { $0.endsAt < $1.endsAt }
     }
 
+    private func dayCompetitions(_ day: Date) -> [ATHLTHTournamentRemote] {
+        let now = Date()
+        return competitions.filter { competition in
+            guard let period = CommunityClubCalendarPolicy.period(competition, now: now) else { return false }
+            return CommunityClubCalendarPolicy.includes(period, on: day, calendar: calendar)
+        }
+    }
+
+    /// The day a cup or league starts, and the day it is set to end.
+    private func marksCompetition(_ day: Date) -> Bool {
+        competitions.contains { competition in
+            guard competition.status != "cancelled" else { return false }
+            let start = competition.startedAt ?? competition.plannedStartsAt
+            let end = competition.completedAt ?? competition.raceRules.endDate
+            return [start, end].compactMap { $0 }.contains { calendar.isDate($0, inSameDayAs: day) }
+        }
+    }
+
     var body: some View {
         let week = CommunityClubCalendarPolicy.week(containing: selectedDay, calendar: calendar)
         let dayEvents = entries(on: selectedDay)
         let dayChallenges = selectedChallenges
+        let dayTournaments = dayCompetitions(selectedDay)
         return VStack(alignment: .leading, spacing: 13) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 4) {
@@ -122,7 +163,7 @@ struct ATHLTHClubCalendarView: View {
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityIdentifier("athlth-club-calendar-selected-day")
 
-            if dayEvents.isEmpty && dayChallenges.isEmpty {
+            if dayEvents.isEmpty && dayChallenges.isEmpty && dayTournaments.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(tr("Nothing planned", "Ingenting planlagt"), systemImage: "calendar")
                         .font(.subheadline.weight(.semibold))
@@ -143,6 +184,14 @@ struct ATHLTHClubCalendarView: View {
                     } label: {
                         eventRow(entry)
                     }.buttonStyle(.plain)
+                }
+            }
+
+            if !dayTournaments.isEmpty {
+                Text(tr("Competitions", "Konkurranser"))
+                    .font(.subheadline.weight(.semibold))
+                ForEach(dayTournaments) { competition in
+                    ATHLTHClubCompetitionLink(competition: competition)
                 }
             }
 
@@ -179,7 +228,7 @@ struct ATHLTHClubCalendarView: View {
     private func dayButton(_ day: Date) -> some View {
         let selected = calendar.isDate(day, inSameDayAs: selectedDay)
         let hasEvent = events.contains { CommunityClubCalendarPolicy.occurrence($0, on: day, calendar: calendar) != nil }
-        let hasChallenge = challenges.contains { CommunityClubCalendarPolicy.marks($0, on: day, calendar: calendar) }
+        let hasChallenge = challenges.contains { CommunityClubCalendarPolicy.marks($0, on: day, calendar: calendar) } || marksCompetition(day)
         return Button {
             selectedDay = day
         } label: {
@@ -192,7 +241,7 @@ struct ATHLTHClubCalendarView: View {
                     .monospacedDigit()
                 HStack(spacing: 3) {
                     Circle().fill(hasEvent ? (selected ? cover.forest : Color.white) : .clear).frame(width: 5, height: 5)
-                    Circle().fill(hasChallenge ? ATHLTHTheme.premiumGold : .clear).frame(width: 5, height: 5)
+                    Circle().fill(hasChallenge ? cover.highlight : .clear).frame(width: 5, height: 5)
                 }.accessibilityHidden(true)
             }
             .foregroundStyle(selected ? cover.forest : Color.white)
@@ -207,7 +256,7 @@ struct ATHLTHClubCalendarView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
             .accessibilityValue([hasEvent ? tr("Events", "Arrangementer") : nil,
-                                 hasChallenge ? tr("Challenge milestone", "Utfordringsfrist") : nil]
+                                 hasChallenge ? tr("Competition starts or ends", "Konkurranse starter eller slutter") : nil]
                 .compactMap { $0 }.joined(separator: ", "))
     }
 
@@ -250,7 +299,7 @@ struct ATHLTHClubCalendarView: View {
         HStack(spacing: 12) {
             Image(systemName: "trophy.fill")
                 .font(.title3)
-                .foregroundStyle(ATHLTHTheme.premiumGold)
+                .foregroundStyle(cover.highlight)
                 .frame(width: 58, height: 58)
                 .background(ATHLTHClubCover.gradient, in: RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 4) {
@@ -263,5 +312,64 @@ struct ATHLTHClubCalendarView: View {
             Spacer(minLength: 2)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).athlthPlanCard(radius: 24)
+    }
+}
+
+/// One cup, league or shared competition of the club, opened with a tap.
+struct ATHLTHClubCompetitionLink: View {
+    @Environment(\.locale) private var locale
+    let competition: ATHLTHTournamentRemote
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private func dayText(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+    }
+
+    private var statusText: String {
+        switch competition.status {
+        case "completed":
+            return tr("Completed", "Fullført")
+        case "active":
+            guard let end = competition.raceRules.endDate else { return tr("In progress", "Pågår") }
+            return tr("In progress · ends ", "Pågår · avsluttes ") + dayText(end)
+        default:
+            guard let start = competition.plannedStartsAt else {
+                return tr("Waiting for answers", "Venter på svar")
+            }
+            return tr("Starts ", "Starter ") + dayText(start)
+        }
+    }
+
+    var body: some View {
+        NavigationLink {
+            ATHLTHTournamentLiveDetailView(tournament: competition)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: competition.displayFormatSymbol)
+                    .font(.title3)
+                    .foregroundStyle(CommunityClubTheme.midnight.highlight)
+                    .frame(width: 58, height: 58)
+                    .background(ATHLTHClubCover.gradient, in: RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(competition.title)
+                        .font(.system(.headline, design: .serif))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                        .multilineTextAlignment(.leading)
+                    Text(competition.displayFormatTitle)
+                        .font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    Text(statusText)
+                        .font(.caption2).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .athlthPlanCard(radius: 24)
+        }
+        .buttonStyle(.plain)
     }
 }

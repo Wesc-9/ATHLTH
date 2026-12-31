@@ -5483,7 +5483,7 @@ enum CommunityClubPage: String, CaseIterable, Identifiable {
 }
 
 private enum ClubCreation: Equatable {
-    case weekly, challenge, competition, clubMatch
+    case weekly, challenge, competition, league, cup, clubMatch
 }
 
 /// Everything a club can compete in, made from the same button.
@@ -5492,6 +5492,7 @@ private struct ClubCreationSheets: ViewModifier {
     @Binding var creating: ClubCreation?
     let group: CommunityGroupRecord
     let weekly: ATHLTHClubWeeklyPlanModel
+    let hub: ATHLTHClubHubModel
 
     private func shows(_ kind: ClubCreation) -> Binding<Bool> {
         Binding(
@@ -5510,19 +5511,24 @@ private struct ClubCreationSheets: ViewModifier {
             .sheet(isPresented: shows(.challenge)) {
                 CommunityGroupChallengeCreateView(group: group)
             }
-            .fullScreenCover(isPresented: shows(.competition)) {
-                ATHLTHTournamentCreator(
-                    preset: .league, fixedClubID: group.id,
-                    singleEventMode: true,
-                    onPublished: { _ in }
-                ) { draft in
-                    var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
-                    all.removeAll { $0.id == draft.id }
-                    all.insert(draft, at: 0)
-                    ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
-                }
-            }
+            .fullScreenCover(isPresented: shows(.competition)) { creator(.league, single: true) }
+            .fullScreenCover(isPresented: shows(.league)) { creator(.league, single: false) }
+            .fullScreenCover(isPresented: shows(.cup)) { creator(.cup, single: false) }
             .modifier(ATHLTHClubChallengeFlow(clubID: group.id, isPresented: shows(.clubMatch)))
+    }
+
+    private func creator(_ format: ATHLTHTournamentFormat, single: Bool) -> some View {
+        let model = hub, club = group.id
+        return ATHLTHTournamentCreator(
+            preset: format, fixedClubID: club,
+            singleEventMode: single,
+            onPublished: { _ in Task { await model.loadCompetitions(groupID: club) } }
+        ) { draft in
+            var all = ATHLTHTournamentDraftStore.load(session.profile.userID)
+            all.removeAll { $0.id == draft.id }
+            all.insert(draft, at: 0)
+            ATHLTHTournamentDraftStore.save(all, owner: session.profile.userID)
+        }
     }
 }
 
@@ -5690,12 +5696,19 @@ struct CommunityGroupDetailView: View {
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if isMember && selectedTab == .events && groups.canCreateGroupContent(currentGroup) {
-                            Button(action: planSession) {
-                                ATHLTHClubBottomLabel(
-                                    title: ATHLTHLocalization.choose(english: "Plan a group session", norwegian: "Planlegg fellesøkt"),
-                                    symbol: "plus", theme: currentGroup.clubTheme)
+                            HStack(spacing: 10) {
+                                Button(action: planSession) {
+                                    ATHLTHClubBottomLabel(
+                                        title: ATHLTHLocalization.choose(english: "Session", norwegian: "Fellesøkt"),
+                                        symbol: "plus", theme: currentGroup.clubTheme)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(ATHLTHLocalization.choose(english: "Plan a group session", norwegian: "Planlegg fellesøkt"))
+                                competitionMenu(title: ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse"),
+                                                symbol: "trophy")
+                                    .accessibilityLabel(ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse"))
+                                    .accessibilityIdentifier("athlth-club-training-new-competition")
                             }
-                            .buttonStyle(.plain)
                             .athlthClubBottomBar()
                         }
                     }
@@ -5712,7 +5725,7 @@ struct CommunityGroupDetailView: View {
             case .log: clubLogPage
             }
         }
-        .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: false), group: currentGroup, weekly: weekly))
+        .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: false), group: currentGroup, weekly: weekly, hub: hub))
         .onChange(of: groups.canManage(currentGroup)) { _, manages in
             // The tab goes away together with the role.
             if !manages && !showingMemberPreview && selectedTab == .manage { selectTab(.overview) }
@@ -6128,8 +6141,17 @@ struct CommunityGroupDetailView: View {
                 selectedDay: $clubCalendarDay,
                 group: currentGroup,
                 events: visibleGroupEvents,
-                challenges: visibleCalendarChallenges
+                challenges: visibleCalendarChallenges,
+                competitions: hub.competitions
             )
+            if !otherCompetitions.isEmpty {
+                ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Running and coming competitions", norwegian: "Pågående og kommende konkurranser"))
+                    .padding(.leading, 6)
+                    .padding(.top, 4)
+                ForEach(otherCompetitions) { competition in
+                    ATHLTHClubCompetitionLink(competition: competition)
+                }
+            }
             if !upcoming.isEmpty {
                 ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Coming sessions", norwegian: "Kommende fellesøkter"))
                     .padding(.leading, 6)
@@ -6155,6 +6177,17 @@ struct CommunityGroupDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+        .task(id: group.id) { await hub.loadCompetitions(groupID: group.id) }
+    }
+
+    /// Not finished, and not already shown on the day that is open.
+    private var otherCompetitions: [ATHLTHTournamentRemote] {
+        let now = Date()
+        return hub.competitions.filter { competition in
+            guard competition.status == "inviting" || competition.status == "active",
+                  let period = CommunityClubCalendarPolicy.period(competition, now: now) else { return false }
+            return !CommunityClubCalendarPolicy.includes(period, on: clubCalendarDay, calendar: .current)
         }
     }
 
@@ -6213,7 +6246,7 @@ struct CommunityGroupDetailView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if groups.canCreateGroupContent(currentGroup) { newCompetitionMenu.athlthClubBottomBar() }
         }
-        .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: true), group: currentGroup, weekly: weekly))
+        .modifier(ClubCreationSheets(creating: creatingWhile(pageIsOpen: true), group: currentGroup, weekly: weekly, hub: hub))
     }
 
     /// Everything that takes an owner or admin, in one place.
@@ -6382,29 +6415,38 @@ struct CommunityGroupDetailView: View {
     }
 
     private var newCompetitionMenu: some View {
+        competitionMenu(title: ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse"),
+                        symbol: "plus")
+    }
+
+    private func competitionMenu(title: String, symbol: String) -> some View {
         let canPublish = groups.canPublishUpdates(currentGroup)
         let canCreate = groups.canCreateGroupContent(currentGroup)
         let canStart = groups.canStartCompetition(currentGroup)
         return Menu {
+            if canStart {
+                Button("Cup", systemImage: "trophy.fill") { creating = .cup }
+                Button(ATHLTHLocalization.choose(english: "League", norwegian: "Liga"),
+                       systemImage: "list.number") { creating = .league }
+            }
             if canPublish {
                 Button(ATHLTHLocalization.choose(english: "Weekly challenge", norwegian: "Ukens utfordring"),
-                       systemImage: "trophy") { creating = .weekly }
+                       systemImage: "calendar") { creating = .weekly }
             }
             if canCreate {
                 Button(ATHLTHLocalization.choose(english: "Club challenge", norwegian: "Klubbutfordring"),
                        systemImage: "flag.checkered") { creating = .challenge }
             }
             if canStart {
-                Button(ATHLTHLocalization.choose(english: "Internal competition", norwegian: "Intern konkurranse"),
+                Button(ATHLTHLocalization.choose(english: "Single competition", norwegian: "Enkeltkonkurranse"),
                        systemImage: "person.3") { creating = .competition }
                 Button(ATHLTHLocalization.choose(english: "Challenge another club", norwegian: "Utfordre en annen klubb"),
                        systemImage: "shield.lefthalf.filled") { creating = .clubMatch }
             }
         } label: {
-            ATHLTHClubBottomLabel(
-                title: ATHLTHLocalization.choose(english: "New competition", norwegian: "Ny konkurranse"),
-                symbol: "plus", theme: currentGroup.clubTheme)
+            ATHLTHClubBottomLabel(title: title, symbol: symbol, theme: currentGroup.clubTheme)
         }
+        .menuOrder(.fixed)
     }
 
     private var visibleCalendarChallenges: [CommunityGroupChallengeRecord] {
