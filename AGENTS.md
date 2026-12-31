@@ -3,6 +3,7 @@
 - 3.4.6 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
 - No inherited TestFlight exceptions. Do not upload 3.4.6 without new explicit user authorization and the ordinary release gates.
 - 2026-12-31: The owner asked for one internal-only TestFlight upload of 3.4.6 build 183 as an exception, without extra tests, only for himself. Exact parent 544f7a8f19c4f93395bf5e4b6426279d71ce416e. Build, XCTest, Watch build and iPad smoke had passed on c39ce76 except one simulator image timeout that passed in Build; the later set editor and Watch set page had not finished CI. One attempt, queued once more only when no Mac started. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.6 upload needs a new build number (184 or later), new owner authorization and the ordinary gates.
+- 2026-12-31: 3.4.6 build 183 was uploaded to Apple (internal-only, TestFlight run 53016644091, commit 32af8a4). The one-time request is used up.
 
 ---
 
