@@ -93,6 +93,88 @@ final class CommunityClubNavigationTests: XCTestCase {
         XCTAssertNil(period("cancelled", planned: day(1)))
     }
 
+    private func event(starts: Date, hours: Double = 1, weekly: Bool = false, until: Date? = nil) -> CommunityGroupEventRecord {
+        CommunityGroupEventRecord(
+            id: UUID(), groupID: UUID(), creatorID: UUID(), title: "Løping", summary: "", activityType: "running",
+            startsAt: starts, endsAt: starts.addingTimeInterval(hours * 3_600), meetingName: "", imageURL: nil,
+            activityConfiguration: nil, status: "upcoming", organizerKind: .person, organizerUserID: nil, capacity: 12,
+            rsvpDeadline: starts.addingTimeInterval(-3_600), meetingLatitude: nil, meetingLongitude: nil,
+            repeatRule: weekly ? "weekly" : nil, repeatUntil: until, seriesID: nil, createdAt: starts, updatedAt: starts)
+    }
+
+    func testAttendanceOpensAnHourBeforeAndBelongsToTheRightWeek() {
+        let start = Date(timeIntervalSince1970: 1_798_740_000), end = start.addingTimeInterval(3_600)
+        XCTAssertFalse(ATHLTHClubAttendancePolicy.canCheckIn(start: start, end: end, now: start.addingTimeInterval(-3_601)))
+        XCTAssertTrue(ATHLTHClubAttendancePolicy.canCheckIn(start: start, end: end, now: start.addingTimeInterval(-3_600)))
+        XCTAssertTrue(ATHLTHClubAttendancePolicy.canCheckIn(start: start, end: end, now: end.addingTimeInterval(3_600)))
+        XCTAssertFalse(ATHLTHClubAttendancePolicy.canCheckIn(start: start, end: end, now: end.addingTimeInterval(3_601)))
+        XCTAssertTrue(ATHLTHClubAttendancePolicy.canMark(start: start, now: start.addingTimeInterval(13 * 86_400)))
+        XCTAssertFalse(ATHLTHClubAttendancePolicy.canMark(start: start, now: start.addingTimeInterval(15 * 86_400)))
+
+        let week: TimeInterval = 7 * 86_400
+        let weekly = event(starts: start, weekly: true)
+        // An hour after it ended the last one is still shown, two days later the next.
+        XCTAssertEqual(ATHLTHClubAttendancePolicy.defaultStart(weekly, now: start.addingTimeInterval(week + 2 * 3_600)),
+                       start.addingTimeInterval(week))
+        XCTAssertEqual(ATHLTHClubAttendancePolicy.defaultStart(weekly, now: start.addingTimeInterval(week + 2 * 86_400)),
+                       start.addingTimeInterval(2 * week))
+        XCTAssertEqual(ATHLTHClubAttendancePolicy.defaultStart(event(starts: start), now: start.addingTimeInterval(week)), start)
+        XCTAssertEqual(ATHLTHClubAttendancePolicy.dayKey(Date(timeIntervalSince1970: 1_798_761_599)), "2026-12-31")
+    }
+
+    func testTheClubPlanStartsOnMondayAndLateMembersGetWhatIsLeft() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
+        func day(_ month: Int, _ day: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: month, day: day)))
+        }
+        let monday = try day(10, 19)
+        XCTAssertEqual(ATHLTHClubPlanCalendar.monday(of: try day(10, 25), calendar: calendar), monday)
+        XCTAssertEqual(ATHLTHClubPlanCalendar.date("2026-10-19", calendar: calendar), monday)
+        XCTAssertEqual(ATHLTHClubPlanCalendar.text(monday, calendar: calendar), "2026-10-19")
+        // Summer time ends on 25 October.
+        XCTAssertEqual(ATHLTHClubPlanCalendar.week(start: monday, now: try day(10, 25), calendar: calendar), 0)
+        XCTAssertEqual(ATHLTHClubPlanCalendar.week(start: monday, now: try day(10, 26), calendar: calendar), 1)
+        XCTAssertEqual(ATHLTHClubPlanCalendar.week(start: monday, now: try day(10, 18), calendar: calendar), -1)
+
+        let weeks = (1...4).map { TrainingPlanWeek(id: UUID(), weekNumber: $0, title: "Uke \($0)", days: []) }
+        let plan = TrainingPlan(id: UUID(), ownerID: UUID(), title: "Plan", summary: "", visibility: .privateOnly, version: 1,
+                                weeks: weeks, tags: [], createdAt: monday, updatedAt: monday)
+        let rest = try XCTUnwrap(ATHLTHClubPlanCalendar.remaining(plan, start: monday, now: try day(11, 4), calendar: calendar))
+        XCTAssertEqual(rest.weeks.map(\.title), ["Uke 3", "Uke 4"])
+        XCTAssertEqual(rest.weeks.map(\.weekNumber), [1, 2])
+        XCTAssertEqual(rest.startDate, try day(11, 2))
+        XCTAssertNil(ATHLTHClubPlanCalendar.remaining(plan, start: monday, now: try day(11, 16), calendar: calendar))
+        XCTAssertEqual(ATHLTHClubPlanCalendar.remaining(plan, start: monday, now: try day(10, 1), calendar: calendar)?.weeks.count, 4)
+    }
+
+    func testCopiedSessionsKeepTheClockAndFiltersFollowTheClub() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Oslo"))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 20, hour: 18)))
+        let moved = ATHLTHClubSessionCopy.moved(start, days: 7, calendar: calendar)
+        XCTAssertEqual(calendar.component(.hour, from: moved), 18)
+        XCTAssertEqual(calendar.component(.day, from: moved), 27)
+        let options = ATHLTHClubSessionCopy.options(event(starts: start, hours: 2, weekly: true), start: moved)
+        XCTAssertEqual(options.endsAt, moved.addingTimeInterval(7_200))
+        XCTAssertEqual(options.rsvpDeadline, moved.addingTimeInterval(-3_600))
+        XCTAssertEqual(options.capacity, 12)
+        XCTAssertFalse(options.repeatWeekly)
+
+        XCTAssertEqual(ATHLTHClubCalendarFilter.choices(["running"], hasMine: false), [])
+        XCTAssertEqual(ATHLTHClubCalendarFilter.choices(["running"], hasMine: true), [.all, .mine])
+        XCTAssertEqual(ATHLTHClubCalendarFilter.choices(["strength", "running", "other"], hasMine: false),
+                       [.all, .activity("running"), .activity("strength")])
+        XCTAssertTrue(ATHLTHClubCalendarFilter.mine.includes(activity: "running", isMine: true))
+        XCTAssertFalse(ATHLTHClubCalendarFilter.activity("strength").includes(activity: "running", isMine: true))
+
+        calendar.firstWeekday = 2
+        let october = CommunityClubCalendarPolicy.month(containing: start, calendar: calendar)
+        XCTAssertEqual(october.count % 7, 0)
+        XCTAssertEqual(october.filter { calendar.component(.month, from: $0) == 10 }.count, 31)
+        XCTAssertEqual(calendar.component(.weekday, from: try XCTUnwrap(october.first)), 2)
+    }
+
     func testCalendarWeekCrossesMonthBoundaryAndStartsMonday() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))

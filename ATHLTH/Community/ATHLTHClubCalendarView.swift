@@ -8,6 +8,16 @@ enum CommunityClubCalendarPolicy {
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 
+    /// Whole weeks, so the first and last row can hold days of other months.
+    static func month(containing date: Date, calendar: Calendar) -> [Date] {
+        guard let month = calendar.dateInterval(of: .month, for: date),
+              let last = calendar.date(byAdding: .day, value: -1, to: month.end) else { return [] }
+        let from = week(containing: month.start, calendar: calendar).first ?? month.start
+        let through = week(containing: last, calendar: calendar).last ?? last
+        let count = calendar.dateComponents([.day], from: from, to: through).day ?? 0
+        return (0...max(count, 0)).compactMap { calendar.date(byAdding: .day, value: $0, to: from) }
+    }
+
     /// The chosen day at the next hour, but never a time that has passed.
     static func suggestedStart(on day: Date, now: Date, calendar: Calendar) -> Date {
         let soon = now.addingTimeInterval(3_600)
@@ -59,6 +69,72 @@ enum CommunityClubCalendarPolicy {
     }
 }
 
+/// What the calendar shows. Competitions and challenges are for everyone, so
+/// they are left out as soon as something is chosen.
+enum ATHLTHClubCalendarFilter: Hashable {
+    case all, mine, activity(String)
+
+    static let activities = ["running", "strength", "walking", "cycling"]
+
+    /// Only what the club has sessions in, and nothing to choose between when
+    /// there is only one.
+    static func choices(_ types: Set<String>, hasMine: Bool) -> [ATHLTHClubCalendarFilter] {
+        var result: [ATHLTHClubCalendarFilter] = [.all]
+        if hasMine { result.append(.mine) }
+        let present = activities.filter { types.contains($0) }
+        if present.count > 1 {
+            for type in present { result.append(.activity(type)) }
+        }
+        return result.count > 1 ? result : []
+    }
+
+    func includes(activity: String, isMine: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .mine: isMine
+        case .activity(let type): type == activity
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .all: ATHLTHLocalization.choose(english: "Everything", norwegian: "Alt")
+        case .mine: ATHLTHLocalization.choose(english: "My sessions", norwegian: "Mine økter")
+        case .activity(let type): ATHLTHClubSessionPolicy.activityTitle(type)
+        }
+    }
+}
+
+struct ATHLTHClubCalendarFilterRow: View {
+    let choices: [ATHLTHClubCalendarFilter]
+    @Binding var selection: ATHLTHClubCalendarFilter
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(choices, id: \.self) { choice in
+                    let isOn = selection == choice
+                    Button { selection = choice } label: {
+                        Text(choice.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(isOn ? Color.white : ATHLTHPlanDesign.ink)
+                            .padding(.horizontal, 15)
+                            .frame(minHeight: 38)
+                            .background(isOn ? CommunityClubTheme.midnight.forest : Color.white, in: Capsule())
+                            .overlay { Capsule().strokeBorder(ATHLTHPlanDesign.outline.opacity(isOn ? 0 : 0.65)) }
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
 /// Calendar is a presentation of existing club events and challenges. All
 /// RSVP, enrollment, editing and permissions remain in their existing detail views.
 struct ATHLTHClubCalendarView: View {
@@ -71,6 +147,10 @@ struct ATHLTHClubCalendarView: View {
     let events: [CommunityGroupEventRecord]
     let challenges: [CommunityGroupChallengeRecord]
     var competitions: [ATHLTHTournamentRemote] = []
+    /// Offered to those who can plan sessions, with what the week holds.
+    var onCopyWeek: ((Date, [CommunityGroupEventRecord]) -> Void)? = nil
+
+    @AppStorage("athlth.club.calendar.month") private var showsMonth = false
 
     private var cover: CommunityClubTheme { .midnight }
 
@@ -117,6 +197,7 @@ struct ATHLTHClubCalendarView: View {
     var body: some View {
         let week = CommunityClubCalendarPolicy.week(containing: selectedDay, calendar: calendar)
         let dayEvents = entries(on: selectedDay)
+        let copyable = onCopyWeek == nil ? [] : weekSessions(week)
         let dayChallenges = selectedChallenges
         let dayTournaments = dayCompetitions(selectedDay)
         return VStack(alignment: .leading, spacing: 13) {
@@ -126,7 +207,11 @@ struct ATHLTHClubCalendarView: View {
                         Text(tr("Club calendar", "Klubbkalender"))
                             .font(.system(.title2, design: .serif).weight(.semibold))
                             .foregroundStyle(.white)
-                        if let first = week.first, let last = week.last {
+                        if showsMonth {
+                            Text(selectedDay.formatted(.dateTime.month(.wide).year().locale(locale)))
+                                .font(.caption)
+                                .foregroundStyle(cover.cardSecondaryInk)
+                        } else if let first = week.first, let last = week.last {
                             Text(first.formatted(.dateTime.day().month(.abbreviated).locale(locale)) +
                                 " – " + last.formatted(.dateTime.day().month(.abbreviated).year().locale(locale)))
                                 .font(.caption)
@@ -134,13 +219,26 @@ struct ATHLTHClubCalendarView: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    weekButton("chevron.left", offset: -7, title: tr("Previous week", "Forrige uke"))
-                    weekButton("chevron.right", offset: 7, title: tr("Next week", "Neste uke"))
+                    weekButton("chevron.left", step: -1, title: showsMonth ? tr("Previous month", "Forrige måned") : tr("Previous week", "Forrige uke"))
+                    weekButton("chevron.right", step: 1, title: showsMonth ? tr("Next month", "Neste måned") : tr("Next week", "Neste uke"))
                 }
 
-                let columns = dynamicTypeSize.isAccessibilitySize ? 4 : 7
+                let columns = dynamicTypeSize.isAccessibilitySize && !showsMonth ? 4 : 7
+                if showsMonth {
+                    HStack(spacing: 3) {
+                        ForEach(week, id: \.self) { day in
+                            Text(day.formatted(.dateTime.weekday(.abbreviated).locale(locale)))
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(cover.cardSecondaryInk)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 30), spacing: 3), count: columns), spacing: 5) {
-                    ForEach(week, id: \.self) { day in
+                    ForEach(showsMonth ? CommunityClubCalendarPolicy.month(containing: selectedDay, calendar: calendar) : week, id: \.self) { day in
                         dayButton(day)
                     }
                 }
@@ -153,6 +251,27 @@ struct ATHLTHClubCalendarView: View {
                         .foregroundStyle(.white)
                         .accessibilityIdentifier("athlth-club-calendar-today")
                     Spacer(minLength: 0)
+                    if !copyable.isEmpty, let onCopyWeek, let first = week.first {
+                        Button { onCopyWeek(first, copyable) } label: {
+                            Label(tr("Copy week", "Kopier uke"), systemImage: "doc.on.doc")
+                                .font(.caption.weight(.medium))
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                    }
+                    Button { withAnimation(.easeOut(duration: 0.2)) { showsMonth.toggle() } } label: {
+                        Text(showsMonth ? tr("Week", "Uke") : tr("Month", "Måned"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(.white.opacity(0.14), in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-club-calendar-month")
                 }
             }
             .padding(16)
@@ -180,7 +299,7 @@ struct ATHLTHClubCalendarView: View {
                     .font(.subheadline.weight(.semibold))
                 ForEach(dayEvents) { entry in
                     NavigationLink {
-                        CommunityGroupEventDetailView(group: group, event: entry.event)
+                        CommunityGroupEventDetailView(group: group, event: entry.event, occurrence: entry.start)
                     } label: {
                         eventRow(entry)
                     }.buttonStyle(.plain)
@@ -210,9 +329,19 @@ struct ATHLTHClubCalendarView: View {
         .accessibilityIdentifier("athlth-club-calendar")
     }
 
-    private func weekButton(_ symbol: String, offset: Int, title: String) -> some View {
+    /// Sessions held in the week. A repeating one is only taken from its first.
+    private func weekSessions(_ week: [Date]) -> [CommunityGroupEventRecord] {
+        guard let first = week.first, let last = week.last,
+              let end = calendar.date(byAdding: .day, value: 1, to: last) else { return [] }
+        return events.filter { event in
+            guard event.status != "draft", event.status != "cancelled" else { return false }
+            return event.startsAt >= first && event.startsAt < end
+        }.sorted { $0.startsAt < $1.startsAt }
+    }
+
+    private func weekButton(_ symbol: String, step: Int, title: String) -> some View {
         Button {
-            if let date = calendar.date(byAdding: .day, value: offset, to: selectedDay) {
+            if let date = calendar.date(byAdding: showsMonth ? .month : .day, value: showsMonth ? step : step * 7, to: selectedDay) {
                 selectedDay = date
             }
         } label: {
@@ -233,9 +362,11 @@ struct ATHLTHClubCalendarView: View {
             selectedDay = day
         } label: {
             VStack(spacing: 5) {
-                Text(day.formatted(.dateTime.weekday(.abbreviated).locale(locale)))
-                    .font(.caption2.weight(.medium))
-                    .lineLimit(1)
+                if !showsMonth {
+                    Text(day.formatted(.dateTime.weekday(.abbreviated).locale(locale)))
+                        .font(.caption2.weight(.medium))
+                        .lineLimit(1)
+                }
                 Text(day.formatted(.dateTime.day().locale(locale)))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
@@ -245,7 +376,8 @@ struct ATHLTHClubCalendarView: View {
                 }.accessibilityHidden(true)
             }
             .foregroundStyle(selected ? cover.forest : Color.white)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: showsMonth ? 46 : 64)
+            .opacity(showsMonth && !calendar.isDate(day, equalTo: selectedDay, toGranularity: .month) ? 0.4 : 1)
             .background(selected ? Color.white : Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
             .overlay {
                 if calendar.isDateInToday(day) && !selected {

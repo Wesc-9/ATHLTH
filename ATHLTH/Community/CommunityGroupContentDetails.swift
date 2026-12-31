@@ -14,7 +14,12 @@ struct CommunityGroupEventDetailView: View {
 
     let group: CommunityGroupRecord
     let event: CommunityGroupEventRecord
+    /// The day it was opened from, when the session repeats.
+    var occurrence: Date? = nil
 
+    @StateObject private var attendance = ATHLTHClubAttendanceModel()
+    @State private var openedAt = Date()
+    @State private var copying = false
     @State private var showingEdit = false
     @State private var confirmingEventCancellation = false
     @State private var actionMessage: String?
@@ -22,6 +27,16 @@ struct CommunityGroupEventDetailView: View {
     private var current:
         CommunityGroupEventRecord {
         advanced.latestEvent ?? event
+    }
+
+    private var sessionStart: Date {
+        guard current.repeatRule == "weekly" else { return current.startsAt }
+        return occurrence ?? ATHLTHClubAttendancePolicy.defaultStart(current, now: openedAt)
+    }
+
+    private func refreshAttendance() async {
+        await attendance.load(event: event.id, start: sessionStart)
+        await attendance.loadResults(event: event.id, start: sessionStart)
     }
 
     private var canManageContent: Bool {
@@ -55,6 +70,11 @@ struct CommunityGroupEventDetailView: View {
             titleBlock
             organizerCard
             scheduleCard
+            ATHLTHClubAttendanceCard(
+                model: attendance, group: group, event: current, start: sessionStart,
+                going: advanced.eventRSVPs.filter { $0.status == "going" }.map(\.userID),
+                canMark: canManageContent || groups.canStartCompetition(group))
+            ATHLTHClubSessionResultsCard(model: attendance, group: group, event: current, start: sessionStart)
             activityCard
             participationCard
             systemActionsCard
@@ -84,32 +104,16 @@ struct CommunityGroupEventDetailView: View {
                             }
                         }
 
-                        Button {
-                            Task {
-                                let result =
-                                    await advanced
-                                        .duplicateEvent(
-                                            event: current,
-                                            hostIDs:
-                                                advanced
-                                                    .hosts
-                                                    .map(\.userID)
-                                        )
-
-                                if result != nil {
-                                    actionMessage =
-                                        ATHLTHLocalization.choose(english: "A draft copy was created.", norwegian: "En kopi ble lagret som utkast.")
-                                }
+                        if groups.canCreateGroupContent(group) {
+                            Button {
+                                copying = true
+                            } label: {
+                                Label(
+                                    ATHLTHLocalization.choose(english: "Copy session", norwegian: "Kopier økten"),
+                                    systemImage: "doc.on.doc"
+                                )
                             }
-                        } label: {
-                            Label(
-                                "Duplicate",
-                                systemImage:
-                                    "doc.on.doc"
-                            )
                         }
-
-
                     } label: {
                         Text(ATHLTHLocalization.choose(english: "Manage", norwegian: "Administrer"))
                     }
@@ -155,6 +159,27 @@ struct CommunityGroupEventDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $copying) {
+            CommunityGroupEventCreateView(group: group, copying: current)
+        }
+        .task(id: "\(sessionStart.timeIntervalSince1970)-\(session.profile.userID)-\(scenePhase == .active)") {
+            guard session.signedIn, scenePhase == .active else { return }
+            await groups.loadCoachRoles()
+            await refreshAttendance()
+            // Opened from Home, the members are not there yet.
+            if groups.members(in: group.id).count < 2 { await groups.loadGroupContent(group.id) }
+            // Others check in while the page is open.
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                let end = current.occurrenceEnd(for: sessionStart)
+                if ATHLTHClubAttendancePolicy.canCheckIn(start: sessionStart, end: end, now: Date()) {
+                    await attendance.load(event: event.id, start: sessionStart)
+                }
+            }
+        }
+        .onChange(of: attendance.rows) { _, _ in
+            Task { await attendance.loadResults(event: event.id, start: sessionStart) }
+        }
         .task(id: "\(event.id)-\(session.profile.userID)-\(scenePhase == .active)") {
             guard session.signedIn, scenePhase == .active else { return }
             await advanced.loadEvent(groupID: group.id, eventID: event.id)
@@ -162,6 +187,7 @@ struct CommunityGroupEventDetailView: View {
         .refreshable {
             guard session.signedIn else { return }
             await advanced.loadEvent(groupID: group.id, eventID: event.id)
+            await refreshAttendance()
         }
         .onChange(of: session.profile.userID) { _, _ in dismiss() }
         .onChange(of: session.signedIn) { _, signedIn in if !signedIn { dismiss() } }
@@ -419,7 +445,7 @@ struct CommunityGroupEventDetailView: View {
     private var scheduleCard: some View {
         VStack(spacing: 12) {
             ATHLTHLobbyScheduleCard(
-                date: current.startsAt,
+                date: sessionStart,
                 unscheduledText: ATHLTHLocalization.choose(english: "Not scheduled", norwegian: "Ikke avtalt"),
                 place: current.meetingName.isEmpty ? ATHLTHLocalization.choose(english: "No meeting point", norwegian: "Ingen oppmøteplass") : current.meetingName,
                 workoutTitle: current.title,
@@ -428,7 +454,7 @@ struct CommunityGroupEventDetailView: View {
             if current.endsAt != nil || current.repeatRule == "weekly" {
                 ATHLTHTrainTogetherSurface {
                     if let endsAt = current.endsAt {
-                        infoRow(icon: "clock", title: ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutt"), value: endsAt.formatted(date: .abbreviated, time: .shortened))
+                        infoRow(icon: "clock", title: ATHLTHLocalization.choose(english: "Ends", norwegian: "Slutt"), value: max(endsAt, current.occurrenceEnd(for: sessionStart)).formatted(date: .abbreviated, time: .shortened))
                     }
                     if current.repeatRule == "weekly" {
                         infoRow(icon: "repeat", title: ATHLTHLocalization.choose(english: "Repeats", norwegian: "Gjentas"),

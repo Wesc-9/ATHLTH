@@ -336,9 +336,30 @@ struct CommunityGroupEventCreateView: View {
     @State private var saving = false
     @State private var failure: String?
 
+    /// The picture of the session that is copied.
+    private let copiedImage: String?
+    @State private var keepsCopiedImage = true
+
     init(group: CommunityGroupRecord, initialStart: Date? = nil) {
         self.group = group
+        copiedImage = nil
         _startsAt = State(initialValue: initialStart ?? ATHLTHClubSessionPolicy.suggestedStart(now: Date()))
+    }
+
+    /// Everything filled in, a week later or on the first coming week.
+    init(group: CommunityGroupRecord, copying event: CommunityGroupEventRecord) {
+        self.group = group
+        var start = ATHLTHClubSessionCopy.moved(event.startsAt, days: 7)
+        while start <= Date() { start = ATHLTHClubSessionCopy.moved(start, days: 7) }
+        let picture = ATHLTHStandardArtwork(reference: event.imageURL)
+        copiedImage = picture == nil ? event.imageURL : nil
+        _artwork = State(initialValue: picture)
+        _title = State(initialValue: event.title)
+        _summary = State(initialValue: event.summary)
+        _meetingName = State(initialValue: event.meetingName)
+        _activity = State(initialValue: CommunityGroupActivityDraft.existing(event.activityConfiguration))
+        _options = State(initialValue: ATHLTHClubSessionCopy.options(event, start: start))
+        _startsAt = State(initialValue: start)
     }
 
     private var currentGroup: CommunityGroupRecord { groups.group(for: group.id) ?? group }
@@ -352,7 +373,9 @@ struct CommunityGroupEventCreateView: View {
             actionTitle: saving ? tr("Creating…", "Oppretter…") : tr("Create", "Opprett"),
             canSave: canCreate, isSaving: saving, failure: $failure, onSave: create
         ) {
-            ATHLTHClubCoverCard(theme: club.clubTheme, imageData: $imageData, artwork: $artwork) {
+            ATHLTHClubCoverCard(theme: club.clubTheme, imageData: $imageData, artwork: $artwork,
+                                savedReference: keepsCopiedImage ? copiedImage : nil,
+                                onRemoveSaved: copiedImage == nil ? nil : { keepsCopiedImage = false }) {
                 ATHLTHClubSessionBadge(theme: club.clubTheme, clubName: club.name,
                                        title: cleanTitle.isEmpty ? tr("New group session", "Ny fellesøkt") : cleanTitle,
                                        activityType: activity.activityType)
@@ -375,7 +398,7 @@ struct CommunityGroupEventCreateView: View {
             let created = await groups.createEvent(
                 groupID: currentGroup.id, title: title, summary: summary,
                 activityType: configuration.activityType, startsAt: startsAt, meetingName: meetingName,
-                imageData: imageData, imageReference: artwork?.reference,
+                imageData: imageData, imageReference: artwork?.reference ?? (keepsCopiedImage ? copiedImage : nil),
                 activityConfiguration: configuration, advancedOptions: options, cohostIDs: Array(cohostIDs))
             saving = false
             if created {

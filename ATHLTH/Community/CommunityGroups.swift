@@ -3226,8 +3226,9 @@ final class CommunityGroupStore: ObservableObject {
                 .from("community_group_events")
                 .select()
                 .eq("group_id", value: groupID)
-                .order("starts_at", ascending: true)
-                .limit(100)
+                // The newest, or a club with a long history never sees what is next.
+                .order("starts_at", ascending: false)
+                .limit(400)
                 .execute()
                 .value
 
@@ -3342,7 +3343,8 @@ final class CommunityGroupStore: ObservableObject {
             // several times while the athlete scrolls.
             if membersByGroup[groupID] != loadedMembers { membersByGroup[groupID] = loadedMembers }
             applyChatPage(loadedMessages, groupID: groupID, owner: contentOwner, request: chatRequest)
-            if eventsByGroup[groupID] != loadedEvents { eventsByGroup[groupID] = loadedEvents }
+            let orderedEvents = Array(loadedEvents.reversed())
+            if eventsByGroup[groupID] != orderedEvents { eventsByGroup[groupID] = orderedEvents }
             if challengesByGroup[groupID] != loadedChallenges { challengesByGroup[groupID] = loadedChallenges }
             if announcementsByGroup[groupID] != loadedAnnouncements { announcementsByGroup[groupID] = loadedAnnouncements }
             if activityByGroup[groupID] != loadedActivity { activityByGroup[groupID] = loadedActivity }
@@ -5543,6 +5545,15 @@ struct CommunityGroupDetailView: View {
     @State private var tabIndicator: CommunityGroupsTab
     @State private var clubCalendarDay = Date()
     @State private var showsAllUpcoming = false
+    @State private var calendarFilter: ATHLTHClubCalendarFilter = .all
+    @State private var copyingWeek: ClubWeekToCopy?
+    @StateObject private var clubPlan = ATHLTHClubTrainingPlanModel()
+
+    private struct ClubWeekToCopy: Identifiable {
+        let start: Date
+        let sessions: [CommunityGroupEventRecord]
+        var id: Date { start }
+    }
     @State private var calendarEventStart: Date?
     @State private var openPage: CommunityClubPage?
     /// From a notification. Opened when the club itself is in place.
@@ -6136,15 +6147,23 @@ struct CommunityGroupDetailView: View {
 
     private var clubCalendar: some View {
         let upcoming = upcomingGroupEvents
+        let choices = calendarFilterChoices
+        let showsAll = calendarFilter == .all
+        let mayPlan = groups.canCreateGroupContent(currentGroup)
         return VStack(alignment: .leading, spacing: 14) {
+            if !choices.isEmpty {
+                ATHLTHClubCalendarFilterRow(choices: choices, selection: $calendarFilter)
+            }
             ATHLTHClubCalendarView(
                 selectedDay: $clubCalendarDay,
                 group: currentGroup,
-                events: visibleGroupEvents,
-                challenges: visibleCalendarChallenges,
-                competitions: hub.competitions
+                events: filteredGroupEvents,
+                challenges: showsAll ? visibleCalendarChallenges : [],
+                competitions: showsAll ? hub.competitions : [],
+                onCopyWeek: mayPlan ? { copyingWeek = ClubWeekToCopy(start: $0, sessions: $1) } : nil
             )
-            if !otherCompetitions.isEmpty {
+            if showsAll { ATHLTHClubTrainingPlanCard(model: clubPlan, group: currentGroup) }
+            if showsAll && !otherCompetitions.isEmpty {
                 ATHLTHClubKicker(text: ATHLTHLocalization.choose(english: "Running and coming competitions", norwegian: "Pågående og kommende konkurranser"))
                     .padding(.leading, 6)
                     .padding(.top, 4)
@@ -6178,7 +6197,30 @@ struct CommunityGroupDetailView: View {
                 }
             }
         }
-        .task(id: group.id) { await hub.loadCompetitions(groupID: group.id) }
+        .task(id: group.id) {
+            let plan = clubPlan, extras = hub, club = group.id
+            async let planLoaded: Void = plan.load(groupID: club)
+            await extras.loadCompetitions(groupID: club)
+            await planLoaded
+        }
+        .sheet(item: $copyingWeek) { week in
+            ATHLTHClubCopyWeekView(group: currentGroup, weekStart: week.start, sessions: week.sessions)
+        }
+    }
+
+    private func isMySession(_ event: CommunityGroupEventRecord) -> Bool {
+        let answer = groups.eventRSVP(eventID: event.id)?.status
+        return answer == "going" || answer == "maybe" || answer == "waitlist" || event.creatorID == session.profile.userID
+    }
+
+    private var calendarFilterChoices: [ATHLTHClubCalendarFilter] {
+        let events = visibleGroupEvents
+        return ATHLTHClubCalendarFilter.choices(Set(events.map(\.activityType)), hasMine: events.contains(where: isMySession))
+    }
+
+    private var filteredGroupEvents: [CommunityGroupEventRecord] {
+        guard calendarFilter != .all else { return visibleGroupEvents }
+        return visibleGroupEvents.filter { calendarFilter.includes(activity: $0.activityType, isMine: isMySession($0)) }
     }
 
     /// Not finished, and not already shown on the day that is open.
@@ -6194,7 +6236,7 @@ struct CommunityGroupDetailView: View {
     /// The day that is open in the calendar already shows its own sessions.
     private var upcomingGroupEvents: [CommunityGroupEventRecord] {
         let now = Date()
-        return visibleGroupEvents
+        return filteredGroupEvents
             .filter {
                 $0.nextOccurrenceStart(relativeTo: now) != nil &&
                 CommunityClubCalendarPolicy.occurrence($0, on: clubCalendarDay, calendar: .current) == nil

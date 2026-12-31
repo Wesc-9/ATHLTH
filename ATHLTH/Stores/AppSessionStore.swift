@@ -5773,6 +5773,47 @@ final class AppSessionStore: ObservableObject {
         return plan
     }
 
+    /// A plan from ATHLTH with every exercise in place, not in the calendar yet.
+    func catalogPlan(
+        _ entry: TrainingPlanCatalogEntry,
+        startDate: Date,
+        exerciseLibrary: [ExerciseLibraryEntry]
+    ) -> TrainingPlan? {
+        guard entry.hasCompleteWorkoutPattern else { return nil }
+        var plan = makeCatalogPlan(entry, startDate: startDate, preferredDayIndexes: nil)
+        guard bindCatalogPlanExerciseReferences(&plan, suppliedLibrary: exerciseLibrary) else { return nil }
+        return plan
+    }
+
+    /// The club's plan in the athlete's own calendar: a private copy, without
+    /// anyone's training place.
+    func addClubPlan(_ source: TrainingPlan, sourceOwnerID: UUID?, sourcePlanID: UUID) -> Bool {
+        let weeks = source.weeks.map { week -> TrainingPlanWeek in
+            var copy = week
+            copy.days = week.days.map { day -> TrainingPlanDay in
+                var safeDay = day
+                safeDay.sessions = day.sessions.map { workout -> PlannedSession in
+                    var safe = workout
+                    safe.plannedTrainingPlace = nil
+                    safe.dailyAlternativeOriginal = nil
+                    return safe
+                }
+                return safeDay
+            }
+            return copy
+        }
+        var plan = TrainingPlan(
+            id: UUID(), ownerID: profile.userID, title: source.title, summary: source.summary,
+            visibility: .privateOnly, version: 1, weeks: weeks, tags: source.tags,
+            spotifyPlaylist: source.spotifyPlaylist,
+            spotifyAutoplayOnWorkoutStart: source.spotifyAutoplayOnWorkoutStart,
+            createdAt: Date(), updatedAt: Date(), startDate: source.startDate,
+            builderProfile: source.builderProfile, trainingBlocks: source.trainingBlocks)
+        plan.sharedSourceOwnerID = sourceOwnerID
+        plan.sharedSourcePlanID = sourcePlanID
+        return addTrainingPlan(plan)
+    }
+
     private func makeCatalogPlan(
         _ entry: TrainingPlanCatalogEntry,
         startDate: Date?,
