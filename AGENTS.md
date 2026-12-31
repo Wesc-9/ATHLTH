@@ -1,7 +1,13 @@
-# ACTIVE ATHLTH DEVELOPMENT (2026-12-30 — 3.4.6)
-- Current active development: `release/v3.4.6`, marketing version 3.4.6, build 183. All new code, fixes, tests and release workflow changes belong exclusively here.
-- 3.4.6 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
-- No inherited TestFlight exceptions. Do not upload 3.4.6 without new explicit user authorization and the ordinary release gates.
+# ACTIVE ATHLTH DEVELOPMENT (2026-12-31 — 3.4.7)
+- Current active development: `release/v3.4.7`, marketing version 3.4.7, build 184. All new code, fixes, tests and release workflow changes belong exclusively here.
+- 3.4.7 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
+- No inherited TestFlight exceptions. Do not upload 3.4.7 without new explicit user authorization and the ordinary release gates.
+
+---
+
+# FROZEN: ATHLTH 3.4.6 (2026-12-31)
+- Development of 3.4.6 took place in `release/v3.4.6`, marketing version 3.4.6, build 183. Frozen; no further changes here.
+- 3.4.6 build 183 was uploaded to Apple (internal-only, TestFlight run 53016644091, commit 32af8a4) with a user-authorized one-time exception. Build ATHLTH (unit and UI tests) and backend passed on the same app code (544f7a8); XCTest, Watch build and iPhone smoke had not finished when it was frozen. It is frozen at `dd970191fc1c471e8c90c05c63d9ca77193c44a6` (only AGENTS.md differs from the uploaded commit, no app code) in `release/v3.4.6`, `locked/v3.4.6` and `backup/v3.4.6-locked`. Never move or modify these refs.
 - 2026-12-31: The owner asked for one internal-only TestFlight upload of 3.4.6 build 183 as an exception, without extra tests, only for himself. Exact parent 544f7a8f19c4f93395bf5e4b6426279d71ce416e. Build, XCTest, Watch build and iPad smoke had passed on c39ce76 except one simulator image timeout that passed in Build; the later set editor and Watch set page had not finished CI. One attempt, queued once more only when no Mac started. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections are retained. No external testers and no App Store release. The external 3.4.6 upload needs a new build number (184 or later), new owner authorization and the ordinary gates.
 - 2026-12-31: 3.4.6 build 183 was uploaded to Apple (internal-only, TestFlight run 53016644091, commit 32af8a4). The one-time request is used up.
 
