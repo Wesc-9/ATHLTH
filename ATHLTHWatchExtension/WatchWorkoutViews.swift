@@ -766,213 +766,15 @@ struct WatchActiveWorkoutView: View {
             } else if snapshot.inputMode == .iPhone {
                 WatchStrengthReadOnlySetPage()
             } else if snapshot.exerciseName != nil {
-                ScrollView {
-                    VStack(spacing: 5) {
-                        compactStrengthTopBar(snapshot)
-                        liveSetSummary(snapshot)
-
-                    HStack(spacing: 6) {
-                        if let targetMeters = snapshot.embeddedRunningTargetDistanceMeters {
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(ATHLTHLocalization.choose(
-                                    english: "GPS DISTANCE", norwegian: "GPS-DISTANSE"
-                                ))
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(WatchTheme.muted)
-                                Text(String(format: "%.2f km", targetMeters / 1_000))
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                if let progress = workoutManager.hybridDistanceProgressMeters {
-                                    Text(String(format: "%.0f / %.0f m",
-                                        min(progress, targetMeters), targetMeters))
-                                        .font(.system(size: 9, weight: .medium))
-                                        .foregroundStyle(WatchTheme.muted)
-                                }
-                            }
-                        } else if snapshot
-                            .targetKindRaw ==
-                            "time" {
-                            WatchStrengthPrimaryCrownMetric(
-                                title:
-                                    ATHLTHLocalization
-                                        .choose(
-                                            english:
-                                                "Time target",
-                                            norwegian:
-                                                "Tidsmål"
-                                        ),
-                                valueText:
-                                    durationText(
-                                        TimeInterval(
-                                            snapshot
-                                                .draftDurationSeconds ??
-                                            60
-                                        )
-                                    ),
-                                value:
-                                    strengthDurationBinding,
-                                range:
-                                    15...7_200,
-                                step: 15,
-                                icon: "timer",
-                                tint:
-                                    WatchTheme.liveStrengthReps,
-                                compact: true
-                            )
-                        } else {
-                            WatchStrengthPrimaryCrownMetric(
-                                title: "Reps",
-                                valueText:
-                                    "\(snapshot.draftReps)",
-                                value:
-                                    strengthRepsBinding,
-                                range: 1...100,
-                                step: 1,
-                                icon: "repeat",
-                                tint:
-                                    WatchTheme.liveStrengthReps,
-                                compact: true
-                            )
-                        }
-
-                        WatchLiveLoadEditor(snapshot: snapshot)
-                    }
-
-                    if snapshot.barWeightKilograms == nil,
-                       snapshot.loadKindRaw != "resistanceLevel",
-                       let basisLabel = ATHLTHWatchStrengthLoadBasisLabel.localized(
-                           raw: snapshot.currentCoachLoadBasisRaw
-                       ) {
-                        Text(basisLabel)
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(WatchTheme.muted)
-                            .accessibilityIdentifier("watch-strength-load-basis")
-                    }
-
-                    if let bar = snapshot.barWeightKilograms {
-                        Text(
-                            ATHLTHLocalization.choose(
-                                english: "Bar \(bar.formatted()) kg · Total \(snapshot.draftWeightKilograms.formatted()) kg",
-                                norwegian: "Stang \(bar.formatted()) kg · Totalt \(snapshot.draftWeightKilograms.formatted()) kg"
-                            )
-                        )
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(WatchTheme.muted)
-                        .monospacedDigit()
-                    }
-
-
-
-                    if (snapshot.targetKindRaw != "time" ||
-                        snapshot.isOpenEndedTimedSet == true) &&
-                        snapshot.setEffortStartedAt == nil &&
-                        !snapshot.isResting &&
-                        !snapshot.currentExerciseComplete {
-                        WatchMotionStartSetButton(snapshot: snapshot) {
-                            Label(
-                                ATHLTHLocalization.choose(
-                                    english: "Start set",
-                                    norwegian: "Start sett"
-                                ),
-                                systemImage: "play.fill"
-                            )
-                            .font(.system(size: 10, weight: .bold))
-                            .frame(maxWidth: .infinity, minHeight: 35)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(WatchTheme.liveStrengthReps)
-                        .handGestureShortcut(.primaryAction, isEnabled: !workoutManager.strengthActionPending)
-                        .disabled(workoutManager.strengthActionPending)
-                    } else if let started = snapshot.setEffortStartedAt,
-                              !snapshot.isResting {
-                        Text(started, style: .timer)
-                            .font(.system(size: 14, weight: .semibold,
-                                          design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(WatchTheme.liveStrengthReps)
-                        if snapshot.targetKindRaw == "reps", snapshot.inputMode != .iPhone,
-                           snapshot.isEmbeddedRunningInterval != true, !snapshot.currentExerciseComplete {
-                            WatchRepCounterButton(snapshot: snapshot).environmentObject(workoutManager)
-                        }
-                    }
-
-                    WatchMotionCompleteSetButton(snapshot: snapshot) {
-                        Label(
-                            workoutManager
-                                .strengthActionPending
-                                ? ATHLTHLocalization
-                                    .choose(
-                                        english:
-                                            "Syncing…",
-                                        norwegian:
-                                            "Synkroniserer…"
-                                    )
-                                : (
-                                    strengthMotionEnabled && snapshot.motionRepSetSupported
-                                        ? ATHLTHLocalization.choose(english: "Review set", norwegian: "Kontroller sett")
-                                        : snapshot.isEmbeddedRunningInterval == true
-                                        ? ATHLTHLocalization.choose(
-                                            english: "Finish running phase",
-                                            norwegian: "Avslutt løpedel"
-                                          )
-                                        : snapshot.setCount > 0 &&
-                                    snapshot.setIndex + 1 >=
-                                        snapshot.setCount
-                                        ? ATHLTHLocalization
-                                            .choose(
-                                                english:
-                                                    "Complete Exercise",
-                                                norwegian:
-                                                    "Fullfør øvelse"
-                                            )
-                                        : ATHLTHLocalization
-                                            .choose(
-                                                english:
-                                                    "Complete Set",
-                                                norwegian:
-                                                    "Fullfør sett"
-                                            )
-                                ),
-                            systemImage:
-                                workoutManager
-                                    .strengthActionPending
-                                    ? "arrow.triangle.2.circlepath"
-                                    : "checkmark.circle.fill"
-                        )
-                        .font(
-                            .system(
-                                size: 11,
-                                weight: .bold
-                            )
-                        )
-                        .frame(
-                            maxWidth:
-                                .infinity,
-                            minHeight: 34
-                        )
-                    }
-                    .buttonStyle(
-                        .borderedProminent
-                    )
-                    .tint(
-                        WatchTheme.liveAction
-                    )
-
-                    .disabled(
-                        workoutManager
-                            .strengthActionPending
-                    )
-                    if let next = snapshot.nextExecutionLabel ?? (snapshot.setIndex + 1 >= snapshot.setCount ? strengthNextExerciseName(snapshot) : nil) {
-                        Text(ATHLTHLocalization.choose(english: "Next: ", norwegian: "Neste: ") + next)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(WatchTheme.muted).lineLimit(2)
-                    }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                }
-                .scrollIndicators(.hidden)
+                WatchStrengthSetPage(
+                    snapshot: snapshot,
+                    reps: strengthRepsBinding,
+                    duration: strengthDurationBinding,
+                    nextExercise: snapshot.nextExecutionLabel ??
+                        (snapshot.setIndex + 1 >= snapshot.setCount ? strengthNextExerciseName(snapshot) : nil),
+                    besideClock: sharedProgress == nil && workoutManager.sharedClockNotice == nil,
+                    onOptions: { showingStrengthSetOptions = true }
+                )
             } else {
                 VStack(spacing: 8) {
                     Image(
@@ -1036,30 +838,6 @@ struct WatchActiveWorkoutView: View {
                 maxHeight: .infinity
             )
         }
-    }
-
-    private func liveSetSummary(_ snapshot: WatchStrengthSessionSnapshot) -> some View {
-        Button {
-            showingStrengthSetOptions = true
-        } label: {
-            HStack(spacing: 5) {
-                Text(ATHLTHLocalization.choose(english: "Set", norwegian: "Sett") +
-                     " \(snapshot.setIndex + 1)/\(snapshot.setCount)")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                Image(systemName: "slider.horizontal.3").font(.caption2)
-                if snapshot.isWarmUp == true { Image(systemName: "flame.fill") }
-                Spacer(minLength: 0)
-                if workoutManager.hasFreshHeartRate {
-                    Label("\(Int(workoutManager.heartRate.rounded()))", systemImage: "heart.fill")
-                        .foregroundStyle(WatchTheme.liveHeart).font(.caption2.bold())
-                }
-            }
-            .monospacedDigit().padding(.horizontal, 5).frame(minHeight: 30)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(ATHLTHLocalization.choose(english: "Edit sets and rest", norwegian: "Endre sett og pause"))
-        .accessibilityIdentifier("watch-live-edit-set")
     }
 
     private func compactStrengthTopBar(
@@ -2337,6 +2115,7 @@ struct WatchLiveProgress: View {
 struct WatchLiveLoadEditor: View {
     @EnvironmentObject private var manager: WatchWorkoutManager
     let snapshot: WatchStrengthSessionSnapshot
+    var height: CGFloat? = nil
 
     private var value: Binding<Double> {
         Binding(get: {
@@ -2363,7 +2142,7 @@ struct WatchLiveLoadEditor: View {
         WatchStrengthPrimaryCrownMetric(title: title,
             valueText: resistance ? String(snapshot.draftResistanceLevel ?? 5) : String(format: "%.1f kg", value.wrappedValue),
             value: value, range: resistance ? 1...10 : 0...500, step: resistance ? 1 : 0.5,
-            icon: resistance ? "dial.medium" : "scalemass.fill", tint: WatchTheme.liveStrengthLoad, compact: true)
+            icon: resistance ? "dial.medium" : "scalemass.fill", tint: WatchTheme.liveStrengthLoad, compact: true, height: height)
     }
 }
 
@@ -2408,7 +2187,7 @@ struct WatchLiveSetEditor: View {
     }
 }
 
-private struct WatchStrengthPrimaryCrownMetric: View {
+struct WatchStrengthPrimaryCrownMetric: View {
     let title: String
     let valueText: String
     @Binding var value: Double
@@ -2417,6 +2196,20 @@ private struct WatchStrengthPrimaryCrownMetric: View {
     let icon: String
     let tint: Color
     var compact: Bool = false
+    /// Fills this height, with larger numbers and buttons when there is room.
+    var height: CGFloat? = nil
+
+    private var valueSize: CGFloat {
+        guard let height else { return compact ? 24 : 26 }
+        return min(max(height * 0.3, 22), 34)
+    }
+
+    private var buttonHeight: CGFloat {
+        guard let height else { return 27 }
+        return min(max(height * 0.32, 24), 38)
+    }
+
+    private var isTight: Bool { (height ?? 100) < 90 }
 
     @FocusState private var crownFocused: Bool
     // Keep the Crown's transient rotation separate from the live Watch/iPhone
@@ -2456,7 +2249,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: isTight ? 2 : 4) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.system(size: 9, weight: .bold))
@@ -2473,10 +2266,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
             Text(valueText)
                 .font(
                     .system(
-                        size:
-                            compact
-                                ? 24
-                                : 26,
+                        size: valueSize,
                         weight: .bold,
                         design: .rounded
                     )
@@ -2484,7 +2274,8 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                 .monospacedDigit()
                 .foregroundStyle(WatchTheme.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.68)
+                .minimumScaleFactor(0.6)
+                .frame(maxHeight: height == nil ? nil : .infinity, alignment: .leading)
 
             HStack(spacing: 3) {
                 Button {
@@ -2492,7 +2283,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 12, weight: .bold))
-                        .frame(width: 27, height: 27)
+                        .frame(width: height == nil ? 27 : 31, height: buttonHeight)
                         .background(
                             tint.opacity(0.13),
                             in: RoundedRectangle(cornerRadius: 8)
@@ -2519,7 +2310,7 @@ private struct WatchStrengthPrimaryCrownMetric: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 12, weight: .bold))
-                        .frame(width: 27, height: 27)
+                        .frame(width: height == nil ? 27 : 31, height: buttonHeight)
                         .background(
                             tint.opacity(0.13),
                             in: RoundedRectangle(cornerRadius: 8)
@@ -2536,16 +2327,15 @@ private struct WatchStrengthPrimaryCrownMetric: View {
             .foregroundStyle(tint)
         }
         .padding(
-            compact
-                ? 6
-                : 8
+            isTight ? 4 : compact ? 6 : 8
         )
         .frame(
             maxWidth: .infinity,
             minHeight:
-                compact
+                height ?? (compact
                     ? 64
-                    : 76,
+                    : 76),
+            maxHeight: height,
             alignment: .leading
         )
         .background(

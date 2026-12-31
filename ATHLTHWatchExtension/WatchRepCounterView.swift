@@ -367,15 +367,34 @@ struct WatchRepCounterButton: View {
     @EnvironmentObject private var workout: WatchWorkoutManager
     @AppStorage(WatchMotionPreferences.enabledKey) private var enabled = false
     let snapshot: WatchStrengthSessionSnapshot
+    /// Only the symbol, for the row of buttons on the set page.
+    var compact = false
     @EnvironmentObject private var presentation: WatchMotionPresentation
 
     var body: some View {
         if enabled, snapshot.motionRepSetKey != nil {
-            Button { presentation.present(snapshot, starts: true) } label: {
-                Label(ATHLTHLocalization.choose(english: "Count reps", norwegian: "Tell reps"), systemImage: "waveform.path")
-                    .font(.system(size: 10, weight: .semibold))
+            let title = ATHLTHLocalization.choose(english: "Count reps", norwegian: "Tell reps")
+            Group {
+                if compact {
+                    Button { presentation.present(snapshot, starts: true) } label: {
+                        Image(systemName: "waveform.path")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(WatchTheme.liveStrengthReps)
+                            .frame(width: 38)
+                            .frame(maxHeight: .infinity)
+                            .background(WatchTheme.liveStrengthReps.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                } else {
+                    Button { presentation.present(snapshot, starts: true) } label: {
+                        Label(title, systemImage: "waveform.path")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
-            .buttonStyle(.bordered)
             .disabled(workout.state != .running || workout.strengthActionPending)
         }
     }
