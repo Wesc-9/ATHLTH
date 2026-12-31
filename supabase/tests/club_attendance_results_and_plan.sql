@@ -25,9 +25,9 @@ begin
  insert into public.community_group_captains(group_id,user_id,starts_at) values(club,coach,now()-interval '1 day');
  insert into public.community_group_events(id,group_id,creator_id,title,activity_type,starts_at,ends_at,meeting_name,meeting_lat,meeting_long,repeat_rule) values
   (mapped,club,boss,'Mapped','running',begun,begun+interval '1 hour','Place',59.9,10.7,null),
-  (plain,club,boss,'Plain','running',begun,null,'',null,null,null),
-  (weekly,club,boss,'Weekly','strength',begun-interval '21 days',null,'',null,null,'weekly'),
-  (later,club,boss,'Later','running',now()+interval '3 hours',null,'',null,null,null);
+  (plain,club,boss,'Plain','running',begun,null,'Hall',null,null,null),
+  (weekly,club,boss,'Weekly','strength',begun-interval '21 days',null,'Hall',null,null,'weekly'),
+  (later,club,boss,'Later','running',now()+interval '3 hours',null,'Hall',null,null,null);
 
  -- The member checks in, near the place when there is one.
  perform set_config('request.jwt.claim.sub',mate::text,true);
