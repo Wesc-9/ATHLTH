@@ -299,4 +299,70 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
         XCTAssertEqual(decoded.sets[0].completedWeightKilograms, 60)
         XCTAssertFalse(store.canRemoveActiveExercise(id))
     }
+
+    @MainActor
+    private func overviewStore(_ names: [String]) -> StrengthWorkoutStore {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        for name in names { store.appendExercise(exercise(name), sets: 2, reps: 8) }
+        return store
+    }
+
+    @MainActor
+    private func upcoming(_ store: StrengthWorkoutStore) -> [String] {
+        ATHLTHLiveExerciseOverview.parts(store.activeWorkout?.exercises ?? [], currentID: store.currentExercise?.id)
+            .upcoming.flatMap(\.exercises).map(\.exercise.name)
+    }
+
+    @MainActor
+    func testStartingALaterExerciseReturnsToTheOneThatWasLeft() throws {
+        let store = overviewStore(["Squat", "Press", "Row", "Curl"])
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[0]))
+        store.completeCurrentDraftSet()
+        XCTAssertTrue(store.startExerciseNow(ids[2]))
+        XCTAssertEqual(store.currentExercise?.exercise.name, "Row")
+        XCTAssertEqual(upcoming(store), ["Squat", "Press", "Curl"])
+        XCTAssertEqual(store.nextPendingExercise?.id, ids[0], "The list must show the order the workout really follows")
+        XCTAssertEqual(store.activeWorkout?.totalCompletedSets, 1, "Moving on never records or removes a set")
+    }
+
+    @MainActor
+    func testDoLaterPutsTheCurrentExerciseLast() throws {
+        let store = overviewStore(["Squat", "Press", "Row"])
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[0]))
+        XCTAssertTrue(store.startExerciseNow(ids[1], leavingCurrentLast: true))
+        XCTAssertEqual(store.currentExercise?.id, ids[1])
+        XCTAssertEqual(upcoming(store), ["Row", "Squat"])
+    }
+
+    @MainActor
+    func testArrangingTheRestKeepsTheCurrentSet() throws {
+        let store = overviewStore(["Squat", "Press", "Row", "Curl"])
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[1]))
+        let set = store.currentSet?.id
+        XCTAssertEqual(upcoming(store), ["Row", "Curl", "Squat"])
+        XCTAssertTrue(store.arrangeRemainingExercises([ids[3], ids[0], ids[2]]))
+        XCTAssertEqual(upcoming(store), ["Curl", "Squat", "Row"])
+        XCTAssertEqual(store.currentExercise?.id, ids[1])
+        XCTAssertEqual(store.currentSet?.id, set)
+        XCTAssertEqual(store.nextPendingExercise?.id, ids[3])
+    }
+
+    @MainActor
+    func testACircuitMovesAsOneAndIsOnlyShownWhenItExists() throws {
+        let store = overviewStore(["Squat", "Press", "Row", "Curl"])
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[0]))
+        XCTAssertTrue(ATHLTHLiveExerciseOverview.units(store.activeWorkout?.exercises ?? []).allSatisfy { $0.style == nil })
+        store.groupExercises(ids: [ids[1], ids[3]], style: .circuit)
+        XCTAssertTrue(store.arrangeRemainingExercises([ids[2]]))
+        XCTAssertEqual(upcoming(store), ["Row", "Press", "Curl"])
+        let units = ATHLTHLiveExerciseOverview.units(store.activeWorkout?.exercises ?? [])
+        XCTAssertEqual(units.count, 3)
+        XCTAssertEqual(units.last?.style, .circuit)
+        XCTAssertEqual(units.last?.nextExercise?.id, ids[1])
+    }
 }

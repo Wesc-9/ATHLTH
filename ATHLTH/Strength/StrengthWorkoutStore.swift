@@ -2010,34 +2010,6 @@ final class StrengthWorkoutStore: ObservableObject {
     }
 
     @discardableResult
-    func postponeStrengthExercise(_ id: UUID) -> Bool {
-        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, var workout = activeWorkout,
-              let index = workout.exercises.firstIndex(where: { $0.id == id && $0.groupID == nil && !$0.isCompleted }),
-              workout.exercises.contains(where: { $0.id != id && !$0.isCompleted })
-        else { return false }
-        if currentExercise?.id == id {
-            guard currentTimedSetCountdown == nil, currentSetEffortClock == nil,
-                  let next = workout.exercises.first(where: { $0.id != id && !$0.isCompleted }),
-                  selectExerciseForNow(next.id), let fresh = activeWorkout else { return false }
-            workout = fresh
-        }
-        guard let from = workout.exercises.firstIndex(where: { $0.id == id }) else { return false }
-        let selectedID = currentExercise?.id
-        let deferred = workout.exercises.remove(at: from)
-        workout.exercises.append(deferred)
-        var entries = pendingExecutionQueue
-        let moved = entries.filter { $0.exerciseID == id }
-        entries.removeAll { $0.exerciseID == id }
-        entries.append(contentsOf: moved)
-        workout.liveExecutionQueue = entries.isEmpty ? nil : entries
-        currentExerciseIndex = workout.exercises.firstIndex(where: { $0.id == selectedID }) ?? 0
-        workout.requiresCompanionExecutionOrder = true
-        activeWorkout = workout
-        persistCheckpointNow()
-        return true
-    }
-
-    @discardableResult
     func updatePendingStrengthSet(exerciseID: UUID, setID: UUID, reps: Int?,
                                   duration: Int?, weight: Double?, rest: Int, resistance: Int?,
                                   restForRemainingSets: Bool = false) -> Bool {
@@ -2395,6 +2367,42 @@ final class StrengthWorkoutStore: ObservableObject {
         workout.requiresCompanionExecutionOrder = true
         activeWorkout = workout
         persistCheckpointNow()
+        return true
+    }
+
+    /// Puts what is left in this order. Done exercises come first and the one
+    /// in progress keeps its set and clock. A superset or circuit moves whole.
+    @discardableResult
+    func arrangeRemainingExercises(_ order: [UUID]) -> Bool {
+        guard !isFollowingSharedOrder, var workout = activeWorkout,
+              let currentID = currentExercise?.id else { return false }
+        let parts = ATHLTHLiveExerciseOverview.parts(workout.exercises, currentID: currentID)
+        let upcoming = ATHLTHLiveExerciseOverview.ranked(parts.upcoming) { order.firstIndex(of: $0.id) }
+        var units = parts.done
+        if let now = parts.now { units.append(now) }
+        units += upcoming
+        let arranged = units.flatMap(\.exercises)
+        guard arranged.count == workout.exercises.count,
+              let index = arranged.firstIndex(where: { $0.id == currentID }) else { return false }
+        workout.exercises = arranged
+        currentExerciseIndex = index
+        workout.requiresCompanionExecutionOrder = true
+        activeWorkout = workout
+        persistCheckpointNow()
+        return true
+    }
+
+    /// Starts something from later in the workout. What was left comes right
+    /// after it, or last, and the rest keeps its order.
+    @discardableResult
+    func startExerciseNow(_ id: UUID, leavingCurrentLast: Bool = false) -> Bool {
+        guard let workout = activeWorkout else { return false }
+        let before = ATHLTHLiveExerciseOverview.parts(workout.exercises, currentID: currentExercise?.id)
+        guard selectExerciseForNow(id) else { return false }
+        guard !isFollowingSharedOrder else { return true }
+        let left = before.now?.exerciseIDs ?? []
+        let rest = before.upcoming.flatMap(\.exerciseIDs)
+        arrangeRemainingExercises(leavingCurrentLast ? rest + left : left + rest)
         return true
     }
 

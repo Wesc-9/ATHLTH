@@ -11566,8 +11566,19 @@ private struct StrengthExerciseGroupBuilderView: View {
 
 /// Small exercise artwork reuses the exercise database instead of shipping
 /// an extra image. A fallback makes offline sessions equally navigable.
+/// Same margins for every row, without the list's own background or lines.
+private struct StrengthOverviewRow: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
 private struct StrengthQueueArtwork: View {
     let exercise: StrengthExerciseLog
+    var size: CGFloat = 76
 
     var body: some View {
         ZStack {
@@ -11589,8 +11600,8 @@ private struct StrengthQueueArtwork: View {
                     .foregroundStyle(ATHLTHTheme.premiumGold)
             }
         }
-        .frame(width: 76, height: 76)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.21, style: .continuous))
         .accessibilityHidden(true)
     }
 }
@@ -11628,6 +11639,10 @@ private struct StrengthActiveExerciseQueueView: View {
 
     let onSingleSet: (UUID) -> Void
     let onContinuousTraining: () -> Void
+    @State private var detailID: UUID?
+    @State private var lastTime: String?
+    @State private var editMode: EditMode = .inactive
+    @State private var pendingStartID: UUID?
     @State private var showingGroupBuilder = false
     @State private var showingUndoConfirmation = false
     @State private var batchExercise: StrengthExerciseLog?
@@ -11671,51 +11686,11 @@ private struct StrengthActiveExerciseQueueView: View {
         }
     }
 
-    private func queueMenu(_ exercise: StrengthExerciseLog, set: StrengthSetLog? = nil) -> some View {
-        Menu {
-            Button {
-                if strength.enqueueStrength(exerciseID: exercise.id, setID: set?.id, next: true) { onContinuousTraining() }
-                else { showingEditFailure = true }
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Play next", norwegian: "Ta neste"), systemImage: "text.line.first.and.arrowtriangle.forward")
-            }
-            Button {
-                if strength.enqueueStrength(exerciseID: exercise.id, setID: set?.id) { onContinuousTraining() }
-                else { showingEditFailure = true }
-            } label: {
-                Label(ATHLTHLocalization.choose(english: "Add to queue", norwegian: "Legg i kø"), systemImage: "text.append")
-            }
-            if set == nil && exercise.groupID == nil {
-                Button {
-                    batchExercise = exercise
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Choose sets", norwegian: "Velg flere sett"), systemImage: "checklist")
-                }
-                Button {
-                    if !strength.postponeStrengthExercise(exercise.id) { showingEditFailure = true }
-                } label: {
-                    Label(ATHLTHLocalization.choose(english: "Postpone to later", norwegian: "Utsett til senere"), systemImage: "clock.arrow.circlepath")
-                }
-            }
-        } label: {
-            Image(systemName: "text.badge.plus")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .frame(width: 44, height: 44)
-                .background(ATHLTHPlanDesign.warmSurface, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(ATHLTHLocalization.choose(
-            english: set == nil ? "Queue exercise" : "Queue set",
-            norwegian: set == nil ? "Sett øvelse i kø" : "Sett sett i kø"
-        ))
-    }
-
     private func executionQueueCard(_ workout: StrengthWorkoutLog) -> some View {
         let entries = strength.pendingExecutionQueue
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(ATHLTHLocalization.choose(english: "Up next", norwegian: "Neste i kø"), systemImage: "list.number")
+                Text(tr("Right after this set", "Rett etter dette settet"))
                     .font(.headline)
                 Spacer()
                 if !entries.isEmpty {
@@ -11726,14 +11701,6 @@ private struct StrengthActiveExerciseQueueView: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
                     .buttonStyle(.plain)
                 }
-            }
-            if entries.isEmpty {
-                Text(ATHLTHLocalization.choose(
-                    english: "Queue an exercise or a specific set. Queued work takes priority at the next safe set boundary.",
-                    norwegian: "Legg en øvelse eller et bestemt sett i kø. Køen prioriteres ved neste trygge settbytte."
-                ))
-                .font(.caption)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 if let exercise = workout.exercises.first(where: { $0.id == entry.exerciseID }) {
@@ -11789,86 +11756,689 @@ private struct StrengthActiveExerciseQueueView: View {
         .athlthTrainPaper()
     }
 
-    private func queueHeader(_ workout: StrengthWorkoutLog) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ATHLTHLocalization.choose(english: "Your workout", norwegian: "Din økt"))
-                        .font(.title2.weight(.semibold))
-                    Text(ATHLTHLocalization.choose(
-                        english: "\(workout.exercises.count) exercises · \(workout.totalCompletedSets) sets completed",
-                        norwegian: "\(workout.exercises.count) øvelser · \(workout.totalCompletedSets) sett utført"
-                    ))
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .font(.headline)
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Progress
+
+    private func progressCard(_ workout: StrengthWorkoutLog, parts: ATHLTHLiveExerciseOverview.Parts) -> some View {
+        let sets = workout.exercises.flatMap(\.sets)
+        let resolved = sets.filter(\.isResolved).count
+        let remaining = [parts.now].compactMap { $0 } + parts.upcoming
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(tr("\(resolved) of \(sets.count) sets", "\(resolved) av \(sets.count) sett"))
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer(minLength: 8)
+                if !remaining.isEmpty {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        let seconds = ATHLTHLiveExerciseOverview.remainingSeconds(remaining, now: context.date)
+                        let end = context.date.addingTimeInterval(TimeInterval(seconds))
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(tr("about \(ATHLTHLiveExerciseOverview.minutes(seconds)) min left",
+                                    "ca. \(ATHLTHLiveExerciseOverview.minutes(seconds)) min igjen"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                            Text(tr("done around ", "ferdig rundt ") + end.formatted(date: .omitted, time: .shortened))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        .monospacedDigit()
+                    }
+                }
+            }
+            ProgressView(value: Double(resolved), total: Double(max(sets.count, 1)))
+                .tint(ATHLTHTheme.primaryAction)
+                .accessibilityHidden(true)
+            let muscles = remainingMuscles(remaining)
+            if !muscles.isEmpty {
+                Text(tr("Still to train: ", "Gjenstår: ") + muscles)
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                Spacer()
-                Image(systemName: "list.number")
-                    .font(.title2)
-                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Button {
-                showingGroupBuilder = true
-            } label: {
-                HStack {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ATHLTHLocalization.choose(english: "Circuit / superset", norwegian: "Sirkeltrening / supersett"))
-                            .font(.subheadline.weight(.semibold))
-                        Text(ATHLTHLocalization.choose(english: "One set at each station", norwegian: "Ett sett per øvelse om gangen"))
-                            .font(.caption)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                .padding(12)
-                .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-            .disabled(groupingWorkout == nil)
-            workoutProgressDetails(workout)
             if strength.canUndoLatestStrengthSet {
                 Button {
                     showingUndoConfirmation = true
                 } label: {
-                    Label(ATHLTHLocalization.choose(english: "Undo last recorded set", norwegian: "Angre siste registrerte sett"), systemImage: "arrow.uturn.backward")
+                    Label(tr("Undo last recorded set", "Angre siste registrerte sett"), systemImage: "arrow.uturn.backward")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                        .frame(minHeight: 36)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(15)
+        .padding(16)
         .athlthTrainPaper()
     }
 
-    private func workoutProgressDetails(_ workout: StrengthWorkoutLog) -> some View {
-        let remaining = workout.exercises.flatMap(\.sets).filter { !$0.isResolved }
-        let seconds = remaining.reduce(0) { sum, set in
-            sum + (set.plannedDurationSeconds ?? 30) + (set.restSeconds ?? 90)
+    private func remainingMuscles(_ units: [ATHLTHLiveExerciseUnit]) -> String {
+        var names: [String] = []
+        for muscle in units.flatMap(\.exercises).flatMap(\.exercise.primaryMuscles) {
+            let name = exerciseLibrary.localizedBodyPartTitle(ExerciseLibraryStore.canonicalMuscleFilter(muscle))
+            if !names.contains(name) { names.append(name) }
         }
-        let trained = Set(workout.exercises.filter { $0.sets.contains(where: \.isCompleted) }.flatMap { $0.exercise.primaryMuscles })
-        let pending = Set(workout.exercises.filter { $0.sets.contains(where: { !$0.isResolved }) }.flatMap { $0.exercise.primaryMuscles })
-        return VStack(alignment: .leading, spacing: 5) {
-            Label(ATHLTHLocalization.choose(
-                english: "Estimated remaining: \(Int(ceil(Double(seconds) / 60))) min",
-                norwegian: "Estimert gjenstår: \(Int(ceil(Double(seconds) / 60))) min"
-            ), systemImage: "clock")
-            if !trained.isEmpty {
-                Text(ATHLTHLocalization.choose(english: "Trained: ", norwegian: "Trent: ") + trained.sorted().joined(separator: " · "))
+        return names.joined(separator: " · ")
+    }
+
+    // MARK: Now
+
+    private func nowCard(_ unit: ATHLTHLiveExerciseUnit, next: ATHLTHLiveExerciseUnit?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let style = unit.style {
+                Text(style.title + " · " + tr("round \(unit.currentRound) of \(unit.rounds)",
+                                               "runde \(unit.currentRound) av \(unit.rounds)"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
-            if !pending.isEmpty {
-                Text(ATHLTHLocalization.choose(english: "Remaining: ", norwegian: "Gjenstår: ") + pending.sorted().joined(separator: " · "))
+            ForEach(unit.exercises) { exercise in
+                Button { detailID = exercise.id } label: {
+                    exerciseLine(exercise, artwork: unit.exercises.count == 1 ? 76 : 52,
+                                 active: unit.exercises.count > 1 && exercise.id == strength.currentExercise?.id)
+                }
+                .buttonStyle(.plain)
             }
-            Text(ATHLTHLocalization.choose(english: "Estimate uses planned pauses and 30 sec for repetition sets.", norwegian: "Estimatet bruker planlagte pauser og 30 sek per repetisjonssett."))
-                .font(.caption2)
+            HStack(spacing: 10) {
+                Button {
+                    dismiss()
+                } label: {
+                    Label(tr("Continue", "Fortsett"), systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .accessibilityIdentifier("live-overview-continue")
+                if let next, !strength.isFollowingSharedOrder {
+                    Button {
+                        postponeCurrent(startingWith: next)
+                    } label: {
+                        Text(tr("Do later", "Ta senere"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .accessibilityHint(tr("Starts the next exercise and puts this one last.",
+                                          "Starter neste øvelse og legger denne sist."))
+                    .accessibilityIdentifier("live-overview-later")
+                }
+            }
+            .buttonStyle(.plain)
         }
-        .font(.caption)
-        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(16)
+        .athlthTrainPaper(emphasized: true)
+    }
+
+    private func exerciseLine(_ exercise: StrengthExerciseLog, artwork: CGFloat, active: Bool = false) -> some View {
+        HStack(spacing: 13) {
+            StrengthQueueArtwork(exercise: exercise, size: artwork)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(exercise.exercise.displayName)
+                    .font(.subheadline.weight(active ? .bold : .semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text((exercise.isWarmUpExercise ? tr("Warm-up · ", "Oppvarming · ") : "") +
+                     ATHLTHLiveExerciseOverview.prescription(exercise))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if exercise.id == strength.currentExercise?.id || exercise.sets.contains(where: \.isResolved) {
+                    setMarks(exercise)
+                }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// One mark for each set: done, in progress or left.
+    private func setMarks(_ exercise: StrengthExerciseLog) -> some View {
+        let done = exercise.sets.filter(\.isResolved).count
+        return HStack(spacing: 4) {
+            if exercise.sets.count <= 10 {
+                ForEach(exercise.sets) { set in
+                    Capsule()
+                        .fill(set.isResolved ? ATHLTHTheme.primaryAction
+                              : set.id == strength.currentSet?.id ? ATHLTHTheme.primaryAction.opacity(0.45)
+                              : ATHLTHPlanDesign.secondaryInk.opacity(0.18))
+                        .frame(width: 18, height: 5)
+                }
+            }
+            Text("\(done)/\(exercise.sets.count)")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("\(done) of \(exercise.sets.count) sets done", "\(done) av \(exercise.sets.count) sett utført"))
+    }
+
+    // MARK: Next
+
+    @ViewBuilder
+    private func upcomingRows(_ parts: ATHLTHLiveExerciseOverview.Parts) -> some View {
+        if !parts.upcoming.isEmpty {
+            HStack {
+                heading(tr("Next", "Videre"))
+                if parts.upcoming.count > 1 && !strength.isFollowingSharedOrder {
+                    Button(editMode.isEditing ? tr("Finish", "Ferdig") : tr("Change order", "Endre rekkefølge")) {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minHeight: 44)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("live-overview-reorder")
+                }
+            }
+            .modifier(StrengthOverviewRow())
+            if strength.isFollowingSharedOrder {
+                Text(tr("You follow the order you agreed on together.", "Dere følger rekkefølgen dere har avtalt."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .modifier(StrengthOverviewRow())
+            }
+            ForEach(parts.upcoming) { unit in
+                upcomingRow(unit, all: parts.upcoming)
+                    .modifier(StrengthOverviewRow())
+                    .moveDisabled(strength.isFollowingSharedOrder)
+            }
+            .onMove { from, to in
+                var units = parts.upcoming
+                units.move(fromOffsets: from, toOffset: to)
+                arrange(units)
+            }
+        }
+    }
+
+    private func upcomingRow(_ unit: ATHLTHLiveExerciseUnit, all: [ATHLTHLiveExerciseUnit]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let style = unit.style {
+                HStack {
+                    Text(style.title + " · " + tr("\(unit.rounds) rounds", "\(unit.rounds) runder"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    Spacer()
+                    if !editMode.isEditing { startButton(unit) }
+                }
+                ForEach(unit.exercises) { exercise in
+                    Button { detailID = exercise.id } label: { exerciseLine(exercise, artwork: 44) }
+                        .buttonStyle(.plain)
+                }
+            } else if let exercise = unit.exercises.first {
+                HStack(spacing: 8) {
+                    Button { detailID = exercise.id } label: { exerciseLine(exercise, artwork: 56) }
+                        .buttonStyle(.plain)
+                    if !editMode.isEditing { startButton(unit) }
+                }
+            }
+        }
+        .padding(12)
+        .athlthTrainPaper()
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if unit.id != all.first?.id && !strength.isFollowingSharedOrder {
+                Button { doNext(unit, in: all) } label: {
+                    Label(tr("Do next", "Ta neste"), systemImage: "arrow.up.to.line")
+                }
+                .tint(ATHLTHTheme.primaryAction)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if unit.exercises.count == 1, let exercise = unit.exercises.first {
+                Button(role: .destructive) { requestRemoval(exercise.id) } label: {
+                    Label(tr("Remove", "Fjern"), systemImage: "trash")
+                }
+            }
+        }
+        .accessibilityAction(named: tr("Do next", "Ta neste")) { doNext(unit, in: all) }
+    }
+
+    private func startButton(_ unit: ATHLTHLiveExerciseUnit) -> some View {
+        Button { start(unit) } label: {
+            Label(tr("Start", "Start"), systemImage: "play.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(ATHLTHPlanDesign.warmSurface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Start now: ", "Start nå: ") +
+                            (unit.style?.title ?? unit.exercises.first?.exercise.displayName ?? ""))
+        .accessibilityIdentifier("live-overview-start")
+    }
+
+    private var addExerciseRow: some View {
+        Button {
+            addingWarmUp = false
+            showingExerciseLibrary = true
+        } label: {
+            Label(tr("Add exercise", "Legg til øvelse"), systemImage: "plus")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(ATHLTHPlanDesign.outline, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("live-overview-add")
+    }
+
+    private func doneRow(_ unit: ATHLTHLiveExerciseUnit) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(unit.exercises) { exercise in
+                Button { detailID = exercise.id } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: exercise.sets.contains(where: \.isCompleted) ? "checkmark.circle.fill" : "forward.circle")
+                            .font(.title3)
+                            .foregroundStyle(ATHLTHTheme.primaryAction)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(exercise.exercise.displayName)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(ATHLTHPlanDesign.ink)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Text(ATHLTHLiveExerciseOverview.result(exercise))
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: Order
+
+    private func arrange(_ units: [ATHLTHLiveExerciseUnit]) {
+        if !strength.arrangeRemainingExercises(units.flatMap(\.exerciseIDs)) { showingEditFailure = true }
+    }
+
+    private func doNext(_ unit: ATHLTHLiveExerciseUnit, in all: [ATHLTHLiveExerciseUnit]) {
+        withAnimation { arrange([unit] + all.filter { $0.id != unit.id }) }
+    }
+
+    /// A clock that is running is saved with the time used, so ask first.
+    private func start(_ unit: ATHLTHLiveExerciseUnit) {
+        guard let exercise = unit.nextExercise else { return }
+        if let clock = strength.currentTimedSetCountdown, clock.elapsedSeconds() > 0,
+           strength.currentSet?.isCompleted == false {
+            pendingStartID = exercise.id
+        } else {
+            startNow(exercise.id)
+        }
+    }
+
+    private func startNow(_ id: UUID) {
+        if strength.startExerciseNow(id) {
+            onContinuousTraining()
+            dismiss()
+        } else {
+            showingEditFailure = true
+        }
+    }
+
+    private func postponeCurrent(startingWith next: ATHLTHLiveExerciseUnit) {
+        guard strength.currentTimedSetCountdown == nil, strength.currentSetEffortClock == nil else {
+            showingSelectionBlocked = true
+            return
+        }
+        guard let exercise = next.nextExercise else { return }
+        withAnimation {
+            if strength.startExerciseNow(exercise.id, leavingCurrentLast: true) { onContinuousTraining() }
+            else { showingEditFailure = true }
+        }
+    }
+
+    // MARK: One exercise
+
+    @ViewBuilder
+    private func exerciseDetail(_ id: UUID) -> some View {
+        if let workout = strength.activeWorkout, let exercise = workout.exercises.first(where: { $0.id == id }) {
+            let parts = ATHLTHLiveExerciseOverview.parts(
+                workout.exercises, currentID: strength.currentExercise?.id,
+                sharedOrder: strength.isFollowingSharedOrder ? strength.sharedExecutionOrder : [])
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    detailHeader(exercise)
+                    detailActions(exercise, parts: parts)
+                    detailSets(exercise)
+                    detailSettings(exercise, workout: workout)
+                    if strength.canRemoveActiveExercise(exercise.id) {
+                        Button(role: .destructive) { requestRemoval(exercise.id) } label: {
+                            Label(tr("Remove from this workout", "Fjern fra denne økten"), systemImage: "trash")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(exercise.exercise.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .task(id: exercise.id) {
+                lastTime = ATHLTHLiveExerciseOverview.lastTime(exercise, history: strength.workoutHistory)
+            }
+        } else {
+            Color.clear.onAppear { detailID = nil }
+        }
+    }
+
+    private func detailHeader(_ exercise: StrengthExerciseLog) -> some View {
+        HStack(spacing: 14) {
+            StrengthQueueArtwork(exercise: exercise, size: 88)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(ATHLTHLiveExerciseOverview.prescription(exercise))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let lastTime {
+                    Text(tr("Last time: ", "Sist: ") + lastTime)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let entry = exerciseLibrary.allExercises.first(where: { $0.id == exercise.exercise.libraryExerciseID }) {
+                    NavigationLink {
+                        ExerciseDetailView(entry: entry, selectionTitle: nil, onSelect: nil)
+                    } label: {
+                        Text(tr("How to do it", "Slik gjør du øvelsen"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .athlthTrainPaper()
+    }
+
+    @ViewBuilder
+    private func detailActions(_ exercise: StrengthExerciseLog, parts: ATHLTHLiveExerciseOverview.Parts) -> some View {
+        if let unit = parts.upcoming.first(where: { $0.exerciseIDs.contains(exercise.id) }) {
+            VStack(spacing: 10) {
+                Button { start(unit) } label: {
+                    Label(tr("Start now", "Start nå"), systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 14))
+                }
+                if parts.upcoming.count > 1 && !strength.isFollowingSharedOrder {
+                    HStack(spacing: 10) {
+                        orderButton(tr("Do next", "Ta neste"), icon: "arrow.up.to.line",
+                                    disabled: parts.upcoming.first?.id == unit.id) {
+                            doNext(unit, in: parts.upcoming)
+                        }
+                        orderButton(tr("Do last", "Ta sist"), icon: "arrow.down.to.line",
+                                    disabled: parts.upcoming.last?.id == unit.id) {
+                            arrange(parts.upcoming.filter { $0.id != unit.id } + [unit])
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func orderButton(_ title: String, icon: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .disabled(disabled)
+        .opacity(disabled ? 0.45 : 1)
+    }
+
+    private func detailSets(_ exercise: StrengthExerciseLog) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(exercise.sets) { set in
+                detailSetRow(exercise, set: set)
+                Divider()
+            }
+            if let skipped = exercise.skippedPlannedSetCount, skipped > 0 {
+                Text(tr("\(skipped) planned sets skipped", "\(skipped) planlagte sett hoppet over"))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .padding(.vertical, 8)
+            }
+            setCountEditor(exercise)
+        }
+        .padding(.horizontal, 14)
+        .athlthTrainPaper()
+    }
+
+    private func detailSetRow(_ exercise: StrengthExerciseLog, set: StrengthSetLog) -> some View {
+        let fixedClock = exercise.groupStyle == .emom || exercise.groupStyle == .amrap
+        let canEditTarget = set.isCompleted ? set.resolvedLoadKind == .weightKilograms
+            : !set.isResolved && !fixedClock
+        return HStack(spacing: 8) {
+            Button {
+                if set.isCompleted {
+                    editingTargetWeight = StrengthSetTargetWeightEdit(
+                        exerciseID: exercise.id, setID: set.id, setNumber: set.setNumber,
+                        plannedKilograms: set.plannedWeightKilograms,
+                        recordedKilograms: set.completedWeightKilograms)
+                } else {
+                    pendingSetEditor = StrengthQueueSetEdit(
+                        exerciseID: exercise.id, set: set,
+                        setsSharingRest: StrengthWorkoutStore.setsSharingRest(with: set.id, in: exercise).count)
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: set.isCompleted ? "checkmark.circle.fill"
+                          : set.skippedAt != nil ? "forward.circle" : "circle")
+                        .foregroundStyle(set.isCompleted ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.secondaryInk)
+                    Text(tr("Set \(set.setNumber)", "Sett \(set.setNumber)"))
+                        .fontWeight(.semibold)
+                    Spacer(minLength: 6)
+                    Text(ATHLTHLiveExerciseOverview.setLine(set))
+                        .monospacedDigit()
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    if canEditTarget {
+                        Image(systemName: "pencil")
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canEditTarget)
+            .accessibilityHint(set.isCompleted
+                ? tr("Edit the target weight. Your recorded weight stays.", "Rediger målvekten. Vekten du registrerte, blir stående.")
+                : tr("Edit this set", "Rediger settet"))
+            if !set.isResolved { setMenu(exercise, set: set) }
+        }
+    }
+
+    private func setMenu(_ exercise: StrengthExerciseLog, set: StrengthSetLog) -> some View {
+        Menu {
+            Button { trainSingleSet(exercise, set: set) } label: {
+                Label(tr("Train only this set", "Tren bare dette settet"), systemImage: "play.circle")
+            }
+            if exercise.groupID == nil && !strength.isFollowingSharedOrder {
+                Button {
+                    if strength.enqueueStrength(exerciseID: exercise.id, setID: set.id, next: true) { onContinuousTraining() }
+                    else { showingEditFailure = true }
+                } label: {
+                    Label(tr("Right after the current set", "Rett etter settet du holder på med"),
+                          systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                Button { batchExercise = exercise } label: {
+                    Label(tr("Queue several sets", "Legg flere sett i kø"), systemImage: "checklist")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("More for set \(set.setNumber)", "Mer for sett \(set.setNumber)"))
+    }
+
+    @ViewBuilder
+    private func detailSettings(_ exercise: StrengthExerciseLog, workout: StrengthWorkoutLog) -> some View {
+        let untouched = exercise.sets.allSatisfy { !$0.isResolved }
+        let rounds = exercise.groupStyle == .circuit || exercise.groupStyle == .superset
+        let canReplace = exercise.groupID == nil && untouched && exercise.isEmbeddedRunningInterval != true
+        let usesBar = StrengthBarbellExercisePolicy.usesBar(exercise)
+        let canWarmUp = !exercise.sets.contains(where: \.isCompleted) && exercise.groupID == nil
+        if canReplace || usesBar || rounds || canWarmUp {
+            VStack(alignment: .leading, spacing: 0) {
+                if canReplace {
+                    settingButton(tr("Replace exercise", "Bytt øvelse"), icon: "arrow.left.arrow.right") {
+                        replacementExercise = exercise
+                    }
+                }
+                if canWarmUp {
+                    Toggle(isOn: Binding(
+                        get: { exercise.isWarmUpExercise },
+                        set: { _ = strength.setWarmUpExercise(exercise.id, isWarmUp: $0) }
+                    )) {
+                        Label(tr("Warm-up", "Oppvarming"), systemImage: "flame")
+                            .font(.subheadline)
+                            .foregroundStyle(ATHLTHPlanDesign.ink)
+                    }
+                    .tint(ATHLTHTheme.primaryAction)
+                    .frame(minHeight: 50)
+                }
+                if usesBar { barWeightRow(exercise) }
+                if rounds {
+                    settingButton(tr("Coming rounds", "Kommende runder"), icon: "repeat") {
+                        editingGroupRounds = exercise
+                    }
+                    settingButton(tr("Rest between exercises and rounds", "Pause mellom øvelser og runder"), icon: "timer") {
+                        groupRestExercise = exercise
+                    }
+                    stationOrder(exercise, workout: workout)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .athlthTrainPaper()
+        }
+    }
+
+    private func settingButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(title, systemImage: icon)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .font(.subheadline)
+            .foregroundStyle(ATHLTHPlanDesign.ink)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Before the first round only, so nobody lands in the wrong round.
+    @ViewBuilder
+    private func stationOrder(_ exercise: StrengthExerciseLog, workout: StrengthWorkoutLog) -> some View {
+        let stations = workout.exercises.filter { $0.groupID == exercise.groupID }
+        if !strength.isFollowingSharedOrder, let index = stations.firstIndex(where: { $0.id == exercise.id }),
+           stations.allSatisfy({ station in station.sets.allSatisfy { !$0.isResolved } }) {
+            if index > 0 {
+                settingButton(tr("Move earlier in the round", "Flytt tidligere i runden"), icon: "arrow.up") {
+                    _ = strength.moveActiveExercise(exercise.id, before: stations[index - 1].id)
+                }
+            }
+            if index < stations.count - 1 {
+                settingButton(tr("Move later in the round", "Flytt senere i runden"), icon: "arrow.down") {
+                    _ = strength.moveActiveExercise(stations[index + 1].id, before: exercise.id)
+                }
+            }
+        }
+    }
+
+    private func barWeightRow(_ exercise: StrengthExerciseLog) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(tr("Bar weight", "Stangvekt"), systemImage: "scalemass")
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                Spacer()
+                Menu {
+                    Button(tr("Not set", "Ikke valgt")) {
+                        _ = strength.setActiveExerciseBarWeight(exercise.id, kilograms: nil)
+                    }
+                    ForEach([0.0, 5.0, 10.0, 15.0, 20.0, 25.0], id: \.self) { kg in
+                        Button(String(format: "%.0f kg", kg)) {
+                            _ = strength.setActiveExerciseBarWeight(exercise.id, kilograms: kg)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(String(format: "%.0f kg", exercise.barWeightKilograms ?? 20))
+                        Image(systemName: "chevron.up.chevron.down")
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minHeight: 44)
+                }
+            }
+            .font(.subheadline)
+            if exercise.barWeightKilograms != nil {
+                Text(tr("Enter plates separately on the live card. ATHLTH records their total plus the bar.",
+                        "Legg inn skivene separat på øktkortet. ATHLTH lagrer skivene pluss stangen som totalvekt."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                    .padding(.bottom, 8)
+            }
+        }
     }
 
     private var exercisePendingRemovalName: String {
@@ -11932,7 +12502,7 @@ private struct StrengthActiveExerciseQueueView: View {
                 if let id = pendingRemovalID {
                     let removed = strength.removeActiveExercise(id)
                     pendingRemovalID = nil
-                    if !removed { showingRemovalBlocked = true }
+                    if removed { detailID = nil } else { showingRemovalBlocked = true }
                 }
             } label: {
                 Label(ATHLTHLocalization.choose(
@@ -12105,451 +12675,51 @@ private struct StrengthActiveExerciseQueueView: View {
         NavigationStack {
             Group {
                 if let workout = strength.activeWorkout {
+                    let parts = ATHLTHLiveExerciseOverview.parts(
+                        workout.exercises, currentID: strength.currentExercise?.id,
+                        sharedOrder: strength.isFollowingSharedOrder ? strength.sharedExecutionOrder : [])
                     List {
-                        Section {
-                            queueHeader(workout)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            if let id = social.recordingWorkoutSessionID,
-                               let context = SharedWorkoutActionContext.current(social: social, sessionID: id) {
-                                SharedWorkoutActionPanel(context: context)
-                                    .athlthStablePresentationBoundary()
-                                    .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
-                            }
+                        progressCard(workout, parts: parts)
+                            .modifier(StrengthOverviewRow())
+                        if let id = social.recordingWorkoutSessionID,
+                           let context = SharedWorkoutActionContext.current(social: social, sessionID: id) {
+                            SharedWorkoutActionPanel(context: context)
+                                .athlthStablePresentationBoundary()
+                                .modifier(StrengthOverviewRow())
+                        }
+                        if let now = parts.now {
+                            heading(tr("Now", "Nå"))
+                                .modifier(StrengthOverviewRow())
+                            nowCard(now, next: parts.upcoming.first)
+                                .modifier(StrengthOverviewRow())
+                        }
+                        // Only there when something has been queued.
+                        if !strength.pendingExecutionQueue.isEmpty {
                             executionQueueCard(workout)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                                .modifier(StrengthOverviewRow())
                         }
-                        Section {
-                            ForEach(workout.exercises) { exercise in
-                                VStack(alignment: .leading, spacing: 9) {
-                                HStack(spacing: 10) {
-                                    StrengthQueueArtwork(exercise: exercise)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(exercise.exercise.displayName)
-                                            .font(.subheadline.weight(.semibold))
-                                            .lineLimit(2)
-
-                                        if exercise.isWarmUpExercise {
-                                            Label(
-                                                ATHLTHLocalization.choose(
-                                                    english: "WARM-UP",
-                                                    norwegian: "OPPVARMING"
-                                                ),
-                                                systemImage: "flame.fill"
-                                            )
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(ATHLTHTheme.premiumGold)
-                                        }
-
-                                        let done = exercise.sets.filter(\.isCompleted).count
-                                        Text(
-                                            ATHLTHLocalization.choose(
-                                                english: "\(done)/\(exercise.sets.count) sets",
-                                                norwegian: "\(done)/\(exercise.sets.count) sett"
-                                            )
-                                        )
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-
-                                        if let first = exercise.sets.first {
-                                            HStack(spacing: 6) {
-                                                if let seconds = first.plannedDurationSeconds,
-                                                   seconds > 0 {
-                                                    Label(
-                                                        TimeInterval(seconds).clockDuration,
-                                                        systemImage: "timer"
-                                                    )
-                                                } else if let reps = first.plannedReps {
-                                                    Text("\(reps) reps")
-                                                }
-
-                                                if let weight = first.plannedWeightKilograms,
-                                                   weight > 0 {
-                                                    Text(String(format: "· %.1f kg", weight))
-                                                } else if let speed =
-                                                    first.completedTreadmillSpeedKilometersPerHour,
-                                                    speed > 0 {
-                                                    Text(String(format: ATHLTHLocalization.choose(english: "· %.1f km/h", norwegian: "· %.1f km/t"), speed))
-                                                } else if let tempo = first.plannedTempo,
-                                                          !tempo.isEmpty {
-                                                    Text("· \(tempo)")
-                                                }
-                                                if let speed = exercise.targetSpeedKilometersPerHour,
-                                                   speed > 0 {
-                                                    Text(String(format: ATHLTHLocalization.choose(english: "· %.1f km/h", norwegian: "· %.1f km/t"), speed))
-                                                }
-                                                if let zone = exercise.targetHeartRateZone {
-                                                    Text(ATHLTHLocalization.choose(english: "· Zone \(zone)", norwegian: "· Sone \(zone)"))
-                                                }
-                                            }
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.78)
-                                        }
-                                    }
-
-                                    Spacer(minLength: 6)
-
-                                    if exercise.isCompleted {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(ATHLTHTheme.premiumGold)
-                                    } else if exercise.id ==
-                                        strength.currentExercise?.id {
-                                        Label(
-                                            ATHLTHLocalization.choose(
-                                                english: "Now",
-                                                norwegian: "Nå"
-                                            ),
-                                            systemImage: "play.fill"
-                                        )
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(ATHLTHTheme.premiumGold)
-                                    } else {
-                                        Button(
-                                            ATHLTHLocalization.choose(
-                                                english: "Train now",
-                                                norwegian: "Tren nå"
-                                            )
-                                        ) {
-                                            if strength.selectExerciseForNow(exercise.id) {
-                                                onContinuousTraining()
-                                                dismiss()
-                                            }
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                    }
-
-                                    Image(systemName: "line.3.horizontal")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                                        .frame(width: 27, height: 42)
-                                        .accessibilityLabel(ATHLTHLocalization.choose(
-                                            english: "Hold and drag to reorder",
-                                            norwegian: "Hold og dra for å flytte øvelsen"
-                                        ))
-                                }
-                                if let style = exercise.groupStyle {
-                                    Label(style.title, systemImage: "arrow.triangle.2.circlepath")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                }
-
-                                if let next = exercise.sets.first(where: { !$0.isResolved }) {
-                                    HStack(spacing: 8) {
-                                    Button {
-                                        trainSingleSet(exercise, set: next)
-                                    } label: {
-                                        Label(
-                                            ATHLTHLocalization.choose(
-                                                english: "Train only set \(next.setNumber)",
-                                                norwegian: "Tren kun sett \(next.setNumber)"
-                                            ),
-                                            systemImage: "play.circle"
-                                        )
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                                    }
-                                    .buttonStyle(.plain)
-                                    if exercise.groupID == nil || exercise.groupStyle == .circuit || exercise.groupStyle == .superset {
-                                        queueMenu(exercise)
-                                    }
-                                    }
-                                }
-
-                                DisclosureGroup(
-                                    ATHLTHLocalization.choose(
-                                        english: "Sets and settings",
-                                        norwegian: "Sett og innstillinger"
-                                    )
-                                ) {
-                                if exercise.groupStyle == .circuit || exercise.groupStyle == .superset {
-                                    Button {
-                                        editingGroupRounds = exercise
-                                    } label: {
-                                        Label(ATHLTHLocalization.choose(english: "Manage future rounds", norwegian: "Administrer kommende runder"), systemImage: "arrow.up.arrow.down")
-                                            .font(.caption.weight(.semibold))
-                                    }
-                                    .buttonStyle(.plain)
-                                    Button {
-                                        groupRestExercise = exercise
-                                    } label: {
-                                        Label(ATHLTHLocalization.choose(english: "Station and round rest", norwegian: "Pause mellom øvelser og runder"), systemImage: "timer")
-                                            .font(.caption.weight(.semibold))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                if exercise.groupID == nil && exercise.sets.allSatisfy({ !$0.isResolved }) &&
-                                    exercise.isEmbeddedRunningInterval != true {
-                                    Button {
-                                        replacementExercise = exercise
-                                    } label: {
-                                        Label(ATHLTHLocalization.choose(english: "Replace exercise", norwegian: "Erstatt øvelse"), systemImage: "arrow.left.arrow.right")
-                                            .font(.caption.weight(.semibold))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                if StrengthBarbellExercisePolicy.usesBar(exercise) {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "scalemass")
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        Text(ATHLTHLocalization.choose(
-                                            english: "Bar weight",
-                                            norwegian: "Stangvekt"
-                                        ))
-                                        .font(.caption.weight(.medium))
-                                        Spacer()
-                                        Menu {
-                                            Button(ATHLTHLocalization.choose(
-                                                english: "Not set", norwegian: "Ikke valgt"
-                                            )) {
-                                                _ = strength.setActiveExerciseBarWeight(
-                                                    exercise.id, kilograms: nil
-                                                )
-                                            }
-                                            ForEach([0.0, 5.0, 10.0, 15.0, 20.0, 25.0],
-                                                    id: \.self) { kg in
-                                                Button(String(format: "%.0f kg", kg)) {
-                                                    _ = strength.setActiveExerciseBarWeight(
-                                                        exercise.id, kilograms: kg
-                                                    )
-                                                }
-                                            }
-                                        } label: {
-                                            HStack(spacing: 4) {
-                                                Text(String(
-                                                    format: "%.0f kg",
-                                                    exercise.barWeightKilograms ?? 20
-                                                ))
-                                                Image(systemName: "chevron.up.chevron.down")
-                                            }
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        }
-                                    }
-                                    if exercise.barWeightKilograms != nil {
-                                        Text(ATHLTHLocalization.choose(
-                                            english: "Enter plates separately on the live card. ATHLTH records their total plus the bar.",
-                                            norwegian: "Legg inn skivene separat på øktkortet. ATHLTH lagrer skivene pluss stangen som totalvekt."
-                                        ))
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                    }
-                                }
-
-                                setCountEditor(exercise)
-
-                                DisclosureGroup(
-                                    ATHLTHLocalization.choose(
-                                        english: "View planned sets",
-                                        norwegian: "Vis planlagte sett"
-                                    )
-                                ) {
-                                    VStack(spacing: 0) {
-                                        ForEach(exercise.sets) { set in
-                                            HStack(spacing: 6) {
-                                            Button {
-                                                if set.isCompleted {
-                                                    if set.resolvedLoadKind == .weightKilograms {
-                                                        editingTargetWeight =
-                                                            StrengthSetTargetWeightEdit(
-                                                                exerciseID: exercise.id,
-                                                                setID: set.id,
-                                                                setNumber: set.setNumber,
-                                                                plannedKilograms:
-                                                                    set.plannedWeightKilograms,
-                                                                recordedKilograms:
-                                                                    set.completedWeightKilograms
-                                                            )
-                                                    }
-                                                } else {
-                                                    trainSingleSet(exercise, set: set)
-                                                }
-                                            } label: {
-                                            HStack(spacing: 9) {
-                                                Image(systemName: set.isCompleted
-                                                    ? "checkmark.circle.fill"
-                                                    : "circle")
-                                                    .foregroundStyle(set.isCompleted
-                                                        ? ATHLTHPlanDesign.accentInk
-                                                        : ATHLTHPlanDesign.secondaryInk)
-                                                Text(ATHLTHLocalization.choose(english: "Set \(set.setNumber)", norwegian: "Sett \(set.setNumber)"))
-                                                    .fontWeight(.semibold)
-                                                Spacer()
-                                                Text(
-                                                    set.resolvedTargetKind == .time
-                                                        ? TimeInterval(set.plannedDurationSeconds ?? 0).clockDuration
-                                                        : "\(set.plannedReps ?? 0) reps"
-                                                )
-                                                .monospacedDigit()
-                                                if let weight = set.plannedWeightKilograms {
-                                                    Text(String(format: ATHLTHLocalization.choose(english: "· Target %.1f kg", norwegian: "· Mål %.1f kg"), weight))
-                                                }
-                                                if set.isCompleted &&
-                                                   set.resolvedLoadKind == .weightKilograms {
-                                                    Image(systemName: "pencil.circle")
-                                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                                } else if !set.isCompleted {
-                                                    Image(systemName: "arrow.right.circle.fill")
-                                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                                }
-                                            }
-                                            .font(.caption)
-                                            .foregroundStyle(ATHLTHPlanDesign.ink)
-                                            .padding(.vertical, 10)
-                                            }
-                                            .buttonStyle(.plain)
-                                            .disabled(
-                                                set.isCompleted &&
-                                                set.resolvedLoadKind != .weightKilograms
-                                            )
-                                            .accessibilityHint(
-                                                set.isCompleted
-                                                  ? ATHLTHLocalization.choose(
-                                                      english: "Edit this completed set's target weight without changing recorded weight.",
-                                                      norwegian: "Rediger målvekt for det fullførte settet, uten å endre registrert vekt."
-                                                    )
-                                                  : ATHLTHLocalization.choose(
-                                                      english: "Select this set to perform now.",
-                                                      norwegian: "Velg dette settet for å trene det nå."
-                                                    )
-                                            )
-                                            if !set.isResolved {
-                                                Button {
-                                                    pendingSetEditor = StrengthQueueSetEdit(
-                                                        exerciseID: exercise.id, set: set,
-                                                        setsSharingRest: StrengthWorkoutStore.setsSharingRest(
-                                                            with: set.id, in: exercise
-                                                        ).count
-                                                    )
-                                                } label: {
-                                                    Image(systemName: "slider.horizontal.3")
-                                                        .frame(width: 40, height: 44)
-                                                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                                }
-                                                .buttonStyle(.plain)
-                                                .accessibilityLabel(ATHLTHLocalization.choose(english: "Edit planned set", norwegian: "Rediger planlagt sett"))
-                                                if exercise.groupID == nil { queueMenu(exercise, set: set) }
-                                            }
-                                            }
-                                            if set.id != exercise.sets.last?.id {
-                                                Divider()
-                                            }
-                                        }
-                                        if let skipped = exercise.skippedPlannedSetCount,
-                                           skipped > 0 {
-                                            Text(ATHLTHLocalization.choose(
-                                                english: "\(skipped) planned sets skipped",
-                                                norwegian: "\(skipped) planlagte sett hoppet over"
-                                            ))
-                                            .font(.caption2)
-                                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
-                                        }
-                                    }
-                                    .padding(.top, 8)
-                                }
-                                .font(.caption.weight(.semibold))
-                                .tint(ATHLTHPlanDesign.accentInk)
-                                }
-                                .font(.caption.weight(.semibold))
-                                .tint(ATHLTHPlanDesign.accentInk)
-                                }
-                                .padding(14)
-                                .athlthTrainPaper()
-                                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
-                                // Drag the exercise itself; no Edit button
-                                // or mutation to the saved training plan.
-                                .draggable(exercise.id.uuidString)
-                                .dropDestination(for: String.self) { ids, _ in
-                                    guard let id = ids.first.flatMap(UUID.init(uuidString:))
-                                    else { return false }
-                                    return strength.moveActiveExercise(
-                                        id, before: exercise.id
-                                    )
-                                }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button(role: .destructive) {
-                                        requestRemoval(exercise.id)
-                                    } label: {
-                                        Label(
-                                            ATHLTHLocalization.choose(
-                                                english: "Delete",
-                                                norwegian: "Slett"
-                                            ),
-                                            systemImage: "trash"
-                                        )
-                                    }
-                                }
-                                .contextMenu {
-                                    if let index = workout.exercises.firstIndex(where: { $0.id == exercise.id }) {
-                                        Button {
-                                            strength.reorderActiveExercises(fromOffsets: IndexSet(integer: index), toOffset: index - 1)
-                                        } label: {
-                                            Label(ATHLTHLocalization.choose(english: "Move up", norwegian: "Flytt opp"), systemImage: "arrow.up")
-                                        }
-                                        .disabled(index == 0)
-                                        Button {
-                                            strength.reorderActiveExercises(fromOffsets: IndexSet(integer: index), toOffset: index + 2)
-                                        } label: {
-                                            Label(ATHLTHLocalization.choose(english: "Move down", norwegian: "Flytt ned"), systemImage: "arrow.down")
-                                        }
-                                        .disabled(index == workout.exercises.count - 1)
-                                    }
-                                    Button {
-                                        _ = strength.setWarmUpExercise(
-                                            exercise.id,
-                                            isWarmUp: !exercise.isWarmUpExercise
-                                        )
-                                    } label: {
-                                        Label(
-                                            exercise.isWarmUpExercise
-                                                ? ATHLTHLocalization.choose(
-                                                    english: "Make main exercise",
-                                                    norwegian: "Flytt til hoveddel"
-                                                )
-                                                : ATHLTHLocalization.choose(
-                                                    english: "Mark as warm-up",
-                                                    norwegian: "Marker som oppvarming"
-                                                ),
-                                            systemImage: "flame"
-                                        )
-                                    }
-                                    .disabled(exercise.sets.contains(where: \.isCompleted))
-                                    Button(role: .destructive) {
-                                        requestRemoval(exercise.id)
-                                    } label: {
-                                        Label(
-                                            ATHLTHLocalization.choose(
-                                                english: "Delete exercise",
-                                                norwegian: "Slett øvelse"
-                                            ),
-                                            systemImage: "trash"
-                                        )
-                                    }
-                                }
+                        upcomingRows(parts)
+                        addExerciseRow
+                            .modifier(StrengthOverviewRow())
+                        if !parts.done.isEmpty {
+                            heading(tr("Done", "Utført"))
+                                .modifier(StrengthOverviewRow())
+                            ForEach(parts.done) { unit in
+                                doneRow(unit)
+                                    .modifier(StrengthOverviewRow())
                             }
-                            .onMove { from, to in
-                                strength.reorderActiveExercises(
-                                    fromOffsets: from,
-                                    toOffset: to
-                                )
-                            }
-                        } footer: {
-                            Text(
-                                ATHLTHLocalization.choose(
-                                    english: "Adjust the set count here without changing your saved training plan. Completed sets are kept unless you explicitly correct an incorrect recording. Hold and drag to change the exercise order.",
-                                    norwegian: "Juster antall sett her uten å endre treningsplanen. Utførte sett beholdes, med mindre du bekrefter at registreringen var feil. Hold og dra for å endre rekkefølge."
-                                )
-                            )
                         }
+                        Text(tr("Changes only apply to this workout. Your saved plan stays as it is.",
+                                "Endringer gjelder bare denne økten. Den lagrede planen din blir som den er."))
+                            .font(.caption)
+                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                            .modifier(StrengthOverviewRow())
+                    }
+                    .listStyle(.plain)
+                    .environment(\.editMode, $editMode)
+                    .sensoryFeedback(.selection, trigger: workout.exercises.map(\.id))
+                    .onChange(of: parts.upcoming.count) { _, count in
+                        if count < 2 { editMode = .inactive }
                     }
                 } else {
                     ContentUnavailableView(
@@ -12561,6 +12731,7 @@ private struct StrengthActiveExerciseQueueView: View {
                     )
                 }
             }
+            .navigationDestination(item: $detailID) { id in exerciseDetail(id) }
             .navigationTitle(
                 ATHLTHLocalization.choose(
                     english: "Exercise overview",
@@ -12615,6 +12786,12 @@ private struct StrengthActiveExerciseQueueView: View {
                                 english: "Create my exercise", norwegian: "Opprett egen øvelse"
                             ), systemImage: "plus.square.on.square")
                         }
+                        if groupingWorkout != nil && !strength.isFollowingSharedOrder {
+                            Button { showingGroupBuilder = true } label: {
+                                Label(tr("Combine into superset or circuit", "Slå sammen til supersett eller sirkel"),
+                                      systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 17, weight: .semibold))
@@ -12645,6 +12822,7 @@ private struct StrengthActiveExerciseQueueView: View {
                         return
                     }
                     strength.groupExercises(ids: ids, style: style)
+                    _ = strength.arrangeRemainingExercises([])
                     onContinuousTraining()
                     showingGroupBuilder = false
                 } onUngroup: {
@@ -12661,6 +12839,17 @@ private struct StrengthActiveExerciseQueueView: View {
                 english: "Complete or stop the current set before choosing another.",
                 norwegian: "Fullfør eller stopp det pågående settet før du velger et annet."
             ))
+        }
+        .confirmationDialog(
+            tr("Start another exercise?", "Starte en annen øvelse?"),
+            isPresented: Binding(get: { pendingStartID != nil }, set: { if !$0 { pendingStartID = nil } }),
+            titleVisibility: .visible, presenting: pendingStartID
+        ) { id in
+            Button(tr("Save the set and start", "Lagre settet og start")) { startNow(id) }
+            Button(tr("Cancel", "Avbryt"), role: .cancel) {}
+        } message: { _ in
+            Text(tr("The set you are doing is saved with the time you have used so far.",
+                    "Settet du holder på med, lagres med tiden du har brukt så langt."))
         }
         .confirmationDialog(ATHLTHLocalization.choose(english: "Undo mistaken result?", norwegian: "Angre feilregistrert sett?"),
                             isPresented: $showingUndoConfirmation, titleVisibility: .visible) {
