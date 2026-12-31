@@ -42,4 +42,18 @@ final class ATHLTHHomeSmartHelpersTests: XCTestCase {
         XCTAssertEqual(ATHLTHFeedWorkoutNaming.title("Run completed", metadata: nil), "Løpeøkt fullført")
         XCTAssertEqual(ATHLTHMetricText.kilometers(4.03, digits: 2), "4,03 km")
     }
+
+    func testFinishedWorkoutShowsRealLengthInsteadOfThePlannedOne() {
+        XCTAssertEqual(ATHLTHCalendarFinishedText.title("Styrkeøkt • 15 min"), "Styrkeøkt")
+        XCTAssertEqual(ATHLTHCalendarFinishedText.title("Rygg og biceps"), "Rygg og biceps")
+        XCTAssertEqual(ATHLTHCalendarFinishedText.title("30 min rolig"), "30 min rolig")
+        let start = Date(timeIntervalSince1970: 1_798_000_000)
+        XCTAssertEqual(ATHLTHCalendarFinishedText.length(from: start, to: start.addingTimeInterval(26 * 60)), "26 min")
+        XCTAssertNil(ATHLTHCalendarFinishedText.length(from: start, to: start.addingTimeInterval(10)))
+        let long = ATHLTHCalendarFinishedText.length(from: start, to: start.addingTimeInterval(86 * 60))
+        XCTAssertTrue(["1 t 26 min", "1 h 26 min"].contains(long ?? ""))
+        let end = start.addingTimeInterval(86 * 60)
+        XCTAssertTrue(ATHLTHCalendarFinishedText.detail(start: start, end: end)
+            .contains(end.formatted(date: .omitted, time: .shortened)))
+    }
 }

@@ -2706,19 +2706,6 @@ struct ATHLTHHomeView: View {
         return false // A declined invitation does not cancel the organizer's own planned workout.
     }
 
-    /// Start time, and below it the recorded finish of a completed workout.
-    @ViewBuilder
-    private func homeCalendarTimes(start: Date?, end: Date?) -> some View {
-        if start != nil || end == nil {
-            Text(start?.formatted(date: .omitted, time: .shortened) ?? "—")
-        }
-        if let end {
-            Text("–" + end.formatted(date: .omitted, time: .shortened))
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Finished", norwegian: "Ferdig")
-                    + " " + end.formatted(date: .omitted, time: .shortened))
-        }
-    }
-
     private func homeCompactCalendarRow(
         time: Date?,
         endTime: Date? = nil,
@@ -2730,36 +2717,41 @@ struct ATHLTHHomeView: View {
         tentative: Bool = false
     ) -> some View {
         let accessible = homeDynamicTypeSize.isAccessibilitySize
-        return HStack(alignment: .center, spacing: 5) {
-            VStack(alignment: .leading, spacing: 2) {
-                homeCalendarTimes(start: time, end: endTime)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-            }
+        let name = endTime == nil ? title : ATHLTHCalendarFinishedText.title(title)
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(time?.formatted(date: .omitted, time: .shortened) ?? "—")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(ATHLTHTrainDesign.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .frame(width: 39, alignment: .leading)
-            .accessibilityElement(children: .combine)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(name)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(cancelled ? ATHLTHTrainDesign.secondary : ATHLTHTrainDesign.ink)
                     .strikethrough(cancelled)
                     .italic(tentative)
-                    .lineLimit(accessible ? 2 : 1)
+                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .accessibilityLabel(title)
 
                 if cancelled {
                     Text(ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst"))
                         .font(.system(size: 10, weight: .semibold)).minimumScaleFactor(0.8)
                         .foregroundStyle(.red)
-                } else if endTime != nil {
-                    Text(ATHLTHLocalization.choose(english: "Completed", norwegian: "Fullført"))
-                        .font(.system(size: 10)).minimumScaleFactor(0.8)
-                        .foregroundStyle(ATHLTHTrainDesign.secondary)
+                } else if let endTime {
+                    HStack(spacing: 3) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(ATHLTHTheme.accentDeep)
+                            .accessibilityHidden(true)
+                        Text(ATHLTHCalendarFinishedText.detail(start: time, end: endTime))
+                            .monospacedDigit()
+                            .foregroundStyle(ATHLTHTrainDesign.secondary)
+                    }
+                    .font(.system(size: 10))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 } else if tentative {
                     Text(ATHLTHLocalization.choose(english: "Awaiting acceptance", norwegian: "Venter på aksept"))
                         .font(.system(size: 10).italic()).minimumScaleFactor(0.8)
@@ -2779,7 +2771,7 @@ struct ATHLTHHomeView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, accessible ? 5 : 2)
+        .padding(.vertical, accessible ? 5 : 4)
         .frame(maxWidth: .infinity, minHeight: accessible ? 44 : 27, alignment: .leading)
         .background(ATHLTHTrainDesign.canvas.opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
     }
@@ -3099,14 +3091,13 @@ struct ATHLTHHomeView: View {
         cancelled: Bool = false
     ) -> some View {
         HStack(spacing: 7) {
-            VStack(alignment: .leading, spacing: 2) {
-                homeCalendarTimes(start: time, end: endTime)
-                    .font(.system(size: 11, weight: .medium))
-            }
+            Text(time?.formatted(date: .omitted, time: .shortened) ?? "—")
+                .font(.system(size: 11, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(ATHLTHTheme.mutedText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .frame(width: 44, alignment: .leading)
-            .accessibilityElement(children: .combine)
 
             Image(
                 systemName:
@@ -3138,7 +3129,7 @@ struct ATHLTHHomeView: View {
                 alignment: .leading,
                 spacing: 1
             ) {
-                Text(title)
+                Text(endTime == nil ? title : ATHLTHCalendarFinishedText.title(title))
                     .font(
                         .system(
                             size: 10.5,
@@ -3153,7 +3144,8 @@ struct ATHLTHHomeView: View {
                     .strikethrough(cancelled)
                     .lineLimit(2)
 
-                Text(cancelled ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst") : detail)
+                Text(cancelled ? ATHLTHLocalization.choose(english: "Cancelled", norwegian: "Avlyst")
+                    : endTime.map { ATHLTHCalendarFinishedText.detail(start: time, end: $0) } ?? detail)
                     .font(
                         .system(
                             size: 10
