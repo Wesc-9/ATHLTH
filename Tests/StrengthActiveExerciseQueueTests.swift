@@ -454,4 +454,23 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
         XCTAssertFalse(ATHLTHLiveWorkoutPlanUpdate.summary(
             planned: source.map { (id: $0.exerciseID, sets: $0.setCount ?? 1) }, workout: workout).isEmpty)
     }
+
+    @MainActor
+    func testTheSetsThatAreNotStartedCanGetOtherReps() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        store.appendExercise(exercise("Press"), sets: 3, reps: 10, restSeconds: 90)
+        let item = try XCTUnwrap(store.activeWorkout?.exercises.first)
+        store.startCurrentSetEffort()
+        for set in item.sets.dropFirst() {
+            XCTAssertTrue(store.updatePendingStrengthSet(exerciseID: item.id, setID: set.id, reps: 8,
+                duration: nil, weight: nil, rest: nil, resistance: nil))
+        }
+        XCTAssertFalse(store.updatePendingStrengthSet(exerciseID: item.id, setID: item.sets[0].id, reps: 8,
+            duration: nil, weight: nil, rest: nil, resistance: nil), "The set in progress is left alone")
+        let after = try XCTUnwrap(store.activeWorkout?.exercises.first)
+        XCTAssertEqual(after.sets.map(\.plannedReps), [10, 8, 8])
+        XCTAssertEqual(after.sets.map(\.restSeconds), item.sets.map(\.restSeconds))
+        XCTAssertEqual(after.sets.map(\.plannedWeightKilograms), item.sets.map(\.plannedWeightKilograms))
+    }
 }

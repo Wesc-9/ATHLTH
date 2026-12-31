@@ -11600,7 +11600,7 @@ private struct StrengthActiveExerciseQueueView: View {
     @State private var replacementExercise: StrengthExerciseLog?
     @State private var groupRestExercise: StrengthExerciseLog?
     @State private var editingGroupRounds: StrengthExerciseLog?
-    @State private var pendingSetEditor: StrengthQueueSetEdit?
+    @State private var editingSets: StrengthExerciseLog?
     @State private var showingEditFailure = false
     @State private var showingSelectionBlocked = false
     @State private var showingExerciseLibrary = false
@@ -12009,6 +12009,11 @@ private struct StrengthActiveExerciseQueueView: View {
         _ exercise: StrengthExerciseLog, unit: ATHLTHLiveExerciseUnit, upcoming: [ATHLTHLiveExerciseUnit]
     ) -> some View {
         Menu {
+            if canEditSets(exercise) {
+                Button { editingSets = exercise } label: {
+                    Label(tr("Change reps, time and weight", "Endre reps, tid og vekt"), systemImage: "pencil")
+                }
+            }
             if strength.canReplaceStrengthExercise(exercise.id) {
                 Button { replacementExercise = exercise } label: {
                     Label(tr("Find an alternative", "Finn alternativ"), systemImage: "arrow.left.arrow.right")
@@ -12353,8 +12358,20 @@ private struct StrengthActiveExerciseQueueView: View {
         .opacity(disabled ? 0.45 : 1)
     }
 
+    /// EMOM and AMRAP follow a fixed clock, so their sets are not edited one by one.
+    private func canEditSets(_ exercise: StrengthExerciseLog) -> Bool {
+        exercise.groupStyle != .emom && exercise.groupStyle != .amrap && !strength.isManuallyPaused &&
+            exercise.sets.contains { !$0.isResolved }
+    }
+
     private func detailSets(_ exercise: StrengthExerciseLog) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            if canEditSets(exercise) {
+                settingButton(tr("Change reps, time and weight", "Endre reps, tid og vekt"), icon: "pencil") {
+                    editingSets = exercise
+                }
+                Divider()
+            }
             ForEach(exercise.sets) { set in
                 detailSetRow(exercise, set: set)
                 Divider()
@@ -12383,9 +12400,7 @@ private struct StrengthActiveExerciseQueueView: View {
                         plannedKilograms: set.plannedWeightKilograms,
                         recordedKilograms: set.completedWeightKilograms)
                 } else {
-                    pendingSetEditor = StrengthQueueSetEdit(
-                        exerciseID: exercise.id, set: set,
-                        setsSharingRest: StrengthWorkoutStore.setsSharingRest(with: set.id, in: exercise).count)
+                    editingSets = exercise
                 }
             } label: {
                 HStack(spacing: 10) {
@@ -13004,15 +13019,8 @@ private struct StrengthActiveExerciseQueueView: View {
         .sheet(isPresented: $showingShorten) {
             StrengthShortenWorkoutSheet()
         }
-        .sheet(item: $pendingSetEditor) { target in
-            StrengthQueueSetEditor(target: target) { reps, duration, weight, rest, resistance, restForAll in
-                if !strength.updatePendingStrengthSet(exerciseID: target.exerciseID, setID: target.set.id,
-                    reps: reps, duration: duration, weight: weight, rest: rest, resistance: resistance,
-                    restForRemainingSets: restForAll) {
-                    showingEditFailure = true
-                }
-                pendingSetEditor = nil
-            }
+        .sheet(item: $editingSets) { exercise in
+            StrengthEditSetsSheet(exercise: exercise)
         }
         .sheet(item: $editingGroupRounds) { exercise in
             if let groupID = exercise.groupID {
@@ -13160,14 +13168,6 @@ private struct StrengthActiveExerciseQueueView: View {
     }
 }
 
-private struct StrengthQueueSetEdit: Identifiable {
-    let exerciseID: UUID
-    let set: StrengthSetLog
-    /// How many sets that are not done yet can take the same rest.
-    let setsSharingRest: Int
-    var id: UUID { self.set.id }
-}
-
 private struct StrengthQueueBatchPicker: View {
     @Environment(\.dismiss) private var dismiss
     let exercise: StrengthExerciseLog
@@ -13213,71 +13213,217 @@ private struct StrengthQueueBatchPicker: View {
     }
 }
 
-private struct StrengthQueueSetEditor: View {
+/// Every set that is not started, with its own reps or time, weight and pause.
+private struct StrengthEditSetsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let target: StrengthQueueSetEdit
-    let onSave: (Int?, Int?, Double?, Int, Int?, Bool) -> Void
-    @State private var reps: Int
-    @State private var duration: Int
-    @State private var weight: Double
-    @State private var rest: Int
-    @State private var resistance: Int
-    @State private var restForRemainingSets = false
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    let exercise: StrengthExerciseLog
 
-    init(target: StrengthQueueSetEdit, onSave: @escaping (Int?, Int?, Double?, Int, Int?, Bool) -> Void) {
-        self.target = target
-        self.onSave = onSave
-        _reps = State(initialValue: min(max(target.set.plannedReps ?? 8, 1), 1000))
-        _duration = State(initialValue: min(max(target.set.plannedDurationSeconds ?? 60, 1), 7200))
-        _weight = State(initialValue: min(max(target.set.plannedWeightKilograms ?? 0, 0), 999.5))
-        _rest = State(initialValue: min(max(target.set.restSeconds ?? 90, 0), 600))
-        _resistance = State(initialValue: min(max(target.set.plannedResistanceLevel ?? 5, 1), 10))
+    private struct Values: Equatable {
+        var reps: Double
+        var seconds: Double
+        var weight: Double
+        var level: Double
+        var rest: Double
+
+        init(_ set: StrengthSetLog, override: Int?) {
+            reps = Double(set.plannedReps ?? 0)
+            seconds = Double(set.plannedDurationSeconds ?? 0)
+            weight = set.plannedWeightKilograms ?? 0
+            level = Double(set.plannedResistanceLevel ?? 5)
+            rest = Double(override ?? set.restSeconds ?? 90)
+        }
+    }
+
+    @State private var values: [UUID: Values]
+    @State private var original: [UUID: Values]
+    @State private var failed = false
+
+    init(exercise: StrengthExerciseLog) {
+        self.exercise = exercise
+        var start: [UUID: Values] = [:]
+        for set in exercise.sets where !set.isResolved {
+            start[set.id] = Values(set, override: exercise.restSecondsOverride)
+        }
+        _values = State(initialValue: start)
+        _original = State(initialValue: start)
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private func isRunning(_ set: StrengthSetLog) -> Bool {
+        strength.currentSet?.id == set.id &&
+            (strength.currentSetEffortClock != nil || strength.currentTimedSetCountdown != nil)
+    }
+
+    private var editable: [StrengthSetLog] {
+        exercise.sets.filter { !$0.isResolved && !isRunning($0) }
     }
 
     var body: some View {
+        let open = editable
         NavigationStack {
-            Form {
-                if target.set.resolvedTargetKind == .reps {
-                    Stepper(ATHLTHLocalization.choose(english: "\(reps) repetitions", norwegian: "\(reps) repetisjoner"), value: $reps, in: 1...1000)
-                } else {
-                    Stepper(ATHLTHLocalization.choose(english: "Duration: \(duration) sec", norwegian: "Varighet: \(duration) sek"), value: $duration, in: 1...7200)
-                }
-                if target.set.resolvedLoadKind == .weightKilograms {
-                    Stepper(value: $weight, in: 0...999.5, step: 0.5) {
-                        Text(String(format: "%.1f kg", weight))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(exercise.sets) { set in
+                        if open.contains(where: { $0.id == set.id }) {
+                            card(set, following: following(set, in: open))
+                        } else {
+                            lockedRow(set)
+                        }
                     }
-                } else if target.set.resolvedLoadKind == .resistanceLevel {
-                    Stepper(ATHLTHLocalization.choose(english: "Resistance: \(resistance)", norwegian: "Motstand: \(resistance)"), value: $resistance, in: 1...10)
+                    Text(tr("Only this workout changes. Sets you have done or started stay as they are.",
+                            "Bare denne økten endres. Sett du har gjort eller startet, blir som de er."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
-                Section {
-                    Stepper(ATHLTHLocalization.choose(english: "Rest: \(rest) sec", norwegian: "Pause: \(rest) sek"), value: $rest, in: 0...600, step: 15)
-                    if target.setsSharingRest > 1 {
-                        Toggle(ATHLTHLocalization.choose(english: "Use for the remaining sets", norwegian: "Bruk på resten av settene"), isOn: $restForRemainingSets)
-                            .tint(ATHLTHPlanDesign.accentInk)
-                    }
-                } footer: {
-                    if target.setsSharingRest > 1 {
-                        Text(ATHLTHLocalization.choose(
-                            english: "Changes the rest for the \(target.setsSharingRest) sets of this exercise that are not done yet. Weight and reps stay the same.",
-                            norwegian: "Endrer pausen for de \(target.setsSharingRest) settene i øvelsen som ikke er gjort ennå. Vekt og repetisjoner blir som før."
-                        ))
-                    }
-                }
+                .padding(16)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle(ATHLTHLocalization.choose(english: "Edit set", norwegian: "Rediger sett"))
+            .scrollDismissesKeyboard(.interactively)
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(exercise.exercise.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")) { dismiss() }
+                    Button(tr("Cancel", "Avbryt")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
-                        onSave(reps, duration, weight, rest, resistance, restForRemainingSets)
-                    }
+                    Button(tr("Save", "Lagre")) { save() }
+                        .disabled(values == original)
+                        .accessibilityIdentifier("live-edit-sets-save")
                 }
             }
+            .alert(tr("Some sets could not be changed", "Noen sett kunne ikke endres"), isPresented: $failed) {
+                Button("OK") { dismiss() }
+            } message: {
+                Text(tr("They have been started or finished in the meantime.", "De er startet eller fullført i mellomtiden."))
+            }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    /// Sets below that a value can be copied to; warm-ups stay apart.
+    private func following(_ set: StrengthSetLog, in open: [StrengthSetLog]) -> [UUID] {
+        open.filter { $0.setNumber > set.setNumber && ($0.isWarmUp == true) == (set.isWarmUp == true) }.map(\.id)
+    }
+
+    private func lockedRow(_ set: StrengthSetLog) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: set.isCompleted ? "checkmark.circle.fill" : set.isResolved ? "forward.circle" : "play.circle")
+                .foregroundStyle(ATHLTHTheme.primaryAction)
+            Text(tr("Set \(set.setNumber)", "Sett \(set.setNumber)"))
+                .fontWeight(.semibold)
+            Spacer(minLength: 6)
+            Text(set.isResolved ? ATHLTHLiveExerciseOverview.setLine(set) : tr("In progress", "Pågår nå"))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+        }
+        .font(.subheadline)
+        .foregroundStyle(ATHLTHPlanDesign.ink)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+    }
+
+    private func card(_ set: StrengthSetLog, following: [UUID]) -> some View {
+        let current = values[set.id]
+        let differs = following.contains { values[$0] != current }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(tr("Set \(set.setNumber)", "Sett \(set.setNumber)") +
+                 (set.isWarmUp == true ? tr(" · warm-up", " · oppvarming") : ""))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
+                if set.resolvedTargetKind == .reps {
+                    tile("Reps", set, \.reps, step: 1, range: 1...999)
+                } else {
+                    tile(tr("Seconds", "Sekunder"), set, \.seconds, step: 5, range: 0...999)
+                }
+                if set.resolvedLoadKind == .weightKilograms {
+                    tile(tr("Weight, kg", "Vekt, kg"), set, \.weight, step: 2.5, range: 0...999.5, decimal: true)
+                } else if set.resolvedLoadKind == .resistanceLevel {
+                    tile(tr("Level", "Nivå"), set, \.level, step: 1, range: 1...10)
+                }
+                if exercise.groupID == nil {
+                    tile(tr("Pause, sec", "Pause, sek"), set, \.rest, step: 15, range: 0...600)
+                }
+            }
+            if differs, let current {
+                Button {
+                    for id in following { values[id] = current }
+                } label: {
+                    Text(following.count == 1
+                         ? tr("Use on the set below too", "Bruk på settet under også")
+                         : tr("Use on the \(following.count) sets below too", "Bruk på de \(following.count) settene under også"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .athlthTrainPaper()
+    }
+
+    private func tile(
+        _ title: String, _ set: StrengthSetLog, _ path: WritableKeyPath<Values, Double> & Sendable,
+        step: Double, range: ClosedRange<Double>, decimal: Bool = false
+    ) -> some View {
+        let value = Binding<Double>(
+            get: { values[set.id]?[keyPath: path] ?? 0 },
+            set: { values[set.id]?[keyPath: path] = min($0, range.upperBound) }
+        )
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            HStack(spacing: 0) {
+                stepButton("minus", title: tr("Less: ", "Mindre: ") + title) {
+                    value.wrappedValue = max(value.wrappedValue - step, range.lowerBound)
+                }
+                StrengthClearableNumericField(value: value, allowsDecimal: decimal, size: 19, alignment: .center)
+                    .foregroundStyle(ATHLTHPlanDesign.ink)
+                    .accessibilityLabel(title)
+                stepButton("plus", title: tr("More: ", "Mer: ") + title) {
+                    value.wrappedValue = min(value.wrappedValue + step, range.upperBound)
+                }
+            }
+            .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func stepButton(_ icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    /// Only what was changed is written, so nothing typed for the current set is lost.
+    private func save() {
+        var complete = true
+        for set in exercise.sets {
+            guard let new = values[set.id], let old = original[set.id], new != old else { continue }
+            let saved = strength.updatePendingStrengthSet(
+                exerciseID: exercise.id, setID: set.id,
+                reps: new.reps != old.reps ? Int(new.reps) : nil,
+                duration: new.seconds != old.seconds ? Int(new.seconds) : nil,
+                weight: new.weight != old.weight ? new.weight : nil,
+                rest: new.rest != old.rest ? Int(new.rest) : nil,
+                resistance: new.level != old.level ? Int(new.level) : nil)
+            if !saved { complete = false }
+        }
+        if complete { dismiss() } else { failed = true }
     }
 }
 
@@ -13554,6 +13700,8 @@ private struct StrengthSetTargetWeightEditor: View {
 private struct StrengthClearableNumericField: View {
     let value: Binding<Double>
     let allowsDecimal: Bool
+    var size: CGFloat = 28
+    var alignment: TextAlignment = .leading
 
     @State private var text = ""
     @FocusState private var isFocused: Bool
@@ -13561,9 +13709,9 @@ private struct StrengthClearableNumericField: View {
     var body: some View {
         TextField("0", text: $text)
             .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
-            .font(.system(size: 28, weight: .bold, design: .rounded))
+            .font(.system(size: size, weight: .bold, design: .rounded))
             .monospacedDigit()
-            .multilineTextAlignment(.leading)
+            .multilineTextAlignment(alignment)
             .focused($isFocused)
             .onAppear {
                 text = formatted(value.wrappedValue)

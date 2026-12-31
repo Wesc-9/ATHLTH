@@ -2013,7 +2013,7 @@ final class StrengthWorkoutStore: ObservableObject {
 
     @discardableResult
     func updatePendingStrengthSet(exerciseID: UUID, setID: UUID, reps: Int?,
-                                  duration: Int?, weight: Double?, rest: Int, resistance: Int?,
+                                  duration: Int?, weight: Double?, rest: Int?, resistance: Int?,
                                   restForRemainingSets: Bool = false) -> Bool {
         guard !isManuallyPaused, !isPhoneRecoveryPending, var workout = activeWorkout,
               let e = workout.exercises.firstIndex(where: { $0.id == exerciseID }),
@@ -2030,17 +2030,18 @@ final class StrengthWorkoutStore: ObservableObject {
         if set.resolvedLoadKind == .resistanceLevel, let resistance {
             set.plannedResistanceLevel = min(max(resistance, 1), 10)
         }
-        if let override = workout.exercises[e].restSecondsOverride {
+        // Nil leaves the pause as it is.
+        if rest != nil, let override = workout.exercises[e].restSecondsOverride {
             for index in workout.exercises[e].sets.indices where !workout.exercises[e].sets[index].isResolved {
                 workout.exercises[e].sets[index].restSeconds = override
             }
             workout.exercises[e].restSecondsOverride = nil
         }
-        let restSeconds = min(max(rest, 0), 600)
-        set.restSeconds = restSeconds
+        let restSeconds = rest.map { min(max($0, 0), 600) }
+        if let restSeconds { set.restSeconds = restSeconds }
         workout.exercises[e].sets[i] = set
         var sharedRest: Set<UUID> = []
-        if restForRemainingSets {
+        if restForRemainingSets, let restSeconds {
             sharedRest = Set(Self.setsSharingRest(with: setID, in: workout.exercises[e]))
             for index in workout.exercises[e].sets.indices
             where sharedRest.contains(workout.exercises[e].sets[index].id) {
@@ -2050,7 +2051,7 @@ final class StrengthWorkoutStore: ObservableObject {
         activeWorkout = workout
         if currentSet?.id == setID {
             reloadDraftFromCurrentSet()
-        } else if let current = currentSet?.id, sharedRest.contains(current) {
+        } else if let restSeconds, let current = currentSet?.id, sharedRest.contains(current) {
             // Only the rest changes. Weight and reps the athlete has already
             // typed for the current set stay as they are.
             draftRestSeconds = restSeconds
