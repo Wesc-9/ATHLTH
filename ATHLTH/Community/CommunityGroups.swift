@@ -6226,7 +6226,7 @@ struct CommunityGroupDetailView: View {
                 NavigationLink {
                     CommunityGroupMembersView(group: currentGroup, managementMode: true)
                 } label: {
-                    ATHLTHClubFormLinkRow(
+                    ATHLTHClubLinkRow(
                         symbol: "person.badge.clock",
                         title: ATHLTHLocalization.choose(
                             english: requests == 1 ? "1 person wants to join" : "\(requests) people want to join",
