@@ -313,7 +313,7 @@ struct ATHLTHClubMenuRow<Content: View>: View {
 }
 
 /// Opens a page of its own.
-struct ATHLTHClubLinkRow: View {
+struct ATHLTHClubFormLinkRow: View {
     let title: String
     let value: String
     var isPrompt = false

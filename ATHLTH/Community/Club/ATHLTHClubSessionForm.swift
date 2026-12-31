@@ -118,7 +118,7 @@ struct ATHLTHClubSessionFields: View {
             ATHLTHClubPopularDays(group: group, date: $startsAt)
                 .padding(.bottom, 8)
             Divider()
-            ATHLTHClubLinkRow(title: tr("Meeting point", "Møtested"),
+            ATHLTHClubFormLinkRow(title: tr("Meeting point", "Møtested"),
                               value: hasMeetingPoint ? (meetingName.isEmpty ? tr("On the map", "På kartet") : meetingName)
                                   : tr("Choose on the map", "Velg på kartet"),
                               isPrompt: !hasMeetingPoint) { page = .meetingPoint }
@@ -152,7 +152,7 @@ struct ATHLTHClubSessionFields: View {
                 }
             }
             Divider()
-            ATHLTHClubLinkRow(title: tr("Content", "Innhold"), value: activity.configuration.compactSummary) { page = .activity }
+            ATHLTHClubFormLinkRow(title: tr("Content", "Innhold"), value: activity.configuration.compactSummary) { page = .activity }
             if let problem = activity.validationMessage { note(problem, isError: true) }
         }
     }
@@ -187,7 +187,7 @@ struct ATHLTHClubSessionFields: View {
                         "Når økten er full, havner nye på venteliste."))
             }
             Divider()
-            ATHLTHClubLinkRow(
+            ATHLTHClubFormLinkRow(
                 title: tr("More choices", "Flere valg"),
                 value: ATHLTHClubSessionPolicy.moreSummary(options, cohosts: cohostIDs.count)
                     ?? tr("Co-hosts, repeat, deadline", "Medarrangører, gjentakelse, frist"),
