@@ -1019,7 +1019,7 @@ final class ExerciseLibraryStore: ObservableObject {
         !equipment.isEmpty && equipment.allSatisfy { browseEquipmentKey($0) == "bodyweight" }
     }
 
-    private static func browseEquipmentKey(_ value: String) -> String {
+    static func browseEquipmentKey(_ value: String) -> String {
         let key = value.lowercased().replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: "-", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)

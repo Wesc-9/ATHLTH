@@ -2789,14 +2789,44 @@ struct ActiveStrengthWorkoutView: View {
     private func editableSourceTemplate(for workout: StrengthWorkoutLog) -> PlannedSession? {
         guard let id = workout.sourceWorkoutTemplateID ?? workout.plannedSessionID,
               let source = appSession.savedWorkoutTemplates.first(where: { $0.id == id }),
-              source.kind == .strength, source.workoutBlocks?.isEmpty != false,
-              workout.exercises.allSatisfy({ $0.groupID == nil && $0.isEmbeddedRunningInterval != true })
+              source.kind == .strength else { return nil }
+        if source.workoutBlocks?.isEmpty == false { return updatedBlocks(source, from: workout) == nil ? nil : source }
+        guard workout.exercises.allSatisfy({ $0.groupID == nil && $0.isEmbeddedRunningInterval != true })
         else { return nil }
         return source
     }
 
+    /// For workouts from the builder. Nil when there is nothing to update.
+    private func updatedBlocks(_ source: PlannedSession, from workout: StrengthWorkoutLog) -> [WorkoutTemplateBlock]? {
+        let blocks = source.resolvedWorkoutBlocks
+        // The workout starts from the older list when both exist without a group.
+        guard source.exercises.isEmpty || blocks.contains(where: { $0.groupKind?.isStrengthGroup == true }),
+              let updated = ATHLTHLiveWorkoutPlanUpdate.blocks(blocks, from: workout),
+              !ATHLTHLiveWorkoutPlanUpdate.sameRecipe(blocks, updated) else { return nil }
+        return updated
+    }
+
+    private func sourceChanges(_ source: PlannedSession, workout: StrengthWorkoutLog) -> String {
+        var planned: [(id: UUID?, sets: Int)] = []
+        if source.workoutBlocks?.isEmpty == false {
+            for block in source.resolvedWorkoutBlocks.sorted(by: { $0.sequence < $1.sequence }) where block.kind == .exercise {
+                planned.append((id: block.exerciseID, sets: block.setCount ?? 1))
+            }
+        } else {
+            for exercise in source.exercises {
+                planned.append((id: exercise.exerciseID ?? exercise.id, sets: exercise.resolvedSetTargets.count))
+            }
+        }
+        return ATHLTHLiveWorkoutPlanUpdate.summary(planned: planned, workout: workout)
+    }
+
     private func updateSourceTemplate(from workout: StrengthWorkoutLog) -> Bool {
         guard var source = editableSourceTemplate(for: workout) else { return false }
+        if source.workoutBlocks?.isEmpty == false {
+            guard let updated = updatedBlocks(source, from: workout) else { return false }
+            source.workoutBlocks = updated
+            return appSession.updateSavedWorkoutTemplate(source, id: source.id)
+        }
         let original = source.exercises
         source.exercises = workout.exercises.compactMap { exercise in
             let sets = exercise.sets.filter { $0.skippedAt == nil }
@@ -2925,18 +2955,32 @@ struct ActiveStrengthWorkoutView: View {
                     if let finishedAt = workout.endedAt {
                         ATHLTHPostWorkoutFeedbackCard(workoutID: workout.id, finishedAt: finishedAt, startedAt: workout.startedAt)
                     }
-                    if editableSourceTemplate(for: workout) != nil {
-                        Button {
-                            confirmingTemplateUpdate = true
-                        } label: {
-                            Label(templateUpdated
-                                  ? ATHLTHLocalization.choose(english: "Workout updated", norwegian: "Treningsøkt oppdatert")
-                                  : ATHLTHLocalization.choose(english: "Update original workout", norwegian: "Oppdater opprinnelig treningsøkt"),
-                                  systemImage: templateUpdated ? "checkmark.circle" : "square.and.arrow.down")
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                    if templateUpdated {
+                        Label(ATHLTHLocalization.choose(english: "The saved workout is updated", norwegian: "Den lagrede økten er oppdatert"),
+                              systemImage: "checkmark.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    } else if let source = editableSourceTemplate(for: workout) {
+                        let changes = sourceChanges(source, workout: workout)
+                        VStack(alignment: .leading, spacing: 10) {
+                            if !changes.isEmpty {
+                                Text(ATHLTHLocalization.choose(english: "Keep the changes for next time?",
+                                                               norwegian: "Beholde endringene til neste gang?"))
+                                    .font(.headline)
+                                Text(ATHLTHLocalization.choose(english: "You changed: ", norwegian: "Du endret: ") + changes)
+                                    .font(.subheadline)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button {
+                                confirmingTemplateUpdate = true
+                            } label: {
+                                Label(ATHLTHLocalization.choose(english: "Update the saved workout", norwegian: "Oppdater den lagrede økten"),
+                                      systemImage: "square.and.arrow.down")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(templateUpdated)
                     }
                     Button {
                         dismiss()
@@ -11040,220 +11084,6 @@ struct StrengthSetResultEditorView: View {
 }
 
 
-private struct StrengthExerciseSwapView: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var session: AppSessionStore
-    @EnvironmentObject private var favorites: LibraryFavoritesStore
-
-    let current: StrengthExerciseLog
-    let entries: [ExerciseLibraryEntry]
-    let onSelect: (ExerciseLibraryEntry) -> Bool
-
-    @State private var searchText = ""
-    @State private var changeFailed = false
-
-    private var currentMuscles: Set<String> {
-        Set(
-            current.exercise.primaryMuscles
-                .map {
-                    $0.trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    )
-                    .lowercased()
-                }
-                .filter { !$0.isEmpty }
-        )
-    }
-
-    private var candidates: [ExerciseLibraryEntry] {
-        let favoriteIDs = favorites.coachExerciseIDs(for: session.profile.userID)
-        let excludedIDs = ATHLTHCoachPreferences.excludedIDs(for: session.profile.userID)
-        let original = entries.first {
-            ATHLTHCoachStrengthComparableHistory.isSameExercise(current.exercise, $0.exercise.snapshot)
-        }
-        let pending = current.sets.filter { !$0.isResolved }
-        return entries
-            .filter { entry in
-                guard !excludedIDs.contains(ATHLTHCoachPreferences.canonicalExerciseID(entry.id)),
-                      !pending.isEmpty,
-                      pending.allSatisfy({ $0.resolvedTargetKind == entry.exercise.snapshot.defaultStrengthTargetKind }),
-                      ATHLTHUniversalCoachPolicy.suitableTraditionalStrength(entry, requestedGoal: "") else { return false }
-                guard entry.canonicalName
-                    .localizedCaseInsensitiveCompare(
-                        current.exercise.name
-                    ) != .orderedSame
-                else {
-                    return false
-                }
-
-                let muscles =
-                    Set(
-                        entry.exercise.primaryMuscles
-                            .map {
-                                $0.trimmingCharacters(
-                                    in: .whitespacesAndNewlines
-                                )
-                                .lowercased()
-                            }
-                    )
-
-                let muscleMatch =
-                    currentMuscles.isEmpty ||
-                    !currentMuscles
-                        .isDisjoint(with: muscles)
-
-                let searchMatch =
-                    searchText.isEmpty ||
-                    entry.name.localizedCaseInsensitiveContains(
-                        searchText
-                    ) ||
-                    entry.exercise.primaryMuscles
-                        .contains {
-                            $0.localizedCaseInsensitiveContains(
-                                searchText
-                            )
-                        }
-
-                return muscleMatch &&
-                    searchMatch
-            }
-            .sorted { lhs, rhs in
-                let lhsOverlap =
-                    Set(
-                        lhs.exercise.primaryMuscles
-                            .map {
-                                $0.lowercased()
-                            }
-                    )
-                    .intersection(currentMuscles)
-                    .count
-                let rhsOverlap =
-                    Set(
-                        rhs.exercise.primaryMuscles
-                            .map {
-                                $0.lowercased()
-                            }
-                    )
-                    .intersection(currentMuscles)
-                    .count
-
-                let lhsScore = original.map {
-                    ATHLTHUniversalCoachPolicy.substitutionScore(original: $0, candidate: lhs, favoriteIDs: favoriteIDs)
-                } ?? (lhsOverlap * 5 + ATHLTHUniversalCoachPolicy.favoriteBonus(id: lhs.id, favorites: favoriteIDs))
-                let rhsScore = original.map {
-                    ATHLTHUniversalCoachPolicy.substitutionScore(original: $0, candidate: rhs, favoriteIDs: favoriteIDs)
-                } ?? (rhsOverlap * 5 + ATHLTHUniversalCoachPolicy.favoriteBonus(id: rhs.id, favorites: favoriteIDs))
-                if lhsScore == rhsScore {
-                    return lhs.name
-                        .localizedCaseInsensitiveCompare(
-                            rhs.name
-                        ) == .orderedAscending
-                }
-
-                return lhsScore > rhsScore
-            }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if candidates.isEmpty {
-                    ContentUnavailableView(
-                        ATHLTHLocalization.choose(
-                            english: "No matching exercises",
-                            norwegian: "Ingen passende øvelser"
-                        ),
-                        systemImage:
-                            "arrow.triangle.2.circlepath",
-                        description: Text(
-                            ATHLTHLocalization.choose(
-                                english:
-                                    "ATHLTH could not find another exercise for the same primary muscle groups.",
-                                norwegian:
-                                    "ATHLTH fant ingen annen øvelse for de samme primære muskelgruppene."
-                            )
-                        )
-                    )
-                } else {
-                    List {
-                        Section(
-                            ATHLTHLocalization.choose(
-                                english: "Same muscle groups",
-                                norwegian: "Samme muskelgrupper"
-                            )
-                        ) {
-                            ForEach(candidates) { entry in
-                                Button {
-                                    if !onSelect(entry) { changeFailed = true }
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        ExerciseArtwork(entry: entry, size: 48).equatable()
-                                        VStack(
-                                            alignment: .leading,
-                                            spacing: 3
-                                        ) {
-                                        Text(entry.name)
-                                            .font(
-                                                .subheadline
-                                                    .weight(
-                                                        .semibold
-                                                    )
-                                            )
-                                            .foregroundStyle(
-                                                .primary
-                                            )
-
-                                        Text(ExerciseLibraryStore.muscleNames(entry.exercise.primaryMuscles, limit: 3))
-                                        .font(.caption)
-                                        .foregroundStyle(
-                                            .secondary
-                                        )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .alert(ATHLTHLocalization.choose(english: "Cannot change this exercise now", norwegian: "Kan ikke bytte denne øvelsen nå"), isPresented: $changeFailed) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(ATHLTHLocalization.choose(english: "Finish the active set or leave synchronized training before replacing an exercise. Choose a new load after replacing.", norwegian: "Avslutt aktivt sett eller gå ut av synkronisert trening før du bytter. Velg ny belastning etter byttet."))
-            }
-            .searchable(
-                text: $searchText,
-                prompt:
-                    ATHLTHLocalization.choose(
-                        english: "Search alternatives",
-                        norwegian: "Søk etter alternativer"
-                    )
-            )
-            .navigationTitle(
-                ATHLTHLocalization.choose(
-                    english: "Swap Exercise",
-                    norwegian: "Bytt øvelse"
-                )
-            )
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(
-                    placement: .cancellationAction
-                ) {
-                    Button(
-                        ATHLTHLocalization.choose(
-                            english: "Cancel",
-                            norwegian: "Avbryt"
-                        )
-                    ) {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
-
 private struct LiveStrengthTrainingFormRequest: Identifiable {
     let workoutID: UUID
     let kind: WorkoutBlockGroupKind
@@ -11576,6 +11406,125 @@ private struct StrengthOverviewRow: ViewModifier {
     }
 }
 
+/// Shows what would be cut before anything is.
+private struct StrengthShortenWorkoutSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var strength: StrengthWorkoutStore
+    @State private var minutes: Int?
+    @State private var failed = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var parts: ATHLTHLiveExerciseOverview.Parts {
+        ATHLTHLiveExerciseOverview.parts(
+            strength.activeWorkout?.exercises ?? [], currentID: strength.currentExercise?.id)
+    }
+
+    private func name(_ id: UUID) -> String {
+        strength.activeWorkout?.exercises.first { $0.id == id }?.exercise.displayName ?? ""
+    }
+
+    private func setCount(_ id: UUID) -> Int {
+        strength.activeWorkout?.exercises.first { $0.id == id }?.sets.count ?? 0
+    }
+
+    var body: some View {
+        let order = parts
+        let left = ATHLTHLiveExerciseOverview.minutes(
+            ATHLTHLiveExerciseOverview.remainingSeconds([order.now].compactMap { $0 } + order.upcoming))
+        let choices = [10, 15, 20, 30, 45, 60].filter { $0 < left }
+        let plan = minutes.map { ATHLTHLiveWorkoutShortening.plan(order, within: $0 * 60) }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(tr("About \(left) minutes left. How long do you have?",
+                            "Det er ca. \(left) minutter igjen. Hvor lenge har du?"))
+                        .font(.subheadline)
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 10)], spacing: 10) {
+                        ForEach(choices, id: \.self) { choice in
+                            Button { minutes = choice } label: {
+                                Text("\(choice) min")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(minutes == choice ? .white : ATHLTHPlanDesign.accentInk)
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .background(minutes == choice ? ATHLTHTheme.primaryAction : ATHLTHPlanDesign.warmSurface,
+                                                in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(minutes == choice ? .isSelected : [])
+                        }
+                    }
+                    if let plan { proposal(plan, order: order) }
+                }
+                .padding(16)
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom) {
+                if let plan, !plan.isEmpty {
+                    Button {
+                        if strength.applyShortening(plan) { dismiss() } else { failed = true }
+                    } label: {
+                        Text(tr("Use this", "Bruk forslaget"))
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(ATHLTHTheme.primaryAction, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(16)
+                    .background(ATHLTHPlanDesign.canvas)
+                    .accessibilityIdentifier("live-shorten-apply")
+                }
+            }
+            .navigationTitle(tr("Short on time", "Kort på tid"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Cancel", "Avbryt")) { dismiss() }
+                }
+            }
+            .alert(tr("Cannot shorten the workout now", "Kan ikke korte ned økten nå"), isPresented: $failed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(tr("Finish the set you are doing first.", "Avslutt settet du holder på med først."))
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func proposal(_ plan: ATHLTHLiveWorkoutShortening.Plan, order: ATHLTHLiveExerciseOverview.Parts) -> some View {
+        let ids = ([order.now].compactMap { $0 } + order.upcoming).flatMap(\.exerciseIDs)
+        let total = ATHLTHLiveExerciseOverview.minutes(plan.seconds)
+        return VStack(alignment: .leading, spacing: 10) {
+            ForEach(ids.filter { plan.setCounts[$0] != nil || plan.removed.contains($0) }, id: \.self) { id in
+                HStack {
+                    Text(name(id))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Spacer(minLength: 8)
+                    Text(plan.setCounts[id].map { tr("\(setCount(id)) → \($0) sets", "\(setCount(id)) → \($0) sett") }
+                         ?? tr("Removed", "Fjernes"))
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .font(.subheadline)
+            }
+            Text(plan.fits
+                 ? tr("Then about \(total) minutes are left.", "Da er det ca. \(total) minutter igjen.")
+                 : tr("It cannot get shorter than about \(total) minutes without dropping what you are doing or a whole circuit.",
+                      "Kortere enn ca. \(total) minutter går ikke uten å kutte det du holder på med eller en hel sirkel."))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .athlthTrainPaper()
+    }
+}
+
 private struct StrengthQueueArtwork: View {
     let exercise: StrengthExerciseLog
     var size: CGFloat = 76
@@ -11641,6 +11590,8 @@ private struct StrengthActiveExerciseQueueView: View {
     let onContinuousTraining: () -> Void
     @State private var detailID: UUID?
     @State private var lastTime: String?
+    @State private var lastTimes: [UUID: String] = [:]
+    @State private var showingShorten = false
     @State private var editMode: EditMode = .inactive
     @State private var pendingStartID: UUID?
     @State private var showingGroupBuilder = false
@@ -11808,6 +11759,20 @@ private struct StrengthActiveExerciseQueueView: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if !strength.isFollowingSharedOrder && !strength.isManuallyPaused &&
+                ATHLTHLiveExerciseOverview.remainingSeconds(remaining) > 10 * 60 {
+                Button {
+                    showingShorten = true
+                } label: {
+                    Label(tr("Short on time?", "Kort på tid?"), systemImage: "timer")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("live-overview-shorten")
+            }
             if strength.canUndoLatestStrengthSet {
                 Button {
                     showingUndoConfirmation = true
@@ -11845,11 +11810,14 @@ private struct StrengthActiveExerciseQueueView: View {
                     .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             ForEach(unit.exercises) { exercise in
-                Button { detailID = exercise.id } label: {
-                    exerciseLine(exercise, artwork: unit.exercises.count == 1 ? 76 : 52,
-                                 active: unit.exercises.count > 1 && exercise.id == strength.currentExercise?.id)
+                HStack(spacing: 4) {
+                    Button { detailID = exercise.id } label: {
+                        exerciseLine(exercise, artwork: unit.exercises.count == 1 ? 76 : 52,
+                                     active: unit.exercises.count > 1 && exercise.id == strength.currentExercise?.id)
+                    }
+                    .buttonStyle(.plain)
+                    moreMenu(exercise, unit: unit, upcoming: [])
                 }
-                .buttonStyle(.plain)
             }
             HStack(spacing: 10) {
                 Button {
@@ -11898,15 +11866,17 @@ private struct StrengthActiveExerciseQueueView: View {
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                if let last = lastTimes[exercise.id] {
+                    Text(tr("Last time: ", "Sist: ") + last)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                        .lineLimit(1)
+                }
                 if exercise.id == strength.currentExercise?.id || exercise.sets.contains(where: \.isResolved) {
                     setMarks(exercise)
                 }
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                .accessibilityHidden(true)
+            Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
     }
@@ -11981,14 +11951,20 @@ private struct StrengthActiveExerciseQueueView: View {
                     if !editMode.isEditing { startButton(unit) }
                 }
                 ForEach(unit.exercises) { exercise in
-                    Button { detailID = exercise.id } label: { exerciseLine(exercise, artwork: 44) }
-                        .buttonStyle(.plain)
+                    HStack(spacing: 4) {
+                        Button { detailID = exercise.id } label: { exerciseLine(exercise, artwork: 44) }
+                            .buttonStyle(.plain)
+                        if !editMode.isEditing { moreMenu(exercise, unit: unit, upcoming: all) }
+                    }
                 }
             } else if let exercise = unit.exercises.first {
-                HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     Button { detailID = exercise.id } label: { exerciseLine(exercise, artwork: 56) }
                         .buttonStyle(.plain)
-                    if !editMode.isEditing { startButton(unit) }
+                    if !editMode.isEditing {
+                        startButton(unit)
+                        moreMenu(exercise, unit: unit, upcoming: all)
+                    }
                 }
             }
         }
@@ -12004,7 +11980,7 @@ private struct StrengthActiveExerciseQueueView: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if unit.exercises.count == 1, let exercise = unit.exercises.first {
-                Button(role: .destructive) { requestRemoval(exercise.id) } label: {
+                Button(role: .destructive) { remove(exercise.id) } label: {
                     Label(tr("Remove", "Fjern"), systemImage: "trash")
                 }
             }
@@ -12026,6 +12002,149 @@ private struct StrengthActiveExerciseQueueView: View {
         .accessibilityLabel(tr("Start now: ", "Start nå: ") +
                             (unit.style?.title ?? unit.exercises.first?.exercise.displayName ?? ""))
         .accessibilityIdentifier("live-overview-start")
+    }
+
+    /// The three dots: everything that is done often, without opening it.
+    private func moreMenu(
+        _ exercise: StrengthExerciseLog, unit: ATHLTHLiveExerciseUnit, upcoming: [ATHLTHLiveExerciseUnit]
+    ) -> some View {
+        Menu {
+            if strength.canReplaceStrengthExercise(exercise.id) {
+                Button { replacementExercise = exercise } label: {
+                    Label(tr("Find an alternative", "Finn alternativ"), systemImage: "arrow.left.arrow.right")
+                }
+            }
+            if upcoming.count > 1 && !strength.isFollowingSharedOrder {
+                Button { doNext(unit, in: upcoming) } label: {
+                    Label(tr("Do next", "Ta neste"), systemImage: "arrow.up.to.line")
+                }
+                .disabled(upcoming.first?.id == unit.id)
+                Button { withAnimation { arrange(upcoming.filter { $0.id != unit.id } + [unit]) } } label: {
+                    Label(tr("Do last", "Ta sist"), systemImage: "arrow.down.to.line")
+                }
+                .disabled(upcoming.last?.id == unit.id)
+            }
+            Button { detailID = exercise.id } label: {
+                Label(tr("Sets and settings", "Sett og innstillinger"), systemImage: "slider.horizontal.3")
+            }
+            if strength.canRemoveActiveExercise(exercise.id) {
+                Button(role: .destructive) { remove(exercise.id) } label: {
+                    Label(tr("Remove", "Fjern"), systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("More for ", "Mer for ") + exercise.exercise.displayName)
+        .accessibilityIdentifier("live-overview-more")
+    }
+
+    /// No question first: it can be brought back with one tap.
+    private func remove(_ id: UUID) {
+        withAnimation {
+            if !strength.removeExerciseKeepingUndo(id) { showingRemovalBlocked = true }
+        }
+    }
+
+    private var undoRow: some View {
+        let work = strength.lastRemovedWork
+        let name = work?.exercises.count == 1 && work?.sets.isEmpty == true
+            ? work?.exercises.first?.log.exercise.displayName : nil
+        return HStack(spacing: 10) {
+            Text(name.map { tr("Removed ", "Fjernet ") + $0 } ?? tr("The workout was shortened", "Økten er kortet ned"))
+                .font(.subheadline)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button {
+                withAnimation { if !strength.restoreRemovedWork() { showingEditFailure = true } }
+            } label: {
+                Text(tr("Undo", "Angre"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(minWidth: 60, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("live-overview-undo")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 3)
+        .background(ATHLTHPlanDesign.warmSurface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// One exercise at a time, so a long history never holds up the list.
+    private func loadLastTimes(_ exercises: [StrengthExerciseLog]) async {
+        var found: [UUID: String] = [:]
+        for exercise in exercises where !exercise.isCompleted {
+            if Task.isCancelled { return }
+            found[exercise.id] = ATHLTHLiveExerciseOverview.lastTime(
+                exercise, history: strength.workoutHistory, short: true)
+            await Task.yield()
+        }
+        lastTimes = found
+    }
+
+    // MARK: Pause
+
+    private var restCard: some View {
+        let between = strength.currentExerciseAllSetsCompleted
+        return HStack(spacing: 12) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let left = Int((strength.restEndsAt?.timeIntervalSince(context.date) ?? 0).rounded(.up))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(left > 0 ? TimeInterval(left).clockDuration : tr("Ready", "Klar"))
+                        .font(.title2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(left > 0 ? tr("Pause", "Pause") : tr("The pause is over", "Pausen er over"))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 4)
+            Button { strength.addRest(seconds: 15) } label: {
+                Text(tr("+15 sec", "+15 sek"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(ATHLTHPlanDesign.warmSurface, in: Capsule())
+            }
+            Button { endRest(between: between) } label: {
+                Text(between ? tr("Next exercise", "Neste øvelse") : tr("Skip", "Hopp over"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(ATHLTHTheme.primaryAction, in: Capsule())
+            }
+            .disabled(between && (!strength.hasNextExercise || strength.advanceHeldForPartner))
+            .accessibilityIdentifier("live-overview-skip-rest")
+        }
+        .buttonStyle(.plain)
+        .padding(14)
+        .athlthTrainPaper(emphasized: true)
+    }
+
+    /// The same steps as the buttons on the workout screen.
+    private func endRest(between: Bool) {
+        if between {
+            strength.moveToNextExercise()
+        } else {
+            guard strength.skipRest() else {
+                showingEditFailure = true
+                return
+            }
+            if strength.currentSet?.resolvedTargetKind == .time { strength.startOrResumeTimedSet() }
+        }
+        dismiss()
     }
 
     private var addExerciseRow: some View {
@@ -12153,7 +12272,7 @@ private struct StrengthActiveExerciseQueueView: View {
             .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
             .navigationTitle(exercise.exercise.displayName)
             .navigationBarTitleDisplayMode(.inline)
-            .task(id: exercise.id) {
+            .task(id: exercise.exercise) {
                 lastTime = ATHLTHLiveExerciseOverview.lastTime(exercise, history: strength.workoutHistory)
             }
         } else {
@@ -12328,15 +12447,14 @@ private struct StrengthActiveExerciseQueueView: View {
 
     @ViewBuilder
     private func detailSettings(_ exercise: StrengthExerciseLog, workout: StrengthWorkoutLog) -> some View {
-        let untouched = exercise.sets.allSatisfy { !$0.isResolved }
         let rounds = exercise.groupStyle == .circuit || exercise.groupStyle == .superset
-        let canReplace = exercise.groupID == nil && untouched && exercise.isEmbeddedRunningInterval != true
+        let canReplace = strength.canReplaceStrengthExercise(exercise.id)
         let usesBar = StrengthBarbellExercisePolicy.usesBar(exercise)
         let canWarmUp = !exercise.sets.contains(where: \.isCompleted) && exercise.groupID == nil
         if canReplace || usesBar || rounds || canWarmUp {
             VStack(alignment: .leading, spacing: 0) {
                 if canReplace {
-                    settingButton(tr("Replace exercise", "Bytt øvelse"), icon: "arrow.left.arrow.right") {
+                    settingButton(tr("Find an alternative", "Finn alternativ"), icon: "arrow.left.arrow.right") {
                         replacementExercise = exercise
                     }
                 }
@@ -12500,7 +12618,7 @@ private struct StrengthActiveExerciseQueueView: View {
 
             Button(role: .destructive) {
                 if let id = pendingRemovalID {
-                    let removed = strength.removeActiveExercise(id)
+                    let removed = strength.removeExerciseKeepingUndo(id)
                     pendingRemovalID = nil
                     if removed { detailID = nil } else { showingRemovalBlocked = true }
                 }
@@ -12687,6 +12805,14 @@ private struct StrengthActiveExerciseQueueView: View {
                                 .athlthStablePresentationBoundary()
                                 .modifier(StrengthOverviewRow())
                         }
+                        if strength.isResting {
+                            restCard
+                                .modifier(StrengthOverviewRow())
+                        }
+                        if strength.canRestoreRemovedWork {
+                            undoRow
+                                .modifier(StrengthOverviewRow())
+                        }
                         if let now = parts.now {
                             heading(tr("Now", "Nå"))
                                 .modifier(StrengthOverviewRow())
@@ -12718,6 +12844,7 @@ private struct StrengthActiveExerciseQueueView: View {
                     .listStyle(.plain)
                     .environment(\.editMode, $editMode)
                     .sensoryFeedback(.selection, trigger: workout.exercises.map(\.id))
+                    .task(id: workout.exercises.map(\.exercise)) { await loadLastTimes(workout.exercises) }
                     .onChange(of: parts.upcoming.count) { _, count in
                         if count < 2 { editMode = .inactive }
                     }
@@ -12870,11 +12997,12 @@ private struct StrengthActiveExerciseQueueView: View {
             }
         }
         .sheet(item: $replacementExercise) { exercise in
-            StrengthExerciseSwapView(current: exercise, entries: exerciseLibrary.allExercises) { selected in
-                let changed = strength.replacePendingStrengthExercise(exercise.id, with: selected.exercise)
-                if changed { replacementExercise = nil }
-                return changed
+            ATHLTHLiveExerciseSwapView(current: exercise) { selected in
+                strength.replacePendingStrengthExercise(exercise.id, with: selected.exercise)
             }
+        }
+        .sheet(isPresented: $showingShorten) {
+            StrengthShortenWorkoutSheet()
         }
         .sheet(item: $pendingSetEditor) { target in
             StrengthQueueSetEditor(target: target) { reps, duration, weight, rest, resistance, restForAll in

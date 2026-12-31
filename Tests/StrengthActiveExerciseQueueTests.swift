@@ -365,4 +365,93 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
         XCTAssertEqual(units.last?.style, .circuit)
         XCTAssertEqual(units.last?.nextExercise?.id, ids[1])
     }
+
+    @MainActor
+    func testRemovedExerciseComesBackWhereItWas() throws {
+        let store = overviewStore(["Squat", "Press", "Row"])
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[0]))
+        XCTAssertTrue(store.removeExerciseKeepingUndo(ids[1]))
+        XCTAssertEqual(upcoming(store), ["Row"])
+        XCTAssertTrue(store.canRestoreRemovedWork)
+        XCTAssertTrue(store.restoreRemovedWork())
+        XCTAssertEqual(store.activeWorkout?.exercises.map(\.id), ids)
+        XCTAssertEqual(store.currentExercise?.id, ids[0])
+        XCTAssertFalse(store.canRestoreRemovedWork)
+    }
+
+    @MainActor
+    func testShorteningKeepsDoneSetsAndCanBeUndone() throws {
+        let store = StrengthWorkoutStore()
+        store.startFreestyle(watchSessionID: nil, captureDevice: .iPhone)
+        for name in ["Squat", "Press", "Row"] { store.appendExercise(exercise(name), sets: 4, reps: 8) }
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[0]))
+        store.completeCurrentDraftSet()
+        let before = try XCTUnwrap(store.activeWorkout)
+        let parts = ATHLTHLiveExerciseOverview.parts(before.exercises, currentID: ids[0])
+        let plan = ATHLTHLiveWorkoutShortening.plan(parts, within: 10 * 60)
+        XCTAssertTrue(plan.fits)
+        XCTAssertLessThanOrEqual(plan.seconds, 10 * 60)
+        XCTAssertFalse(plan.removed.contains(ids[0]), "What you are doing is never removed")
+        XCTAssertEqual(store.activeWorkout, before, "A suggestion changes nothing")
+
+        XCTAssertTrue(store.applyShortening(plan))
+        XCTAssertEqual(store.activeWorkout?.totalCompletedSets, 1)
+        let after = ATHLTHLiveExerciseOverview.parts(store.activeWorkout?.exercises ?? [], currentID: store.currentExercise?.id)
+        let units = [after.now].compactMap { $0 } + after.upcoming
+        XCTAssertEqual(ATHLTHLiveExerciseOverview.remainingSeconds(units), plan.seconds)
+
+        XCTAssertTrue(store.restoreRemovedWork())
+        XCTAssertEqual(store.activeWorkout?.exercises.map(\.id), ids)
+        XCTAssertEqual(store.activeWorkout?.exercises.map(\.sets.count), [4, 4, 4])
+    }
+
+    @MainActor
+    func testSwappingHalfwayKeepsTheSetsThatWereDone() throws {
+        let store = overviewStore(["Squat", "Press"])
+        let ids = try XCTUnwrap(store.activeWorkout?.exercises.map(\.id))
+        XCTAssertTrue(store.selectExerciseForNow(ids[1]))
+        store.completeCurrentDraftSet()
+        XCTAssertTrue(store.replacePendingStrengthExercise(ids[1], with: exercise("Deadlift")))
+        let logs = try XCTUnwrap(store.activeWorkout?.exercises)
+        XCTAssertEqual(logs.map(\.exercise.name), ["Squat", "Press", "Deadlift"])
+        XCTAssertEqual(logs[1].sets.filter(\.isCompleted).count, 1)
+        XCTAssertTrue(logs[1].isCompleted)
+        XCTAssertEqual(logs[2].sets.count, 1)
+        XCTAssertNil(logs[2].sets[0].plannedWeightKilograms)
+        XCTAssertEqual(store.currentExercise?.id, logs[2].id)
+        XCTAssertEqual(store.activeWorkout?.totalCompletedSets, 1)
+    }
+
+    @MainActor
+    func testSavedWorkoutTakesOverOrderSwapAndRemoval() throws {
+        func block(_ sequence: Int, _ title: String, sets: Int) -> WorkoutTemplateBlock {
+            var block = WorkoutTemplateBlock(
+                sequence: sequence, kind: .exercise, title: title, exerciseSlug: nil, distanceMeters: nil,
+                repetitions: 8, durationSeconds: nil, targetWeightKilograms: 40, loadNote: nil, notes: nil, phase: .main)
+            block.setCount = sets
+            block.exerciseID = UUID()
+            return block
+        }
+        let source = [block(0, "Squat", sets: 3), block(1, "Press", sets: 3), block(2, "Row", sets: 2)]
+        var workout = StrengthWorkoutLog(
+            id: UUID(), plannedSessionID: nil, watchSessionID: nil, captureDevice: .iPhone, trackingMode: .simple,
+            title: "Test", startedAt: Date(), endedAt: nil,
+            exercises: StrengthWorkoutStore.strengthExerciseLogsFromBlocks(source),
+            healthMetrics: LinkedHealthWorkoutMetrics(healthKitWorkoutUUID: nil, duration: nil, activeCalories: nil,
+                                                      averageHeartRate: nil, maxHeartRate: nil))
+        let same = try XCTUnwrap(ATHLTHLiveWorkoutPlanUpdate.blocks(source, from: workout))
+        XCTAssertTrue(ATHLTHLiveWorkoutPlanUpdate.sameRecipe(source, same), "An unchanged workout has nothing to save")
+
+        workout.exercises = [workout.exercises[2], workout.exercises[0]]
+        workout.exercises[1].sets.removeLast()
+        let updated = try XCTUnwrap(ATHLTHLiveWorkoutPlanUpdate.blocks(source, from: workout))
+        XCTAssertEqual(updated.map(\.title), ["Row", "Squat"])
+        XCTAssertEqual(updated.map(\.setCount), [2, 2])
+        XCTAssertEqual(updated.map(\.sequence), [0, 1])
+        XCTAssertFalse(ATHLTHLiveWorkoutPlanUpdate.sameRecipe(source, updated))
+        XCTAssertFalse(ATHLTHLiveWorkoutPlanUpdate.summary(
+            planned: source.map { (id: $0.exerciseID, sets: $0.setCount ?? 1) }, workout: workout).isEmpty)
+    }
 }

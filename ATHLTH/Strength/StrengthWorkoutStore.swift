@@ -307,6 +307,8 @@ final class StrengthWorkoutStore: ObservableObject {
     /// Set while a coach question waits for a spoken answer.
     var autoContinueHold: UUID?
     @Published private(set) var restStartedAt: Date? { didSet { scheduleCheckpointPersist() } }
+    /// Kept in memory only, so a removal can be undone during the workout.
+    @Published private(set) var lastRemovedWork: ATHLTHLiveRemovedWork?
     @Published private(set) var isFreeTrainingBetweenExercises = false {
         didSet { scheduleCheckpointPersist() }
     }
@@ -2232,25 +2234,54 @@ final class StrengthWorkoutStore: ObservableObject {
         return result
     }
 
-    @discardableResult
-    func replacePendingStrengthExercise(_ id: UUID, with replacement: Exercise) -> Bool {
-        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, var workout = activeWorkout,
-              let index = workout.exercises.firstIndex(where: { $0.id == id }),
-              workout.exercises[index].groupID == nil,
-              workout.exercises[index].isEmbeddedRunningInterval != true,
-              workout.exercises[index].sets.allSatisfy({ !$0.isResolved }),
+    /// A swap is possible while something is left and no clock is running on
+    /// it. In a superset or circuit only before the first round.
+    func canReplaceStrengthExercise(_ id: UUID) -> Bool {
+        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, let workout = activeWorkout,
+              let exercise = workout.exercises.first(where: { $0.id == id }),
+              exercise.isEmbeddedRunningInterval != true, exercise.sets.contains(where: { !$0.isResolved }),
               !(currentExercise?.id == id && (currentSetEffortClock != nil || currentTimedSetCountdown != nil))
         else { return false }
-        let sets = workout.exercises[index].sets
-        let replacementSets = sets.compactMap { Self.clearedReplacementSet($0, for: replacement.snapshot) }
-        guard !sets.isEmpty, sets.count == replacementSets.count else { return false }
-        workout.exercises[index].sets = replacementSets
-        workout.exercises[index].substitutedFromExerciseName = workout.exercises[index].exercise.name
-        workout.exercises[index].exercise = replacement.snapshot
-        // A personal substitution is not the same shared exercise.
-        workout.exercises[index].sharedOccurrenceID = nil
+        guard let group = exercise.groupID else { return true }
+        return (exercise.groupStyle == .superset || exercise.groupStyle == .circuit) &&
+            workout.exercises.filter { $0.groupID == group }
+                .allSatisfy { station in station.sets.allSatisfy { !$0.isResolved } }
+    }
+
+    /// Done sets stay on the exercise they were done with. The replacement
+    /// takes over the sets that are left.
+    @discardableResult
+    func replacePendingStrengthExercise(_ id: UUID, with replacement: Exercise) -> Bool {
+        guard canReplaceStrengthExercise(id), var workout = activeWorkout,
+              let index = workout.exercises.firstIndex(where: { $0.id == id }) else { return false }
+        let original = workout.exercises[index]
+        let left = original.sets.filter { !$0.isResolved }
+        var sets = left.compactMap { Self.clearedReplacementSet($0, for: replacement.snapshot) }
+        guard !left.isEmpty, left.count == sets.count else { return false }
+        let isCurrent = currentExercise?.id == id
+        let currentID = currentExercise?.id
+        if left.count == original.sets.count {
+            workout.exercises[index].sets = sets
+            workout.exercises[index].substitutedFromExerciseName = original.exercise.name
+            workout.exercises[index].exercise = replacement.snapshot
+            // A personal substitution is not the same shared exercise.
+            workout.exercises[index].sharedOccurrenceID = nil
+        } else {
+            for position in sets.indices { sets[position].setNumber = position + 1 }
+            var next = StrengthExerciseLog(
+                id: UUID(), plannedExerciseID: nil, exercise: replacement.snapshot, sets: sets, completedAt: nil)
+            next.restSecondsOverride = original.restSecondsOverride
+            next.substitutedFromExerciseName = original.exercise.name
+            workout.exercises[index].sets.removeAll { !$0.isResolved }
+            workout.exercises[index].completedAt = Date()
+            workout.exercises.insert(next, at: index + 1)
+            currentExerciseIndex = isCurrent ? index + 1
+                : workout.exercises.firstIndex(where: { $0.id == currentID }) ?? currentExerciseIndex
+            if isCurrent { currentSetIndex = 0 }
+            workout.requiresCompanionExecutionOrder = true
+        }
         activeWorkout = workout
-        if currentExercise?.id == id { reloadDraftFromCurrentSet() }
+        if isCurrent { reloadDraftFromCurrentSet() }
         persistCheckpointNow()
         return true
     }
@@ -2454,6 +2485,82 @@ final class StrengthWorkoutStore: ObservableObject {
         }
         activeWorkout = workout
         reloadDraftFromCurrentSet()
+        persistCheckpointNow()
+        return true
+    }
+
+    @discardableResult
+    func removeExerciseKeepingUndo(_ id: UUID) -> Bool {
+        guard let workout = activeWorkout else { return false }
+        var work = ATHLTHLiveRemovedWork(workoutID: workout.id)
+        guard removeExercise(id, into: &work) else { return false }
+        lastRemovedWork = work
+        return true
+    }
+
+    private func removeExercise(_ id: UUID, into work: inout ATHLTHLiveRemovedWork) -> Bool {
+        guard let exercises = activeWorkout?.exercises,
+              let index = exercises.firstIndex(where: { $0.id == id }) else { return false }
+        let before = exercises.indices.contains(index + 1) ? exercises[index + 1].id : nil
+        guard removeActiveExercise(id) else { return false }
+        work.exercises.append(.init(log: exercises[index], beforeID: before))
+        return true
+    }
+
+    /// Applies an accepted suggestion. Done sets are never part of it.
+    @discardableResult
+    func applyShortening(_ plan: ATHLTHLiveWorkoutShortening.Plan) -> Bool {
+        guard !isManuallyPaused, !isPhoneRecoveryPending, !isFollowingSharedOrder, let workout = activeWorkout,
+              plan.removed.allSatisfy({ canRemoveActiveExercise($0) }) else { return false }
+        var work = ATHLTHLiveRemovedWork(workoutID: workout.id)
+        for exercise in workout.exercises {
+            guard let count = plan.setCounts[exercise.id], count < exercise.sets.count,
+                  adjustActiveExerciseSetCount(exercise.id, to: count) else { continue }
+            let kept = Set(activeWorkout?.exercises.first { $0.id == exercise.id }?.sets.map(\.id) ?? [])
+            work.sets[exercise.id] = exercise.sets.filter { !kept.contains($0.id) }
+        }
+        for id in plan.removed { _ = removeExercise(id, into: &work) }
+        guard !work.isEmpty else { return false }
+        lastRemovedWork = work
+        return true
+    }
+
+    /// Only for the workout it was removed from.
+    var canRestoreRemovedWork: Bool {
+        guard let work = lastRemovedWork else { return false }
+        return work.workoutID == activeWorkout?.id && !isManuallyPaused && !isFollowingSharedOrder
+    }
+
+    @discardableResult
+    func restoreRemovedWork() -> Bool {
+        guard canRestoreRemovedWork, let work = lastRemovedWork, var workout = activeWorkout else { return false }
+        let currentID = currentExercise?.id
+        for index in workout.exercises.indices {
+            let present = Set(workout.exercises[index].sets.map(\.id))
+            let missing = (work.sets[workout.exercises[index].id] ?? []).filter { !present.contains($0.id) }
+            guard !missing.isEmpty else { continue }
+            workout.exercises[index].sets += missing
+            for set in workout.exercises[index].sets.indices { workout.exercises[index].sets[set].setNumber = set + 1 }
+            workout.exercises[index].completedAt = nil
+        }
+        for removed in work.exercises.reversed() where !workout.exercises.contains(where: { $0.id == removed.log.id }) {
+            let place = workout.exercises.firstIndex { $0.id == removed.beforeID } ?? workout.exercises.count
+            workout.exercises.insert(removed.log, at: place)
+        }
+        lastRemovedWork = nil
+        if let index = workout.exercises.firstIndex(where: { $0.id == currentID }) {
+            currentExerciseIndex = index
+        } else {
+            currentExerciseIndex = workout.exercises.firstIndex { !$0.isCompleted } ?? 0
+            currentSetIndex = 0
+            isFreeTrainingBetweenExercises = false
+        }
+        let sets = workout.exercises.indices.contains(currentExerciseIndex) ? workout.exercises[currentExerciseIndex].sets : []
+        let needsSet = !sets.indices.contains(currentSetIndex) || sets[currentSetIndex].isResolved
+        if needsSet { currentSetIndex = sets.firstIndex { !$0.isResolved } ?? 0 }
+        workout.requiresCompanionExecutionOrder = true
+        activeWorkout = workout
+        if needsSet || currentID == nil { reloadDraftFromCurrentSet() }
         persistCheckpointNow()
         return true
     }

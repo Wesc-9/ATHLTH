@@ -166,10 +166,13 @@ enum ATHLTHLiveExerciseOverview {
         return parts.joined(separator: " · ")
     }
 
-    static func lastTime(_ exercise: StrengthExerciseLog, history: [StrengthWorkoutLog]) -> String? {
+    static func lastTime(
+        _ exercise: StrengthExerciseLog, history: [StrengthWorkoutLog], short: Bool = false
+    ) -> String? {
         guard let last = ATHLTHExerciseProgress.liveSummary(exercise: exercise, workouts: history).sessions.last
         else { return nil }
-        var parts = [last.date.formatted(.dateTime.day().month(.abbreviated)), setCount(last.completedSets)]
+        var parts = short ? [] : [last.date.formatted(.dateTime.day().month(.abbreviated))]
+        parts.append(setCount(last.completedSets))
         if last.repetitions > 0 { parts.append("\(last.repetitions) reps") }
         if let top = last.highestWeightKilograms, top > 0 {
             parts.append(tr("up to ", "opptil ") + weight(top))
