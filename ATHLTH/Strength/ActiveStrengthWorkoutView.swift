@@ -2446,6 +2446,7 @@ struct ActiveStrengthWorkoutView: View {
                 finishInProgress = false
                 return
             }
+            let endedAt = finishRequestedAt
             mirror.beginBackgroundFinish(workoutID: workoutID, stillPending: matches) { [weak mirror] in
                 guard matches(), let mirror else { return }
                 if let snapshot = mirror.snapshot,
@@ -2455,7 +2456,7 @@ struct ActiveStrengthWorkoutView: View {
                    ) {
                     _ = mirror.sendCommand(.end)
                 }
-                connection.sendWorkoutCommand(.end, workoutID: workoutID)
+                connection.sendWorkoutCommand(.end, workoutID: workoutID, endedAt: endedAt)
             }
             finishInProgress = false
             mirror.minimizeWorkout()

@@ -4462,13 +4462,19 @@ struct AppRootView: View {
         }
 
         if matchingActiveStrength || matchingSavedStrength != nil {
+            // Left running on Apple Watch after it was ended here: the saved
+            // workout keeps its own time, and is only linked to Apple Health.
+            let ranOn = !matchingActiveStrength && ATHLTHWatchLateFinishPolicy.ranOn(
+                resultEnd: result.endedAt, savedEnd: matchingSavedStrength?.endedAt)
             let metrics = LinkedHealthWorkoutMetrics(
                 healthKitWorkoutUUID: result.healthKitWorkoutUUID,
-                duration: result.duration,
-                activeCalories: result.activeCalories,
-                averageHeartRate: result.averageHeartRate,
-                maxHeartRate: result.maxHeartRate
+                duration: ranOn ? nil : result.duration,
+                activeCalories: ranOn ? nil : result.activeCalories,
+                averageHeartRate: ranOn ? nil : result.averageHeartRate,
+                maxHeartRate: ranOn ? nil : result.maxHeartRate
             )
+            var plannedResult = result
+            if ranOn, let savedEnd = matchingSavedStrength?.endedAt { plannedResult.endedAt = savedEnd }
 
             if matchingActiveStrength {
                 // Watch's actual end date (not delayed iPhone delivery) is
@@ -4493,7 +4499,7 @@ struct AppRootView: View {
 
             // Only durable, correctly matched strength completion updates
             // the planned session's actual end time.
-            appSession.recordPlannedWatchWorkoutFinished(result)
+            appSession.recordPlannedWatchWorkoutFinished(plannedResult)
             // The strength completion path owns downstream review and
             // progress. The exact matching result is now durable and safe
             // to acknowledge without adding a second training session.

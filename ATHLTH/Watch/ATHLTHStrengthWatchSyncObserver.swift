@@ -155,6 +155,8 @@ struct ATHLTHStrengthWatchSyncObserver: View {
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
     @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lastEndReminders: [UUID: Date] = [:]
     @State private var pendingDraftSnapshotTask: Task<Void, Never>?
     @State private var pendingPrivateStatusTask: Task<Void, Never>?
     @State private var lastStrengthMutationAtByWorkout:
@@ -189,6 +191,7 @@ struct ATHLTHStrengthWatchSyncObserver: View {
             .task {
                 drainPendingCommands()
                 sendSnapshotNow()
+                remindWatchOfFinishedWorkouts()
                 if appSession.signedIn,
                    strengthWorkout.isLoaded(for: appSession.profile.userID),
                    let latest = workoutMirroring.snapshot {
@@ -239,7 +242,11 @@ struct ATHLTHStrengthWatchSyncObserver: View {
             ) { _, _ in
                 drainPendingCommands()
             }
-            .onChange(of: strengthWorkout.activeWorkout) { _, _ in
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { remindWatchOfFinishedWorkouts() }
+            }
+            .onChange(of: strengthWorkout.activeWorkout) { previous, current in
+                if previous != nil && current == nil { remindWatchOfFinishedWorkouts() }
                 drainPendingCommands()
                 sendSnapshotNow()
                 schedulePrivateStatusUpdate()
@@ -681,6 +688,33 @@ struct ATHLTHStrengthWatchSyncObserver: View {
         return true
     }
 
+    /// Every way of finishing on iPhone ends up here, also the unfinished
+    /// card on Home and a finish while the Watch was out of reach.
+    @MainActor
+    private func remindWatchOfFinishedWorkouts() {
+        guard appSession.signedIn, strengthWorkout.isLoaded(for: appSession.profile.userID) else { return }
+        let now = Date()
+        for workout in strengthWorkout.workoutHistory where workout.captureDevice == .appleWatch &&
+            ATHLTHWatchLateFinishPolicy.awaitsWatch(
+                endedAt: workout.endedAt,
+                hasHealthWorkout: workout.healthMetrics.healthKitWorkoutUUID != nil, now: now) {
+            tellWatchItEnded(workout.id, every: 300)
+        }
+    }
+
+    /// The Watch only acts when it is recording this exact workout.
+    @MainActor
+    private func tellWatchItEnded(_ id: UUID, every interval: TimeInterval) {
+        guard let saved = strengthWorkout.workoutHistory.first(where: { $0.id == id }),
+              let endedAt = saved.endedAt,
+              ATHLTHWatchLateFinishPolicy.awaitsWatch(
+                  endedAt: endedAt,
+                  hasHealthWorkout: saved.healthMetrics.healthKitWorkoutUUID != nil, now: Date()) else { return }
+        if let last = lastEndReminders[id], Date().timeIntervalSince(last) < interval { return }
+        lastEndReminders[id] = Date()
+        watchConnection.sendWorkoutCommand(.end, workoutID: id, endedAt: endedAt)
+    }
+
     @MainActor
     private func drainPendingCommands() {
         guard appSession.signedIn,
@@ -706,6 +740,8 @@ struct ATHLTHStrengthWatchSyncObserver: View {
                 command, signedInAccountID: owner,
                 completedWorkoutIDs: completedIDs
             ) {
+                // The Watch is still in a workout that is saved here.
+                if let id = command.workoutID { tellWatchItEnded(id, every: 5) }
                 watchConnection.consumeStrengthCommand(command.id)
                 continue
             }

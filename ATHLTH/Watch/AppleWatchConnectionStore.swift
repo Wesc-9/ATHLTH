@@ -1523,19 +1523,21 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
 
     func sendWorkoutCommand(
         _ command: WatchWorkoutCommand,
-        workoutID: UUID? = nil
+        workoutID: UUID? = nil,
+        endedAt: Date? = nil
     ) {
-        guard command != .discardShort || workoutID != nil else { return }
+        let endsWorkout = command == .end || command == .discardShort || command == .discard
+        guard (command != .discardShort && command != .discard) || workoutID != nil else { return }
         guard let session else { return }
         guard session.activationState == .activated else {
             // A retry after reactivation must not depend on a stale UI flag.
-            if command == .end || command == .discardShort { refreshStatus() }
+            if endsWorkout { refreshStatus() }
             return
         }
-        guard state.isReady || ((command == .end || command == .discardShort) && workoutID != nil &&
+        guard state.isReady || (endsWorkout && workoutID != nil &&
             session.isPaired && session.isWatchAppInstalled) else { return }
 
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             WatchTransferMetadataKey.kind:
                 WatchTransferKind.workoutCommand.rawValue,
             WatchTransferMetadataKey.command:
@@ -1546,12 +1548,16 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
                 Date().timeIntervalSince1970
         ]
 
+        if let endedAt {
+            payload[WatchTransferMetadataKey.endedAt] = endedAt.timeIntervalSince1970
+        }
+
         // Ending a workout must be durable. sendMessage is the fast path,
         // while transferUserInfo guarantees delivery if the Watch app or
         // connection changes state during HealthKit finalization. Duplicate
         // .end commands are harmless because WatchWorkoutManager.end() only
         // acts while the workout is running or paused.
-        if command == .end || command == .discardShort {
+        if endsWorkout {
             session.transferUserInfo(
                 payload
             )
@@ -1570,7 +1576,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
                             store: self
                         )
             )
-        } else if command != .end {
+        } else if !endsWorkout {
             workoutLaunchError =
                 ATHLTHLocalization.choose(
                     english:

@@ -195,6 +195,7 @@ struct WatchActiveWorkoutView: View {
     }
     @Environment(\.isLuminanceReduced)
     private var isLuminanceReduced
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(WatchMotionPreferences.enabledKey) private var strengthMotionEnabled = false
     @StateObject private var motionPresentation = WatchMotionPresentation()
     @State private var showsSharedDetails = false
@@ -384,6 +385,12 @@ struct WatchActiveWorkoutView: View {
             if workoutManager.kind == .strength {
                 workoutManager.requestStrengthSnapshot()
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { workoutManager.checkStrengthWithPhone() }
+        }
+        .onChange(of: isLuminanceReduced) { _, dimmed in
+            if !dimmed { workoutManager.checkStrengthWithPhone() }
         }
         .onChange(of: workoutManager.strengthSession?.exerciseCount) { previous, current in
             if workoutManager.kind == .strength, let current,

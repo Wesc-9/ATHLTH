@@ -6485,6 +6485,10 @@ struct ATHLTHTrainView: View {
                     strengthWorkout.finish()
                 },
                 onDiscard: {
+                    // Otherwise the recording goes on alone on Apple Watch.
+                    if active.captureDevice == .appleWatch {
+                        watchConnection.sendWorkoutCommand(.discard, workoutID: active.id)
+                    }
                     strengthWorkout.discardActiveWorkout()
                 }
             )

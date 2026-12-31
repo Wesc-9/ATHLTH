@@ -283,6 +283,9 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
     private var retrySave: (builder: ObjectIdentifier, end: Date, collected: Bool)?
     @Published private(set) var saveNeedsRetry = false
     private var retriedCollection = false
+    /// The real end, when the workout was ended on iPhone some time ago.
+    private var lateFinishDate: Date?
+    private var lastPhoneCheckAt: Date?
     private var mirroringActive = false
     private var mirrorConnectionTask: Task<Void, Never>?
     private var mirrorConnectionGeneration = UUID()
@@ -5439,6 +5442,22 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         discardCurrentRecording(id: requestedID)
     }
 
+    /// Thrown away on iPhone, where the athlete was asked first.
+    func discardFromPhone(requestedID: UUID) {
+        guard isActive, !finishing, !saveNeedsRetry, !recoveryInProgress,
+              requestedID == universalWorkoutID || requestedID == discardableRecordingID else { return }
+        discardCurrentRecording(id: requestedID)
+    }
+
+    /// The Watch was woken in a strength workout. If it is already finished on
+    /// iPhone, the answer is to end it here too.
+    func checkStrengthWithPhone(now: Date = Date()) {
+        guard kind == .strength, isActive, !finishing else { return }
+        if let last = lastPhoneCheckAt, now.timeIntervalSince(last) < 60 { return }
+        lastPhoneCheckAt = now
+        requestStrengthSnapshot()
+    }
+
     func discardFromWatchFinish() {
         if canDiscardShortWorkout, let id = discardableRecordingID {
             discardShortWorkout(requestedID: id)
@@ -5470,7 +5489,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         reset()
     }
 
-    func end() {
+    func end(endedOnPhoneAt requested: Date? = nil) {
+        if kind == .strength, isActive, !finishing, lateFinishDate == nil {
+            lateFinishDate = ATHLTHWatchLateFinishPolicy.trimmedEnd(
+                requested: requested, startedAt: startedAt, now: Date())
+        }
         // Ignore repeated end taps while HealthKit is finishing the same
         // workout. Finishing and route persistence remain owned by the
         // existing session delegate and live workout builder.
@@ -5536,6 +5559,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         workoutOwnerID = nil
         resetIndoorProbeForNewWorkout()
         finishing = false
+        lateFinishDate = nil
         mirroringActive = false
         cancelMirrorConnection()
         lastMirrorSnapshotSentAt = nil
@@ -5870,6 +5894,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             synchronizeHybridTreadmillSensors()
         finishing = false
         retriedCollection = false
+        lateFinishDate = nil
+        lastPhoneCheckAt = nil
 
             let startDate = Date()
             startedAt = startDate
@@ -10539,7 +10565,8 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         }
     }
 
-    private func finishWorkout(at endDate: Date) {
+    private func finishWorkout(at sessionEnd: Date) {
+        let endDate = lateFinishDate ?? sessionEnd
         guard !finishing, !saveNeedsRetry, let builder = workoutBuilder else { return }
         finishing = true
         stopTimer()
@@ -10547,7 +10574,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
         locationManager.allowsBackgroundLocationUpdates = false
 
         updateFinalStatistics(from: builder)
-        let confirmedElapsed = builder.elapsedTime
+        let confirmedElapsed = lateFinishDate.map { builder.elapsedTime(at: $0) } ?? builder.elapsedTime
         if confirmedElapsed.isFinite, confirmedElapsed >= 0 {
             elapsedTime = confirmedElapsed
         }
@@ -10592,7 +10619,15 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                         self.retriedCollection = true
                         do { try await Task.sleep(for: .seconds(1)) } catch { return }
                         guard self.workoutBuilder === builder, self.finishing else { return }
-                        self.endOriginalCollection(builder, endDate: endDate)
+                        // Saving comes first: use the ordinary end if Health
+                        // does not take the earlier one.
+                        var retryEnd = endDate
+                        if self.lateFinishDate != nil {
+                            self.lateFinishDate = nil
+                            retryEnd = self.workoutSession?.endDate ?? Date()
+                            self.elapsedTime = builder.elapsedTime
+                        }
+                        self.endOriginalCollection(builder, endDate: retryEnd)
                     } else {
                         self.recordSaveFailure(error ?? WatchWorkoutError.collectionCouldNotEnd,
                                                builder: builder, end: endDate, collected: false)
@@ -10611,10 +10646,30 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
                 throw WatchWorkoutError.workoutCouldNotSave
             }
             guard workoutBuilder === builder, finishing else { return }
+            if lateFinishDate != nil {
+                await measureOnly(from: saved.startDate, to: endDate)
+                guard workoutBuilder === builder, finishing else { return }
+            }
             finishRouteIfNeeded(workout: saved, endDate: endDate, originalBuilderID: ObjectIdentifier(builder))
         } catch {
             recordSaveFailure(error, builder: builder, end: endDate, collected: true)
         }
+    }
+
+    /// Energy and heart rate from the workout itself, not from the hours the
+    /// Watch was left running. What cannot be read is left out.
+    private func measureOnly(from start: Date, to end: Date) async {
+        let period = HKQuery.predicateForSamples(withStart: start, end: end, options: [.strictStartDate, .strictEndDate])
+        let energy = HKStatisticsQueryDescriptor(
+            predicate: .quantitySample(type: HKQuantityType(.activeEnergyBurned), predicate: period), options: .cumulativeSum)
+        let heart = HKStatisticsQueryDescriptor(
+            predicate: .quantitySample(type: HKQuantityType(.heartRate), predicate: period), options: [.discreteAverage, .discreteMax])
+        let burned = try? await energy.result(for: healthStore)
+        let pulse = try? await heart.result(for: healthStore)
+        let beats = HKUnit.count().unitDivided(by: .minute())
+        activeCalories = burned?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+        averageHeartRate = pulse?.averageQuantity()?.doubleValue(for: beats)
+        maxHeartRate = pulse?.maximumQuantity()?.doubleValue(for: beats)
     }
 
     private func recordSaveFailure(_ error: Error, builder: HKLiveWorkoutBuilder, end: Date, collected: Bool) {
@@ -10707,10 +10762,10 @@ final class WatchWorkoutManager: NSObject, ObservableObject {
             startedAt: start,
             endedAt: endDate,
             duration:
-                max(
+                lateFinishDate == nil ? max(
                     workout.duration,
                     elapsedTime
-                ),
+                ) : elapsedTime,
             activeCalories: activeCalories,
             distanceMeters: distanceMeters,
             averageHeartRate:
@@ -12430,6 +12485,10 @@ extension WatchWorkoutManager:
                     }
                 case .end:
                     self.end()
+                case .discard:
+                    if let id = command.universalWorkoutID {
+                        self.discardFromPhone(requestedID: id)
+                    }
                 case .discardShort:
                     if let id = command.universalWorkoutID {
                         self.discardShortWorkout(requestedID: id)

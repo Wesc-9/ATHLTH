@@ -2440,6 +2440,34 @@ struct ATHLTHLiveStrengthReview: Codable, Hashable {
 
 /// Recorder-owned event history survives until the full workout result is
 /// saved. Never evict performed sets just because many draft edits were sent.
+/// A workout ended on iPhone while Apple Watch was out of reach goes on there
+/// until the message arrives. The time in between is not training.
+enum ATHLTHWatchLateFinishPolicy {
+    static let slack: TimeInterval = 120
+    static let window: TimeInterval = 24 * 3_600
+
+    /// The real end, or nil when the message came right away.
+    static func trimmedEnd(requested: Date?, startedAt: Date?, now: Date) -> Date? {
+        guard let requested, let startedAt, requested.timeIntervalSinceReferenceDate.isFinite,
+              requested > startedAt.addingTimeInterval(1),
+              now.timeIntervalSince(requested) > slack else { return nil }
+        return requested
+    }
+
+    /// Saved on iPhone, but nothing from the Watch recording yet.
+    static func awaitsWatch(endedAt: Date?, hasHealthWorkout: Bool, now: Date) -> Bool {
+        guard let endedAt, !hasHealthWorkout else { return false }
+        let age = now.timeIntervalSince(endedAt)
+        return age >= -slack && age < window
+    }
+
+    /// An older Watch app reports the time it was left running.
+    static func ranOn(resultEnd: Date, savedEnd: Date?) -> Bool {
+        guard let savedEnd else { return false }
+        return resultEnd.timeIntervalSince(savedEnd) > slack
+    }
+}
+
 enum ATHLTHWatchStrengthCommandJournal {
     static func append(_ command: WatchStrengthCommand, to journal: inout [WatchStrengthCommand]) {
         guard !journal.contains(where: { $0.id == command.id }) else { return }
@@ -3279,6 +3307,8 @@ struct WatchSharedClockExitRequest: Codable, Hashable {
 enum WatchWorkoutCommand: String, Codable, Hashable {
     case end
     case discardShort
+    /// The athlete threw the workout away on iPhone. Always with its ID.
+    case discard
     case pause
     case resume
     case setTreadmillIncline
@@ -3471,6 +3501,8 @@ enum WatchTransferMetadataKey {
     static let workoutStartedAt = "workoutStartedAt"
     static let probeID = "probeID"
     static let sentAt = "sentAt"
+    /// When the athlete ended the workout on iPhone.
+    static let endedAt = "endedAt"
     static let workoutAllowed = "workoutAllowed"
     static let workoutActive = "workoutActive"
 }

@@ -987,7 +987,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
     private func applyWorkoutCommand(
         rawCommand: String,
-        workoutID: UUID?
+        workoutID: UUID?,
+        endedAt: Date? = nil
     ) {
         guard let command =
                 WatchWorkoutCommand(rawValue: rawCommand)
@@ -1010,7 +1011,10 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
         switch command {
         case .end:
-            WatchWorkoutManager.shared.end()
+            WatchWorkoutManager.shared.end(endedOnPhoneAt: endedAt)
+        case .discard:
+            guard let workoutID else { return }
+            WatchWorkoutManager.shared.discardFromPhone(requestedID: workoutID)
         case .discardShort:
             // Never allow an unscoped or delayed command to discard another workout.
             guard let workoutID else { return }
@@ -1461,6 +1465,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
                     ] as? String
                 )
                 .flatMap(UUID.init(uuidString:))
+            let endedAt = (payload[WatchTransferMetadataKey.endedAt] as? TimeInterval)
+                .map { Date(timeIntervalSince1970: $0) }
 
             Task { @MainActor [weak self] in
                 guard let self,
@@ -1474,7 +1480,8 @@ final class WatchRouteStore: NSObject, ObservableObject {
 
                 self.applyWorkoutCommand(
                     rawCommand: rawCommand,
-                    workoutID: workoutID
+                    workoutID: workoutID,
+                    endedAt: endedAt
                 )
             }
         }
