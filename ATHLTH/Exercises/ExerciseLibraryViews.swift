@@ -2282,6 +2282,18 @@ struct ExerciseLibraryView: View {
                         minHeight: 157,
                         alignment: .topLeading
                     )
+                    .overlay(alignment: .topTrailing) {
+                        if let count = selectedExerciseCounts[entry.id], count > 0 {
+                            Label("\(count)", systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(ATHLTHTheme.accentDeep, in: Capsule())
+                                .accessibilityLabel(ATHLTHLocalization.choose(
+                                    english: "In workout: \(count)", norwegian: "I økten: \(count)"))
+                        }
+                    }
                     .padding(11)
                     .contentShape(Rectangle())
             }

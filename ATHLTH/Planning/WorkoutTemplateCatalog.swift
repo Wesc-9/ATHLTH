@@ -5047,6 +5047,8 @@ struct WorkoutTemplateBuilderView: View {
     @State private var cardioPickerWalking: Bool? = nil
     @State private var combinedCardioPicker = false
     @State private var resumeExercisePickerAfterWake = false
+    /// How many were added since the exercise list was opened.
+    @State private var exercisesAddedInPicker = 0
     @State private var resumeRunningPickerAfterWake = false
     @State private var resumeAuxiliarySheetAfterWake: String?
     @State private var quickStepDraft: WorkoutTemplateBlock?
@@ -6783,6 +6785,7 @@ struct WorkoutTemplateBuilderView: View {
             }
             .onDisappear { persistWorkoutDraft() }
             .onChange(of: showingExercisePicker) { _, showing in
+                exercisesAddedInPicker = 0
                 if !showing {
                     exerciseTargetGroupID = nil
                     pendingNewGroupKind = nil
@@ -8878,9 +8881,10 @@ struct WorkoutTemplateBuilderView: View {
                         insertionPhase: selectedPhase,
                         onSelectCompound: configuringStrengthFormat || exerciseTargetGroupID != nil ? nil : { recipe in
                             appendRunningExerciseBlocks(ATHLTHIntervalRecipeEditing.forEditing(recipe))
-                            showingExercisePicker = false
+                            exercisesAddedInPicker += 1
                         },
                         selectionTitle: configuringStrengthFormat ? (pendingNewGroupKind?.title ?? tr("Add Exercise", "Legg til øvelse")) : tr("Add Exercise", "Legg til øvelse"),
+                        selectedExerciseCounts: exerciseCountsInWorkout,
                         selectionActionTitle: tr("Add to workout", "Legg til i økten"),
                         onSelect: { entry in
                         // Explicitly choosing an exercise switches away from
@@ -8902,9 +8906,22 @@ struct WorkoutTemplateBuilderView: View {
                         if let formatGroup, blocks.contains(where: { $0.groupID == formatGroup }) {
                             studioVisiblePhases.insert(selectedPhase)
                         }
-                        configuringStrengthFormat = false
-                        showingExercisePicker = false
+                        // The list stays open, so several can be added. One
+                        // chosen for a format, or a whole free session, is all.
+                        if configuringStrengthFormat || exerciseTargetGroupID != nil ||
+                           entry.sourceIdentifier == ATHLTHFreeStrengthRecipePolicy.sourceSlug {
+                            configuringStrengthFormat = false
+                            showingExercisePicker = false
+                        } else {
+                            exercisesAddedInPicker += 1
+                            persistWorkoutDraft()
+                        }
                     })
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if exercisesAddedInPicker > 0 {
+                            ATHLTHExercisesAddedBar(count: exercisesAddedInPicker) { showingExercisePicker = false }
+                        }
+                    }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(tr("Close", "Lukk")) {
@@ -8969,6 +8986,12 @@ struct WorkoutTemplateBuilderView: View {
                     .presentationCornerRadius(24)
                 }
             })
+    }
+
+    private var exerciseCountsInWorkout: [UUID: Int] {
+        Dictionary(blocks.compactMap { block in
+            block.kind == .exercise ? block.exerciseID.map { ($0, 1) } : nil
+        }, uniquingKeysWith: +)
     }
 
     /// Keep one library session open while configuring a strength format.

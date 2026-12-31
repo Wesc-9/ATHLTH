@@ -32,7 +32,7 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
                 onSelect: { entry in choose(entry) }
             )
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if addedCount > 0 { addedBar }
+                if addedCount > 0 { ATHLTHExercisesAddedBar(count: addedCount) { dismiss() } }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -60,30 +60,6 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
         }
     }
 
-    private var addedBar: some View {
-        HStack(spacing: 12) {
-            Text(addedCount == 1
-                 ? ATHLTHLocalization.choose(english: "1 exercise added", norwegian: "1 øvelse lagt til")
-                 : ATHLTHLocalization.choose(english: "\(addedCount) exercises added", norwegian: "\(addedCount) øvelser lagt til"))
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ATHLTHTrainDesign.ink)
-            Spacer(minLength: 0)
-            Button { dismiss() } label: {
-                Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
-                    .frame(minHeight: 44)
-                    .background(ATHLTHTrainDesign.bronze, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("plan-exercise-library-done")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(ATHLTHTrainDesign.canvas)
-    }
-
     private func measured(_ blocks: [WorkoutTemplateBlock], _ entry: ExerciseLibraryEntry) -> [WorkoutTemplateBlock] {
         blocks.map { block in
             guard block.kind == .exercise else { return block }
@@ -103,6 +79,37 @@ struct ATHLTHPlanExerciseLibraryPicker: View {
         guard !didAdd, !blocks.isEmpty else { return }
         didAdd = true
         onAdd(blocks, false)
+    }
+}
+
+/// Under an exercise list that stays open: how many were added, and the way out.
+struct ATHLTHExercisesAddedBar: View {
+    let count: Int
+    let onDone: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(count == 1
+                 ? ATHLTHLocalization.choose(english: "1 exercise added", norwegian: "1 øvelse lagt til")
+                 : ATHLTHLocalization.choose(english: "\(count) exercises added", norwegian: "\(count) øvelser lagt til"))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ATHLTHTrainDesign.ink)
+            Spacer(minLength: 0)
+            Button(action: onDone) {
+                Text(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 44)
+                    .background(ATHLTHTrainDesign.bronze, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("plan-exercise-library-done")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(ATHLTHTrainDesign.canvas)
+        .sensoryFeedback(.success, trigger: count)
     }
 }
 
