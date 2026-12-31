@@ -326,8 +326,12 @@ struct WorkoutHistoryDetailView: View {
                 hero
                 metricGrid
                 if workout.activity == .strength {
-                    if let summaryStrength { ATHLTHSummaryStrengthCard(projection: summaryStrength) }
-                    strengthDetailsCard
+                    if let log = expandedStrengthLog, log.exercises.contains(where: { $0.sets.contains { $0.completedAt != nil } }) {
+                        ATHLTHFinishedStrengthCards(log: log)
+                    } else {
+                        if let summaryStrength { ATHLTHSummaryStrengthCard(projection: summaryStrength) }
+                        strengthDetailsCard
+                    }
                     hybridCard
                     summaryMuscleCard
                     summaryRecordsCard

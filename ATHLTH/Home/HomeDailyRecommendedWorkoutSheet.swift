@@ -167,6 +167,8 @@ struct HomeDailyRecommendedWorkoutSheet: View {
 
                     Text(isCancelled
                         ? tr("Cancelled workout", "Avlyst treningsøkt")
+                        : isCalendarWorkout && isCompleted
+                            ? tr("Completed workout", "Fullført treningsøkt")
                         : isCalendarWorkout
                             ? tr("Planned workout", "Planlagt treningsøkt")
                             : tr("Recommended workout", "Anbefalt treningsøkt"))
@@ -201,14 +203,22 @@ struct HomeDailyRecommendedWorkoutSheet: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        HomeDailyRecommendedWorkoutHero(workout: workout, isCalendarWorkout: isCalendarWorkout, isCancelled: isCancelled)
+                        if isCalendarWorkout && isCompleted && !isCancelled {
+                            // What was done, not what was planned.
+                            ATHLTHFinishedWorkoutContent(workout: workout, planID: calendarPlanID) {
+                                HomeDailyRecommendedWorkoutHero(workout: workout, isCalendarWorkout: true, isCancelled: false)
+                                exercisesCard
+                            }
+                        } else {
+                            HomeDailyRecommendedWorkoutHero(workout: workout, isCalendarWorkout: isCalendarWorkout, isCancelled: isCancelled)
+                        }
 
                         if isCalendarWorkout && !isPlanWorkout {
                             PlannedWorkoutWithdrawalButton(workout: workout)
                         }
 
                         if isCalendarWorkout {
-                            exercisesCard
+                            if !isCompleted || isCancelled { exercisesCard }
                         } else if !workout.resolvedWorkoutBlocks.isEmpty {
                             // Use the same grouped phases as the Simple
                             // workout details, never 26 flat repetitions.
@@ -421,30 +431,15 @@ struct ATHLTHCalendarRecordedResult: View {
     @State private var showingResult = false
 
     private var result: SocialPublishableWorkout? {
-        guard session.signedIn else { return nil }
-        let owner = session.profile.userID
-        if strength.recordingAccountID == owner,
-           let log = strength.workoutHistory.filter({ $0.isFinished && $0.plannedSessionID == workout.id })
-                .max(by: { $0.startedAt < $1.startedAt }) {
-            return SocialPublishableWorkout(strengthWorkout: log)
-        }
-        if phone.recordingAccountID == owner,
-           let log = phone.history.filter({ $0.end != nil && $0.plannedSessionID == workout.id })
-                .max(by: { $0.start < $1.start }) {
-            return SocialPublishableWorkout(phoneWorkout: log)
-        }
-        if let resolvedPlanID = planID ?? session.activePlan?.id,
-           let id = session.linkedHealthWorkoutID(planID: resolvedPlanID, sessionID: workout.id),
-           let summary = health.workouts.first(where: { $0.id == id }) {
-            return SocialPublishableWorkout(summary: summary)
-        }
-        return nil
+        ATHLTHRecordedPlanResult.find(
+            workout, planID: planID, session: session, health: health, phone: phone, strength: strength)?.summary
     }
 
     var body: some View {
         if let result {
             Button { showingResult = true } label: {
-                Label("Se resultat", systemImage: "chart.bar.xaxis")
+                Label(ATHLTHLocalization.choose(english: "See the full result", norwegian: "Se hele resultatet"),
+                      systemImage: "chart.bar.xaxis")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }.buttonStyle(.borderedProminent).tint(ATHLTHTrainTogetherDesign.accent)
                 .sheet(isPresented: $showingResult) {

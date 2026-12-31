@@ -473,4 +473,66 @@ final class StrengthActiveExerciseQueueTests: XCTestCase {
         XCTAssertEqual(after.sets.map(\.restSeconds), item.sets.map(\.restSeconds))
         XCTAssertEqual(after.sets.map(\.plannedWeightKilograms), item.sets.map(\.plannedWeightKilograms))
     }
+
+    @MainActor
+    private func finishedLog(_ names: [String]) throws -> StrengthWorkoutLog {
+        try XCTUnwrap(overviewStore(names).activeWorkout)
+    }
+
+    @MainActor
+    func testFinishedWorkoutAccountsForEverySecond() throws {
+        var log = try finishedLog(["Squat", "Press"])
+        let start = log.startedAt
+        // Two measured sets of each: 40 s of training, 80 s pause, 180 s between exercises.
+        let ends: [TimeInterval] = [100, 220, 440, 560]
+        for (index, seconds) in ends.enumerated() {
+            log.exercises[index / 2].sets[index % 2].completedAt = start.addingTimeInterval(seconds)
+            log.exercises[index / 2].sets[index % 2].completedReps = 8
+            log.exercises[index / 2].sets[index % 2].actualSetElapsedSeconds = 40
+        }
+        log.endedAt = start.addingTimeInterval(1_160)
+        let time = ATHLTHFinishedWorkoutTimeline(workout: log)
+        XCTAssertEqual(time.blocks.count, 2)
+        XCTAssertEqual(time.before, 60, accuracy: 0.01)
+        XCTAssertEqual(time.work, 160, accuracy: 0.01)
+        XCTAssertEqual(time.betweenSets, 160, accuracy: 0.01)
+        XCTAssertEqual(time.betweenExercises, 180, accuracy: 0.01)
+        XCTAssertEqual(time.after, 600, accuracy: 0.01)
+        XCTAssertEqual(time.unmeasured, 0, accuracy: 0.01)
+        XCTAssertEqual(time.blocks[0].total, 160, accuracy: 0.01)
+        XCTAssertEqual(time.before + time.work + time.betweenSets + time.betweenExercises + time.after,
+                       time.total, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testSetsWithoutAClockAreNeverCalledTraining() throws {
+        var log = try finishedLog(["Squat"])
+        let start = log.startedAt
+        log.exercises[0].sets[0].completedAt = start.addingTimeInterval(120)
+        log.exercises[0].sets[0].completedReps = 8
+        log.exercises[0].sets[0].actualRestAfterSeconds = 90
+        log.exercises[0].sets[1].completedAt = start.addingTimeInterval(300)
+        log.exercises[0].sets[1].completedReps = 8
+        log.endedAt = start.addingTimeInterval(310)
+        let time = ATHLTHFinishedWorkoutTimeline(workout: log)
+        XCTAssertEqual(time.work, 0)
+        XCTAssertNil(time.blocks.first?.rows.first?.work)
+        XCTAssertEqual(time.betweenSets, 90, accuracy: 0.01)
+        XCTAssertEqual(time.unmeasured, 210, accuracy: 0.01)
+        XCTAssertEqual(time.after, 10, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testGoingBackToAnExerciseIsShownInTheOrderItHappened() throws {
+        var log = try finishedLog(["Squat", "Press"])
+        let start = log.startedAt
+        for (seconds, place) in [(100.0, (0, 0)), (200.0, (1, 0)), (300.0, (0, 1))] {
+            log.exercises[place.0].sets[place.1].completedAt = start.addingTimeInterval(seconds)
+            log.exercises[place.0].sets[place.1].completedReps = 8
+        }
+        log.endedAt = start.addingTimeInterval(300)
+        let blocks = ATHLTHFinishedWorkoutTimeline(workout: log).blocks
+        XCTAssertEqual(blocks.compactMap { $0.exercises.first?.exercise.name }, ["Squat", "Press", "Squat"])
+        XCTAssertEqual(blocks.map(\.isReturn), [false, false, true])
+    }
 }
