@@ -28,6 +28,37 @@ final class ATHLTHClubPresentationTests: XCTestCase {
         }
     }
 
+    func testANewSessionStartsOnAQuarterAtLeastAnHourAhead() {
+        let calendar = Calendar.current
+        for minutes in 0..<60 {
+            let now = Date(timeIntervalSince1970: 1_798_729_200 + Double(minutes) * 60 + 7)
+            let start = ATHLTHClubSessionPolicy.suggestedStart(now: now)
+            XCTAssertGreaterThanOrEqual(start.timeIntervalSince(now), 3_600)
+            XCTAssertLessThan(start.timeIntervalSince(now), 3_600 + 900)
+            XCTAssertEqual(calendar.component(.minute, from: start) % 15, 0)
+            XCTAssertEqual(calendar.component(.second, from: start), 0)
+        }
+    }
+
+    func testMoreChoicesSayWhatIsChosen() throws {
+        var options = CommunityGroupEventAdvancedOptions()
+        XCTAssertNil(ATHLTHClubSessionPolicy.moreSummary(options, cohosts: 0))
+        options.repeatWeekly = true
+        options.organizerKind = .group
+        let summary = try XCTUnwrap(ATHLTHClubSessionPolicy.moreSummary(options, cohosts: 2))
+        XCTAssertEqual(summary.components(separatedBy: " · ").count, 3)
+        XCTAssertTrue(summary.contains("2"))
+    }
+
+    func testAPictureIsChangedOnlyWhenItDiffersFromTheSavedOne() {
+        let saved = ATHLTHStandardArtwork.mountain.reference
+        XCTAssertFalse(ATHLTHClubCoverChoice.isChanged(imageData: nil, artwork: nil, saved: nil))
+        XCTAssertFalse(ATHLTHClubCoverChoice.isChanged(imageData: nil, artwork: .mountain, saved: saved))
+        XCTAssertTrue(ATHLTHClubCoverChoice.isChanged(imageData: nil, artwork: .running, saved: saved))
+        XCTAssertTrue(ATHLTHClubCoverChoice.isChanged(imageData: nil, artwork: .running, saved: nil))
+        XCTAssertTrue(ATHLTHClubCoverChoice.isChanged(imageData: Data([1]), artwork: nil, saved: saved))
+    }
+
     func testLikesAndRepliesAreCountedPerPost() {
         let club = UUID(), one = UUID(), two = UUID(), kari = UUID(), ola = UUID()
         let start = Date(timeIntervalSince1970: 1_798_550_400)

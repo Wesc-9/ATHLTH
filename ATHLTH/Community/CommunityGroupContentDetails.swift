@@ -64,7 +64,7 @@ struct CommunityGroupEventDetailView: View {
             ATHLTHLobbyMeetingMapCard(name: current.meetingName, latitude: current.meetingLatitude, longitude: current.meetingLongitude)
         }
         .navigationTitle(ATHLTHLocalization.choose(
-            english: "Event", norwegian: "Arrangement"
+            english: "Group session", norwegian: "Fellesøkt"
         ))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -78,7 +78,7 @@ struct CommunityGroupEventDetailView: View {
                                 showingEdit = true
                             } label: {
                                 Label(
-                                    "Edit Event",
+                                    ATHLTHLocalization.choose(english: "Change session", norwegian: "Endre fellesøkt"),
                                     systemImage: "pencil"
                                 )
                             }

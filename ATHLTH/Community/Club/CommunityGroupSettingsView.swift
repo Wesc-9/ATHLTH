@@ -17,13 +17,11 @@ struct CommunityGroupSettingsView: View {
     @State private var membersVisible: Bool
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var selectedImageData: Data?
-    @State private var selectedHeaderPhoto: PhotosPickerItem?
     @State private var selectedHeaderImageData: Data?
     @State private var selectedHeaderArtwork: ATHLTHStandardArtwork?
     @State private var cropRequest: CommunityImageCropRequest?
     @State private var selectedFeaturedChallengeID: UUID?
     @State private var theme: CommunityClubTheme
-    @State private var showingArtwork = false
     @State private var saving = false
     @State private var saveError: String?
     @State private var showingSaveError = false
@@ -83,21 +81,11 @@ struct CommunityGroupSettingsView: View {
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await save() }
-                    } label: {
-                        Text(saving
-                             ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
-                             : ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 34)
-                            .background(theme.forest, in: Capsule())
-                            .opacity(canSave ? 1 : 0.35)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSave)
+                    ATHLTHClubFormButton(
+                        title: saving
+                            ? ATHLTHLocalization.choose(english: "Saving…", norwegian: "Lagrer…")
+                            : ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre"),
+                        theme: theme, isEnabled: canSave) { Task { await save() } }
                 }
             }
             .onChange(of: visibility) { _, value in
@@ -105,21 +93,11 @@ struct CommunityGroupSettingsView: View {
             }
             .onChange(of: selectedPhoto) { _, item in
                 guard let item else { return }
-                Task { await prepare(item, for: .clubImage) }
-            }
-            .onChange(of: selectedHeaderPhoto) { _, item in
-                guard let item else { return }
-                Task { await prepare(item, for: .wideCover) }
+                Task { await prepare(item) }
             }
             .fullScreenCover(item: $cropRequest) { request in
                 CommunityImageCropEditor(request: request) { croppedData in
-                    switch request.target {
-                    case .clubImage:
-                        selectedImageData = croppedData
-                    case .wideCover:
-                        selectedHeaderImageData = croppedData
-                        selectedHeaderArtwork = nil
-                    }
+                    selectedImageData = croppedData
                 }
             }
             .alert(
@@ -138,91 +116,15 @@ struct CommunityGroupSettingsView: View {
     // MARK: - Cover and club picture
 
     private var coverCard: some View {
-        VStack(spacing: 0) {
-            coverImage
-                .aspectRatio(CommunityClubCoverShape.ratio, contentMode: .fit)
-                .clipped()
-                .overlay(alignment: .topTrailing) { coverControls }
-
-            HStack(alignment: .top) {
-                clubPicturePicker
-                    .padding(.top, -34)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-
-            artworkMenu
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-                .padding(.bottom, 14)
+        ATHLTHClubCoverCard(
+            theme: theme, imageData: $selectedHeaderImageData, artwork: $selectedHeaderArtwork,
+            savedReference: currentGroup.headerImageURL,
+            onRemoveSaved: { Task { await removeCover() } }
+        ) {
+            clubPicturePicker
+                .padding(.top, -34)
         }
-        .background(ATHLTHPlanDesign.surface)
-        .clipShape(.rect(cornerRadius: 24))
-        .shadow(color: theme.forest.opacity(0.07), radius: 12, y: 5)
-    }
-
-    private var coverImage: some View {
-        Group {
-            if let data = selectedHeaderImageData, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else if let image = selectedHeaderArtwork?.resolvedUIImage {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else if let value = currentGroup.headerImageURL {
-                ATHLTHArtworkImage(reference: value, fallbackAssetName: "CommunityHero", maxPixelSize: 1200)
-            } else {
-                theme.gradient
-            }
-        }
-        .athlthBoundedFill()
-        .frame(maxWidth: .infinity)
-        .accessibilityHidden(true)
-    }
-
-    private var coverControls: some View {
-        HStack(spacing: 8) {
-            PhotosPicker(selection: $selectedHeaderPhoto, matching: .images) {
-                Text(ATHLTHLocalization.choose(english: "Upload your own", norwegian: "Last opp eget"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 34)
-                    .background(.black.opacity(0.52), in: Capsule())
-            }
-            .buttonStyle(.plain)
-
-            if selectedHeaderImageData != nil || currentGroup.headerImageURL != nil {
-                Menu {
-                    if let data = selectedHeaderImageData, let image = UIImage(data: data) {
-                        Button(ATHLTHLocalization.choose(english: "Adjust picture", norwegian: "Juster bildet"),
-                               systemImage: "crop") {
-                            cropRequest = CommunityImageCropRequest(image: image, target: .wideCover)
-                        }
-                    }
-                    if selectedHeaderImageData != nil {
-                        Button(ATHLTHLocalization.choose(english: "Undo new picture", norwegian: "Angre nytt bilde"),
-                               systemImage: "arrow.counterclockwise") {
-                            selectedHeaderImageData = nil
-                            selectedHeaderPhoto = nil
-                            selectedHeaderArtwork = ATHLTHStandardArtwork(reference: currentGroup.headerImageURL)
-                        }
-                    } else {
-                        Button(ATHLTHLocalization.choose(english: "Remove picture", norwegian: "Fjern bildet"),
-                               systemImage: "trash", role: .destructive) {
-                            Task { await removeCover() }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(.black.opacity(0.52), in: Circle())
-                }
-                .disabled(saving)
-                .accessibilityLabel(ATHLTHLocalization.choose(english: "Cover picture options", norwegian: "Valg for toppbildet"))
-            }
-        }
-        .padding(12)
+        .disabled(saving)
     }
 
     private var clubPicturePicker: some View {
@@ -268,76 +170,6 @@ struct CommunityGroupSettingsView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.gradient)
-    }
-
-    // MARK: - ATHLTH pictures
-
-    private var artworkMenu: some View {
-        VStack(spacing: 12) {
-            Button {
-                withAnimation(.easeOut(duration: 0.18)) { showingArtwork.toggle() }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "photo")
-                    Text(ATHLTHLocalization.choose(english: "ATHLTH pictures", norwegian: "ATHLTH-bilder"))
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    if let selectedHeaderArtwork {
-                        Text(CommunityClubArtworkNames.title(for: selectedHeaderArtwork))
-                            .font(.subheadline)
-                            .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    }
-                    Image(systemName: showingArtwork ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
-                .background(theme.mint, in: .rect(cornerRadius: 14))
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            if showingArtwork {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-                    ForEach(CommunityClubArtworkNames.order) { artwork in
-                        artworkTile(artwork)
-                    }
-                }
-            }
-        }
-    }
-
-    private func artworkTile(_ artwork: ATHLTHStandardArtwork) -> some View {
-        let selected = selectedHeaderArtwork == artwork
-        return Button {
-            selectedHeaderArtwork = artwork
-            selectedHeaderPhoto = nil
-            selectedHeaderImageData = nil
-        } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                Color.clear
-                    .frame(height: 62)
-                    .overlay {
-                        if let image = artwork.resolvedThumbnailUIImage {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        }
-                    }
-                    .clipShape(.rect(cornerRadius: 12))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(selected ? theme.forest : .clear, lineWidth: 2.5)
-                    }
-                Text(CommunityClubArtworkNames.title(for: artwork))
-                    .font(.caption.weight(selected ? .bold : .regular))
-                    .foregroundStyle(selected ? ATHLTHPlanDesign.ink : ATHLTHPlanDesign.secondaryInk)
-                    .lineLimit(1)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Colour
@@ -388,39 +220,23 @@ struct CommunityGroupSettingsView: View {
 
     private var identityCard: some View {
         VStack(spacing: 0) {
-            textRow(ATHLTHLocalization.choose(english: "Name", norwegian: "Navn"), text: $name)
+            ATHLTHClubTextRow(title: ATHLTHLocalization.choose(english: "Name", norwegian: "Navn"), text: $name)
             Divider()
-            textRow(ATHLTHLocalization.choose(english: "Location", norwegian: "Sted"), text: $locationName)
+            ATHLTHClubTextRow(title: ATHLTHLocalization.choose(english: "Location", norwegian: "Sted"), text: $locationName)
                 .textContentType(.location)
             Divider()
-            textRow(ATHLTHLocalization.choose(english: "Description", norwegian: "Beskrivelse"),
+            ATHLTHClubTextRow(title: ATHLTHLocalization.choose(english: "Description", norwegian: "Beskrivelse"),
                     text: $summary, axis: .vertical)
         }
         .padding(.horizontal, 16)
         .athlthPlanCard(radius: 24)
     }
 
-    private func textRow(_ title: String, text: Binding<String>, axis: Axis = .horizontal) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            TextField(ATHLTHLocalization.choose(english: "Add", norwegian: "Legg til"), text: text, axis: axis)
-                .lineLimit(1...4)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(ATHLTHPlanDesign.ink)
-                .multilineTextAlignment(.trailing)
-                .accessibilityLabel(title)
-        }
-        .padding(.vertical, 8)
-        .frame(minHeight: 52)
-    }
-
     // MARK: - Rules
 
     private var rulesCard: some View {
         VStack(spacing: 0) {
-            menuRow(ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"),
+            ATHLTHClubMenuRow(title: ATHLTHLocalization.choose(english: "Visibility", norwegian: "Synlighet"),
                     value: visibilityTitle(visibility)) {
                 Picker("", selection: $visibility) {
                     Text(visibilityTitle("public")).tag("public")
@@ -428,7 +244,7 @@ struct CommunityGroupSettingsView: View {
                 }
             }
             Divider()
-            menuRow(ATHLTHLocalization.choose(english: "Joining", norwegian: "Innmelding"),
+            ATHLTHClubMenuRow(title: ATHLTHLocalization.choose(english: "Joining", norwegian: "Innmelding"),
                     value: joinTitle(joinMode)) {
                 Picker("", selection: $joinMode) {
                     if visibility == "public" { Text(joinTitle("open")).tag("open") }
@@ -453,7 +269,7 @@ struct CommunityGroupSettingsView: View {
             .tint(theme.emerald)
             .padding(.vertical, 12)
             Divider()
-            menuRow(ATHLTHLocalization.choose(english: "Who can add content", norwegian: "Hvem kan legge til innhold"),
+            ATHLTHClubMenuRow(title: ATHLTHLocalization.choose(english: "Who can add content", norwegian: "Hvem kan legge til innhold"),
                     value: creatorsTitle(membersCanCreateContent)) {
                 Picker("", selection: $membersCanCreateContent) {
                     Text(creatorsTitle(true)).tag(true)
@@ -470,7 +286,7 @@ struct CommunityGroupSettingsView: View {
                 .padding(.bottom, 14)
             if !featuredChallenges.isEmpty || selectedFeaturedChallengeID != nil {
                 Divider()
-                menuRow(ATHLTHLocalization.choose(english: "Featured challenge", norwegian: "Fremhevet utfordring"),
+                ATHLTHClubMenuRow(title: ATHLTHLocalization.choose(english: "Featured challenge", norwegian: "Fremhevet utfordring"),
                         value: featuredChallengeTitle) {
                     Picker("", selection: $selectedFeaturedChallengeID) {
                         Text(ATHLTHLocalization.choose(english: "None", norwegian: "Ingen")).tag(nil as UUID?)
@@ -483,30 +299,6 @@ struct CommunityGroupSettingsView: View {
         }
         .padding(.horizontal, 16)
         .athlthPlanCard(radius: 24)
-    }
-
-    private func menuRow<Content: View>(_ title: String, value: String,
-                                        @ViewBuilder content: () -> Content) -> some View {
-        Menu {
-            content()
-        } label: {
-            HStack(spacing: 8) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                Spacer(minLength: 8)
-                Text(value)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ATHLTHPlanDesign.ink)
-                    .multilineTextAlignment(.trailing)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2)
-                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            }
-            .frame(minHeight: 52)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
     }
 
     private func visibilityTitle(_ value: String) -> String {
@@ -555,11 +347,8 @@ struct CommunityGroupSettingsView: View {
         showingSaveError = true
     }
 
-    private func prepare(_ item: PhotosPickerItem, for target: CommunityImageCropTarget) async {
-        defer {
-            selectedPhoto = nil
-            selectedHeaderPhoto = nil
-        }
+    private func prepare(_ item: PhotosPickerItem) async {
+        defer { selectedPhoto = nil }
         let failure = ATHLTHLocalization.choose(
             english: "ATHLTH could not prepare that picture. Try another photo.",
             norwegian: "ATHLTH klarte ikke å klargjøre bildet. Prøv et annet.")
@@ -570,7 +359,7 @@ struct CommunityGroupSettingsView: View {
                 show(failure)
                 return
             }
-            cropRequest = CommunityImageCropRequest(image: image, target: target)
+            cropRequest = CommunityImageCropRequest(image: image, target: .clubImage)
         } catch {
             show(error.localizedDescription)
         }

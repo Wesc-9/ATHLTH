@@ -216,9 +216,7 @@ struct CommunityGroupCreateView: View {
                 .foregroundStyle(ATHLTHPlanDesign.accentInk)
             }
             Divider()
-            Text(tr("Or choose an ATHLTH image", "Eller velg et ATHLTH-bilde"))
-                .font(.subheadline.weight(.medium))
-            ATHLTHStandardArtworkPicker(selection: Binding(
+            ATHLTHClubArtworkMenu(theme: .midnight, selection: Binding(
                 get: { artwork },
                 set: { value in
                     artwork = value

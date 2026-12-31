@@ -53,7 +53,7 @@ struct CommunityGroupEventAdvancedEditor: View {
 
                     Text(
                         cohostIDs.isEmpty
-                            ? "None"
+                            ? ATHLTHLocalization.choose(english: "None", norwegian: "Ingen")
                             : "\(cohostIDs.count)"
                     )
                     .foregroundStyle(.secondary)
@@ -62,19 +62,6 @@ struct CommunityGroupEventAdvancedEditor: View {
         }
 
         Section("Participation") {
-            Toggle(
-                "Limit capacity",
-                isOn: capacityEnabled
-            )
-
-            if options.capacity != nil {
-                Stepper(
-                    ATHLTHLocalization.choose(english: "Capacity: \(options.capacity ?? 20)", norwegian: "Plasser: \(options.capacity ?? 20)"),
-                    value: capacityValue,
-                    in: 1...5_000
-                )
-            }
-
             Toggle(
                 "RSVP deadline",
                 isOn: rsvpDeadlineEnabled
@@ -99,14 +86,9 @@ struct CommunityGroupEventAdvancedEditor: View {
                 )
             }
 
-            Text(
-                "When capacity is full, new Going responses are placed on a waitlist automatically."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
 
-        Section("Timing") {
+        Section(ATHLTHLocalization.choose(english: "End", norwegian: "Slutt")) {
             Toggle(
                 "Set end time",
                 isOn: endTimeEnabled
@@ -129,16 +111,6 @@ struct CommunityGroupEventAdvancedEditor: View {
                 )
             }
 
-            Text(
-                ATHLTHLocalization.choose(
-                    english:
-                        "Meeting point is set from the main event form.",
-                    norwegian:
-                        "Møtested velges fra hovedskjermen for arrangementet."
-                )
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
 
         Section("Repeat & publishing") {
@@ -188,36 +160,6 @@ struct CommunityGroupEventAdvancedEditor: View {
                     )
             }
         }
-    }
-
-    private var capacityEnabled:
-        Binding<Bool> {
-        Binding(
-            get: {
-                options.capacity != nil
-            },
-            set: { enabled in
-                options.capacity =
-                    enabled
-                        ? max(
-                            options.capacity ?? 20,
-                            1
-                        )
-                        : nil
-            }
-        )
-    }
-
-    private var capacityValue:
-        Binding<Int> {
-        Binding(
-            get: {
-                options.capacity ?? 20
-            },
-            set: {
-                options.capacity = $0
-            }
-        )
     }
 
     private var rsvpDeadlineEnabled:

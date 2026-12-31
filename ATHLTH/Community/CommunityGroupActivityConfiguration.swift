@@ -664,8 +664,8 @@ struct CommunityGroupActivityEditor: View {
 
                         Text(
                             entry.source == .custom
-                                ? "My Exercise"
-                                : "Exercise Library"
+                                ? ATHLTHLocalization.choose(english: "My Exercise", norwegian: "Min øvelse")
+                                : ATHLTHLocalization.choose(english: "Exercise Library", norwegian: "Øvelsesbibliotek")
                         )
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -708,7 +708,7 @@ struct CommunityGroupActivityEditor: View {
         case "walking":
             return ATHLTHLocalization.choose(english: "Free Walk", norwegian: "Fri gåtur")
         case "cycling":
-            return "Free Ride"
+            return ATHLTHLocalization.choose(english: "Free Ride", norwegian: "Fri sykkeltur")
         default:
             return ATHLTHLocalization.choose(english: "Free Run", norwegian: "Fri løpetur")
         }

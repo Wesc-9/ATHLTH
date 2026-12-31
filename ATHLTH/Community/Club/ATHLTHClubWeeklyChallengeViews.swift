@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -476,7 +475,6 @@ private struct ATHLTHClubWeeklyBuilder: View {
     @State private var custom = Date()
     @State private var days = 7
     @State private var artwork: ATHLTHStandardArtwork?
-    @State private var selectedPhoto: PhotosPickerItem?
     @State private var photo: Data?
     @State private var photoPreview: UIImage?
     @State private var saving = false
@@ -737,14 +735,19 @@ private struct ATHLTHClubWeeklyBuilder: View {
 
     private var pictureCard: some View {
         card(tr("Picture", "Bilde")) {
+            // Challenges that start by themselves use ATHLTH's own pictures.
             if purpose == .start {
-                CommunityContentCoverPicker(selectedPhoto: $selectedPhoto, imageData: $photo,
-                                            selectedArtwork: $artwork, placeholderIcon: "trophy.fill",
-                                            showsPreview: false)
-            } else {
-                // Challenges that start by themselves use ATHLTH's own pictures.
-                ATHLTHStandardArtworkPicker(selection: $artwork)
+                HStack {
+                    ATHLTHClubCoverControls(imageData: $photo, artwork: $artwork)
+                    Spacer(minLength: 0)
+                }
             }
+            ATHLTHClubArtworkMenu(theme: theme, selection: Binding(
+                get: { artwork },
+                set: { chosen in
+                    artwork = chosen
+                    if chosen != nil { photo = nil }
+                }))
         }
     }
 
