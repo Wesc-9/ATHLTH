@@ -90,6 +90,7 @@ struct ATHLTHTournamentCreator: View {
     @State private var pendingLibraryCardio: CompetitionCardioSelection?
     @State private var showingCardioLibrary = false
     @State private var editingCardio: ATHLTHCompetitionCardioEdit?
+    @State private var editingDistance: ATHLTHCompetitionCardioEdit?
     @State private var cardioError: String?
     /// The single sprint or distance of an older draft, added to the list once.
     @State private var earlierTarget: ATHLTHCompetitionCardioTarget?
@@ -2002,7 +2003,11 @@ struct ATHLTHTournamentCreator: View {
                             }.buttonStyle(.plain)
                         } else if let target = cardioTarget(id), exerciseDetails[id] != nil {
                             Button {
-                                editingCardio = .init(id: id, target: target)
+                                if target.metric == .distance {
+                                    editingDistance = .init(id: id, target: target)
+                                } else {
+                                    editingCardio = .init(id: id, target: target)
+                                }
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "trophy")
@@ -2975,7 +2980,7 @@ struct ATHLTHTournamentCreator: View {
                     }
                     if competitionLibraryActivities.contains(.running) {
                         addDivider
-                        sprintMenu(compact: false)
+                        sprintButton(compact: false)
                     }
                     if competitionLibraryActivities.contains(.strength) {
                         addDivider
@@ -3027,6 +3032,14 @@ struct ATHLTHTournamentCreator: View {
         .modifier(ATHLTHCompetitionCardioEditing(edit: $editingCardio, error: $cardioError) { id, target in
             addCardio(target, replacing: id)
         })
+        .sheet(item: $editingDistance) { item in
+            ATHLTHCompetitionSprintDistanceEditor(meters: item.target.value) { meters in
+                var target = item.target
+                target.metric = .distance
+                target.value = meters
+                addCardio(target, replacing: item.id)
+            }
+        }
     }
 
     private func compactAddButtons(hasCardio: Bool, cardio: [ATHLTHTournamentActivity],
@@ -3046,7 +3059,7 @@ struct ATHLTHTournamentCreator: View {
                 .disabled(!canAddExercise)
             }
             if competitionLibraryActivities.contains(.running) {
-                sprintMenu(compact: true).disabled(!canAddExercise)
+                sprintButton(compact: true).disabled(!canAddExercise)
             }
             if competitionLibraryActivities.contains(.strength) {
                 compactAddButton(ATHLTHLocalization.choose(english: "Presets", norwegian: "Ferdige"), symbol: "checkmark.seal") {
@@ -3071,23 +3084,20 @@ struct ATHLTHTournamentCreator: View {
         }
     }
 
-    /// A sprint is a short distance on time, so several can be in one competition.
-    private func sprintMenu(compact: Bool) -> some View {
-        Menu {
-            ForEach(ATHLTHCompetitionCardioTarget.sprintMeters, id: \.self) { meters in
-                Button("\(meters) m") {
-                    addCardio(.init(activity: .running, treadmill: false, metric: .distance, value: meters))
-                }
-            }
+    /// A sprint starts at 100 m. The distance is chosen on the exercise afterwards.
+    private func sprintButton(compact: Bool) -> some View {
+        Button {
+            addCardio(.init(activity: .running, treadmill: false, metric: .distance, value: 100))
         } label: {
             if compact {
                 compactAddLabel("Sprint", symbol: "bolt")
             } else {
                 competitionAddLabel("Sprint", symbol: "bolt",
-                                    detail: ATHLTHLocalization.choose(english: "Fastest time on 60 to 400 meters",
-                                                                      norwegian: "Raskest tid på 60 til 400 meter"))
+                                    detail: ATHLTHLocalization.choose(english: "Fastest time. Starts at 100 m.",
+                                                                      norwegian: "Raskest tid. Starter på 100 m."))
             }
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(ATHLTHLocalization.choose(english: "Add a sprint", norwegian: "Legg til sprint"))
         .accessibilityIdentifier("athlth-competition-sprint-menu")
     }

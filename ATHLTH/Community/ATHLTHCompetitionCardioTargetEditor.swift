@@ -178,3 +178,123 @@ private struct ATHLTHCompetitionCardioTargetEditor: View {
         }
     }
 }
+
+/// The distance on a sprint or a timed run. 100 m is the starting point;
+/// the athlete can type any distance from 50 m up to 10 mil.
+struct ATHLTHCompetitionSprintDistanceEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let meters: Int
+    let onSave: (Int) -> Void
+
+    enum Unit: String, CaseIterable, Identifiable {
+        case meters, kilometers, mil
+        var id: String { rawValue }
+        /// One Norwegian mil is 10 kilometres.
+        var factor: Double {
+            switch self {
+            case .meters: 1
+            case .kilometers: 1_000
+            case .mil: 10_000
+            }
+        }
+        var title: String {
+            switch self {
+            case .meters: ATHLTHLocalization.choose(english: "Meters", norwegian: "Meter")
+            case .kilometers: ATHLTHLocalization.choose(english: "Kilometres", norwegian: "Kilometer")
+            case .mil: ATHLTHLocalization.choose(english: "Mil", norwegian: "Mil")
+            }
+        }
+    }
+
+    @State private var unit: Unit
+    @State private var text: String
+
+    init(meters: Int, onSave: @escaping (Int) -> Void) {
+        self.meters = meters
+        self.onSave = onSave
+        let unit = Self.startingUnit(meters)
+        _unit = State(initialValue: unit)
+        _text = State(initialValue: Self.display(meters: meters, unit: unit))
+    }
+
+    private static func startingUnit(_ meters: Int) -> Unit {
+        if meters >= 10_000 && meters % 10_000 == 0 { return .mil }
+        if meters >= 1_000 && meters % 1_000 == 0 { return .kilometers }
+        return .meters
+    }
+
+    private static func display(meters: Int, unit: Unit) -> String {
+        let value = Double(meters) / unit.factor
+        if value.rounded() == value { return String(Int(value)) }
+        var text = String(format: "%.3f", value)
+        while text.last == "0" || text.last == "." { text.removeLast() }
+        return text
+    }
+
+    private func parsedMeters(for unit: Unit) -> Int? {
+        let normalized = text.replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Double(normalized), value.isFinite, value > 0 else { return nil }
+        let meters = Int((value * unit.factor).rounded())
+        guard ATHLTHCompetitionCardioTarget.metersRange.contains(meters) else { return nil }
+        return meters
+    }
+
+    private var resolved: Int? { parsedMeters(for: unit) }
+
+    private func choose(_ next: Unit) {
+        guard next != unit else { return }
+        if let meters = parsedMeters(for: unit) {
+            text = Self.display(meters: meters, unit: next)
+        }
+        unit = next
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(resolved.map { ATHLTHCompetitionCardioTarget(activity: .running, metric: .distance, value: $0).competitionValueText } ?? "—")
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .foregroundStyle(ATHLTHArenaV3Style.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("athlth-sprint-distance-preview")
+                Picker(ATHLTHLocalization.choose(english: "Unit", norwegian: "Enhet"), selection: Binding(get: { unit }, set: choose)) {
+                    ForEach(Unit.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                TextField(unit == .meters ? "100" : "1", text: $text)
+                    .keyboardType(.decimalPad)
+                    .font(.title3.weight(.semibold))
+                    .padding(14)
+                    .background(ATHLTHArenaV3Style.cream, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityIdentifier("athlth-sprint-distance-field")
+                Text(ATHLTHLocalization.choose(
+                    english: "From 50 metres to 100 kilometres. One mil is 10 kilometres.",
+                    norwegian: "Fra 50 meter til 100 kilometer. Én mil er 10 kilometer."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
+            .navigationTitle(ATHLTHLocalization.choose(english: "Distance", norwegian: "Distanse"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Cancel", norwegian: "Avbryt")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Save", norwegian: "Lagre")) {
+                        if let resolved { onSave(resolved) }
+                        dismiss()
+                    }
+                    .disabled(resolved == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+}
