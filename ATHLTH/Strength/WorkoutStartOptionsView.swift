@@ -70,7 +70,7 @@ struct WorkoutStartOptionsView: View {
     @State private var strengthDraftID = UUID()
     @State private var selectedGearIDs: Set<UUID> = []
     @EnvironmentObject private var gear: ProfileGearStore
-    /// A session without its own gear choice starts with the standard gear.
+    /// Gear stays off until this workout already chose its own.
     private let fillsInStandardGear: Bool
     @State private var showOnIPad = false
     @StateObject private var registeredIPad = ATHLTHRegisteredIPadAvailability()
@@ -118,7 +118,7 @@ struct WorkoutStartOptionsView: View {
             )
         )
         _selectedGearIDs = State(initialValue: Set(session.gearIDs ?? []))
-        fillsInStandardGear = session.gearIDs == nil
+        fillsInStandardGear = false
         _targetHeartRateZone = State(
             initialValue: session.targetAlertConfiguration?.heartRateZone
         )

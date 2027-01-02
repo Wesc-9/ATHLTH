@@ -38,9 +38,10 @@ enum ATHLTHActiveWorkoutExtraPolicy {
         chosen ? enabled : followsSettings && settingsEnabled
     }
 
-    /// An empty workout has no card until something is on.
+    /// Hidden until this workout actually has an add-on on.
     static func showsCard(workoutIsEmpty: Bool, hasActive: Bool) -> Bool {
-        hasActive || !workoutIsEmpty
+        _ = workoutIsEmpty
+        return hasActive
     }
 }
 

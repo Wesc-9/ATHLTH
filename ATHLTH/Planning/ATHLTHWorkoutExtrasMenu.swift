@@ -48,7 +48,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
             }
             if showsGear {
                 Button(action: onGear) {
-                    Label(tr("Gear", "Utstyr"), systemImage: "shoeprints.fill")
+                    Label(tr("My gear", "Mitt utstyr"), systemImage: "shoeprints.fill")
                 }
             }
             if let onTrainingPlace {

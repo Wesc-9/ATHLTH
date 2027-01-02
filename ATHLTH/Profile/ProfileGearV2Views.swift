@@ -801,7 +801,7 @@ struct WorkoutGearSelectionCard: View {
     var body: some View {
         let slots = gearSlots
         VStack(alignment: .leading, spacing: 11) {
-            ATHLTHProfileCardHeader(title: tr("Workout gear", "Utstyr for økten"), icon: "shoeprints.fill") {
+            ATHLTHProfileCardHeader(title: tr("My gear", "Mitt utstyr"), icon: "shoeprints.fill") {
                 NavigationLink {
                     ProfileGearManagerView()
                 } label: {

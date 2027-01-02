@@ -6364,12 +6364,12 @@ struct WorkoutTemplateBuilderView: View {
     /// Sits at the bottom of the overview, right above the Coach actions.
     /// Type-erased: this editor is already at the limit of nested view types.
     private var workoutGearSection: AnyView {
-        guard basicHasStandaloneGear else { return AnyView(EmptyView()) }
+        guard basicHasStandaloneGear, !selectedWorkoutGearIDs.isEmpty else { return AnyView(EmptyView()) }
         return AnyView(
             ATHLTHOverviewGearCard(
                 selectedGearIDs: $selectedWorkoutGearIDs,
                 activity: initialActivity == .walking ? .walking : initialActivity == .strength ? .strength : .running,
-                fillsInDefault: !gearSelectionTouched
+                fillsInDefault: false
             )
             .accessibilityIdentifier("athlth-basic-workout-gear")
         )
@@ -6412,7 +6412,7 @@ struct WorkoutTemplateBuilderView: View {
             onNavigation: { openWorkoutExtra(.navigation) },
             onTrainingPlace: { selectedWorkoutExtra = .trainingPlace },
             showsNavigation: activeRouteID != nil,
-            showsGear: studioAdvanced || !basicHasStandaloneGear,
+            showsGear: true,
             showsExpandedLabel: false,
             showsPlanWithFriend: showsInlineFriendPlanning,
             showsGhostRace: !editorDestination.isShared &&
@@ -8627,7 +8627,7 @@ struct WorkoutTemplateBuilderView: View {
                             .padding(16)
                         }
                         .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-                        .navigationTitle(tr("Workout gear", "Utstyr for økten"))
+                        .navigationTitle(tr("My gear", "Mitt utstyr"))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
@@ -14196,9 +14196,7 @@ struct WorkoutTemplateBuilderView: View {
                 for: snapshotBlocks, defaultIndoor: studioBasicRunEnvironment != .outdoor)
             if workout.trainTogetherIndoor == true { workout.routeID = nil }
         }
-        if gearSelectionTouched {
-            workout.gearIDs = Array(selectedWorkoutGearIDs)
-        }
+        workout.gearIDs = selectedWorkoutGearIDs.isEmpty ? nil : Array(selectedWorkoutGearIDs)
         workout.spotifyPlaylist = selectedSpotifyPlaylist
         workout.spotifyAutoplayOnStart = spotifyAutoplayOnStart
         workout.spotifyIntervalTrack = spotifyIntervalTrack
