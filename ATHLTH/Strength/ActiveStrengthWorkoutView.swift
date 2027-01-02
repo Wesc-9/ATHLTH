@@ -2447,17 +2447,72 @@ struct ActiveStrengthWorkoutView: View {
                 return
             }
             let endedAt = finishRequestedAt
-            mirror.beginBackgroundFinish(workoutID: workoutID, stillPending: matches) { [weak mirror] in
-                guard matches(), let mirror else { return }
-                if let snapshot = mirror.snapshot,
-                   ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
-                       snapshot: snapshot, workoutID: workoutID,
-                       workoutStartedAt: startedAt
-                   ) {
-                    _ = mirror.sendCommand(.end)
-                }
+            if watchLinkLooksLost(workout, now: endedAt) {
+                // Apple Watch is not recording this session anymore. Saving
+                // here is the only way Avslutt can close the log. The hours
+                // it stayed open are not counted as training. A later
+                // matching Watch result still attaches HealthKit metrics.
                 connection.sendWorkoutCommand(.end, workoutID: workoutID, endedAt: endedAt)
+                guard store.finishWatchOwnedLogAwaitingConfirmation(
+                    confirmedWatchDuration: ATHLTHWatchOwnedStrengthPhoneFinishPolicy.confirmedDuration(
+                        snapshot: mirror.snapshot,
+                        workoutID: workoutID,
+                        workoutStartedAt: startedAt
+                    ),
+                    now: endedAt
+                ) else {
+                    finishInProgress = false
+                    watchFinishError = store.completionSaveError
+                    return
+                }
+                session.endTrainingStatus()
+                finishInProgress = false
+                dismiss()
+                ATHLTHWorkoutFinishNavigation.requestHome(ownerID: owner)
+                return
             }
+
+            mirror.beginBackgroundFinish(
+                workoutID: workoutID,
+                stillPending: matches,
+                send: { [weak mirror] in
+                    guard matches(), let mirror else { return }
+                    if let snapshot = mirror.snapshot,
+                       ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
+                           snapshot: snapshot, workoutID: workoutID,
+                           workoutStartedAt: startedAt
+                       ) {
+                        _ = mirror.sendCommand(.end)
+                    }
+                    connection.sendWorkoutCommand(.end, workoutID: workoutID, endedAt: endedAt)
+                },
+                onExhausted: { [weak mirror] in
+                    guard matches() else { return }
+                    let snapshot = mirror?.snapshot
+                    let stillLive = ATHLTHWatchOwnedStrengthPhoneFinishPolicy.mirrorIsLive(
+                        canRequestFinish: snapshot.map {
+                            ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
+                                snapshot: $0, workoutID: workoutID,
+                                workoutStartedAt: startedAt
+                            )
+                        } ?? false,
+                        capturedAt: snapshot?.capturedAt,
+                        now: Date()
+                    )
+                    // A fresh running mirror is still the Watch's recording.
+                    // Closing it here would throw away a result that is
+                    // about to arrive. A mirror that went quiet is not.
+                    guard !stillLive else { return }
+                    guard store.finishWatchOwnedLogAwaitingConfirmation(
+                        confirmedWatchDuration: ATHLTHWatchOwnedStrengthPhoneFinishPolicy.confirmedDuration(
+                            snapshot: snapshot,
+                            workoutID: workoutID,
+                            workoutStartedAt: startedAt
+                        )
+                    ) else { return }
+                    session.endTrainingStatus()
+                }
+            )
             finishInProgress = false
             mirror.minimizeWorkout()
             dismiss()
@@ -3025,13 +3080,14 @@ struct ActiveStrengthWorkoutView: View {
             let completedSetCount = min(max(workout.totalCompletedSets, 0),
                                         max(plannedSetCount, 0))
             let remainingSets = max(plannedSetCount - completedSetCount, 0)
+            let previewSeconds = finishPreviewSeconds(workout)
             ATHLTHWorkoutFinishSheet(
                 metrics: [
                     ATHLTHWorkoutFinishMetric(
                         title: ATHLTHLocalization.choose(
                             english: "Elapsed", norwegian: "Varighet"
                         ),
-                        value: "\(max(Int(strength.elapsedSessionSeconds(for: workout) / 60), 0)) min",
+                        value: "\(max(Int(previewSeconds / 60), 0)) min",
                         symbol: "clock"
                     ),
                     ATHLTHWorkoutFinishMetric(
@@ -3060,7 +3116,7 @@ struct ActiveStrengthWorkoutView: View {
                     showingFinishConfirmation = false
                 },
                 simpleMode: usesSimplePresentation(workout),
-                elapsedSeconds: strength.elapsedSessionSeconds(for: workout),
+                elapsedSeconds: previewSeconds,
                 onDiscard: canDiscardActiveStrength(workout) ? {
                     guard !finishInProgress, strength.activeWorkout?.id == workout.id,
                           canDiscardActiveStrength(workout) else { return }
@@ -3093,6 +3149,50 @@ struct ActiveStrengthWorkoutView: View {
         )
     }
 
+    /// A Watch-owned log with no fresh mirror, after the normal connection
+    /// window, is no longer a live recording.
+    private func watchLinkLooksLost(_ workout: StrengthWorkoutLog, now: Date = Date()) -> Bool {
+        guard workout.captureDevice == .appleWatch,
+              !watchMirrorIsLive(workout, now: now),
+              now.timeIntervalSince(workout.startedAt) >
+                ATHLTHWatchOwnedStrengthPhoneFinishPolicy.staleMirrorAfter
+        else { return false }
+        return now.timeIntervalSince(workout.startedAt).isFinite
+    }
+
+    private func watchMirrorIsLive(_ workout: StrengthWorkoutLog, now: Date = Date()) -> Bool {
+        guard let snapshot = workoutMirroring.snapshot else { return false }
+        return ATHLTHWatchOwnedStrengthPhoneFinishPolicy.mirrorIsLive(
+            canRequestFinish: ATHLTHWorkoutMirrorContinuity.canRequestStrengthFinish(
+                snapshot: snapshot,
+                workoutID: workout.id,
+                workoutStartedAt: workout.startedAt
+            ),
+            capturedAt: snapshot.capturedAt,
+            now: now
+        )
+    }
+
+    /// The finish sheet must show the duration that will actually be saved.
+    /// An open Watch log with no live mirror is not a day of training.
+    private func finishPreviewSeconds(_ workout: StrengthWorkoutLog, now: Date = Date()) -> TimeInterval {
+        guard workout.captureDevice == .appleWatch,
+              watchLinkLooksLost(workout, now: now) else {
+            return strength.elapsedSessionSeconds(for: workout, at: now)
+        }
+        let lastSet = workout.exercises.flatMap(\.sets).compactMap(\.completedAt).max()
+        return ATHLTHWatchOwnedStrengthPhoneFinishPolicy.savedActiveDuration(
+            startedAt: workout.startedAt,
+            now: now,
+            lastSetCompletedAt: lastSet,
+            confirmedWatchDuration: ATHLTHWatchOwnedStrengthPhoneFinishPolicy.confirmedDuration(
+                snapshot: workoutMirroring.snapshot,
+                workoutID: workout.id,
+                workoutStartedAt: workout.startedAt
+            )
+        )
+    }
+
     private func finishMetric(title: String, value: String, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Label(title, systemImage: symbol)
@@ -3109,6 +3209,12 @@ struct ActiveStrengthWorkoutView: View {
     private func finishSaveExplanation(for workout: StrengthWorkoutLog) -> String {
         switch workout.captureDevice {
         case .appleWatch:
+            if watchLinkLooksLost(workout) {
+                return ATHLTHLocalization.choose(
+                    english: "Apple Watch is no longer recording this workout. ATHLTH saves it now. Heart rate and calories are added if the Watch sends them later.",
+                    norwegian: "Apple Watch registrerer ikke lenger denne økten. ATHLTH lagrer den nå. Puls og kalorier legges til hvis klokken sender dem senere."
+                )
+            }
             return ATHLTHLocalization.choose(
                 english: "Apple Watch will finish the recording. ATHLTH will update the workout when the Watch confirms it.",
                 norwegian: "Apple Watch avslutter registreringen. ATHLTH oppdaterer økten når klokken bekrefter avslutningen."
@@ -8792,8 +8898,7 @@ struct ActiveStrengthWorkoutView: View {
                         english: "Active time", norwegian: "Aktiv tid"))
                         .font(.subheadline)
                         .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                    Text(strength.elapsedSessionSeconds(
-                        for: workout, at: context.date).clockDuration)
+                    Text(finishPreviewSeconds(workout, now: context.date).clockDuration)
                         .font(.largeTitle.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(ATHLTHPlanDesign.ink)
@@ -8849,7 +8954,9 @@ struct ActiveStrengthWorkoutView: View {
                 Text(
                     strengthWatchSnapshot != nil
                         ? ATHLTHLocalization.choose(english: "Live", norwegian: "Live")
-                        : ATHLTHLocalization.choose(english: "Running continuously", norwegian: "Går kontinuerlig")
+                        : watchLinkLooksLost(workout)
+                            ? ATHLTHLocalization.choose(english: "Not connected", norwegian: "Ikke tilkoblet")
+                            : ATHLTHLocalization.choose(english: "Running continuously", norwegian: "Går kontinuerlig")
                 )
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHTheme.accent)
@@ -8889,7 +8996,12 @@ struct ActiveStrengthWorkoutView: View {
             }
 
             Text(
-                workout.captureDevice == .appleWatch
+                workout.captureDevice == .appleWatch && watchLinkLooksLost(workout)
+                    ? ATHLTHLocalization.choose(
+                        english: "Apple Watch is not sending this workout. Finish saves it here. Heart rate and calories are added if the Watch sends them later.",
+                        norwegian: "Apple Watch sender ikke denne økten. Avslutt lagrer den her. Puls og kalorier legges til hvis klokken sender dem senere."
+                    )
+                    : workout.captureDevice == .appleWatch
                     ? ATHLTHLocalization.choose(english: "Apple Watch records heart rate, calories and duration while ATHLTH keeps weight, reps, sets and rest on this screen.", norwegian: "Apple Watch registrerer puls, kalorier og varighet, mens vekt, repetisjoner, sett og pauser styres på denne skjermen.")
                     : ATHLTHLocalization.choose(english: "A wearable is optional. The ATHLTH workout runs continuously on iPhone from Start until Finish.", norwegian: "Du trenger ikke klokke. Økten går på iPhone fra start til du avslutter.")
             )

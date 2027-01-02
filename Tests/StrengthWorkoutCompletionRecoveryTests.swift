@@ -808,4 +808,52 @@ final class StrengthWorkoutCompletionRecoveryTests: XCTestCase {
             "The genuine later improvement is supported by prior evidence"
         )
     }
+
+    @MainActor
+    func testAbandonedWatchStrengthSaveDoesNotKeepTheOpenHours() throws {
+        let owner = UUID()
+        defer {
+            StrengthWorkoutCompletionJournal.remove(userID: owner)
+            UserDefaults.standard.removeObject(
+                forKey: AccountLocalStorage.key("strengthHistory", userID: owner)
+            )
+            UserDefaults.standard.removeObject(
+                forKey: AccountLocalStorage.key("strengthActive", userID: owner)
+            )
+        }
+        let store = StrengthWorkoutStore()
+        store.switchAccount(owner)
+        store.startFreestyle(watchSessionID: UUID(), captureDevice: .appleWatch)
+        let started = try XCTUnwrap(store.activeWorkout?.startedAt)
+        let closedAt = started.addingTimeInterval((26 * 60 * 60) + (38 * 60) + 40)
+        XCTAssertTrue(store.finishWatchOwnedLogAwaitingConfirmation(now: closedAt))
+        XCTAssertNil(store.activeWorkout)
+        let saved = try XCTUnwrap(store.workoutHistory.first)
+        XCTAssertEqual(saved.captureDevice, .appleWatch)
+        XCTAssertEqual(saved.healthMetrics.duration ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(saved.recordedSessionDuration, 1, accuracy: 0.001)
+        XCTAssertEqual(
+            saved.elapsedSessionSeconds(at: saved.endedAt ?? closedAt),
+            1,
+            accuracy: 0.001
+        )
+        XCTAssertFalse(ATHLTHWatchLateFinishPolicy.ranOn(
+            resultEnd: started.addingTimeInterval(30 * 60), savedEnd: saved.endedAt))
+
+        let measured = LinkedHealthWorkoutMetrics(
+            healthKitWorkoutUUID: UUID(), duration: 1_800, activeCalories: 210,
+            averageHeartRate: 128, maxHeartRate: 156)
+        XCTAssertTrue(store.attachFinishedWatchMetrics(
+            measured, workoutID: saved.id, ownerID: owner))
+        XCTAssertEqual(
+            store.workoutHistory.first?.healthMetrics.duration ?? 0,
+            1_800,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            store.workoutHistory.first?.recordedSessionDuration ?? 0,
+            1_800,
+            accuracy: 0.001
+        )
+    }
 }

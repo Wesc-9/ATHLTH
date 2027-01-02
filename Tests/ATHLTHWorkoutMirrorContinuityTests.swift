@@ -917,4 +917,70 @@ extension ATHLTHWorkoutMirrorContinuityTests {
         XCTAssertEqual(ATHLTHWorkoutMirrorContinuity.completionHeartRate(.nan, fallback: 145), 145)
         XCTAssertNil(ATHLTHWorkoutMirrorContinuity.completionHeartRate(0, fallback: -1))
     }
+
+    func testPhoneFinishOfAQuietWatchDoesNotCountTheHoursTheLogStayedOpen() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = start.addingTimeInterval((26 * 60 * 60) + (38 * 60) + 40)
+        let empty = ATHLTHWatchOwnedStrengthPhoneFinishPolicy.savedActiveDuration(
+            startedAt: start, now: now, lastSetCompletedAt: nil, confirmedWatchDuration: nil)
+        XCTAssertEqual(empty, 1, accuracy: 0.001)
+        XCTAssertEqual(
+            ATHLTHWatchOwnedStrengthPhoneFinishPolicy.unconfirmedGap(
+                startedAt: start, now: now, savedActiveDuration: empty),
+            now.timeIntervalSince(start) - 1,
+            accuracy: 0.001
+        )
+
+        let lastSet = start.addingTimeInterval(20 * 60)
+        XCTAssertEqual(
+            ATHLTHWatchOwnedStrengthPhoneFinishPolicy.savedActiveDuration(
+                startedAt: start, now: now, lastSetCompletedAt: lastSet,
+                confirmedWatchDuration: nil),
+            20 * 60,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            ATHLTHWatchOwnedStrengthPhoneFinishPolicy.savedActiveDuration(
+                startedAt: start, now: now, lastSetCompletedAt: lastSet,
+                confirmedWatchDuration: 45 * 60),
+            45 * 60,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            ATHLTHWatchOwnedStrengthPhoneFinishPolicy.savedActiveDuration(
+                startedAt: start, now: start.addingTimeInterval(30),
+                lastSetCompletedAt: nil, confirmedWatchDuration: 45 * 60),
+            30,
+            accuracy: 0.001
+        )
+
+        XCTAssertFalse(ATHLTHWatchLateFinishPolicy.ranOn(
+            resultEnd: start.addingTimeInterval(45 * 60), savedEnd: now))
+        XCTAssertFalse(ATHLTHWatchOwnedStrengthPhoneFinishPolicy.mirrorIsLive(
+            canRequestFinish: false, capturedAt: now, now: now))
+        XCTAssertTrue(ATHLTHWatchOwnedStrengthPhoneFinishPolicy.mirrorIsLive(
+            canRequestFinish: true, capturedAt: now.addingTimeInterval(-2), now: now))
+        XCTAssertFalse(ATHLTHWatchOwnedStrengthPhoneFinishPolicy.mirrorIsLive(
+            canRequestFinish: true, capturedAt: now.addingTimeInterval(-90), now: now))
+    }
+
+    func testQuietWatchDurationIgnoresAnotherWorkoutsSample() {
+        let id = UUID()
+        var other = snapshot(kind: .strength, state: .ending)
+        other.strengthWorkoutID = UUID()
+        other.universalWorkoutID = other.strengthWorkoutID
+        other.elapsedTime = 2_400
+        XCTAssertNil(ATHLTHWatchOwnedStrengthPhoneFinishPolicy.confirmedDuration(
+            snapshot: other, workoutID: id, workoutStartedAt: startedAt))
+
+        var mine = other
+        mine.strengthWorkoutID = id
+        mine.universalWorkoutID = id
+        XCTAssertEqual(
+            ATHLTHWatchOwnedStrengthPhoneFinishPolicy.confirmedDuration(
+                snapshot: mine, workoutID: id, workoutStartedAt: startedAt),
+            2_400
+        )
+        XCTAssertNotEqual(mine.state, .completed)
+    }
 }

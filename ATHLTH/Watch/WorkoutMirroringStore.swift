@@ -42,7 +42,8 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
     func beginBackgroundFinish(
         workoutID: UUID,
         stillPending: @escaping @MainActor () -> Bool,
-        send: @escaping @MainActor () -> Void
+        send: @escaping @MainActor () -> Void,
+        onExhausted: (@MainActor () -> Void)? = nil
     ) {
         guard backgroundFinishWorkoutID != workoutID, stillPending() else { return }
         backgroundFinishTask?.cancel()
@@ -62,6 +63,7 @@ final class WorkoutMirroringStore: NSObject, ObservableObject {
             }
             guard let self, self.backgroundFinishWorkoutID == workoutID else { return }
             self.backgroundFinishWorkoutID = nil
+            onExhausted?()
             if stillPending() { self.backgroundFinishErrorWorkoutID = workoutID }
             self.backgroundFinishTask = nil
         }

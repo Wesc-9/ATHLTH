@@ -317,7 +317,98 @@ enum ATHLTHWorkoutMirrorContinuity {
     }
 }
 
- 
+/// An explicit iPhone Finish of a Watch-owned strength log. A fresh running
+/// or paused mirror must still be ended on Apple Watch. No mirror, or a
+/// mirror that has stopped updating, cannot confirm the finish — leaving
+/// the phone log open would count every later hour as training.
+enum ATHLTHWatchOwnedStrengthPhoneFinishPolicy {
+    /// Live mirrors arrive about once a second. Older than this, the sample
+    /// is not evidence that Apple Watch is still recording.
+    static let staleMirrorAfter: TimeInterval = 45
+
+    static func mirrorIsLive(
+        canRequestFinish: Bool,
+        capturedAt: Date?,
+        now: Date
+    ) -> Bool {
+        guard canRequestFinish,
+              let capturedAt,
+              capturedAt.timeIntervalSince1970.isFinite,
+              now.timeIntervalSince1970.isFinite else { return false }
+        return now.timeIntervalSince(capturedAt) <= staleMirrorAfter
+    }
+
+    /// Use a Watch sample only when it is this strength session. Another
+    /// workout's elapsed time must never become this log's duration.
+    static func confirmedDuration(
+        snapshot: WatchWorkoutLiveSnapshot?,
+        workoutID: UUID,
+        workoutStartedAt: Date
+    ) -> TimeInterval? {
+        guard let snapshot,
+              snapshot.kind == .strength || snapshot.kind == .functional,
+              let startedAt = snapshot.startedAt,
+              startedAt.timeIntervalSince1970.isFinite,
+              workoutStartedAt.timeIntervalSince1970.isFinite,
+              abs(startedAt.timeIntervalSince(workoutStartedAt)) <= 15
+        else { return nil }
+        let identified = snapshot.universalWorkoutID != nil || snapshot.strengthWorkoutID != nil
+        if identified {
+            guard ATHLTHWorkoutMirrorContinuity.acceptsScopedCommand(
+                requestedID: workoutID,
+                recordingID: snapshot.universalWorkoutID,
+                strengthID: snapshot.strengthWorkoutID
+            ) else { return nil }
+        }
+        let seconds = snapshot.confirmedActiveDuration
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        return seconds
+    }
+
+    /// Active time stops at the last logged set or the last Watch sample.
+    /// History prefers a positive duration, so an empty log is one second
+    /// rather than the wall clock since it was left open. A later matching
+    /// Watch result replaces this value.
+    static func savedActiveDuration(
+        startedAt: Date,
+        now: Date,
+        lastSetCompletedAt: Date?,
+        confirmedWatchDuration: TimeInterval?
+    ) -> TimeInterval {
+        guard startedAt.timeIntervalSince1970.isFinite,
+              now.timeIntervalSince1970.isFinite,
+              now >= startedAt else { return 1 }
+        let wall = now.timeIntervalSince(startedAt)
+        var active: TimeInterval = 0
+        if let lastSetCompletedAt,
+           lastSetCompletedAt.timeIntervalSince1970.isFinite,
+           lastSetCompletedAt >= startedAt {
+            active = min(wall, lastSetCompletedAt.timeIntervalSince(startedAt))
+        }
+        if let confirmedWatchDuration,
+           confirmedWatchDuration.isFinite,
+           confirmedWatchDuration > 0 {
+            active = max(active, min(wall, confirmedWatchDuration))
+        }
+        return max(active, 1)
+    }
+
+    /// Hours after the last evidence are not training. The phone still
+    /// records Finish at the tap, and this gap is excluded from the clock.
+    static func unconfirmedGap(
+        startedAt: Date,
+        now: Date,
+        savedActiveDuration: TimeInterval
+    ) -> TimeInterval {
+        guard startedAt.timeIntervalSince1970.isFinite,
+              now.timeIntervalSince1970.isFinite,
+              now >= startedAt,
+              savedActiveDuration.isFinite,
+              savedActiveDuration >= 0 else { return 0 }
+        return max(0, now.timeIntervalSince(startedAt) - savedActiveDuration)
+    }
+}
+
 /// A phone audio configuration is a one-workout lease, never permission to
 /// speak for the next Watch recording after a reconnect or rapid restart.
 /// Only a newly prepared coach, after the previous mirror's latest sample,

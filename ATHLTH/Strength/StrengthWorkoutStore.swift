@@ -6560,12 +6560,13 @@ final class StrengthWorkoutStore: ObservableObject {
         activeCalories: Double? = nil,
         averageHeartRate: Double? = nil,
         maxHeartRate: Double? = nil,
-        completedAt: Date? = nil
+        completedAt: Date? = nil,
+        unconfirmedWatchGap: TimeInterval? = nil
     ) -> Bool {
         guard let currentWorkout = activeWorkout else { return false }
-        // Only a phone-owned strength journal is mutable through this
-        // phone lifecycle gate. Watch-owned strength still finishes through
-        // its existing Watch-authoritative result reconciliation.
+        // Phone-owned strength must pass the universal lifecycle gate.
+        // Watch-owned strength finishes from the Watch result, or from an
+        // explicit Finish once that Watch mirror is no longer live.
         if currentWorkout.captureDevice == .iPhone {
             guard let state = activeSessionState,
                   ATHLTHUniversalWorkoutLifecycle.permits(
@@ -6598,6 +6599,15 @@ final class StrengthWorkoutStore: ObservableObject {
             workout.recordRecoveredDowntime(
                 from: suspended, until: finishDate
             )
+        }
+
+        // The phone log stayed open after Apple Watch stopped confirming.
+        // That gap is not training. Only this explicit Finish path sets it;
+        // a normal Watch result still uses the Watch end time.
+        if workout.captureDevice == .appleWatch,
+           let gap = unconfirmedWatchGap, gap.isFinite, gap > 0 {
+            let previous = workout.excludedRecoverySeconds ?? 0
+            workout.excludedRecoverySeconds = (previous.isFinite ? max(previous, 0) : 0) + gap
         }
 
         // A restored checkpoint can be hours old. Its save timestamp
@@ -6693,6 +6703,37 @@ final class StrengthWorkoutStore: ObservableObject {
         timedSetCountdown = nil
         persistCheckpointNow()
         return true
+    }
+
+    /// Save a Watch-owned strength log when Apple Watch is no longer a live
+    /// recorder for it. Duration stops at the last set or Watch sample.
+    /// A later matching Watch result can still attach HealthKit metrics.
+    @discardableResult
+    func finishWatchOwnedLogAwaitingConfirmation(
+        confirmedWatchDuration: TimeInterval? = nil,
+        now: Date = Date()
+    ) -> Bool {
+        guard let workout = activeWorkout, workout.captureDevice == .appleWatch else { return false }
+        let lastSet = workout.exercises
+            .flatMap(\.sets)
+            .compactMap(\.completedAt)
+            .max()
+        let duration = ATHLTHWatchOwnedStrengthPhoneFinishPolicy.savedActiveDuration(
+            startedAt: workout.startedAt,
+            now: now,
+            lastSetCompletedAt: lastSet,
+            confirmedWatchDuration: confirmedWatchDuration
+        )
+        let gap = ATHLTHWatchOwnedStrengthPhoneFinishPolicy.unconfirmedGap(
+            startedAt: workout.startedAt,
+            now: now,
+            savedActiveDuration: duration
+        )
+        return finish(
+            duration: duration,
+            completedAt: now,
+            unconfirmedWatchGap: gap
+        )
     }
 
     func acknowledgeRecoveredWorkout() {
