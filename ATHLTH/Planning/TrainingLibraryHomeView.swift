@@ -2095,6 +2095,7 @@ private struct ATHLTHMarketplacePublishView: View {
     private var plans: [TrainingPlan] {
         ATHLTHPersonalSharePolicy.savedPlans(session.planTemplates + session.trainingPlans,
                                             ownerID: session.profile.userID)
+            .filter { !ATHLTHClubPlanSeparation.isHiddenFromPersonalLibrary($0) }
     }
     private var workouts: [PlannedSession] {
         ATHLTHPersonalSharePolicy.savedWorkouts(session.personalWorkoutTemplates)
@@ -6130,9 +6131,13 @@ struct MyTrainingPlansLibraryView: View {
         let hiddenCopyIDs = links.hiddenCopyIDs
         let matchedFavorites = links.matchedFavorites
         let templates = session.planTemplates.filter {
-            !hiddenCopyIDs.contains($0.id) && matchesPlan($0, favoriteIDs: matchedFavorites)
+            !hiddenCopyIDs.contains($0.id) && !ATHLTHClubPlanSeparation.isHiddenFromPersonalLibrary($0)
+                && matchesPlan($0, favoriteIDs: matchedFavorites)
         }
-        let scheduled = allScheduled.filter { matchesPlan($0, favoriteIDs: matchedFavorites) }
+        let scheduled = allScheduled.filter {
+            !ATHLTHClubPlanSeparation.isHiddenFromPersonalLibrary($0)
+                && matchesPlan($0, favoriteIDs: matchedFavorites)
+        }
         let active = scheduled.first {
             $0.id == session.activePlan?.id &&
                 !session.isTrainingPlanPaused($0.id) && !session.isTrainingPlanDeactivated($0.id)

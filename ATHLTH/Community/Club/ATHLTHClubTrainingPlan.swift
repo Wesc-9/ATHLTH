@@ -1,5 +1,57 @@
 import Foundation
+import CryptoKit
 import Supabase
+
+/// Club plans stay on the club. A calendar follow is hidden from the personal library.
+enum ATHLTHClubPlanSeparation {
+    static let followTag = "athlth-club-follow"
+    static func activatedTag(_ planID: UUID) -> String { "athlth-club-activated:" + planID.uuidString }
+    static func isHiddenFromPersonalLibrary(_ plan: TrainingPlan) -> Bool {
+        plan.tags.contains(followTag)
+    }
+
+    /// Catalog workouts get the same id on every phone. A club's own plan already has stable ids.
+    static func stabilized(_ plan: TrainingPlan, catalogID: UUID?) -> TrainingPlan {
+        guard let catalogID else { return plan }
+        var copy = plan
+        copy.weeks = plan.weeks.enumerated().map { weekIndex, week in
+            var changed = week
+            changed.days = week.days.map { day in
+                var changedDay = day
+                changedDay.sessions = day.sessions.enumerated().compactMap { slot, session in
+                    replacing(session, id: sessionID(catalogID, week: weekIndex, day: day.dayIndex, slot: slot))
+                }
+                return changedDay
+            }
+            return changed
+        }
+        return copy
+    }
+
+    static func sessionID(_ catalog: UUID, week: Int, day: Int, slot: Int) -> UUID {
+        var bytes = Array(SHA256.hash(data: Data("\(catalog.uuidString)|\(week)|\(day)|\(slot)".utf8)))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    private static func replacing(_ session: PlannedSession, id: UUID) -> PlannedSession? {
+        guard var object = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(session)) as? [String: Any] else { return nil }
+        object["id"] = id.uuidString
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(PlannedSession.self, from: data)
+    }
+}
+
+struct ATHLTHClubPlanProgress: Decodable, Equatable {
+    let session_id: UUID
+    let user_id: UUID
+    let status: String
+    let moved_to: String?
+}
 
 /// The plan the whole club follows, taken from the club library.
 struct ATHLTHClubPlanItem: Decodable, Identifiable, Equatable {
@@ -144,5 +196,25 @@ final class ATHLTHClubTrainingPlanModel: ObservableObject {
             .select("id,slug,title,summary,category,goal,level,duration_weeks,sessions_per_week,workout_pattern,tags,sort_order,catalog_version")
             .eq("id", value: item.catalog_id).eq("is_published", value: true).single().execute().value
         return .catalog(entry)
+    }
+
+    static func progress(groupID: UUID, itemID: UUID) async throws -> [ATHLTHClubPlanProgress] {
+        try await client.from("community_group_plan_progress")
+            .select("session_id,user_id,status,moved_to")
+            .eq("group_id", value: groupID).eq("item_id", value: itemID)
+            .limit(500).execute().value
+    }
+
+    static func setProgress(groupID: UUID, itemID: UUID, sessionID: UUID, status: String, movedTo: Date?) async throws {
+        struct Params: Encodable {
+            let p_club: UUID
+            let p_item: UUID
+            let p_session: UUID
+            let p_status: String
+            let p_moved_to: String?
+        }
+        try await client.rpc("set_club_plan_progress", params: Params(
+            p_club: groupID, p_item: itemID, p_session: sessionID, p_status: status,
+            p_moved_to: movedTo.map { ATHLTHClubPlanCalendar.text($0) })).execute()
     }
 }

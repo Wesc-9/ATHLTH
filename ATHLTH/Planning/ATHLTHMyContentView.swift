@@ -51,6 +51,7 @@ struct ATHLTHMyContentView<Destination: View>: View {
             ).hiddenCopyIDs
             let templates = session.planTemplates.filter { !hidden.contains($0.id) }
             return (templates + session.trainingPlans).filter {
+                !ATHLTHClubPlanSeparation.isHiddenFromPersonalLibrary($0) &&
                 !social.isMarketplaceCreatorBlocked($0.sharedSourceOwnerID)
             }.count
         case .workout:

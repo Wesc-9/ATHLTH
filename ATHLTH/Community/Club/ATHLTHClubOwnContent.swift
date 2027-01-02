@@ -71,6 +71,7 @@ enum ATHLTHClubOwnContent {
 
     static func plans(_ plans: [TrainingPlan], owner: UUID) -> [ATHLTHClubOwnItem] {
         sorted(ATHLTHPersonalSharePolicy.savedPlans(plans, ownerID: owner)
+            .filter { !ATHLTHClubPlanSeparation.isHiddenFromPersonalLibrary($0) }
             .map { ATHLTHClubOwnItem(sourceID: $0.id, source: .plan($0)) })
     }
 

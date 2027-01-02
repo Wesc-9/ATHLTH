@@ -98,25 +98,30 @@ struct ATHLTHClubTrainingPlanCard: View {
             }
             .accessibilityHidden(true)
             if hasPlan(plan, start: start, end: end) {
-                Label(tr("In your calendar", "Ligger i kalenderen din"), systemImage: "checkmark.circle.fill")
+                Label(tr("Active in your plan", "Aktiv i planen din"), systemImage: "checkmark.circle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.emerald)
                     .frame(minHeight: 44)
             } else if !finished {
                 Button { Task { await add(plan, start: start) } } label: {
-                    ATHLTHClubBottomLabel(title: tr("Put it in my calendar", "Legg i min kalender"),
+                    ATHLTHClubBottomLabel(title: tr("Activate in my plan", "Aktiver i min plan"),
                                           symbol: "calendar.badge.plus", theme: theme, busy: adding)
                 }
                 .buttonStyle(.plain)
                 .disabled(adding)
-                if week > 0 {
-                    Text(tr("You start this week, in week \(week + 1).", "Du starter denne uken, i uke \(week + 1)."))
-                        .font(.caption)
-                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-                }
             }
+            Button { Task { await saveToLibrary(plan) } } label: {
+                Label(tr("Save to my library", "Lagre i mitt bibliotek"), systemImage: "books.vertical")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            ATHLTHClubPlanDayBar(plan: plan, group: group, theme: theme)
             if let message {
-                Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.caption)
+                    .foregroundStyle(message.contains("library") || message.contains("biblioteket ditt")
+                                     ? theme.emerald : Color.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -136,7 +141,9 @@ struct ATHLTHClubTrainingPlanCard: View {
 
     /// Recognised by where it came from and when it runs.
     private func hasPlan(_ plan: ATHLTHClubTrainingPlan, start: Date, end: Date) -> Bool {
-        session.trainingPlans.contains { mine in
+        let marker = ATHLTHClubPlanSeparation.activatedTag(plan.item.catalog_id)
+        return session.trainingPlans.contains { mine in
+            if mine.tags.contains(marker) { return true }
             guard mine.sharedSourcePlanID == plan.item.catalog_id, let begins = mine.startDate else { return false }
             return begins >= start && begins <= end
         }
@@ -157,19 +164,45 @@ struct ATHLTHClubTrainingPlanCard: View {
             case .catalog(let entry):
                 full = session.catalogPlan(entry, startDate: start, exerciseLibrary: exerciseLibrary.allExercises)
             }
-            guard let full, let rest = ATHLTHClubPlanCalendar.remaining(full, start: start, now: Date()),
-                  let begins = rest.startDate else {
+            guard let full else {
                 message = tr("The plan could not be opened.", "Planen kunne ikke åpnes.")
                 return
             }
-            if let other = session.trainingPlanConflict(startDate: begins, weekCount: rest.weeks.count) {
-                message = tr("\(other.title) is already in your calendar in these weeks. Pause it first.",
-                             "\(other.title) ligger allerede i kalenderen din i disse ukene. Sett den på pause først.")
+            let stable = ATHLTHClubPlanSeparation.stabilized(
+                full, catalogID: plan.item.author_id == nil ? plan.item.catalog_id : nil)
+            guard let rest = ATHLTHClubPlanCalendar.remaining(stable, start: start, now: Date()),
+                  rest.startDate != nil else {
+                message = tr("The plan could not be opened.", "Planen kunne ikke åpnes.")
                 return
             }
-            if !session.addClubPlan(rest, sourceOwnerID: plan.item.author_id, sourcePlanID: plan.item.catalog_id) {
-                message = tr("The plan could not be added.", "Planen kunne ikke legges til.")
+            if !session.activateClubPlan(rest, sourceOwnerID: plan.item.author_id, sourcePlanID: plan.item.catalog_id) {
+                message = tr("The plan could not be activated inside your plan. Check that the weeks overlap.",
+                             "Planen kunne ikke aktiveres i planen din. Kontroller at ukene overlapper.")
             }
+        } catch {
+            message = tr("Could not load the plan. Try again.", "Kunne ikke hente planen. Prøv igjen.")
+        }
+    }
+
+    private func saveToLibrary(_ plan: ATHLTHClubTrainingPlan) async {
+        guard !adding else { return }
+        adding = true
+        message = nil
+        defer { adding = false }
+        do {
+            let content = try await ATHLTHClubTrainingPlanModel.content(plan.item)
+            let full: TrainingPlan?
+            switch content {
+            case .own(let own): full = own
+            case .catalog(let entry):
+                full = session.catalogPlan(entry, startDate: plan.start ?? Date(), exerciseLibrary: exerciseLibrary.allExercises)
+            }
+            guard let full, session.saveClubPlanToLibrary(full) else {
+                message = tr("The plan could not be saved in your library.", "Planen kunne ikke lagres i biblioteket ditt.")
+                return
+            }
+            message = tr("Saved in your library. It is not the club's copy.",
+                         "Lagret i biblioteket ditt. Det er ikke klubbens kopi.")
         } catch {
             message = tr("Could not load the plan. Try again.", "Kunne ikke hente planen. Prøv igjen.")
         }
@@ -380,6 +413,9 @@ private struct ATHLTHClubTrainingPlanPicker: View {
                 username: session.profile.username, hidesRouteEnds: settings.hideRouteStartAndEnd)
             try await ATHLTHClubOwnContent.share(item, payload: payload, club: group.id)
             guard session.profile.userID == account else { return }
+            // The club keeps the copy. It does not also stay in the personal library.
+            session.deleteTrainingPlan(item.sourceID)
+            session.deletePlanTemplate(item.sourceID)
             await reload()
         } catch {
             message = tr("The plan could not be saved in the club. Try again.",

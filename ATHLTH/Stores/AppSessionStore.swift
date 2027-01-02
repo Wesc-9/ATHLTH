@@ -5811,7 +5811,74 @@ final class AppSessionStore: ObservableObject {
             builderProfile: source.builderProfile, trainingBlocks: source.trainingBlocks)
         plan.sharedSourceOwnerID = sourceOwnerID
         plan.sharedSourcePlanID = sourcePlanID
+        if !plan.tags.contains(ATHLTHClubPlanSeparation.followTag) {
+            plan.tags.append(ATHLTHClubPlanSeparation.followTag)
+        }
         return addTrainingPlan(plan)
+    }
+
+    /// Puts the club's sessions into the personal plan the athlete already
+    /// follows. With no personal plan, the follow stays on the calendar only.
+    func activateClubPlan(_ source: TrainingPlan, sourceOwnerID: UUID?, sourcePlanID: UUID) -> Bool {
+        if var personal = personalPlanHostingClubWork() {
+            let calendar = Calendar.current
+            guard let personalStart = personal.startDate, let sourceStart = source.startDate else { return false }
+            let origin = calendar.startOfDay(for: personalStart)
+            var added = false
+            for (weekIndex, week) in source.weeks.enumerated() {
+                for day in week.days {
+                    let offset = weekIndex * 7 + max(day.dayIndex - 1, 0)
+                    guard let date = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: sourceStart)) else { continue }
+                    let into = calendar.dateComponents([.day], from: origin, to: calendar.startOfDay(for: date)).day ?? -1
+                    guard into >= 0 else { continue }
+                    let targetWeek = into / 7
+                    let dayNumber = (into % 7) + 1
+                    guard personal.weeks.indices.contains(targetWeek),
+                          let dayIndex = personal.weeks[targetWeek].days.firstIndex(where: { $0.dayIndex == dayNumber })
+                    else { continue }
+                    for session in day.sessions where !session.isExplicitRestDay {
+                        guard !personal.weeks[targetWeek].days[dayIndex].sessions.contains(where: { $0.id == session.id }) else { continue }
+                        var copy = session
+                        copy.plannedTrainingPlace = nil
+                        personal.weeks[targetWeek].days[dayIndex].sessions.append(copy)
+                        added = true
+                    }
+                }
+            }
+            let marker = ATHLTHClubPlanSeparation.activatedTag(sourcePlanID)
+            let already = personal.tags.contains(marker)
+            guard added || already else { return false }
+            if !already { personal.tags.append(marker) }
+            personal.version += 1
+            personal.updatedAt = Date()
+            replaceTrainingPlan(personal)
+            return true
+        }
+        return addClubPlan(source, sourceOwnerID: sourceOwnerID, sourcePlanID: sourcePlanID)
+    }
+
+    /// A reusable copy in the personal library. Not the live club plan.
+    func saveClubPlanToLibrary(_ source: TrainingPlan) -> Bool {
+        let plan = TrainingPlan(
+            id: UUID(), ownerID: profile.userID, title: source.title, summary: source.summary,
+            visibility: .privateOnly, version: 1, weeks: source.weeks,
+            tags: source.tags.filter { $0 != ATHLTHClubPlanSeparation.followTag && !$0.hasPrefix("athlth-club-activated:") },
+            spotifyPlaylist: source.spotifyPlaylist,
+            spotifyAutoplayOnWorkoutStart: source.spotifyAutoplayOnWorkoutStart,
+            createdAt: Date(), updatedAt: Date(), startDate: nil,
+            builderProfile: source.builderProfile, trainingBlocks: source.trainingBlocks)
+        planTemplates.insert(plan, at: 0)
+        persistPlanTemplates()
+        return true
+    }
+
+    private func personalPlanHostingClubWork() -> TrainingPlan? {
+        let hosts = trainingPlans.filter {
+            !$0.tags.contains(ATHLTHClubPlanSeparation.followTag)
+                && !isTrainingPlanPaused($0.id) && !isTrainingPlanDeactivated($0.id)
+        }
+        if let activePlan, hosts.contains(where: { $0.id == activePlan.id }) { return activePlan }
+        return hosts.first
     }
 
     private func makeCatalogPlan(
