@@ -238,8 +238,8 @@ struct ATHLTHClubExercisesCard: View, Equatable {
     var body: some View {
         ATHLTHClubSectionCard(title: tr("What do you compete in?", "Hva skal dere konkurrere i?")) {
             if lines.isEmpty {
-                Text(tr("Fastest, farthest, most or heaviest. You can add up to 8 exercises.",
-                        "Raskest, lengst, flest eller tyngst. Dere kan legge til opptil 8 øvelser."))
+                Text(tr("Add the exercises one by one, the same way as in a competition. Both clubs compete in every exercise.",
+                        "Legg til øvelsene én etter én, på samme måte som i en konkurranse. Begge klubbene konkurrerer i alle."))
                     .font(.subheadline)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -339,10 +339,8 @@ struct ATHLTHClubExerciseSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    ATHLTHClubSectionCard(title: tr("What wins?", "Hva avgjør?")) {
-                        ATHLTHClubMeasurementEditor(measurement: $edit.measurement)
-                    }
-                    if hasOwnTeamAndTime {
+                    ATHLTHClubCompetitionExerciseMenu(selected: edit.measurement) { edit.measurement = $0 }
+                    if hasOwnTeamAndTime, edit.measurement.isComplete {
                         ATHLTHClubSectionCard(title: tr("Team and time", "Lag og tid")) {
                             Stepper(value: $edit.teamSize, in: sizes) {
                                 Text(sizeText(edit.teamSize))

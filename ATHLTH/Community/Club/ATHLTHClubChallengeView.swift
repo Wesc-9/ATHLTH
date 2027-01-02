@@ -851,6 +851,174 @@ struct ATHLTHClubOpponentPicker: View {
     }
 }
 
+// MARK: - The same exercise choices as a normal competition
+
+/// Library, running, walking, sprint and the usual competition exercises.
+/// A club fixture still stores one measured result, so formats and routes stay out.
+struct ATHLTHClubCompetitionExerciseMenu: View {
+    let selected: ATHLTHClubMeasurement
+    let onPick: (ATHLTHClubMeasurement) -> Void
+
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @State private var library: Library?
+    @State private var showingCardio = false
+    @State private var cardioEdit: ATHLTHCompetitionCardioEdit?
+    @State private var cardioError: String?
+    @State private var saving = false
+
+    private enum Library: String, Identifiable {
+        case all, presets
+        var id: String { rawValue }
+    }
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if selected.isComplete {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(selected.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(selected.kindTitle)
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .athlthPlanCard(radius: 18)
+            }
+            if saving {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            }
+            VStack(spacing: 0) {
+                row(tr("Exercise library", "Øvelsesbibliotek"), symbol: "books.vertical",
+                    detail: tr("All exercises, with filters", "Alle øvelser, med filtre")) { library = .all }
+                divider
+                row(tr("Running and walking", "Løping og gange"), symbol: "figure.run",
+                    detail: tr("Distance, time or treadmill", "Distanse, tid eller tredemølle")) { showingCardio = true }
+                divider
+                row("Sprint", symbol: "bolt",
+                    detail: tr("Fastest time. Starts at 100 m.", "Raskest tid. Starter på 100 m.")) {
+                    store(ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false, metric: .distance, value: 100))
+                }
+                divider
+                row(tr("Preset exercises", "Ferdige øvelser"), symbol: "checkmark.seal",
+                    detail: tr("The most common competition exercises", "De vanligste konkurranseøvelsene")) { library = .presets }
+            }
+            .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(ATHLTHPlanDesign.ink.opacity(0.08), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            .disabled(saving)
+            .opacity(saving ? 0.5 : 1)
+        }
+        .sheet(item: $library) { mode in
+            ATHLTHCompetitionExercisePicker(
+                allowed: mode == .presets ? [.strength] : [.strength, .running, .walking],
+                selected: [], templatesOnly: false, curatedPresets: mode == .presets,
+                allowsHoldDrafts: false,
+                onLibraryCardio: mode == .presets ? nil : { activity, choice in
+                    library = nil
+                    guard choice != .incline else {
+                        cardioError = tr("Incline can be saved as a competition draft. A club challenge cannot send it yet.",
+                                         "Stigning kan lagres som utkast i en konkurranse. En klubbutfordring kan ikke sende det ennå.")
+                        return
+                    }
+                    openCardio(activity, choice: choice)
+                }
+            ) { item in
+                library = nil
+                var measurement = ATHLTHClubMeasurement(metric: item.metric == "weight" ? "weight" : "repetitions")
+                measurement.exerciseID = item.id
+                measurement.name = exerciseLibrary.entry(withID: item.id)
+                    .map { exerciseLibrary.localizedExerciseName($0) } ?? item.name
+                onPick(measurement)
+            }
+        }
+        .sheet(isPresented: $showingCardio) {
+            ATHLTHCompetitionCardioPicker(
+                activities: [.running, .walking], activityOnly: false, start: nil, exerciseCount: 0,
+                onQuickAdd: { activity, choice in
+                    store(ATHLTHCompetitionCardioTarget(activity: activity, treadmill: choice == .treadmill))
+                },
+                onSetUp: { activity, choice in
+                    guard choice != .incline else {
+                        cardioError = tr("Incline can be saved as a competition draft. A club challenge cannot send it yet.",
+                                         "Stigning kan lagres som utkast i en konkurranse. En klubbutfordring kan ikke sende det ennå.")
+                        return
+                    }
+                    openCardio(activity, choice: choice)
+                })
+        }
+        .modifier(ATHLTHCompetitionCardioEditing(edit: $cardioEdit, error: $cardioError) { _, target in
+            store(target)
+        })
+    }
+
+    private func openCardio(_ activity: ATHLTHTournamentActivity, choice: ATHLTHCardioChoice) {
+        cardioEdit = ATHLTHCompetitionCardioEdit(id: UUID(), target: ATHLTHCompetitionCardioTarget(
+            activity: activity, treadmill: choice == .treadmill,
+            metric: .duration, value: ATHLTHCompetitionCardioTarget.defaultSeconds))
+    }
+
+    /// The server keeps a running or walking target as the same activity template a competition uses.
+    private func store(_ target: ATHLTHCompetitionCardioTarget) {
+        guard !saving, target.isValid else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let item = try await ATHLTHTournamentLobbyCloudService().competitionCardioTarget(target)
+                var measurement = ATHLTHClubMeasurement(metric: target.metric == .distance ? "time" : "distance")
+                measurement.templateID = item.id
+                measurement.name = item.name
+                onPick(measurement)
+            } catch {
+                cardioError = tr("Check your connection and try again.", "Sjekk nettet og prøv igjen.")
+            }
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(ATHLTHPlanDesign.ink.opacity(0.08)).frame(height: 0.7).padding(.leading, 66)
+    }
+
+    private func row(_ title: String, symbol: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(ATHLTHPlanDesign.accentInk)
+                    .frame(width: 40, height: 40)
+                    .background(ATHLTHPlanDesign.selectedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk).lineLimit(2)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk.opacity(0.7))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title + ". " + detail)
+    }
+}
+
 // MARK: - Measurement
 
 enum ATHLTHClubExerciseChoice {
