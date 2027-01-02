@@ -837,6 +837,7 @@ final class AppSessionStore: ObservableObject {
         if completed {
             manuallyCompletedPlanSessions.insert(key)
             skippedPlanSessions.remove(key)
+            ATHLTHClubPlanProgressSync.report(sessionID: sessionID, user: profile.userID, status: "done")
         } else {
             manuallyCompletedPlanSessions.remove(key)
         }
@@ -2411,6 +2412,7 @@ final class AppSessionStore: ObservableObject {
         }
         timing.endedAt = endedAt
         recordedPlannedWorkoutTimes[key] = timing
+        ATHLTHClubPlanProgressSync.report(sessionID: workoutID, user: profile.userID, status: "done")
         // Watch/HealthKit retains its own recorded workout independently.
         // This receipt describes only the local planned-session timing.
         return checkpointTrainingContent()
@@ -5840,6 +5842,15 @@ final class AppSessionStore: ObservableObject {
                         guard !personal.weeks[targetWeek].days[dayIndex].sessions.contains(where: { $0.id == session.id }) else { continue }
                         var copy = session
                         copy.plannedTrainingPlace = nil
+                        let clock = copy.scheduledStart.map {
+                            calendar.dateComponents([.hour, .minute, .second], from: $0)
+                        }
+                        copy.scheduledStart = calendar.date(
+                            bySettingHour: clock?.hour ?? 18,
+                            minute: clock?.minute ?? 0,
+                            second: clock?.second ?? 0,
+                            of: date
+                        ) ?? date
                         personal.weeks[targetWeek].days[dayIndex].sessions.append(copy)
                         added = true
                     }

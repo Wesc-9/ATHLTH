@@ -69,11 +69,19 @@ struct ATHLTHClubPlanDayBar: View {
                 }
             }
         }
-        progress = (try? await ATHLTHClubTrainingPlanModel.progress(groupID: group.id, itemID: plan.item.id)) ?? []
+        do {
+            progress = try await ATHLTHClubTrainingPlanModel.progress(groupID: group.id, itemID: plan.item.id)
+        } catch {
+            note = tr("The completion list is not available yet.",
+                      "Fullført-listen er ikke tilgjengelig ennå.")
+            progress = []
+        }
         if let today = sessionOn(Date()), finished(today.id), session.signedIn {
             try? await ATHLTHClubTrainingPlanModel.setProgress(
                 groupID: group.id, itemID: plan.item.id, sessionID: today.id, status: "done", movedTo: nil)
-            progress = (try? await ATHLTHClubTrainingPlanModel.progress(groupID: group.id, itemID: plan.item.id)) ?? progress
+            if let fresh = try? await ATHLTHClubTrainingPlanModel.progress(groupID: group.id, itemID: plan.item.id) {
+                progress = fresh
+            }
         }
     }
 
@@ -134,26 +142,41 @@ struct ATHLTHClubPlanDayBar: View {
     private func roster(_ sessionID: UUID) -> some View {
         let members = groups.members(in: group.id)
         let done = Set(progress.filter { $0.session_id == sessionID && $0.status == "done" }.map(\.user_id))
+        let skipped = Set(progress.filter { $0.session_id == sessionID && $0.status == "skipped" }.map(\.user_id))
         let finishedMembers = members.filter {
             done.contains($0.userID) || ($0.userID == session.profile.userID && finished(sessionID))
         }
-        let waiting = members.filter { member in !finishedMembers.contains { $0.userID == member.userID } }
+        let skippedMembers = members.filter { member in
+            skipped.contains(member.userID) && !finishedMembers.contains { $0.userID == member.userID }
+        }
+        let waiting = members.filter { member in
+            !finishedMembers.contains { $0.userID == member.userID }
+                && !skippedMembers.contains { $0.userID == member.userID }
+        }
         return VStack(alignment: .leading, spacing: 4) {
             Text(tr("Completed", "Fullført"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(theme.emerald)
-            Text(finishedMembers.isEmpty ? tr("Nobody yet", "Ingen ennå")
-                 : finishedMembers.map { name($0.userID) }.joined(separator: ", "))
+            Text(line(finishedMembers, empty: tr("Nobody yet", "Ingen ennå")))
+                .font(.caption)
+                .foregroundStyle(ATHLTHPlanDesign.ink)
+            Text(tr("Skipped", "Hoppet over"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            Text(line(skippedMembers, empty: tr("Nobody", "Ingen")))
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
             Text(tr("Not completed", "Ikke gjennomført"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
-            Text(waiting.isEmpty ? tr("Everyone is done", "Alle er ferdige")
-                 : waiting.map { name($0.userID) }.joined(separator: ", "))
+            Text(line(waiting, empty: tr("Everyone is done", "Alle er ferdige")))
                 .font(.caption)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
         }
+    }
+
+    private func line(_ members: [CommunityGroupMemberRecord], empty: String) -> String {
+        members.isEmpty ? empty : members.map { name($0.userID) }.joined(separator: ", ")
     }
 
     private func name(_ id: UUID) -> String {

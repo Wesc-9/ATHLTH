@@ -218,3 +218,36 @@ final class ATHLTHClubTrainingPlanModel: ObservableObject {
             p_moved_to: movedTo.map { ATHLTHClubPlanCalendar.text($0) })).execute()
     }
 }
+
+/// Sessions the athlete chose to follow. A finish reports itself; nothing is
+/// written for members who have not joined.
+enum ATHLTHClubPlanProgressSync {
+    private struct Link: Codable, Equatable {
+        let session: UUID
+        let group: UUID
+        let item: UUID
+    }
+
+    static func remember(_ sessions: [UUID], group: UUID, item: UUID, user: UUID) {
+        var links = load(user).filter { !sessions.contains($0.session) }
+        links.append(contentsOf: sessions.map { Link(session: $0, group: group, item: item) })
+        guard let data = try? JSONEncoder().encode(links) else { return }
+        UserDefaults.standard.set(data, forKey: key(user))
+    }
+
+    static func report(sessionID: UUID, user: UUID, status: String) {
+        guard let link = load(user).first(where: { $0.session == sessionID }) else { return }
+        Task {
+            try? await ATHLTHClubTrainingPlanModel.setProgress(
+                groupID: link.group, itemID: link.item, sessionID: sessionID,
+                status: status, movedTo: nil)
+        }
+    }
+
+    private static func key(_ user: UUID) -> String { "athlth.club-plan-links." + user.uuidString }
+
+    private static func load(_ user: UUID) -> [Link] {
+        guard let data = UserDefaults.standard.data(forKey: key(user)) else { return [] }
+        return (try? JSONDecoder().decode([Link].self, from: data)) ?? []
+    }
+}

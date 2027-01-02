@@ -104,11 +104,15 @@ struct ATHLTHClubTrainingPlanCard: View {
                     .frame(minHeight: 44)
             } else if !finished {
                 Button { Task { await add(plan, start: start) } } label: {
-                    ATHLTHClubBottomLabel(title: tr("Activate in my plan", "Aktiver i min plan"),
-                                          symbol: "calendar.badge.plus", theme: theme, busy: adding)
+                    ATHLTHClubBottomLabel(title: tr("Join the plan", "Bli med på planen"),
+                                          symbol: "checkmark.circle", theme: theme, busy: adding)
                 }
                 .buttonStyle(.plain)
                 .disabled(adding)
+                Text(tr("The workouts then show on Home and Training. Anyone who does not join only sees the plan inside the club.",
+                        "Øktene vises da på Hjem og Trening. De som ikke blir med, ser planen bare i klubben."))
+                    .font(.caption)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
             }
             Button { Task { await saveToLibrary(plan) } } label: {
                 Label(tr("Save to my library", "Lagre i mitt bibliotek"), systemImage: "books.vertical")
@@ -175,13 +179,63 @@ struct ATHLTHClubTrainingPlanCard: View {
                 message = tr("The plan could not be opened.", "Planen kunne ikke åpnes.")
                 return
             }
+            if let gap = overlapGap(rest) {
+                message = gap
+                return
+            }
             if !session.activateClubPlan(rest, sourceOwnerID: plan.item.author_id, sourcePlanID: plan.item.catalog_id) {
-                message = tr("The plan could not be activated inside your plan. Check that the weeks overlap.",
-                             "Planen kunne ikke aktiveres i planen din. Kontroller at ukene overlapper.")
+                message = tr("The plan could not be added to your plan.",
+                             "Planen kunne ikke legges inn i planen din.")
+            } else {
+                let ids = rest.weeks.flatMap(\.days).flatMap(\.sessions).map(\.id)
+                ATHLTHClubPlanProgressSync.remember(ids, group: group.id, item: plan.item.id, user: account)
+                if let partial = partialGap(rest) { message = partial }
             }
         } catch {
             message = tr("Could not load the plan. Try again.", "Kunne ikke hente planen. Prøv igjen.")
         }
+    }
+
+    private func joinedHost() -> TrainingPlan? {
+        let hosts = session.trainingPlans.filter {
+            !ATHLTHClubPlanSeparation.isHiddenFromPersonalLibrary($0)
+                && !session.isTrainingPlanPaused($0.id)
+                && !session.isTrainingPlanDeactivated($0.id)
+        }
+        if let active = session.activePlan, hosts.contains(where: { $0.id == active.id }) { return active }
+        return hosts.first
+    }
+
+    private func overlapGap(_ club: TrainingPlan) -> String? {
+        guard let host = joinedHost(),
+              let hostStart = host.startDate, let hostEnd = session.trainingPlanEndDate(host),
+              let clubStart = club.startDate, let clubEnd = session.trainingPlanEndDate(club)
+        else { return nil }
+        let calendar = Calendar.current
+        let hostFrom = calendar.startOfDay(for: hostStart)
+        let hostTo = calendar.startOfDay(for: hostEnd)
+        let clubFrom = calendar.startOfDay(for: clubStart)
+        let clubTo = calendar.startOfDay(for: clubEnd)
+        guard clubFrom <= hostTo && hostFrom <= clubTo else {
+            return tr("Your plan runs \(day(hostFrom))–\(day(hostTo)). The club plan runs \(day(clubFrom))–\(day(clubTo)). Those weeks do not overlap, so it was not added.",
+                      "Planen din går \(day(hostFrom))–\(day(hostTo)). Klubbplanen går \(day(clubFrom))–\(day(clubTo)). Uken overlapper ikke, så den ble ikke lagt inn.")
+        }
+        return nil
+    }
+
+    private func partialGap(_ club: TrainingPlan) -> String? {
+        guard let host = joinedHost(),
+              let hostStart = host.startDate, let hostEnd = session.trainingPlanEndDate(host),
+              let clubStart = club.startDate, let clubEnd = session.trainingPlanEndDate(club)
+        else { return nil }
+        let calendar = Calendar.current
+        let hostFrom = calendar.startOfDay(for: hostStart)
+        let hostTo = calendar.startOfDay(for: hostEnd)
+        let clubFrom = calendar.startOfDay(for: clubStart)
+        let clubTo = calendar.startOfDay(for: clubEnd)
+        guard clubFrom < hostFrom || clubTo > hostTo else { return nil }
+        return tr("Added where the weeks overlap, \(day(hostFrom))–\(day(hostTo)). Workouts outside that are not on Home or Training.",
+                  "Lagt inn der ukene overlapper, \(day(hostFrom))–\(day(hostTo)). Økter utenfor det vises ikke på Hjem eller Trening.")
     }
 
     private func saveToLibrary(_ plan: ATHLTHClubTrainingPlan) async {
