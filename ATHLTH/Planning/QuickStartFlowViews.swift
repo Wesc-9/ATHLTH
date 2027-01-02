@@ -1507,6 +1507,7 @@ private struct ATHLTHRunQuickStartPlanPreview: View {
 /// Opens the existing Quick Train motor with a selected route and the
 /// beginner-friendly one-tap iPhone start. Never transfers a route to Watch.
 struct ATHLTHRouteQuickTrainSheet: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var settings: AppSettingsStore
     @EnvironmentObject private var social: SocialStore
@@ -1518,15 +1519,32 @@ struct ATHLTHRouteQuickTrainSheet: View {
     @EnvironmentObject private var workoutMirroring: WorkoutMirroringStore
 
     let route: TrainingRoute
+    @State private var name: String
+    @State private var start = Date()
+    @State private var building = false
+
+    init(route: TrainingRoute) {
+        self.route = route
+        _name = State(initialValue: route.title)
+    }
 
     var body: some View {
-        RunQuickStartSheet(
-            trainingDeviceProvider: watchConnection.isReady ? .appleWatch : .none,
-            watchConnected: watchConnection.isReady,
-            initialRoute: route,
-            forceBasicSetup: false
-        ) { configuration in
-            await startExistingQuickRun(configuration)
+        NavigationStack {
+            ATHLTHTrainHereEntrance(name: $name, start: $start, route: route) {
+                building = true
+            }
+        }
+        .fullScreenCover(isPresented: $building) {
+            RunQuickStartSheet(
+                trainingDeviceProvider: watchConnection.isReady ? .appleWatch : .none,
+                watchConnected: watchConnection.isReady,
+                initialRoute: route,
+                forceBasicSetup: false,
+                openingTitle: name,
+                openingStart: start
+            ) { configuration in
+                await startExistingQuickRun(configuration)
+            }
         }
     }
 
@@ -1588,14 +1606,30 @@ struct ATHLTHWalkingRouteQuickTrainSheet: View {
     @EnvironmentObject private var spotify: SpotifyPlaybackStore
 
     let route: TrainingRoute
+    @State private var name: String
+    @State private var start = Date()
+    @State private var building = false
+
+    init(route: TrainingRoute) {
+        self.route = route
+        _name = State(initialValue: route.title)
+    }
 
     var body: some View {
-        WalkQuickStartSheet(
-            trainingDeviceProvider: watchConnection.isReady ? .appleWatch : .none,
-            watchConnected: watchConnection.isReady,
-            initialRoute: route,
-            forceBasicSetup: false
-        ) { configuration in
+        NavigationStack {
+            ATHLTHTrainHereEntrance(name: $name, start: $start, route: route) {
+                building = true
+            }
+        }
+        .fullScreenCover(isPresented: $building) {
+            WalkQuickStartSheet(
+                trainingDeviceProvider: watchConnection.isReady ? .appleWatch : .none,
+                watchConnected: watchConnection.isReady,
+                initialRoute: route,
+                forceBasicSetup: false,
+                openingTitle: name,
+                openingStart: start
+            ) { configuration in
             let needsLobby = !configuration.friends.isEmpty
             if needsLobby {
                 guard await social.beginWorkoutWithFriends(
@@ -1629,6 +1663,60 @@ struct ATHLTHWalkingRouteQuickTrainSheet: View {
                 if needsLobby { await social.markCurrentJoinedWorkoutLaunchFailed() }
                 return error.localizedDescription
             }
+            }
+        }
+    }
+}
+
+/// The midnight session card, then the shared workout builder.
+private struct ATHLTHTrainHereEntrance: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var name: String
+    @Binding var start: Date
+    let route: TrainingRoute
+    let onContinue: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(ATHLTHLocalization.choose(
+                    english: "Set the name and time, then build the workout on this route.",
+                    norwegian: "Sett navn og tid, og bygg deretter økten på denne ruten."))
+                    .font(.subheadline)
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                ATHLTHSessionDetailsCard(
+                    name: $name,
+                    scheduledTime: $start,
+                    footnote: ATHLTHLocalization.choose(
+                        english: "\(ATHLTHMetricText.kilometers(route.distanceKilometers)) is included. You choose the rest of the workout next.",
+                        norwegian: "\(ATHLTHMetricText.kilometers(route.distanceKilometers)) er med. Du velger resten av økten etterpå.")
+                )
+            }
+            .padding(18)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .background(ATHLTHPlanDesign.warmCanvas.ignoresSafeArea())
+        .navigationTitle(ATHLTHLocalization.choose(english: "Train here", norwegian: "Tren her"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(ATHLTHLocalization.choose(english: "Close", norwegian: "Lukk")) { dismiss() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onContinue) {
+                Label(ATHLTHLocalization.choose(english: "Choose the workout", norwegian: "Velg øktinnhold"), systemImage: "arrow.right")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(ATHLTHSetupStyle.midnightFill,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(ATHLTHPlanDesign.warmCanvas)
         }
     }
 }
@@ -1652,6 +1740,8 @@ struct RunQuickStartSheet: View {
     let plannedSession: PlannedSession?
     /// Kept for older launch contracts. Train here uses the shared builder.
     let forceBasicSetup: Bool
+    let openingTitle: String?
+    let openingStart: Date?
     let onStart: (RunQuickStartConfiguration) async -> String?
     @State private var launchInProgress = false
     @State private var launchFailure: String?
@@ -1700,12 +1790,16 @@ struct RunQuickStartSheet: View {
             RunningWorkoutTemplate? = nil,
         plannedSession: PlannedSession? = nil,
         forceBasicSetup: Bool = false,
+        openingTitle: String? = nil,
+        openingStart: Date? = nil,
         onStart: @escaping (RunQuickStartConfiguration) async -> String?
     ) {
         self.trainingDeviceProvider = trainingDeviceProvider
         self.watchConnected = watchConnected
         self.plannedSession = plannedSession
         self.forceBasicSetup = forceBasicSetup
+        self.openingTitle = openingTitle
+        self.openingStart = openingStart
         self.onStart = onStart
 
         // Planned indoor and treadmill workouts must never inherit GPS
@@ -2244,7 +2338,7 @@ struct RunQuickStartSheet: View {
 
     private var directRunStudio: some View {
         WorkoutTemplateBuilderView(
-            initialTitle: advancedWorkout?.title ?? selectedWorkout?.title ?? selectedRoute?.title ?? quickWorkoutName,
+            initialTitle: openingTitle ?? advancedWorkout?.title ?? selectedWorkout?.title ?? selectedRoute?.title ?? quickWorkoutName,
             initialBlocks: directRunInitialBlocks,
             initialRouteID: advancedWorkout?.routeID ?? selectedWorkout?.routeID ?? selectedRoute?.id,
             initialExtras: directRunInitialExtras,
@@ -2252,6 +2346,7 @@ struct RunQuickStartSheet: View {
             initialActivity: .running,
             onValidateSave: { ATHLTHQuickRunTimelineAdapter.validationError(for: $0) },
             initialRunEnvironment: environment,
+            plannedDate: openingStart,
             quickStartFooter: { canStart, advanced, snapshot in
                 AnyView(runStartBar(canStartOverride: canStart, prepare: {
                     guard let workout = snapshot() else { return false }
@@ -3342,6 +3437,8 @@ struct WalkQuickStartSheet: View {
     var initialRoute: TrainingRoute? = nil
     /// Route picker begins with Basic, without changing the saved preference.
     var forceBasicSetup: Bool = false
+    var openingTitle: String? = nil
+    var openingStart: Date? = nil
     let onStart: (WalkQuickStartConfiguration) async -> String?
     @State private var shareThisWorkoutOnIPad = false
     @State private var launchInProgress = false
@@ -3383,6 +3480,8 @@ struct WalkQuickStartSheet: View {
         plannedSession: PlannedSession? = nil,
         initialRoute: TrainingRoute? = nil,
         forceBasicSetup: Bool = false,
+        openingTitle: String? = nil,
+        openingStart: Date? = nil,
         onStart: @escaping (WalkQuickStartConfiguration) async -> String?
     ) {
         self.trainingDeviceProvider = trainingDeviceProvider
@@ -3390,6 +3489,8 @@ struct WalkQuickStartSheet: View {
         self.plannedSession = plannedSession
         self.initialRoute = initialRoute
         self.forceBasicSetup = forceBasicSetup
+        self.openingTitle = openingTitle
+        self.openingStart = openingStart
         self.onStart = onStart
         // Preserve the route in the very first rendered frame, before .task
         // loads optional preferences or starts asynchronous catalog work.
@@ -3508,7 +3609,7 @@ struct WalkQuickStartSheet: View {
 
     private var directWalkStudio: some View {
         WorkoutTemplateBuilderView(
-            initialTitle: customWalk?.title ?? selectedWalkingRoute?.title ??
+            initialTitle: openingTitle ?? customWalk?.title ?? selectedWalkingRoute?.title ??
                 ATHLTHLocalization.choose(english: "Walking", norwegian: "Gåing"),
             initialBlocks: directWalkInitialBlocks,
             initialRouteID: customWalk?.routeID ?? selectedWalkingRoute?.id,
@@ -3529,6 +3630,7 @@ struct WalkQuickStartSheet: View {
                     norwegian: "Bruk gådeler og pauser i en gåøkt.")
             },
             initialRunEnvironment: walkEnvironment,
+            plannedDate: openingStart,
             quickStartFooter: { canStart, _, snapshot in
                 AnyView(VStack(alignment: .leading, spacing: 9) {
                     if let launchFailure {
