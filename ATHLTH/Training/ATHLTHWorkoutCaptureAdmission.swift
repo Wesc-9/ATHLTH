@@ -279,7 +279,7 @@ enum ATHLTHWorkoutCaptureAdmission {
         }
         let hasWellness = blocks.contains { $0.wellnessKind != nil }
         let hasRunning = blocks.contains {
-            $0.kind == .run && !$0.isActiveRecovery
+            $0.kind == .run && !$0.isActiveRecovery && !ATHLTHTripWarmup.isJourney($0)
         }
         let hasStrength = !workout.exercises.isEmpty ||
             blocks.contains { $0.kind == .exercise }

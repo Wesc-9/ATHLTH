@@ -5944,21 +5944,23 @@ struct WorkoutTemplateBuilderView: View {
     }
 
     private var hasRunning: Bool {
-        blocks.contains(where: { $0.kind == .run })
+        blocks.contains { $0.kind == .run && !ATHLTHTripWarmup.isJourney($0) }
     }
 
     private var hasOutdoorCardio: Bool {
         blocks.contains {
-            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != true && !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0)
+            $0.kind == .run && !$0.isActiveRecovery && $0.isIndoor != true &&
+                !ATHLTHRunningLibraryExerciseAdapter.isTreadmill($0) &&
+                !ATHLTHTripWarmup.isJourney($0)
         }
     }
 
     private var hasWalking: Bool {
-        blocks.contains { $0.kind == .run && $0.cardioActivity == .walking }
+        blocks.contains { $0.kind == .run && $0.cardioActivity == .walking && !ATHLTHTripWarmup.isJourney($0) }
     }
 
     private var hasActualRunning: Bool {
-        blocks.contains { $0.kind == .run && $0.cardioActivity != .walking }
+        blocks.contains { $0.kind == .run && $0.cardioActivity != .walking && !ATHLTHTripWarmup.isJourney($0) }
     }
 
     private var hasStrength: Bool {
@@ -7007,6 +7009,7 @@ struct WorkoutTemplateBuilderView: View {
                                 workbenchHistoryBar
                             }
                             plannedStudio
+                            builderTrainingPlace
                         } else {
                             simplePlannedWorkoutComposer
                             activeWorkoutExtrasSection
@@ -8300,6 +8303,7 @@ struct WorkoutTemplateBuilderView: View {
                     } else {
                         AnyView(simplePlannedWorkoutComposer)
                     }
+                    builderTrainingPlace
                     if focusedPlannerDay == nil, let actionNotice {
                         Label(actionNotice, systemImage: "info.circle")
                             .font(.caption)
@@ -9637,6 +9641,25 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .accessibilityIdentifier("athlth-inline-workout-friend-plan")
+        }
+    }
+
+    @ViewBuilder
+    private var builderTrainingPlace: some View {
+        if studioAdvanced {
+            if !showsTrainingPlace {
+                basicAddAction(
+                    title: tr("Training place", "Treningssted"),
+                    detail: tr("Address, gym or sports hall", "Adresse, treningssenter eller hall"),
+                    symbol: "mappin.and.ellipse",
+                    emphasized: false
+                ) {
+                    showsTrainingPlace = true
+                    persistWorkoutDraft()
+                }
+                .accessibilityIdentifier("athlth-builder-training-place")
+            }
+            trainingPlaceSection
         }
     }
 
@@ -11868,10 +11891,6 @@ struct WorkoutTemplateBuilderView: View {
         resequence()
     }
 
-    private var workoutCarriesStrength: Bool {
-        initialActivity == .strength || blocks.contains { $0.kind == .exercise }
-    }
-
     private func applyTrainingPlace(_ point: PlannedWorkoutMeetingPoint?) {
         let same = point != nil &&
             point?.latitude == overviewTrainingPlace?.latitude &&
@@ -11908,15 +11927,7 @@ struct WorkoutTemplateBuilderView: View {
             )
             return
         }
-        guard ATHLTHTripWarmup.keepsRouteInsideWorkout(hasStrengthExercise: workoutCarriesStrength) else {
-            removeTripWarmup()
-            trainingPlaceNotice = tr(
-                "The walk there is the warm-up. Open it in Maps, then start the strength workout when you arrive.",
-                "Gåturen dit er oppvarmingen. Åpne den i Kart, og start styrkeøkten når du er fremme."
-            )
-            return
-        }
-        let running = initialActivity == .running
+        let running = initialActivity == .running || hasActualRunning
         guard let route = await ATHLTHTripRouteBuilder.walkingRoute(
             from: origin,
             to: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
@@ -11943,17 +11954,14 @@ struct WorkoutTemplateBuilderView: View {
         )
         block.cardioActivity = running ? .running : .walking
         block.routeID = route.id
+        block.activityTag = ATHLTHTripWarmup.blockTag
         block.isIndoor = false
         studioVisiblePhases.insert(.warmup)
         insertBlock(block, toGroup: nil)
-        if selectedRouteID == nil { selectedRouteID = route.id }
-        loadGuidanceDefaultsIfNeeded()
-        routeIsCustomized = true
-        routeGuardianDraft.enabled = true
         let minutes = max(1, Int(((route.expectedTravelTimeSeconds ?? route.distanceKilometers * (running ? ATHLTHTripWarmup.easyRunSecondsPerKilometer : ATHLTHTripWarmup.walkingSecondsPerKilometer)) / 60).rounded()))
         trainingPlaceNotice = tr(
-            "Warm-up to the place, about \(minutes) min. Navigation is on.",
-            "Oppvarming til stedet, omtrent \(minutes) min. Navigasjonen er på."
+            "Warm-up to the place, about \(minutes) min. It does not change the workout.",
+            "Oppvarming til stedet, omtrent \(minutes) min. Den endrer ikke økten."
         )
         persistWorkoutDraft()
     }
@@ -11972,20 +11980,12 @@ struct WorkoutTemplateBuilderView: View {
         resequence()
     }
 
-    /// iPhone strength cannot start while an outdoor route is part of the recipe.
+    /// A later exercise must not delete the journey. Warm-up does not choose the sport.
     private func releaseTripWarmupIfStrengthCannotCarryIt() {
         guard let id = tripWarmupRouteID else { return }
         guard blocks.contains(where: { $0.routeID == id }) else {
             tripWarmupRouteID = nil
             return
-        }
-        guard !ATHLTHTripWarmup.keepsRouteInsideWorkout(hasStrengthExercise: workoutCarriesStrength) else { return }
-        stripTripWarmupBlocks()
-        if showsTrainingPlace {
-            trainingPlaceNotice = tr(
-                "The walk there opens in Maps. The strength workout starts when you arrive.",
-                "Gåturen dit åpnes i Kart. Styrkeøkten starter når du er fremme."
-            )
         }
     }
 

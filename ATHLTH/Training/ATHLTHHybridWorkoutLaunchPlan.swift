@@ -24,7 +24,9 @@ enum ATHLTHHybridWorkoutLaunchPlan {
     }
 
     static func isCandidate(_ workout: PlannedSession) -> Bool {
-        let projected = ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        let projected = ATHLTHTripWarmup.withoutJourneys(
+            ATHLTHUnifiedWorkout.editorBlocks(from: workout)
+        )
         return projected.contains(where: { $0.kind == .run }) &&
             projected.contains(where: { $0.kind == .exercise })
     }
@@ -47,12 +49,13 @@ enum ATHLTHHybridWorkoutLaunchPlan {
               workout.routeID == nil,
               workout.resolvedRunningWorkouts.allSatisfy({ $0.routeID == nil }),
               !workout.resolvedWorkoutBlocks.exceedsExecutionLimit,
-              workout.resolvedWorkoutBlocks.allSatisfy({ $0.routeID == nil })
+              ATHLTHTripWarmup.withoutJourneys(workout.resolvedWorkoutBlocks)
+                .allSatisfy({ $0.routeID == nil })
         else { return nil }
 
         // No silent outdoor->treadmill conversion: a clear treadmill marker
         // is required before the user can start a mixed live recording.
-        let sourceBlocks = workout.resolvedWorkoutBlocks
+        let sourceBlocks = ATHLTHTripWarmup.withoutJourneys(workout.resolvedWorkoutBlocks)
         let explicitlyIndoor = workout.workoutCategory == "treadmill" ||
             (workout.workoutCategory != "running" &&
              sourceBlocks.filter({ $0.kind == .run })

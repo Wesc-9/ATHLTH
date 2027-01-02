@@ -65,9 +65,43 @@ final class ATHLTHTripWarmupTests: XCTestCase {
         XCTAssertEqual(run.durationSeconds, 780, accuracy: 0.1)
     }
 
-    func testStrengthDoesNotKeepTheRouteInsideTheWorkout() {
-        XCTAssertFalse(ATHLTHTripWarmup.keepsRouteInsideWorkout(hasStrengthExercise: true))
-        XCTAssertTrue(ATHLTHTripWarmup.keepsRouteInsideWorkout(hasStrengthExercise: false))
+    func testTheJourneyStaysAndDoesNotChooseTheSport() {
+        XCTAssertEqual(ATHLTHTripWarmup.blockTag, "trip-warmup")
+        var trip = WorkoutTemplateBlock(
+            sequence: 0, kind: .run, title: "Til Spenst", exerciseSlug: nil,
+            distanceMeters: 1_200, repetitions: nil, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup
+        )
+        trip.cardioActivity = .walking
+        trip.routeID = UUID()
+        trip.activityTag = ATHLTHTripWarmup.blockTag
+        XCTAssertTrue(ATHLTHTripWarmup.isJourney(trip))
+        let alone = ATHLTHUnifiedActivityProfile(blocks: [trip], fallbackKind: .custom)
+        XCTAssertEqual(alone.category, "custom")
+        XCTAssertEqual(alone.workoutKind, .custom)
+        let execution = ATHLTHUnifiedActivityProfile(
+            blocks: [trip], fallbackKind: .custom, includesSupportingPhases: true
+        )
+        XCTAssertEqual(execution.category, "custom")
+
+        var lift = WorkoutTemplateBlock(
+            sequence: 1, kind: .exercise, title: "Knebøy", exerciseSlug: nil,
+            distanceMeters: nil, repetitions: 8, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main
+        )
+        let mixed = ATHLTHUnifiedActivityProfile(
+            blocks: [trip, lift], fallbackKind: .custom, includesSupportingPhases: true
+        )
+        XCTAssertEqual(mixed.category, "strength")
+        XCTAssertEqual(mixed.workoutKind, .strength)
+
+        var session = PlannedSession(
+            id: UUID(), title: "Økt", kind: .strength, scheduledStart: nil,
+            durationMinutes: 45, targetDistanceKilometers: nil,
+            targetPaceSecondsPerKilometer: nil, routeID: nil, exercises: [], notes: nil
+        )
+        session.workoutBlocks = [trip, lift]
+        XCTAssertFalse(ATHLTHHybridWorkoutLaunchPlan.isCandidate(session))
     }
 
     func testAPlannedTripCanStartSomewhereOtherThanHere() {

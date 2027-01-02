@@ -33,6 +33,18 @@ enum ATHLTHWorkoutActivityTagPolicy {
     }
 }
 
+extension ATHLTHTripWarmup {
+    /// The walk to the training place. It is not a sport and must not turn
+    /// an empty or strength workout into running, or a mixed session.
+    static func isJourney(_ block: WorkoutTemplateBlock) -> Bool {
+        block.kind == .run && block.activityTag == blockTag
+    }
+
+    static func withoutJourneys(_ blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
+        blocks.filter { !isJourney($0) }
+    }
+}
+
  
 /// Sport-specific presentation and target policy for the ONE existing
 /// workout timeline. Does not allocate a HealthKit session, save a workout,
@@ -275,7 +287,7 @@ struct ATHLTHUnifiedActivityProfile: Equatable {
     /// Keep the legacy nonoptional model intact for existing saved workouts.
     static func detected(blocks: [WorkoutTemplateBlock],
                          fallbackKind: WorkoutKind = .custom) -> Self? {
-        guard blocks.contains(where: { block in
+        guard ATHLTHTripWarmup.withoutJourneys(blocks).contains(where: { block in
             guard !block.isRestOrActiveRecovery else { return false }
             let mode = ATHLTHWorkoutSportMode.forBlock(block)
             return mode != .instructions && mode != .recovery
@@ -306,16 +318,19 @@ struct ATHLTHUnifiedActivityProfile: Equatable {
         fallbackKind: WorkoutKind = .custom,
         includesSupportingPhases: Bool = false
     ) {
+        // The journey to a training place is warm-up travel. It never
+        // chooses the sport, even when it is the only step so far.
+        let sportBlocks = ATHLTHTripWarmup.withoutJourneys(blocks)
         // Classify the primary session by substantive main efforts. Warm-up,
         // cool-down, active recovery and notes are still part of execution.
         // If there is no main effort, retain the actual supporting activity
         // (e.g. a standalone warm-up) rather than inventing a sport.
-        let main = blocks.filter { block in
+        let main = sportBlocks.filter { block in
             guard block.resolvedPhase == .main, !block.isRestOrActiveRecovery else { return false }
             let mode = ATHLTHWorkoutSportMode.forBlock(block)
             return mode != .instructions && mode != .recovery
         }
-        let classifiedBlocks = includesSupportingPhases || main.isEmpty ? blocks : main
+        let classifiedBlocks = includesSupportingPhases || main.isEmpty ? sportBlocks : main
         let cardio = classifiedBlocks.filter {
             $0.kind == .run && !$0.isActiveRecovery
         }

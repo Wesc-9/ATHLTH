@@ -1,15 +1,16 @@
 import CoreLocation
 import Foundation
 
-/// The walk or easy run from a chosen start to the training place.
+/// The walk or easy jog from a chosen start to the training place.
 /// The start is not always "where I am now": a workout planned for later
-/// can begin at home or another place. Strength capture cannot also record
-/// that outdoor route on iPhone, so the same trip is opened in Maps instead
-/// of being inserted as a block.
+/// can begin at home or another place. The journey is a warm-up step.
+/// It does not decide whether the workout is strength, running or anything else.
 enum ATHLTHTripWarmup {
     static let minimumMeters = 80.0
     static let walkingSecondsPerKilometer = 720.0
     static let easyRunSecondsPerKilometer = 390.0
+    /// On the warm-up step only. Sport classification ignores this tag.
+    static let blockTag = "trip-warmup"
 
     struct Plan: Equatable {
         var title: String
@@ -47,10 +48,5 @@ enum ATHLTHTripWarmup {
             distanceMeters: distanceMeters,
             durationSeconds: seconds
         )
-    }
-
-    /// An outdoor route inside a strength recipe stops the iPhone from starting it.
-    static func keepsRouteInsideWorkout(hasStrengthExercise: Bool) -> Bool {
-        !hasStrengthExercise
     }
 }
