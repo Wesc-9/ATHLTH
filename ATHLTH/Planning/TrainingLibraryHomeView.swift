@@ -3795,6 +3795,7 @@ struct TrainingPlanLibrarySheet: View {
 
     @Environment(\.dismiss) private var dismiss
     var favoritePlansOnly = false
+    var onSelectEntry: ((TrainingPlanCatalogEntry) -> Void)? = nil
     var onOpenSavedPlan: ((UUID) -> Void)? = nil
     @State private var selectedSection: Section = .library
 
@@ -3807,6 +3808,14 @@ struct TrainingPlanLibrarySheet: View {
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    private var selectEntry: ((TrainingPlanCatalogEntry) -> Void)? {
+        guard let onSelectEntry else { return nil }
+        return { entry in
+            dismiss()
+            onSelectEntry(entry)
+        }
     }
 
     var body: some View {
@@ -3832,9 +3841,11 @@ struct TrainingPlanLibrarySheet: View {
 
                 if favoritePlansOnly {
                     TrainingPlanLibraryView(onPlanCreated: { dismiss() },
-                                            favoritePlansOnly: true)
+                                            favoritePlansOnly: true,
+                                            onSelectEntry: selectEntry)
                 } else if selectedSection == .library {
-                    TrainingPlanLibraryView(onPlanCreated: { dismiss() })
+                    TrainingPlanLibraryView(onPlanCreated: { dismiss() },
+                                            onSelectEntry: selectEntry)
                 } else if let onOpenSavedPlan {
                     MyTrainingPlansLibraryView(onOpenPlan: { planID in
                         dismiss()
@@ -3864,6 +3875,8 @@ struct TrainingPlanLibraryView: View {
     var onPlanCreated: (() -> Void)? = nil
     /// Dedicated Favorites view only. Not exposed as a catalog list filter.
     var favoritePlansOnly = false
+    /// When set, choosing a plan hands it back instead of opening the detail.
+    var onSelectEntry: ((TrainingPlanCatalogEntry) -> Void)? = nil
 
     @StateObject private var catalog = TrainingPlanLibraryStore()
     @State private var planFilterMemo = ATHLTHProjectionMemo<PlanFilterKey, [TrainingPlanCatalogEntry]>()
@@ -3874,9 +3887,11 @@ struct TrainingPlanLibraryView: View {
     @State private var weeklySortAscending: Bool?
     @State private var searchExpanded = false
 
-    init(onPlanCreated: (() -> Void)? = nil, favoritePlansOnly: Bool = false, initialQuery: String = "") {
+    init(onPlanCreated: (() -> Void)? = nil, favoritePlansOnly: Bool = false, initialQuery: String = "",
+         onSelectEntry: ((TrainingPlanCatalogEntry) -> Void)? = nil) {
         self.onPlanCreated = onPlanCreated
         self.favoritePlansOnly = favoritePlansOnly
+        self.onSelectEntry = onSelectEntry
         _query = State(initialValue: initialQuery)
         _searchExpanded = State(initialValue: !initialQuery.isEmpty)
     }
@@ -4377,13 +4392,23 @@ struct TrainingPlanLibraryView: View {
             }
     }
 
+    @ViewBuilder
+    private func planChoice<Label: View>(_ entry: TrainingPlanCatalogEntry,
+                                         @ViewBuilder label: () -> Label) -> some View {
+        if let onSelectEntry {
+            Button { onSelectEntry(entry) } label: { label() }
+        } else {
+            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
+                TrainingPlanCatalogDetailView(entry: entry, onPlanCreated: onPlanCreated)
+            } label: {
+                label()
+            }
+        }
+    }
+
     private func planGridItem(_ entry: TrainingPlanCatalogEntry) -> some View {
         ZStack(alignment: .topTrailing) {
-            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
-                TrainingPlanCatalogDetailView(
-                    entry: entry, onPlanCreated: onPlanCreated
-                )
-            } label: {
+            planChoice(entry) {
                 VStack(alignment: .leading, spacing: 7) {
                     GeometryReader { bounds in
                         Image(categoryArtwork(entry))
@@ -4443,11 +4468,7 @@ struct TrainingPlanLibraryView: View {
 
     private func planListItem(_ entry: TrainingPlanCatalogEntry) -> some View {
         ZStack(alignment: .topTrailing) {
-            ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
-                TrainingPlanCatalogDetailView(
-                    entry: entry, onPlanCreated: onPlanCreated
-                )
-            } label: {
+            planChoice(entry) {
                 HStack(alignment: .center, spacing: 12) {
                     GeometryReader { geometry in
                         Image(categoryArtwork(entry))

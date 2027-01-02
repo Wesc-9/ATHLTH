@@ -207,6 +207,8 @@ private struct ATHLTHClubTrainingPlanPicker: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: AppSessionStore
     @EnvironmentObject private var groups: CommunityGroupStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var settings: AppSettingsStore
     @ObservedObject var model: ATHLTHClubTrainingPlanModel
     let group: CommunityGroupRecord
 
@@ -218,6 +220,8 @@ private struct ATHLTHClubTrainingPlanPicker: View {
     @State private var message: String?
     @State private var making = false
     @State private var importing = false
+    @State private var personal = false
+    @State private var createdPlanID: UUID?
 
     private var theme: CommunityClubTheme { group.clubTheme }
 
@@ -257,7 +261,9 @@ private struct ATHLTHClubTrainingPlanPicker: View {
                             .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
                     }
                     other(tr("Make a new plan", "Lag ny plan"), symbol: "plus") { making = true }
-                    other(tr("Get from my library", "Hent fra mitt bibliotek"), symbol: "square.and.arrow.down") { importing = true }
+                    libraryCard
+                    other(tr("My plans and favorites", "Mine planer og favoritter"),
+                          symbol: "star") { personal = true }
                     if let message { Text(message).font(.caption).foregroundStyle(.red) }
                 }
                 .padding(16)
@@ -280,15 +286,20 @@ private struct ATHLTHClubTrainingPlanPicker: View {
                 let monday = ATHLTHClubPlanCalendar.monday(of: day)
                 if monday != day { start = monday }
             }
-            .sheet(isPresented: $making) {
-                ATHLTHClubCreateContentView(group: group, onChange: { await reload() })
+            .fullScreenCover(isPresented: $making, onDismiss: {
+                guard let id = createdPlanID else { return }
+                createdPlanID = nil
+                Task { await keepCreatedPlan(id) }
+            }) {
+                ATHLTHTrainProgramComposerView(resumesDraftOnAppear: false) { createdPlanID = $0 }
             }
             .sheet(isPresented: $importing) {
-                ATHLTHClubOwnContentPicker(
-                    group: group,
-                    shared: Set(items.filter { $0.author_id == session.profile.userID }
-                        .map { LibraryFavoriteKind.plan.rawValue + $0.catalog_id.uuidString }),
-                    onChange: { await reload() })
+                TrainingPlanLibrarySheet(onSelectEntry: { entry in
+                    Task { await keepCatalogPlan(entry) }
+                })
+            }
+            .sheet(isPresented: $personal) {
+                ATHLTHClubPersonalPlansSheet(group: group) { await reload() }
             }
             .task { await reload() }
         }
@@ -318,6 +329,78 @@ private struct ATHLTHClubTrainingPlanPicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected == item.id ? .isSelected : [])
+    }
+
+    private var libraryCard: some View {
+        Button { importing = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "books.vertical")
+                    .font(.title3)
+                    .foregroundStyle(theme.emerald)
+                    .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("Get from my library", "Hent fra mitt bibliotek"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ATHLTHPlanDesign.ink)
+                    Text(tr("Opens the training plan library. The club keeps its own copy.",
+                            "Åpner treningsplanbiblioteket. Klubben beholder sin egen kopi."))
+                        .font(.caption)
+                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+            }
+            .padding(14)
+            .athlthPlanCard(radius: 18)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(saving)
+    }
+
+    private func keepCreatedPlan(_ id: UUID) async {
+        let plans = session.planTemplates + session.trainingPlans
+        guard let plan = plans.first(where: { $0.id == id }) else {
+            message = tr("The plan was saved, but it could not be put in the club.",
+                         "Planen ble lagret, men den kom ikke inn i klubben.")
+            return
+        }
+        await keepOwn(ATHLTHClubOwnItem(sourceID: plan.id, source: .plan(plan)))
+    }
+
+    private func keepOwn(_ item: ATHLTHClubOwnItem) async {
+        guard session.signedIn else { return }
+        let account = session.profile.userID
+        do {
+            let payload = try ATHLTHClubOwnContent.payload(
+                item, library: exerciseLibrary.allExercises, owner: account,
+                username: session.profile.username, hidesRouteEnds: settings.hideRouteStartAndEnd)
+            try await ATHLTHClubOwnContent.share(item, payload: payload, club: group.id)
+            guard session.profile.userID == account else { return }
+            await reload()
+        } catch {
+            message = tr("The plan could not be saved in the club. Try again.",
+                         "Planen kunne ikke lagres i klubben. Prøv igjen.")
+        }
+    }
+
+    private func keepCatalogPlan(_ entry: TrainingPlanCatalogEntry) async {
+        guard session.signedIn else { return }
+        let account = session.profile.userID
+        struct Add: Encodable { let p_club: UUID; let p_kind: String; let p_catalog: UUID }
+        do {
+            try await SupabaseEnvironment.client.rpc(
+                "community_group_add_library_item",
+                params: Add(p_club: group.id, p_kind: "plan", p_catalog: entry.id)).execute()
+            guard session.profile.userID == account else { return }
+            await reload()
+        } catch {
+            message = tr("The plan could not be saved in the club. Try again.",
+                         "Planen kunne ikke lagres i klubben. Prøv igjen.")
+        }
     }
 
     private func other(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -356,6 +439,127 @@ private struct ATHLTHClubTrainingPlanPicker: View {
             if let weeks { saved = await model.set(item, start: start, weeks: weeks, groupID: group.id) }
             saving = false
             if saved { dismiss() } else { message = tr("Could not save the plan. Try again.", "Kunne ikke lagre planen. Prøv igjen.") }
+        }
+    }
+}
+
+/// Favorites from the plan library, or a plan the coach made, copied into the club.
+private struct ATHLTHClubPersonalPlansSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: AppSessionStore
+    @EnvironmentObject private var favorites: LibraryFavoritesStore
+    @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
+    @EnvironmentObject private var settings: AppSettingsStore
+    let group: CommunityGroupRecord
+    let onChange: () async -> Void
+
+    @State private var favoritesOnly = false
+    @State private var problem: String?
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker(tr("Source", "Kilde"), selection: $favoritesOnly) {
+                    Text(tr("My plans", "Mine planer")).tag(false)
+                    Text(tr("Favorites", "Favoritter")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(16)
+                if favoritesOnly {
+                    TrainingPlanLibraryView(favoritePlansOnly: true) { entry in
+                        Task { await keepCatalog(entry) }
+                    }
+                } else {
+                    ownPlans
+                }
+            }
+            .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+            .navigationTitle(tr("My plans and favorites", "Mine planer og favoritter"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Close", "Lukk")) { dismiss() }.disabled(saving)
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+        .task { await favorites.refresh() }
+    }
+
+    private var ownPlans: some View {
+        let plans = ATHLTHClubOwnContent.plans(session.planTemplates + session.trainingPlans,
+                                              owner: session.profile.userID)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if let problem {
+                    Text(problem).font(.caption).foregroundStyle(.red)
+                }
+                if plans.isEmpty {
+                    ContentUnavailableView(tr("No plans of your own yet", "Ingen egne planer ennå"),
+                                           systemImage: "calendar",
+                                           description: Text(tr("Make one, or switch to favorites.",
+                                                                "Lag en, eller bytt til favoritter.")))
+                } else {
+                    ForEach(plans) { item in
+                        Button { Task { await keepOwn(item) } } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).font(.subheadline.weight(.semibold))
+                                    Text(item.detail).font(.caption).foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle").foregroundStyle(group.clubTheme.emerald)
+                            }
+                            .padding(14)
+                            .athlthPlanCard(radius: 16)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func keepOwn(_ item: ATHLTHClubOwnItem) async {
+        guard !saving, session.signedIn else { return }
+        saving = true
+        problem = nil
+        defer { saving = false }
+        let account = session.profile.userID
+        do {
+            let payload = try ATHLTHClubOwnContent.payload(
+                item, library: exerciseLibrary.allExercises, owner: account,
+                username: session.profile.username, hidesRouteEnds: settings.hideRouteStartAndEnd)
+            try await ATHLTHClubOwnContent.share(item, payload: payload, club: group.id)
+            guard session.profile.userID == account else { return }
+            await onChange()
+            dismiss()
+        } catch {
+            problem = tr("The plan could not be saved in the club. Try again.",
+                         "Planen kunne ikke lagres i klubben. Prøv igjen.")
+        }
+    }
+
+    private func keepCatalog(_ entry: TrainingPlanCatalogEntry) async {
+        guard !saving, session.signedIn else { return }
+        saving = true
+        problem = nil
+        defer { saving = false }
+        let account = session.profile.userID
+        struct Add: Encodable { let p_club: UUID; let p_kind: String; let p_catalog: UUID }
+        do {
+            try await SupabaseEnvironment.client.rpc(
+                "community_group_add_library_item",
+                params: Add(p_club: group.id, p_kind: "plan", p_catalog: entry.id)).execute()
+            guard session.profile.userID == account else { return }
+            await onChange()
+            dismiss()
+        } catch {
+            problem = tr("The plan could not be saved in the club. Try again.",
+                         "Planen kunne ikke lagres i klubben. Prøv igjen.")
         }
     }
 }
