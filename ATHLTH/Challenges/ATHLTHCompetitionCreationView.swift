@@ -412,31 +412,13 @@ struct ATHLTHCompetitionCreationView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            setupEditor
-            .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
-            .navigationTitle(ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse")).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Avbryt") { confirmDiscard = true }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 4) {
-                    Button {
-                        liveRuleCheckpoint.reset()
-                        showingRules = true
-                        persistCheckpoint(inRules: true)
-                    } label: {
-                        Label("Fortsett til regler", systemImage: "arrow.right")
-                            .font(.headline).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 17))
-                    }
-                    .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(ATHLTHTrainDesign.canvas)
-                    .accessibilityIdentifier("athlth-competition-publish")
-                }
+        Group {
+            if initialFormat == nil {
+                formatStep
+            } else {
+                // The format was already chosen in the competition menu.
+                // Rules sit directly on that menu; this step must not appear.
+                ATHLTHTrainDesign.canvas.ignoresSafeArea()
             }
         }
         .fullScreenCover(isPresented: $showingRules.keepingPresentedWhenInactive(scenePhase), onDismiss: {
@@ -448,6 +430,7 @@ struct ATHLTHCompetitionCreationView: View {
                     liveRuleCheckpoint.reset()
                 }
                 persistCheckpoint(inRules: false)
+                if initialFormat != nil { dismiss() }
             }
         }) {
             ATHLTHTournamentCreator(
@@ -558,6 +541,36 @@ struct ATHLTHCompetitionCreationView: View {
                     confirmDiscard = false
                 }
             )
+        }
+    }
+
+    private var formatStep: some View {
+        NavigationStack {
+            setupEditor
+            .background(ATHLTHTrainDesign.canvas.ignoresSafeArea())
+            .navigationTitle(ATHLTHLocalization.choose(english: "Competition", norwegian: "Konkurranse")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Avbryt") { confirmDiscard = true }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 4) {
+                    Button {
+                        liveRuleCheckpoint.reset()
+                        showingRules = true
+                        persistCheckpoint(inRules: true)
+                    } label: {
+                        Label("Fortsett til regler", systemImage: "arrow.right")
+                            .font(.headline).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(ATHLTHTrainDesign.bronze, in: RoundedRectangle(cornerRadius: 17))
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(ATHLTHTrainDesign.canvas)
+                    .accessibilityIdentifier("athlth-competition-publish")
+                }
+            }
         }
     }
 
