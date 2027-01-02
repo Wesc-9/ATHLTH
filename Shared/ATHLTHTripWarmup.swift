@@ -30,20 +30,21 @@ enum ATHLTHTripWarmup {
         return nil
     }
 
-    static func title(placeName: String, norwegian: Bool) -> String {
-        let name = placeName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let place = name.isEmpty
-            ? (norwegian ? "treningsstedet" : "the training place")
-            : name
-        return norwegian ? "Til \(place)" : "To \(place)"
+    /// The route is the trip, not the venue. Walking is the warm-up.
+    /// Running is the same path, chosen on that step.
+    static func title(walking: Bool, norwegian: Bool) -> String {
+        if norwegian {
+            return walking ? "Gå til treningssted" : "Løp til treningssted"
+        }
+        return walking ? "Walk to the training place" : "Run to the training place"
     }
 
-    static func plan(placeName: String, distanceMeters: Double, running: Bool, norwegian: Bool) -> Plan? {
+    static func plan(distanceMeters: Double, running: Bool, norwegian: Bool) -> Plan? {
         guard distanceMeters.isFinite, distanceMeters >= minimumMeters else { return nil }
         let walking = !running
         let seconds = distanceMeters / 1_000 * (walking ? walkingSecondsPerKilometer : easyRunSecondsPerKilometer)
         return Plan(
-            title: title(placeName: placeName, norwegian: norwegian),
+            title: title(walking: walking, norwegian: norwegian),
             walking: walking,
             distanceMeters: distanceMeters,
             durationSeconds: seconds

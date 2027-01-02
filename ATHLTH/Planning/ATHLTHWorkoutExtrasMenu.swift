@@ -11,6 +11,7 @@ struct ATHLTHWorkoutExtrasMenu: View {
     let onAudioCoach: () -> Void
     let onGhostRace: () -> Void
     let onNavigation: () -> Void
+    var onTrainingPlace: (() -> Void)? = nil
     /// Compact bottom-of-Basic menu instead of a competing top-right gear.
     var showsNavigation = true
     var showsGear = true
@@ -48,6 +49,11 @@ struct ATHLTHWorkoutExtrasMenu: View {
             if showsGear {
                 Button(action: onGear) {
                     Label(tr("Gear", "Utstyr"), systemImage: "shoeprints.fill")
+                }
+            }
+            if let onTrainingPlace {
+                Button(action: onTrainingPlace) {
+                    Label(tr("Training place", "Treningssted"), systemImage: "mappin.and.ellipse")
                 }
             }
             if showsPlanWithFriend {

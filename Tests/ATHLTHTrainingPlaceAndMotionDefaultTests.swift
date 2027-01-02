@@ -52,15 +52,15 @@ final class ATHLTHNearbyTrainingPlacePolicyTests: XCTestCase {
 
 final class ATHLTHTripWarmupTests: XCTestCase {
     func testARealTripBecomesAWalkOrAnEasyRun() {
-        XCTAssertNil(ATHLTHTripWarmup.plan(placeName: "Spenst", distanceMeters: 40, running: false, norwegian: true))
+        XCTAssertNil(ATHLTHTripWarmup.plan(distanceMeters: 40, running: false, norwegian: true))
         let walk = try XCTUnwrap(ATHLTHTripWarmup.plan(
-            placeName: "Spenst", distanceMeters: 2_000, running: false, norwegian: true))
-        XCTAssertEqual(walk.title, "Til Spenst")
+            distanceMeters: 2_000, running: false, norwegian: true))
+        XCTAssertEqual(walk.title, "Gå til treningssted")
         XCTAssertTrue(walk.walking)
         XCTAssertEqual(walk.durationSeconds, 1_440, accuracy: 0.1)
         let run = try XCTUnwrap(ATHLTHTripWarmup.plan(
-            placeName: "Spenst", distanceMeters: 2_000, running: true, norwegian: false))
-        XCTAssertEqual(run.title, "To Spenst")
+            distanceMeters: 2_000, running: true, norwegian: false))
+        XCTAssertEqual(run.title, "Run to the training place")
         XCTAssertFalse(run.walking)
         XCTAssertEqual(run.durationSeconds, 780, accuracy: 0.1)
     }

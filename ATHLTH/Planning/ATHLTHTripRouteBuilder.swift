@@ -26,7 +26,7 @@ enum ATHLTHTripRouteBuilder {
         let straight = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
             .distance(from: CLLocation(latitude: destination.latitude, longitude: destination.longitude))
         guard ATHLTHTripWarmup.plan(
-            placeName: placeName, distanceMeters: straight, running: running,
+            distanceMeters: straight, running: running,
             norwegian: ATHLTHLocalization.isNorwegian
         ) != nil else { return nil }
 
@@ -42,7 +42,7 @@ enum ATHLTHTripRouteBuilder {
         path.polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: path.polyline.pointCount))
         let valid = coordinates.enumerated().filter { CLLocationCoordinate2DIsValid($0.element) }
         guard valid.count >= 2, path.distance >= ATHLTHTripWarmup.minimumMeters else { return nil }
-        let title = ATHLTHTripWarmup.title(placeName: placeName, norwegian: ATHLTHLocalization.isNorwegian)
+        let title = ATHLTHTripWarmup.title(walking: !running, norwegian: ATHLTHLocalization.isNorwegian)
         var route = TrainingRoute(
             id: UUID(), ownerID: ownerID, title: title, visibility: .privateOnly,
             coordinates: valid.map {
