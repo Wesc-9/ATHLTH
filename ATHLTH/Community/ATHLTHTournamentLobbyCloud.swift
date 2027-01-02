@@ -253,6 +253,28 @@ struct ATHLTHTournamentPlayerChangeVoteRemote: Decodable {
 struct ATHLTHTournamentLibraryExerciseRemote: Decodable, Identifiable {
     let id: UUID
     let name: String
+    let competitionHoldOnly: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case competitionHoldOnly = "competition_hold_only"
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        competitionHoldOnly = try values.decodeIfPresent(Bool.self, forKey: .competitionHoldOnly) ?? false
+    }
+
+    /// Hold-only catalog rows are timed competitions. Repetition is the
+    /// default for every other published strength exercise.
+    var competitionSelection: ATHLTHTournamentExerciseSearchResult {
+        ATHLTHTournamentExerciseSearchResult(
+            id: id, name: name, isActivityTemplate: false,
+            metric: competitionHoldOnly ? "time" : "repetitions"
+        )
+    }
 }
 
 struct ATHLTHTournamentMatchExerciseRemote: Decodable, Identifiable {
@@ -441,7 +463,7 @@ struct ATHLTHTournamentLobbyCloudService {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 2 else { return [] }
         return try await client.from("exercise_catalog")
-          .select("id,name")
+          .select("id,name,competition_hold_only")
           .eq("is_published",value: true)
           .in("category", values: ["strength", "core", "strength-endurance", "carry", "conditioning"])
           .ilike("name",pattern: "%\(q)%")
@@ -515,7 +537,8 @@ struct ATHLTHTournamentLobbyCloudService {
         if templatesOnly != true && operationalActivities.contains(.strength) {
             let exercises: [ATHLTHTournamentLibraryExerciseRemote]
             if clean.isEmpty {
-                exercises = try await client.from("exercise_catalog").select("id,name")
+                exercises = try await client.from("exercise_catalog")
+                    .select("id,name,competition_hold_only")
                     .eq("is_published", value: true)
                     .in("category", values: ["strength", "core", "strength-endurance", "carry", "conditioning"])
                     .order("name").limit(200).execute().value
@@ -524,15 +547,14 @@ struct ATHLTHTournamentLobbyCloudService {
                 // The catalog includes English exercise titles.
                 let aliases = ["roing": "row", "romaskin": "row", "knebøy": "squat",
                                "benkpress": "bench press", "markløft": "deadlift",
-                               "armheving": "push up", "utfall": "lunge"]
+                               "armheving": "push up", "utfall": "lunge",
+                               "iron grip": "jerngrep"]
                 if matches.isEmpty, let alias = aliases[clean.lowercased()] {
                     matches = try await searchExercises(alias)
                 }
                 exercises = matches
             }
-            result += exercises.map {
-                ATHLTHTournamentExerciseSearchResult(id: $0.id, name: $0.name, isActivityTemplate: false)
-            }
+            result += exercises.map(\.competitionSelection)
         }
         return result
     }
@@ -544,10 +566,16 @@ struct ATHLTHTournamentLobbyCloudService {
         let templates: [ATHLTHTournamentActivityTemplateRemote] = try await client
             .from("athlth_tournament_activity_templates").select("id,title,activity_type,metric,target_value,slug")
             .in("id", values: ids).limit(500).execute().value
-        let catalog = try await exerciseNames(ids: Set(ids).subtracting(templates.map(\.id)))
-        return templates.map(\.competitionSelection) + catalog.map { id, name in
-            ATHLTHTournamentExerciseSearchResult(id: id, name: name, isActivityTemplate: false)
+        let remaining = Array(Set(ids).subtracting(templates.map(\.id)))
+        let catalog: [ATHLTHTournamentLibraryExerciseRemote]
+        if remaining.isEmpty {
+            catalog = []
+        } else {
+            catalog = try await client.from("exercise_catalog")
+                .select("id,name,competition_hold_only")
+                .in("id", values: remaining).limit(500).execute().value
         }
+        return templates.map(\.competitionSelection) + catalog.map(\.competitionSelection)
     }
 
     /// Stores a running or walking target chosen by the user, or returns the
@@ -586,7 +614,17 @@ struct ATHLTHTournamentLobbyCloudService {
         let list: [ATHLTHTournamentActivityTemplateRemote] = try await client
             .from("athlth_tournament_activity_templates").select("id,title,activity_type,metric")
             .in("id", values: ids).limit(500).execute().value
-        return Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0.metric ?? "repetitions") })
+        var metrics = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0.metric ?? "repetitions") })
+        let remaining = Array(Set(ids).subtracting(metrics.keys))
+        guard !remaining.isEmpty else { return metrics }
+        // Catalog holds are not activity templates. Their result is time.
+        let holds: [ATHLTHTournamentLibraryExerciseRemote] = try await client
+            .from("exercise_catalog").select("id,name,competition_hold_only")
+            .in("id", values: remaining)
+            .eq("competition_hold_only", value: true)
+            .limit(500).execute().value
+        for hold in holds { metrics[hold.id] = "time" }
+        return metrics
     }
 
     func candidateNames(

@@ -65,6 +65,7 @@ const native: Record<string,string> = {
   "plank-pull-through": "Plank Pull-through",
   "weighted-decline-crunch": "Weighted Decline Crunch",
   "weighted-plank": "Weighted Plank",
+  "iron-grip": "Jerngrep",
   "bench-press": "Bench Press",
   "incline-bench-press": "Incline Bench Press",
   "incline-dumbbell-bench-press": "Incline Dumbbell Bench Press",
@@ -293,7 +294,7 @@ Deno.serve(async request=>{
   const staticHold=["plank","planke","side plank","sideplanke","weighted plank",
     "plank with weight","planke med vekt","short side plank","six inch hold","6 inch hold",
     "six inch leg hold","beinhold","hollow hold","hollow body hold","rkc plank","rkc planke",
-    "wall sit","dead hang","l sit","isometric hold"].includes(normalized);
+    "wall sit","dead hang","l sit","isometric hold","jerngrep","iron grip"].includes(normalized);
   const holdOnly=body.holdOnly===true;
   if(holdOnly ? !staticHold : (staticHold||isTimed(name,equipment)))
     return reject("measurement_type","Exercise requires the correct measurement type");

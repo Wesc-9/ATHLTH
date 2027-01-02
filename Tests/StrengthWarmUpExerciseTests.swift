@@ -98,6 +98,28 @@ final class StrengthWarmUpExerciseTests: XCTestCase {
             $0.plannedWeightKilograms == 5 && $0.recordsWeight == true })
     }
 
+    @MainActor
+    func testJerngrepIsATimedLoadedHoldFoundByTheLibrary() throws {
+        let entry = try XCTUnwrap(ExerciseLibraryStore().selectableExercises.first {
+            $0.sourceIdentifier == "athlth-native-iron-grip"
+        })
+        XCTAssertEqual(entry.name, "Jerngrep")
+        XCTAssertEqual(
+            entry.id,
+            UUID(uuidString: "8217002B-F794-147E-E701-52BA7A5CFA06")
+        )
+        XCTAssertEqual(entry.exercise.snapshot.defaultStrengthTargetKind, .time)
+        XCTAssertEqual(entry.exercise.snapshot.defaultStrengthTargetDurationSeconds, 30)
+        XCTAssertFalse(entry.exercise.snapshot.isTimeOnlyBodyweightStrength)
+        XCTAssertTrue(ATHLTHCompetitionExercisePicker.supportsCompetitionHold(entry))
+        XCTAssertEqual(
+            ATHLTHExerciseBrowseActivity.single(
+                name: entry.name, category: entry.category, bodyPart: entry.bodyPart
+            ),
+            .strength
+        )
+    }
+
     func testNinetyNinetyHoldIsTimedByDefault() {
         let snapshot = ExerciseSnapshot(
             name: "90/90 hold",

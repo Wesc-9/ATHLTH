@@ -211,4 +211,27 @@ final class ATHLTHTournamentLobbyTests: ATHLTHNorwegianTextTestCase {
         XCTAssertFalse(workout(10, 10).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
         XCTAssertFalse(workout(0, 60, id: nil).isWithinCompetitionWindow(after: start, deadline: deadline, now: now))
     }
+
+    func testCatalogHoldDecodesAsTimeAndMissingFlagStaysRepetitions() throws {
+        let hold = try JSONDecoder().decode(
+            ATHLTHTournamentLibraryExerciseRemote.self,
+            from: Data("""
+            {"id":"8217002B-F794-147E-E701-52BA7A5CFA06","name":"Jerngrep","competition_hold_only":true}
+            """.utf8)
+        )
+        XCTAssertTrue(hold.competitionHoldOnly)
+        XCTAssertEqual(hold.competitionSelection.metric, "time")
+        XCTAssertEqual(hold.competitionSelection.name, "Jerngrep")
+        XCTAssertFalse(hold.competitionSelection.isActivityTemplate)
+        XCTAssertEqual(hold.competitionSelection.activity, .strength)
+
+        let lift = try JSONDecoder().decode(
+            ATHLTHTournamentLibraryExerciseRemote.self,
+            from: Data("""
+            {"id":"11111111-1111-1111-1111-111111111111","name":"Bench Press"}
+            """.utf8)
+        )
+        XCTAssertFalse(lift.competitionHoldOnly)
+        XCTAssertEqual(lift.competitionSelection.metric, "repetitions")
+    }
 }

@@ -764,6 +764,9 @@ final class ExerciseLibraryStore: ObservableObject {
             if sourceIdentifier == "v-ups" {
                 words.append("V-ups V-up V ups V up V-ups uten vekt V-situps V situps")
             }
+            if sourceIdentifier == "athlth-native-iron-grip" {
+                words.append("Iron Grip iron grip farmer hold grep")
+            }
             if let localized = norwegianExerciseNames[sourceIdentifier] {
                 words.append(localized)
             }
@@ -1317,7 +1320,8 @@ final class ExerciseLibraryStore: ObservableObject {
         "athlth-native-lateral-raise-unspecified",
         "athlth-native-power-clean",
         "athlth-native-skullcrusher",
-        "athlth-native-weighted-plank"
+        "athlth-native-weighted-plank",
+        "athlth-native-iron-grip"
     ]).union(expandedExerciseMetadata.keys.map { "athlth-native-" + $0 })
 
     /// Older workout plans may still reference these stable ATHLTH-native
@@ -2512,6 +2516,10 @@ final class ExerciseLibraryStore: ObservableObject {
                   primary: "Core", secondary: ["Shoulders", "Glutes"], equipment: ["Weight Plate"],
                   englishInstruction: "A forearm plank with extra resistance from a weight plate that challenges core strength and stability.",
                   norwegianInstruction: "En planke med ekstra belastning fra en vektskive som utfordrer kjernestyrke og stabilitet."),
+            .init(slug: "iron-grip", name: "Jerngrep", norwegianName: "Jerngrep",
+                  primary: "Forearms", secondary: ["Core"], equipment: ["Dumbbells"],
+                  englishInstruction: "Hold a heavy dumbbell or farmer's handle in each hand with straight arms. Keep the shoulders down and the trunk braced. The result is how long the grip holds.",
+                  norwegianInstruction: "Hold en tung manual eller et farmerhåndtak i hver hånd med strake armer. Hold skuldrene nede og kjernen spent. Resultatet er hvor lenge grepet holder."),
             .init(slug: "bench-press", name: "Bench Press", norwegianName: "Benkpress",
                   primary: "Chest", secondary: ["Triceps", "Shoulders"], equipment: ["Barbell", "Bench"],
                   englishInstruction: "Lower the bar under control to your chest and press up with steady feet.",

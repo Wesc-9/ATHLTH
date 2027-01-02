@@ -301,13 +301,16 @@ enum ATHLTHPlankDefaults {
     }
 
     static func isWeighted(name: String) -> Bool {
-        ["weighted plank", "plank with weight", "planke med vekt"].contains(normalized(name))
+        ["weighted plank", "plank with weight", "planke med vekt",
+         "jerngrep", "iron grip"].contains(normalized(name))
     }
 
     static func duration(name: String, slug: String? = nil) -> Int? {
-        let names = ["plank", "planke", "side plank", "sideplanke"]
-        let slugs = ["plank", "side plank", "weighted plank",
-                     "athlth native plank", "athlth native side plank", "athlth native weighted plank"]
+        let names = ["plank", "planke", "side plank", "sideplanke",
+                     "jerngrep", "iron grip"]
+        let slugs = ["plank", "side plank", "weighted plank", "iron grip", "jerngrep",
+                     "athlth native plank", "athlth native side plank",
+                     "athlth native weighted plank", "athlth native iron grip"]
         if let slug, slugs.contains(normalized(slug)) { return seconds }
         return names.contains(normalized(name)) || isWeighted(name: name) ? seconds : nil
     }
