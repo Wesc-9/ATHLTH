@@ -2622,7 +2622,15 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
     let arenaTemplateTitle: String?
     let weightReps: Int?
     let weightBasis: String?
+    let courseID: UUID?
+    let courseName: String?
+    let formatKind: String?
     var measurementDetail: String? {
+        if let courseName, !courseName.isEmpty { return courseName }
+        if let formatKind, let format = WorkoutBlockGroupKind(rawValue: formatKind) {
+            let measured = arenaTemplateTitle ?? ""
+            return measured.isEmpty ? format.title : format.title + " · " + measured
+        }
         if let arenaTemplateTitle { return arenaTemplateTitle }
         if let weightReps, metric == "weight" {
             let basis = weightBasis == "kilogramsPerHand" ? ATHLTHLocalization.choose(english: "per hand", norwegian: "per hånd") : weightBasis == "machineStackKilograms" ? "vektmagasin" : ATHLTHLocalization.choose(english: "total weight", norwegian: "totalvekt")
@@ -2630,7 +2638,7 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
         }
         return nil
     }
-    static let selectionColumns = "id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points,series_id,series_title,round_number,round_count,arena_template_id,arena_template_title,weight_reps,weight_basis"
+    static let selectionColumns = "id,challenger_club_id,opponent_club_id,challenger_name,opponent_name,title,format,starts_at,ends_at,status,aggregation,metric,team_size,exercise_id,registration_deadline,lineup_deadline,selection_mode,short_team_policy,minimum_team_size,schedule_state,yellow_cards,captain_double,absence_percent,mvp_points,series_id,series_title,round_number,round_count,arena_template_id,arena_template_title,weight_reps,weight_basis,course_id,course_name,format_kind"
     var pointsMode: Bool { aggregation == "points" }
     var registrationCloses: Date { registrationDeadline ?? startsAt }
     var lineupCloses: Date { lineupDeadline ?? startsAt }
@@ -2655,6 +2663,9 @@ struct ATHLTHClubMatchProposal: Decodable, Identifiable {
         case arenaTemplateTitle = "arena_template_title"
         case weightReps = "weight_reps"
         case weightBasis = "weight_basis"
+        case courseID = "course_id"
+        case courseName = "course_name"
+        case formatKind = "format_kind"
         case id, title, format, status, aggregation, metric
         case teamSize = "team_size"
         case exerciseID = "exercise_id"

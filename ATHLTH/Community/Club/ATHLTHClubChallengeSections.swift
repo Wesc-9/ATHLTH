@@ -205,12 +205,18 @@ extension ATHLTHClubMeasurement {
 
     /// What wins: the fastest, the farthest, the most or the heaviest.
     var kindTitle: String {
+        var title: String
         switch metric {
-        case "distance": return tr("Farthest", "Lengst")
-        case "repetitions": return tr("Most", "Flest")
-        case "weight": return tr("Heaviest", "Tyngst")
-        default: return tr("Fastest", "Raskest")
+        case "distance": title = tr("Farthest", "Lengst")
+        case "repetitions": title = tr("Most", "Flest")
+        case "weight": title = tr("Heaviest", "Tyngst")
+        default: title = tr("Fastest", "Raskest")
         }
+        if let formatKind, let format = WorkoutBlockGroupKind(rawValue: formatKind) {
+            title = format.title + " · " + title
+        }
+        if !routeName.isEmpty { title = routeName + " · " + title }
+        return title
     }
 }
 

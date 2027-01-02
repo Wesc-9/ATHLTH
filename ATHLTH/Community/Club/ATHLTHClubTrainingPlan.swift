@@ -235,12 +235,12 @@ enum ATHLTHClubPlanProgressSync {
         UserDefaults.standard.set(data, forKey: key(user))
     }
 
-    static func report(sessionID: UUID, user: UUID, status: String) {
+    static func report(sessionID: UUID, user: UUID, status: String, movedTo: Date? = nil) {
         guard let link = load(user).first(where: { $0.session == sessionID }) else { return }
         Task {
             try? await ATHLTHClubTrainingPlanModel.setProgress(
                 groupID: link.group, itemID: link.item, sessionID: sessionID,
-                status: status, movedTo: nil)
+                status: status, movedTo: movedTo)
         }
     }
 

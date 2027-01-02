@@ -874,6 +874,7 @@ final class AppSessionStore: ObservableObject {
                 !planned.isExplicitRestDay else { return }
             skippedPlanSessions.insert(key)
             manuallyCompletedPlanSessions.remove(key)
+            ATHLTHClubPlanProgressSync.report(sessionID: sessionID, user: profile.userID, status: "skipped")
         } else {
             skippedPlanSessions.remove(key)
         }
@@ -2614,6 +2615,8 @@ final class AppSessionStore: ObservableObject {
         plan.version += 1
         plan.updatedAt = Date()
         replaceTrainingPlan(plan)
+        ATHLTHClubPlanProgressSync.report(
+            sessionID: sessionID, user: profile.userID, status: "moved", movedTo: target)
         return true
     }
 
@@ -5835,8 +5838,10 @@ final class AppSessionStore: ObservableObject {
                     guard into >= 0 else { continue }
                     let targetWeek = into / 7
                     let dayNumber = (into % 7) + 1
-                    guard personal.weeks.indices.contains(targetWeek),
-                          let dayIndex = personal.weeks[targetWeek].days.firstIndex(where: { $0.dayIndex == dayNumber })
+                    while personal.weeks.count <= targetWeek {
+                        personal.weeks.append(makeEmptyWeek(number: personal.weeks.count + 1))
+                    }
+                    guard let dayIndex = personal.weeks[targetWeek].days.firstIndex(where: { $0.dayIndex == dayNumber })
                     else { continue }
                     for session in day.sessions where !session.isExplicitRestDay {
                         guard !personal.weeks[targetWeek].days[dayIndex].sessions.contains(where: { $0.id == session.id }) else { continue }

@@ -74,6 +74,9 @@ struct ATHLTHClubMeasurement: Equatable {
     var name = ""
     var weightReps = 1
     var weightBasis = "totalKilograms"
+    var routeID: UUID?
+    var routeName = ""
+    var formatKind: String?
 
     /// Time and distance follow a fixed Arena distance or duration.
     var usesTemplate: Bool { metric == "time" || metric == "distance" }
@@ -83,6 +86,7 @@ struct ATHLTHClubMeasurement: Equatable {
         guard metric != self.metric else { return }
         self.metric = metric
         exerciseID = nil; templateID = nil; name = ""
+        routeID = nil; routeName = ""; formatKind = nil
     }
 }
 

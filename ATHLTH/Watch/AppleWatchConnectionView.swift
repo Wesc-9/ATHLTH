@@ -62,9 +62,9 @@ struct AppleWatchConnectionView: View {
             }
 
         }
-        .onChange(of: pinch) { _, _ in watchConnection.sendAppearanceTheme() }
-        .onChange(of: pinchRunning) { _, _ in watchConnection.sendAppearanceTheme() }
-        .onChange(of: pinchStrength) { _, _ in watchConnection.sendAppearanceTheme() }
+        .onChange(of: pinch) { _, _ in watchConnection.sendPinchGesture() }
+        .onChange(of: pinchRunning) { _, _ in watchConnection.sendPinchGesture() }
+        .onChange(of: pinchStrength) { _, _ in watchConnection.sendPinchGesture() }
         .task { watchConnection.connect() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }

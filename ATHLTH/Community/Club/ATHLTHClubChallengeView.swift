@@ -676,11 +676,13 @@ struct ATHLTHClubChallengeView: View {
             if entries.count > 1 {
                 let series: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_series",
                     params: ATHLTHClubSeriesParams(p_title: suggestedTitle, p_rounds: entries)).execute().value
+                await attachSeries(series, entries: entries, measurements: [draft.measurement] + draft.extraRounds.map(\.measurement))
                 // The challenge is sent either way. The coach can be set in the lobby.
                 if let coach { try? await ATHLTHClubCoachService.setCoach(coach, club: source, series: series) }
             } else {
                 let match: UUID = try await SupabaseEnvironment.client.rpc("arena_propose_club_match_v6",
                     params: first).execute().value
+                await attach(match, draft.measurement)
                 if let coach { try? await ATHLTHClubCoachService.setMatchCoach(coach, club: source, match: match) }
             }
             guard session.profile.userID == account else { return }
@@ -693,6 +695,33 @@ struct ATHLTHClubChallengeView: View {
                      "Dere har allerede en ubesvart utfordring med denne klubben. Svar på den eller trekk den først.")
                 : tr("The challenge could not be sent. Check the connection and try again.",
                      "Kunne ikke sende utfordringen. Sjekk nettet og prøv igjen.")
+        }
+    }
+
+    /// Route and format stay on the agreement. The measured result is unchanged.
+    private func attach(_ match: UUID, _ item: ATHLTHClubMeasurement) async {
+        guard item.routeID != nil || item.formatKind != nil else { return }
+        struct Params: Encodable {
+            let p_match: UUID
+            let p_course: UUID?
+            let p_course_name: String?
+            let p_format_kind: String?
+        }
+        try? await SupabaseEnvironment.client.rpc("arena_set_club_match_detail", params: Params(
+            p_match: match, p_course: item.routeID,
+            p_course_name: item.routeName.isEmpty ? nil : String(item.routeName.prefix(120)),
+            p_format_kind: item.formatKind)).execute()
+    }
+
+    private func attachSeries(_ series: UUID, entries: [ATHLTHClubMatchCreateParams],
+                              measurements: [ATHLTHClubMeasurement]) async {
+        struct Row: Decodable { let id: UUID; let title: String }
+        let rows: [Row] = (try? await SupabaseEnvironment.client.from("arena_club_match_proposals")
+            .select("id,title").eq("series_id", value: series).execute().value) ?? []
+        var used = Set<UUID>()
+        for (entry, item) in zip(entries, measurements) {
+            guard let row = rows.first(where: { $0.title == entry.p_title && used.insert($0.id).inserted }) else { continue }
+            await attach(row.id, item)
         }
     }
 }
@@ -853,8 +882,7 @@ struct ATHLTHClubOpponentPicker: View {
 
 // MARK: - The same exercise choices as a normal competition
 
-/// Library, running, walking, sprint and the usual competition exercises.
-/// A club fixture still stores one measured result, so formats and routes stay out.
+/// Library, running, walking, sprint, formats, routes and the usual exercises.
 struct ATHLTHClubCompetitionExerciseMenu: View {
     let selected: ATHLTHClubMeasurement
     let onPick: (ATHLTHClubMeasurement) -> Void
@@ -862,6 +890,11 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
     @EnvironmentObject private var exerciseLibrary: ExerciseLibraryStore
     @State private var library: Library?
     @State private var showingCardio = false
+    @State private var showingRoute = false
+    @State private var showingFormats = false
+    @State private var routeActivity: WorkoutKind = .running
+    @State private var pendingRoute: TrainingRoute?
+    @State private var pendingFormat: WorkoutBlockGroupKind?
     @State private var cardioEdit: ATHLTHCompetitionCardioEdit?
     @State private var cardioError: String?
     @State private var saving = false
@@ -899,15 +932,29 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
                     detail: tr("All exercises, with filters", "Alle øvelser, med filtre")) { library = .all }
                 divider
                 row(tr("Running and walking", "Løping og gange"), symbol: "figure.run",
-                    detail: tr("Distance, time or treadmill", "Distanse, tid eller tredemølle")) { showingCardio = true }
+                    detail: tr("Distance, time or treadmill", "Distanse, tid eller tredemølle")) {
+                    pendingFormat = nil
+                    showingCardio = true
+                }
                 divider
                 row("Sprint", symbol: "bolt",
                     detail: tr("Fastest time. Starts at 100 m.", "Raskest tid. Starter på 100 m.")) {
+                    pendingFormat = nil
                     store(ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false, metric: .distance, value: 100))
                 }
                 divider
                 row(tr("Preset exercises", "Ferdige øvelser"), symbol: "checkmark.seal",
                     detail: tr("The most common competition exercises", "De vanligste konkurranseøvelsene")) { library = .presets }
+                divider
+                row("Format", symbol: "square.stack.3d.up",
+                    detail: tr("Intervals, circuit or most reps for time", "Intervaller, sirkel eller flest repetisjoner på tid")) {
+                    showingFormats = true
+                }
+                divider
+                row(tr("Route", "Rute"), symbol: "point.topleft.down.curvedto.point.bottomright.up",
+                    detail: tr("A saved route, walked or run. Fastest time.", "En lagret rute, gått eller løpt. Raskest tid.")) {
+                    showingRoute = true
+                }
             }
             .background(ATHLTHPlanDesign.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
@@ -918,7 +965,7 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
             .disabled(saving)
             .opacity(saving ? 0.5 : 1)
         }
-        .sheet(item: $library) { mode in
+        .sheet(item: $library, onDismiss: { pendingFormat = nil }) { mode in
             ATHLTHCompetitionExercisePicker(
                 allowed: mode == .presets ? [.strength] : [.strength, .running, .walking],
                 selected: [], templatesOnly: false, curatedPresets: mode == .presets,
@@ -933,9 +980,12 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
                     openCardio(activity, choice: choice)
                 }
             ) { item in
+                let format = pendingFormat
+                pendingFormat = nil
                 library = nil
                 var measurement = ATHLTHClubMeasurement(metric: item.metric == "weight" ? "weight" : "repetitions")
                 measurement.exerciseID = item.id
+                measurement.formatKind = format?.rawValue
                 measurement.name = exerciseLibrary.entry(withID: item.id)
                     .map { exerciseLibrary.localizedExerciseName($0) } ?? item.name
                 onPick(measurement)
@@ -959,6 +1009,55 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
         .modifier(ATHLTHCompetitionCardioEditing(edit: $cardioEdit, error: $cardioError) { _, target in
             store(target)
         })
+        .sheet(isPresented: $showingFormats) {
+            NavigationStack {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(ATHLTHWorkoutFormatCatalogue.kinds(allowsStrength: true), id: \.self) { kind in
+                            ATHLTHWorkoutFormatRow(kind: kind) {
+                                pendingFormat = kind
+                                showingFormats = false
+                                if kind == .intervals { showingCardio = true } else { library = .all }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+                .background(ATHLTHPlanDesign.canvas.ignoresSafeArea())
+                .navigationTitle("Format")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("Close", "Lukk")) { showingFormats = false }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showingRoute) {
+            NavigationStack {
+                SavedRoutesView(
+                    selectionTitle: tr("Competition route", "Konkurranserute"),
+                    onSelect: { route in
+                        showingRoute = false
+                        let meters = max(50, Int((route.distanceKilometers * 1_000).rounded()))
+                        pendingRoute = route
+                        store(ATHLTHCompetitionCardioTarget(
+                            activity: routeActivity == .walking ? .walking : .running,
+                            treadmill: false, metric: .distance, value: meters))
+                    },
+                    quickStartActivity: routeActivity)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("Close", "Lukk")) { showingRoute = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(routeActivity == .walking ? tr("Walk", "Gå") : tr("Run", "Løp")) {
+                            routeActivity = routeActivity == .walking ? .running : .walking
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func openCardio(_ activity: ATHLTHTournamentActivity, choice: ATHLTHCardioChoice) {
@@ -970,6 +1069,10 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
     /// The server keeps a running or walking target as the same activity template a competition uses.
     private func store(_ target: ATHLTHCompetitionCardioTarget) {
         guard !saving, target.isValid else { return }
+        let route = pendingRoute
+        let format = pendingFormat
+        pendingRoute = nil
+        pendingFormat = nil
         saving = true
         Task {
             defer { saving = false }
@@ -977,7 +1080,14 @@ struct ATHLTHClubCompetitionExerciseMenu: View {
                 let item = try await ATHLTHTournamentLobbyCloudService().competitionCardioTarget(target)
                 var measurement = ATHLTHClubMeasurement(metric: target.metric == .distance ? "time" : "distance")
                 measurement.templateID = item.id
-                measurement.name = item.name
+                measurement.formatKind = format?.rawValue
+                if let route {
+                    measurement.routeID = route.id
+                    measurement.routeName = String(route.title.prefix(120))
+                    measurement.name = measurement.routeName
+                } else {
+                    measurement.name = item.name
+                }
                 onPick(measurement)
             } catch {
                 cardioError = tr("Check your connection and try again.", "Sjekk nettet og prøv igjen.")

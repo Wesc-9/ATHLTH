@@ -1252,15 +1252,24 @@ final class WatchRouteStore: NSObject, ObservableObject {
                        (defaults.string(forKey: "settings.language") ?? "system") != language {
                         defaults.set(language, forKey: "settings.language")
                     }
-                    if let enabled = Self.flag(payload["pinchEnabled"]) {
-                        defaults.set(enabled, forKey: ATHLTHWatchGesturePreferences.enabledKey)
-                    }
-                    if let running = Self.flag(payload["pinchRunning"]) {
-                        defaults.set(running, forKey: ATHLTHWatchGesturePreferences.runningKey)
-                    }
-                    if let strength = Self.flag(payload["pinchStrength"]) {
-                        defaults.set(strength, forKey: ATHLTHWatchGesturePreferences.strengthKey)
-                    }
+                }
+            }
+            replyHandler?([:])
+            return
+        }
+
+        if rawKind == "watchPinch" {
+            if let sentAt = payload[WatchTransferMetadataKey.sentAt] as? Double {
+                let enabled = Self.flag(payload["pinchEnabled"])
+                let running = Self.flag(payload["pinchRunning"])
+                let strength = Self.flag(payload["pinchStrength"])
+                Task { @MainActor in
+                    let defaults = UserDefaults.standard
+                    guard sentAt >= defaults.double(forKey: "athlth.watch.pinch.receivedAt") else { return }
+                    defaults.set(sentAt, forKey: "athlth.watch.pinch.receivedAt")
+                    if let enabled { defaults.set(enabled, forKey: ATHLTHWatchGesturePreferences.enabledKey) }
+                    if let running { defaults.set(running, forKey: ATHLTHWatchGesturePreferences.runningKey) }
+                    if let strength { defaults.set(strength, forKey: ATHLTHWatchGesturePreferences.strengthKey) }
                 }
             }
             replyHandler?([:])

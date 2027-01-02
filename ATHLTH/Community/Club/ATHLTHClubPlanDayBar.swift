@@ -76,6 +76,15 @@ struct ATHLTHClubPlanDayBar: View {
                       "Fullført-listen er ikke tilgjengelig ennå.")
             progress = []
         }
+        if let today = sessionOn(Date()), session.signedIn, host(today.id) != nil,
+           !progress.contains(where: { $0.user_id == session.profile.userID && $0.status == "following" }) {
+            try? await ATHLTHClubTrainingPlanModel.setProgress(
+                groupID: group.id, itemID: plan.item.id, sessionID: plan.item.id,
+                status: "following", movedTo: nil)
+            if let fresh = try? await ATHLTHClubTrainingPlanModel.progress(groupID: group.id, itemID: plan.item.id) {
+                progress = fresh
+            }
+        }
         if let today = sessionOn(Date()), finished(today.id), session.signedIn {
             try? await ATHLTHClubTrainingPlanModel.setProgress(
                 groupID: group.id, itemID: plan.item.id, sessionID: today.id, status: "done", movedTo: nil)
@@ -140,7 +149,8 @@ struct ATHLTHClubPlanDayBar: View {
     }
 
     private func roster(_ sessionID: UUID) -> some View {
-        let members = groups.members(in: group.id)
+        let joined = Set(progress.map(\.user_id))
+        let members = groups.members(in: group.id).filter { joined.contains($0.userID) }
         let done = Set(progress.filter { $0.session_id == sessionID && $0.status == "done" }.map(\.user_id))
         let skipped = Set(progress.filter { $0.session_id == sessionID && $0.status == "skipped" }.map(\.user_id))
         let finishedMembers = members.filter {

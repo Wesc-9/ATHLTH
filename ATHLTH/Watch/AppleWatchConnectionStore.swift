@@ -1150,9 +1150,25 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             WatchTransferMetadataKey.kind: "appearanceTheme",
             "theme": ATHLTHAppearance.current.rawValue,
             "language": UserDefaults.standard.string(forKey: "settings.language") ?? "system",
-            "pinchEnabled": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.enabledKey) as? Bool ?? false,
-            "pinchRunning": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.runningKey) as? Bool ?? true,
-            "pinchStrength": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.strengthKey) as? Bool ?? true,
+            WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
+        ]
+        session.transferUserInfo(payload)
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    /// Sent only when the pinch switches change. Theme and language must not
+    /// replace a choice made on the Watch.
+    func sendPinchGesture() {
+        guard let session, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled else { return }
+        let defaults = UserDefaults.standard
+        let payload: [String: Any] = [
+            WatchTransferMetadataKey.kind: "watchPinch",
+            "pinchEnabled": defaults.object(forKey: ATHLTHWatchGesturePreferences.enabledKey) as? Bool ?? false,
+            "pinchRunning": defaults.object(forKey: ATHLTHWatchGesturePreferences.runningKey) as? Bool ?? true,
+            "pinchStrength": defaults.object(forKey: ATHLTHWatchGesturePreferences.strengthKey) as? Bool ?? true,
             WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970
         ]
         session.transferUserInfo(payload)

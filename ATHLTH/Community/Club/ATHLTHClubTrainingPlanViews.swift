@@ -189,6 +189,9 @@ struct ATHLTHClubTrainingPlanCard: View {
             } else {
                 let ids = rest.weeks.flatMap(\.days).flatMap(\.sessions).map(\.id)
                 ATHLTHClubPlanProgressSync.remember(ids, group: group.id, item: plan.item.id, user: account)
+                try? await ATHLTHClubTrainingPlanModel.setProgress(
+                    groupID: group.id, itemID: plan.item.id, sessionID: plan.item.id,
+                    status: "following", movedTo: nil)
                 if let partial = partialGap(rest) { message = partial }
             }
         } catch {
