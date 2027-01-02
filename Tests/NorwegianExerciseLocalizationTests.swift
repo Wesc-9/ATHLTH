@@ -105,6 +105,12 @@ final class NorwegianExerciseLocalizationTests: XCTestCase {
                        "Rygghevbenk")
         XCTAssertEqual(ATHLTHExerciseNameLocalization.norwegianName(for: "Bench Press"),
                        "Benkpress")
+        XCTAssertEqual(ATHLTHExerciseNameLocalization.norwegianName(for: "Pull-Up"),
+                       "Kroppsheving")
+        XCTAssertEqual(ATHLTHExerciseNameLocalization.norwegianName(for: "Chin-Up"),
+                       "Kroppsheving med underhåndsgrep")
+        XCTAssertEqual(ATHLTHExerciseNameLocalization.norwegianName(for: "Wall Sit"),
+                       "Veggsitt")
         let terms = ATHLTHExerciseNameLocalization.searchTerms(for: "Bench Press")
         XCTAssertTrue(terms.contains("Bench Press"))
         XCTAssertTrue(terms.contains("Benkpress"))

@@ -48,6 +48,27 @@ final class ATHLTHCompetitionCreationPolicyTests: ATHLTHNorwegianTextTestCase {
         XCTAssertFalse(invalid.canCustomizeMeasure)
     }
 
+    func testLongestDistanceCardNamesTheMeasureAndKeepsTheRunningTarget() {
+        let longest = ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false,
+                                                    metric: .duration, value: 1800)
+        XCTAssertEqual(longest.competitionTitle, "Lengste distanse")
+        XCTAssertEqual(longest.competitionValueText, "30 min")
+        XCTAssertFalse(longest.isSprint)
+        let walking = ATHLTHCompetitionCardioTarget(activity: .walking, treadmill: false,
+                                                    metric: .duration, value: 1800)
+        XCTAssertEqual(walking.competitionTitle, "Lengste distanse")
+        XCTAssertEqual(walking.competitionValueText, "30 min")
+        let sprint = ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false,
+                                                   metric: .distance, value: 100)
+        XCTAssertTrue(sprint.isSprint)
+        XCTAssertEqual(sprint.competitionTitle, "Sprint")
+        XCTAssertEqual(sprint.competitionValueText, "100 m")
+        let fiveKilometres = ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false,
+                                                           metric: .distance, value: 5000)
+        XCTAssertEqual(fiveKilometres.competitionTitle, "Raskeste tid")
+        XCTAssertEqual(fiveKilometres.competitionValueText, "5 km")
+    }
+
     func testRulesRequireNameAndValidRosterBeforeReview() {
         let others = [rival, UUID(), UUID(), UUID()]
         for format in ATHLTHCompetitionFormat.allCases {

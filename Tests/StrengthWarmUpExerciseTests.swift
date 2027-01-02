@@ -120,6 +120,58 @@ final class StrengthWarmUpExerciseTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testWallSitIsATimedBodyweightHoldFoundByTheLibrary() throws {
+        let library = ExerciseLibraryStore()
+        let native = try XCTUnwrap(library.allExercises.first {
+            $0.sourceIdentifier == "athlth-native-wall-sit"
+        })
+        XCTAssertEqual(native.name, "Wall Sit")
+        XCTAssertEqual(native.id, UUID(uuidString: "1E570E08-9815-300C-3340-9C3AB881E2F2"))
+        let visible = ATHLTHExerciseReferenceResolver.visibleEquivalent(of: native, in: library.allExercises)
+        XCTAssertTrue(library.selectableExercises.contains { $0.id == visible.id })
+        XCTAssertEqual(visible.exercise.snapshot.defaultStrengthTargetKind, .time)
+        XCTAssertEqual(visible.exercise.snapshot.defaultStrengthTargetDurationSeconds, 30)
+        XCTAssertTrue(visible.exercise.snapshot.isTimeOnlyBodyweightStrength)
+        XCTAssertFalse(ATHLTHPlankDefaults.isWeighted(name: visible.name))
+        XCTAssertTrue(ATHLTHCompetitionExercisePicker.supportsCompetitionHold(visible))
+        XCTAssertEqual(
+            ATHLTHExerciseBrowseActivity.single(
+                name: visible.name, category: visible.category, bodyPart: visible.bodyPart
+            ),
+            .strength
+        )
+        let norwegian = ExerciseSnapshot(name: "Veggsitt", instructions: [],
+            primaryMuscles: ["Quads"], secondaryMuscles: [], equipment: ["Bodyweight"], imageURL: nil)
+        XCTAssertEqual(norwegian.defaultStrengthTargetKind, .time)
+        XCTAssertTrue(norwegian.isTimeOnlyBodyweightStrength)
+    }
+
+    @MainActor
+    func testCuratedCompetitionPresetsComeFromTheLibrary() throws {
+        let library = ExerciseLibraryStore()
+        let entries = ATHLTHCompetitionExercisePicker.curatedCompetitionEntries(in: library)
+        XCTAssertEqual(entries.first?.sourceIdentifier, "athlth-native-iron-grip")
+        let wallSources: Set<String> = ["athlth-native-wall-sit", "wall-sit"]
+        XCTAssertTrue(wallSources.contains(entries.dropFirst().first?.sourceIdentifier ?? ""))
+        XCTAssertTrue(entries.contains { $0.sourceIdentifier == "athlth-native-weighted-plank" })
+        XCTAssertTrue(entries.contains {
+            $0.sourceIdentifier == "athlth-native-plank" || $0.sourceIdentifier == "plank"
+        })
+        XCTAssertTrue(entries.contains {
+            $0.sourceIdentifier == "athlth-native-push-up" || $0.sourceIdentifier == "push-up"
+        })
+        let wall = try XCTUnwrap(entries.first { wallSources.contains($0.sourceIdentifier ?? "") })
+        XCTAssertTrue(ATHLTHCompetitionExercisePicker.supportsCompetitionHold(wall))
+        let selectable = Set(ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "").map(\.id))
+        XCTAssertTrue(entries.allSatisfy { selectable.contains($0.id) })
+        XCTAssertFalse(entries.contains {
+            let name = $0.name.lowercased()
+            return name == "running" || name == "walking" || name == "løping" || name == "gå" || name == "gange"
+        })
+        XCTAssertFalse(entries.contains { $0.sourceIdentifier?.contains("treadmill") == true })
+    }
+
     func testNinetyNinetyHoldIsTimedByDefault() {
         let snapshot = ExerciseSnapshot(
             name: "90/90 hold",

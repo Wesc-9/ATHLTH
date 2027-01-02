@@ -80,6 +80,7 @@ struct ATHLTHTournamentCreator: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingExerciseLibrary = false
     @State private var exerciseTemplatesOnly: Bool? = nil
+    @State private var exerciseCuratedPresets = false
     @State private var exercisePickerActivity: ATHLTHTournamentActivity?
     @State private var pendingCustomActivity: ATHLTHTournamentActivity?
     private struct CompetitionCardioSelection {
@@ -701,10 +702,11 @@ struct ATHLTHTournamentCreator: View {
                 (replacingLibraryID == nil ? competitionLibraryActivities : allowedActivities)
             ATHLTHCompetitionExercisePicker(allowed: pickerActivities,
                 selected: Set(competitionSettings.selectedExerciseIDs ?? []).union(plannedMeasures.compactMap(\.libraryID)),
-                templatesOnly: exerciseTemplatesOnly,
+                templatesOnly: exerciseCuratedPresets ? false : exerciseTemplatesOnly,
+                curatedPresets: exerciseCuratedPresets,
                 selectionLimit: replacingLibraryID != nil ? 13 : 12,
                 allowsHoldDrafts: replacingLibraryID == nil && !pendingTimedFormat,
-                onLibraryCardio: replacingLibraryID == nil && exerciseTemplatesOnly == false && !pendingTimedFormat
+                onLibraryCardio: replacingLibraryID == nil && exerciseTemplatesOnly == false && !exerciseCuratedPresets && !pendingTimedFormat
                     ? { activity, choice in
                         pendingLibraryCardio = CompetitionCardioSelection(activity: activity, choice: choice)
                     } : nil,
@@ -1961,13 +1963,13 @@ struct ATHLTHTournamentCreator: View {
                                 .frame(minHeight: 28, alignment: .leading)
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
-                        } else if let target = cardioTarget(id), let details = exerciseDetails[id] {
+                        } else if let target = cardioTarget(id), exerciseDetails[id] != nil {
                             Button {
                                 editingCardio = .init(id: id, target: target)
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "trophy")
-                                    Text(details.resultDescription).multilineTextAlignment(.leading)
+                                    Text(target.competitionValueText).multilineTextAlignment(.leading)
                                     Image(systemName: "chevron.down").font(.caption2)
                                 }
                                 .font(.subheadline.weight(.medium))
@@ -2254,9 +2256,10 @@ struct ATHLTHTournamentCreator: View {
         return true
     }
 
-    private func openExercisePicker(templates: Bool, activity: ATHLTHTournamentActivity? = nil) {
-        exerciseTemplatesOnly = templates
-        exercisePickerActivity = activity
+    private func openExercisePicker(templates: Bool, activity: ATHLTHTournamentActivity? = nil, curated: Bool = false) {
+        exerciseTemplatesOnly = curated ? false : templates
+        exerciseCuratedPresets = curated
+        exercisePickerActivity = curated ? .strength : activity
         showingExerciseLibrary = true
     }
 
@@ -2455,11 +2458,15 @@ struct ATHLTHTournamentCreator: View {
 
     private func selectedExerciseName(_ id: UUID) -> String {
         if let target = cardioTarget(id) {
-            if target.isSprint { return "Sprint" }
-            return target.choice.title(walking: target.activity == .walking)
+            return target.competitionTitle
         }
         return exerciseLibrary.entry(withID: id).map { exerciseLibrary.localizedExerciseName($0) }
             ?? rematchNames[id] ?? ATHLTHLocalization.choose(english: "Selected exercise", norwegian: "Valgt øvelse")
+    }
+
+    private func selectedExerciseDetail(_ id: UUID) -> String {
+        if let target = cardioTarget(id) { return target.competitionValueText }
+        return exerciseDetails[id]?.resultDescription ?? ""
     }
 
     private var competitionFormatLibrary: some View {
@@ -2551,9 +2558,11 @@ struct ATHLTHTournamentCreator: View {
                         addDivider
                         sprintMenu(compact: false)
                     }
-                    addDivider
-                    competitionAddButton(ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Ferdige øvelser"), symbol: "checkmark.seal", detail: ATHLTHLocalization.choose(english: "Targets that are set up for you", norwegian: "Mål som er satt opp på forhånd")) {
-                        openExercisePicker(templates: true)
+                    if competitionLibraryActivities.contains(.strength) {
+                        addDivider
+                        competitionAddButton(ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Ferdige øvelser"), symbol: "checkmark.seal", detail: ATHLTHLocalization.choose(english: "The most common competition exercises", norwegian: "De vanligste konkurranseøvelsene")) {
+                            openExercisePicker(templates: false, curated: true)
+                        }
                     }
                     addDivider
                     competitionAddButton("Format", symbol: "square.stack.3d.up", detail: ATHLTHLocalization.choose(english: "Intervals or most reps in a set time", norwegian: "Intervaller eller flest repetisjoner på tid")) {
@@ -2623,10 +2632,12 @@ struct ATHLTHTournamentCreator: View {
             if competitionLibraryActivities.contains(.running) {
                 sprintMenu(compact: true).disabled(!canAddExercise)
             }
-            compactAddButton(ATHLTHLocalization.choose(english: "Presets", norwegian: "Ferdige"), symbol: "checkmark.seal") {
-                openExercisePicker(templates: true)
+            if competitionLibraryActivities.contains(.strength) {
+                compactAddButton(ATHLTHLocalization.choose(english: "Presets", norwegian: "Ferdige"), symbol: "checkmark.seal") {
+                    openExercisePicker(templates: false, curated: true)
+                }
+                .disabled(!canAddExercise)
             }
-            .disabled(!canAddExercise)
             compactAddButton("Format", symbol: "square.stack.3d.up") {
                 showingCompetitionFormats = true
             }
@@ -3431,7 +3442,7 @@ struct ATHLTHTournamentCreator: View {
                 VStack(alignment: .leading, spacing: 5) {
                     ATHLTHWorkoutMovementHeader(
                         title: selectedExerciseName(id),
-                        detail: exerciseDetails[id]?.resultDescription ?? "",
+                        detail: selectedExerciseDetail(id),
                         entry: selectedExerciseEntry(id),
                         symbol: exerciseActivities[id]?.symbol ?? "figure.mixed.cardio")
                     if let load = libraryLoadDescription(id) {

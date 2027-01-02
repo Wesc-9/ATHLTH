@@ -767,6 +767,9 @@ final class ExerciseLibraryStore: ObservableObject {
             if sourceIdentifier == "athlth-native-iron-grip" {
                 words.append("Iron Grip iron grip farmer hold grep")
             }
+            if sourceIdentifier == "athlth-native-wall-sit" || sourceIdentifier == "wall-sit" {
+                words.append("Veggsitt wall sit vegg sitt")
+            }
             if let localized = norwegianExerciseNames[sourceIdentifier] {
                 words.append(localized)
             }
@@ -2556,7 +2559,7 @@ final class ExerciseLibraryStore: ObservableObject {
                   primary: "Chest", secondary: ["Shoulders"], equipment: ["Cable"],
                   englishInstruction: "Bring the handles together in front of the chest with steady elbows.",
                   norwegianInstruction: "Før håndtakene sammen foran brystet med rolig tempo og stabile albuer."),
-            .init(slug: "pull-up", name: "Pull-Up", norwegianName: "Pull-ups",
+            .init(slug: "pull-up", name: "Pull-Up", norwegianName: "Kroppsheving",
                   primary: "Back", secondary: ["Biceps", "Core"], equipment: ["Pull-up Bar"],
                   englishInstruction: "Pull your chest toward the bar without swinging and lower with control.",
                   norwegianInstruction: "Trekk brystet opp mot stangen uten å svinge, og senk deg kontrollert."),
@@ -2730,6 +2733,10 @@ final class ExerciseLibraryStore: ObservableObject {
                   primary: "Core", secondary: ["Shoulders"], equipment: ["Bodyweight"],
                   englishInstruction: "Support yourself on one forearm and keep the hips lifted in a straight line.",
                   norwegianInstruction: "Støtt deg på én underarm og hold hoften løftet i en rett linje."),
+            .init(slug: "wall-sit", name: "Wall Sit", norwegianName: "Veggsitt",
+                  primary: "Quads", secondary: ["Glutes", "Core"], equipment: ["Bodyweight"],
+                  englishInstruction: "Stand with your back against a wall and your feet flat on the floor, about a step forward. Slide down until the hips and knees are at 90 degrees and hold.",
+                  norwegianInstruction: "Stå med ryggen mot en vegg og føttene flatt i gulvet, omtrent et steg frem. Skli ned til hofter og knær er i 90 grader og hold stillingen."),
             .init(slug: "dead-bug", name: "Dead Bug", norwegianName: "Dead bug",
                   primary: "Core", secondary: [], equipment: ["Bodyweight"],
                   englishInstruction: "Extend opposite arm and leg while keeping the lower back steady.",
@@ -2781,7 +2788,7 @@ final class ExerciseLibraryStore: ObservableObject {
                   primary: "Biceps", secondary: ["Forearms"], equipment: ["Cable"],
                   englishInstruction: "Keep your elbows stable and curl the cable handle with controlled movement.",
                   norwegianInstruction: "Hold albuene stabile og bøy armene kontrollert mot kabelmotstanden."),
-            .init(slug: "chin-up", name: "Chin-Up", norwegianName: "Chin-ups med underhåndsgrep",
+            .init(slug: "chin-up", name: "Chin-Up", norwegianName: "Kroppsheving med underhåndsgrep",
                   primary: "Back", secondary: ["Biceps"], equipment: ["Pull-up Bar"],
                   englishInstruction: "Use an underhand grip, pull upward without swinging and lower under control.",
                   norwegianInstruction: "Bruk underhåndsgrep, trekk deg opp uten å svinge og senk kontrollert."),

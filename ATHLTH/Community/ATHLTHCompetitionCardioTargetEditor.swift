@@ -30,6 +30,37 @@ struct ATHLTHCompetitionCardioTarget: Equatable {
 
     var choice: ATHLTHCardioChoice { treadmill ? .treadmill : .ordinary }
 
+    /// The card names the measure. The library exercise only supplies the picture.
+    var competitionTitle: String {
+        if isSprint { return "Sprint" }
+        switch metric {
+        case .duration:
+            return ATHLTHLocalization.choose(english: "Longest distance", norwegian: "Lengste distanse")
+        case .distance:
+            return ATHLTHLocalization.choose(english: "Fastest time", norwegian: "Raskeste tid")
+        }
+    }
+
+    /// The target itself: "30 min", "5 km" or "100 m".
+    var competitionValueText: String {
+        switch metric {
+        case .duration:
+            if value > 0 && value % 60 == 0 {
+                return "\(value / 60) min"
+            }
+            return "\(value)" + ATHLTHLocalization.choose(english: " sec", norwegian: " sek")
+        case .distance:
+            if value >= 1_000 && value % 1_000 == 0 {
+                return "\(value / 1_000) km"
+            }
+            if value >= 1_000 {
+                let kilometers = Double(value) / 1_000
+                return kilometers.formatted(.number.precision(.fractionLength(0...2))) + " km"
+            }
+            return "\(value) m"
+        }
+    }
+
     /// Reads a target back from a preset or a stored custom template.
     init?(_ detail: ATHLTHTournamentExerciseSearchResult) {
         guard detail.isActivityTemplate,

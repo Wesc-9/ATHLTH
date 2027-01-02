@@ -116,6 +116,7 @@ const native: Record<string,string> = {
   "hollow-body-hold": "Hollow Body Hold",
   "plank": "Plank",
   "side-plank": "Side Plank",
+  "wall-sit": "Wall Sit",
   "dead-bug": "Dead Bug",
   "hanging-knee-raise": "Hanging Knee Raise",
   "cable-crunch": "Cable Crunch",
@@ -223,14 +224,14 @@ function isTimed(name:string,equipment?:string):boolean {
   if (["plank","planke","side plank","sideplanke","weighted plank",
        "plank with weight","planke med vekt"].includes(plankName)) return true;
   if (["six inch hold","six-inch hold","6 inch hold","six inch leg hold","beinhold",
-       "hollow hold","hollow body hold","rkc plank","rkc-planke","wall sit","dead hang",
+       "hollow hold","hollow body hold","rkc plank","rkc-planke","wall sit","veggsitt","dead hang",
        "l-sit","l sit","isometric hold","fri styrketrening","free strength training"]
       .includes(normalized)) return true;
   const combined=(normalized+" "+(equipment??"").replaceAll("_"," ").toLowerCase());
   return ["rowing machine","rower","concept2 row","ski erg","skierg","treadmill",
     "stationary bike","exercise bike","air bike","assault bike","elliptical","stair climber",
     "stairmaster","battle rope","six inch hold","six-inch hold","6 inch hold","hollow body hold",
-    "free strength training","fri styrketrening","l-sit","wall sit","dead hang","hollow hold",
+    "free strength training","fri styrketrening","l-sit","wall sit","veggsitt","dead hang","hollow hold",
     "isometric hold","90/90 hold","90 90 hold","90/90 stretch hold"]
     .some(keyword=>combined.includes(keyword));
 }
@@ -294,7 +295,7 @@ Deno.serve(async request=>{
   const staticHold=["plank","planke","side plank","sideplanke","weighted plank",
     "plank with weight","planke med vekt","short side plank","six inch hold","6 inch hold",
     "six inch leg hold","beinhold","hollow hold","hollow body hold","rkc plank","rkc planke",
-    "wall sit","dead hang","l sit","isometric hold","jerngrep","iron grip"].includes(normalized);
+    "wall sit","veggsitt","dead hang","l sit","isometric hold","jerngrep","iron grip"].includes(normalized);
   const holdOnly=body.holdOnly===true;
   if(holdOnly ? !staticHold : (staticHold||isTimed(name,equipment)))
     return reject("measurement_type","Exercise requires the correct measurement type");

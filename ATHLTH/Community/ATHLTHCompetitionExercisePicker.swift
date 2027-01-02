@@ -8,6 +8,8 @@ struct ATHLTHCompetitionExercisePicker: View {
     let allowed: Set<ATHLTHTournamentActivity>
     let selected: Set<UUID>
     var templatesOnly: Bool? = nil
+    /// A short list of real library exercises, not the old running and walking templates.
+    var curatedPresets = false
     var selectionLimit = 12
     var allowsHoldDrafts = false
     var onLibraryCardio: ((ATHLTHTournamentActivity, ATHLTHCardioChoice) -> Void)? = nil
@@ -34,18 +36,20 @@ struct ATHLTHCompetitionExercisePicker: View {
         let allowed: Set<ATHLTHTournamentActivity>
         let holds: Bool
         let cardio: Bool
+        let curated: Bool
     }
 
     /// Everything from the shared library that a competition can measure.
     private struct LocalCatalog {
         var items: [UUID: ATHLTHTournamentExerciseSearchResult] = [:]
+        var order: [UUID] = []
         var cardio: [UUID: ATHLTHCardioChoice] = [:]
         var activities: [UUID: ATHLTHExerciseBrowseActivity] = [:]
         var revision = ""
     }
 
     private var browseStrengthCatalog: Bool {
-        templatesOnly == false && allowed.contains(.strength)
+        (curatedPresets || templatesOnly == false) && allowed.contains(.strength)
     }
 
     private var browseLocalCatalog: Bool {
@@ -58,10 +62,22 @@ struct ATHLTHCompetitionExercisePicker: View {
 
     private var localCatalog: LocalCatalog {
         let key = CatalogKey(revision: library.catalogRevision, norwegian: ATHLTHLocalization.isNorwegian,
-                             allowed: allowed, holds: allowsHoldDrafts, cardio: onLibraryCardio != nil)
+                             allowed: allowed, holds: allowsHoldDrafts, cardio: onLibraryCardio != nil,
+                             curated: curatedPresets)
         return catalogMemo.value(for: key) {
             var catalog = LocalCatalog()
-            if key.allowed.contains(.strength) {
+            if key.curated {
+                if key.allowed.contains(.strength) {
+                    for entry in Self.curatedCompetitionEntries(in: library) {
+                        let timed = entry.exercise.snapshot.defaultStrengthTargetKind == .time
+                        guard !timed || (key.holds && Self.supportsCompetitionHold(entry)) else { continue }
+                        catalog.items[entry.id] = .init(id: entry.id, name: entry.name, isActivityTemplate: false,
+                                                        metric: timed ? "time" : "repetitions")
+                        catalog.activities[entry.id] = .strength
+                        catalog.order.append(entry.id)
+                    }
+                }
+            } else if key.allowed.contains(.strength) {
                 for entry in Self.strengthEntries(in: library, query: "") {
                     let timed = entry.exercise.snapshot.defaultStrengthTargetKind == .time
                     // Leave out what has no result measure instead of
@@ -72,7 +88,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                     catalog.activities[entry.id] = .strength
                 }
             }
-            if key.cardio {
+            if key.cardio && !key.curated {
                 let entries = library.selectableExercises
                 for activity in [ATHLTHTournamentActivity.walking, .running] where key.allowed.contains(activity) {
                     for choice in ATHLTHCardioChoice.allCases {
@@ -85,7 +101,7 @@ struct ATHLTHCompetitionExercisePicker: View {
                 }
             }
             catalog.revision = [String(key.revision), key.allowed.map(\.rawValue).sorted().joined(separator: ","),
-                                String(key.holds), String(key.cardio)].joined(separator: "/")
+                                String(key.holds), String(key.cardio), String(key.curated)].joined(separator: "/")
             return catalog
         }
     }
@@ -107,6 +123,38 @@ struct ATHLTHCompetitionExercisePicker: View {
         }
     }
 
+    /// Common competition movements, in the order they are offered.
+    /// Running and walking stay in their own entry, not in this list.
+    static let curatedCompetitionSlugs: [String] = [
+        "iron-grip", "wall-sit", "plank", "side-plank", "weighted-plank",
+        "push-up", "pull-up", "chin-up", "back-squat", "bench-press",
+        "deadlift", "overhead-press", "front-squat", "romanian-deadlift",
+        "burpee", "walking-lunge", "power-clean", "kettlebell-swing"
+    ]
+
+    /// The selectable library row: the native exercise, or its reviewed RepDB
+    /// original when that is the one the athlete can actually pick.
+    @MainActor
+    static func curatedCompetitionEntries(in library: ExerciseLibraryStore) -> [ExerciseLibraryEntry] {
+        var bySource: [String: ExerciseLibraryEntry] = [:]
+        for entry in strengthEntries(in: library, query: "") {
+            if let source = entry.sourceIdentifier, bySource[source] == nil {
+                bySource[source] = entry
+            }
+        }
+        var result: [ExerciseLibraryEntry] = []
+        var seen = Set<UUID>()
+        for slug in curatedCompetitionSlugs {
+            let native = "athlth-native-" + slug
+            let entry = bySource[native] ?? ATHLTHExerciseReferenceResolver.reviewedNativeDuplicates[native]
+                .flatMap { bySource[$0] }
+            if let entry, seen.insert(entry.id).inserted {
+                result.append(entry)
+            }
+        }
+        return result
+    }
+
     private func displayName(_ item: ATHLTHTournamentExerciseSearchResult) -> String {
         guard !item.isActivityTemplate, !isLibraryCardio(item),
               let entry = library.entry(withID: item.id) else {
@@ -125,7 +173,7 @@ struct ATHLTHCompetitionExercisePicker: View {
 
     var body: some View {
         Group {
-            if browseLocalCatalog { sharedLibrary } else { serverList }
+            if curatedPresets { curatedList } else if browseLocalCatalog { sharedLibrary } else { serverList }
         }
         .onDisappear { registrationTask?.cancel() }
         .alert(ATHLTHLocalization.choose(english: "Could not add the exercise", norwegian: "Kunne ikke legge til øvelsen"), isPresented: $registrationFailed) {
@@ -173,6 +221,46 @@ struct ATHLTHCompetitionExercisePicker: View {
                     .background(.regularMaterial)
                 }
             }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    /// The same exercises as in the library, limited to the usual competition set.
+    private var curatedList: some View {
+        let catalog = localCatalog
+        let queryText = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayed = catalog.order.compactMap { catalog.items[$0] }.filter { item in
+            guard queryText.count >= 2 else { return true }
+            return displayName(item).localizedStandardContains(queryText) ||
+                item.name.localizedStandardContains(queryText)
+        }
+        return NavigationStack {
+            List {
+                Section {
+                    if displayed.isEmpty {
+                        Text(queryText.isEmpty
+                             ? ATHLTHLocalization.choose(english: "No competition-approved exercises are available.", norwegian: "Ingen konkurransegodkjente øvelser er tilgjengelige.")
+                             : (queryText.count == 1
+                                ? ATHLTHLocalization.choose(english: "Type at least two characters.", norwegian: "Skriv minst to tegn.")
+                                : ATHLTHLocalization.choose(english: "No results. Try another search.", norwegian: "Ingen treff. Prøv et annet søk.")))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(displayed) { item in row(item) }
+                    }
+                } header: {
+                    Text(ATHLTHLocalization.choose(english: "The most common competition exercises",
+                                                   norwegian: "De vanligste konkurranseøvelsene"))
+                }
+            }
+            .listStyle(.insetGrouped)
+            .searchable(text: $query, prompt: ATHLTHLocalization.choose(english: "Search for an exercise", norwegian: "Søk etter øvelse"))
+            .navigationTitle(ATHLTHLocalization.choose(english: "Preset exercises", norwegian: "Ferdige øvelser"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(ATHLTHLocalization.choose(english: "Done", norwegian: "Ferdig")) { dismiss() }

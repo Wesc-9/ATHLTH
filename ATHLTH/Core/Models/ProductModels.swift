@@ -307,10 +307,12 @@ enum ATHLTHPlankDefaults {
 
     static func duration(name: String, slug: String? = nil) -> Int? {
         let names = ["plank", "planke", "side plank", "sideplanke",
-                     "jerngrep", "iron grip"]
+                     "jerngrep", "iron grip", "wall sit", "veggsitt"]
         let slugs = ["plank", "side plank", "weighted plank", "iron grip", "jerngrep",
+                     "wall sit", "veggsitt",
                      "athlth native plank", "athlth native side plank",
-                     "athlth native weighted plank", "athlth native iron grip"]
+                     "athlth native weighted plank", "athlth native iron grip",
+                     "athlth native wall sit"]
         if let slug, slugs.contains(normalized(slug)) { return seconds }
         return names.contains(normalized(name)) || isWeighted(name: name) ? seconds : nil
     }
@@ -564,7 +566,7 @@ extension ExerciseSnapshot {
             "six inch leg hold", "beinhold",
             "hollow hold", "hollow body hold",
             "plank", "planke", "side plank", "sideplanke",
-            "rkc plank", "rkc-planke", "wall sit", "dead hang",
+            "rkc plank", "rkc-planke", "wall sit", "veggsitt", "dead hang",
             "l-sit", "l sit", "isometric hold",
             "fri styrketrening", "free strength training"
         ]
