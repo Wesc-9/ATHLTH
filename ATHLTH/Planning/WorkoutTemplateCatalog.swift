@@ -4939,6 +4939,7 @@ private enum ATHLTHWorkoutExtraDestination: String, Identifiable {
     case motion
     case ghostRace
     case navigation
+    case trainingPlace
 
     var id: String { rawValue }
 }
@@ -5154,6 +5155,15 @@ struct WorkoutTemplateBuilderView: View {
     @SceneStorage("athlth.workoutStudio.inspectorWidth") private var studioInspectorFraction = 0.34
     @State private var showingStudioStepSongPicker = false
     @State private var selectedWorkoutExtra: ATHLTHWorkoutExtraDestination?
+    @State private var showsTrainingPlace = false
+    @State private var overviewTrainingPlace: PlannedWorkoutMeetingPoint?
+    @State private var trainingPlaceNotice: String?
+    @State private var buildingTripWarmup = false
+    @State private var choosingTripOrigin = false
+    @State private var showingTripOriginPicker = false
+    @State private var tripOriginLatitude: Double?
+    @State private var tripOriginLongitude: Double?
+    @State private var tripWarmupRouteID: UUID?
     @State private var inlineFriendPlan = ATHLTHInlineWorkoutFriendPlan()
     @AppStorage("athlth.watch.preferredQuickRunCompetition")
     private var quickRunWatchCompetitionStart = false
@@ -5536,6 +5546,9 @@ struct WorkoutTemplateBuilderView: View {
         let environmentChosenManually: Bool?
         // Positions, because editor step IDs do not survive a restore.
         let manualEnvironmentBlockIndices: [Int]?
+        let showsTrainingPlace: Bool?
+        let trainingPlace: PlannedWorkoutMeetingPoint?
+        let tripWarmupRouteID: UUID?
     }
 
     static func checkpointKey(userID: UUID, context: String) -> String {
@@ -5696,6 +5709,9 @@ struct WorkoutTemplateBuilderView: View {
         manualEnvironmentStepIDs = Set((stored.manualEnvironmentBlockIndices ?? []).compactMap { index in
             blocks.indices.contains(index) ? blocks[index].editorDragID : nil
         })
+        showsTrainingPlace = stored.showsTrainingPlace ?? stored.trainingPlace != nil
+        overviewTrainingPlace = stored.trainingPlace
+        tripWarmupRouteID = stored.tripWarmupRouteID
         if environmentChosenManually, let chosen = stored.runningEnvironment {
             studioBasicRunEnvironment = chosen
         }
@@ -5889,7 +5905,10 @@ struct WorkoutTemplateBuilderView: View {
             environmentChosenManually: environmentChosenManually,
             manualEnvironmentBlockIndices: blocks.indices.filter {
                 manualEnvironmentStepIDs.contains(blocks[$0].editorDragID)
-            }
+            },
+            showsTrainingPlace: showsTrainingPlace,
+            trainingPlace: overviewTrainingPlace,
+            tripWarmupRouteID: tripWarmupRouteID
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: draftStorageKey)
@@ -8603,6 +8622,18 @@ struct WorkoutTemplateBuilderView: View {
                         },
                         confirmsNearbySelection: true
                     )
+                case .trainingPlace:
+                    ATHLTHCompetitionMeetingPointPicker(
+                        settings: .constant(.init()),
+                        initialSharedPoint: overviewTrainingPlace,
+                        onSaveSharedPoint: { point in
+                            applyTrainingPlace(point)
+                            return nil
+                        },
+                        confirmsNearbySelection: true,
+                        screenTitle: tr("Choose training place", "Velg treningssted"),
+                        removalTitle: tr("Remove training place", "Fjern treningssted")
+                    )
                 case .spotify:
                     ATHLTHWorkoutSpotifyOptionsSheet(
                         playlist: workoutPlaylistBinding,
@@ -9498,6 +9529,17 @@ struct WorkoutTemplateBuilderView: View {
                 if initialActivity == nil || (basicRouteEligible && !basicShowsGearInsteadOfRoute) {
                     basicRouteAction(inline: true)
                 }
+                basicAddAction(
+                    title: tr("Training place", "Treningssted"),
+                    detail: tr("Address, gym or sports hall", "Adresse, treningssenter eller hall"),
+                    symbol: "mappin.and.ellipse",
+                    emphasized: false,
+                    selected: showsTrainingPlace
+                ) {
+                    showsTrainingPlace = true
+                    persistWorkoutDraft()
+                }
+                .accessibilityIdentifier("athlth-basic-training-place")
 
                 if initialActivity == .strength && blocks.isEmpty && quickStartFooter == nil {
                     Button {
@@ -9518,6 +9560,7 @@ struct WorkoutTemplateBuilderView: View {
                     .accessibilityIdentifier("athlth-basic-free-strength-45min")
                 }
             }
+            trainingPlaceSection
             inlineFriendPlanSection
         }
     }
@@ -9594,6 +9637,148 @@ struct WorkoutTemplateBuilderView: View {
                 }
             }
             .accessibilityIdentifier("athlth-inline-workout-friend-plan")
+        }
+    }
+
+    @ViewBuilder
+    private var trainingPlaceSection: some View {
+        if showsTrainingPlace {
+            ATHLTHPlanSurface {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        selectedWorkoutExtra = .trainingPlace
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "mappin.and.ellipse")
+                                .foregroundStyle(studioAccent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("Training place", "Treningssted"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                Text(overviewTrainingPlace?.name ?? tr("Choose an address or place", "Velg adresse eller sted"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(studioInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(studioAccent)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("athlth-inline-training-place")
+                    if let point = overviewTrainingPlace {
+                        if let detail = point.instructions, !detail.isEmpty {
+                            Text(detail)
+                                .font(.caption)
+                                .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                        }
+                        if buildingTripWarmup {
+                            ProgressView(tr("Finding the way there…", "Finner veien dit…"))
+                                .font(.caption)
+                        } else if tripWarmupRouteID != nil {
+                            if let trainingPlaceNotice {
+                                Text(trainingPlaceNotice)
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button(tr("Remove the warm-up", "Fjern oppvarmingen")) {
+                                trainingPlaceNotice = nil
+                                removeTripWarmup()
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(studioAccent)
+                            .frame(minHeight: 32)
+                        } else {
+                            Button {
+                                choosingTripOrigin.toggle()
+                            } label: {
+                                Label(
+                                    tr("Add the trip as warm-up", "Legg reisen til som oppvarming"),
+                                    systemImage: "figure.walk"
+                                )
+                                .font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(studioAccent)
+                            .frame(minHeight: 32)
+                            .accessibilityIdentifier("athlth-training-place-warmup")
+                            if choosingTripOrigin {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tr("Where do you start?", "Hvor starter du?"))
+                                        .font(.caption2)
+                                        .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    Button(tr("Where I am now", "Der jeg er nå")) {
+                                        choosingTripOrigin = false
+                                        Task { await buildTripWarmup(to: point, chosenOrigin: nil) }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.caption.weight(.semibold))
+                                    .frame(minHeight: 32)
+                                    Button(tr("Another place", "Et annet sted")) {
+                                        showingTripOriginPicker = true
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.caption.weight(.semibold))
+                                    .frame(minHeight: 32)
+                                }
+                                .foregroundStyle(studioAccent)
+                            }
+                            if let trainingPlaceNotice {
+                                Text(trainingPlaceNotice)
+                                    .font(.caption)
+                                    .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Button {
+                            guard let url = ATHLTHTripRouteBuilder.mapsURL(
+                                latitude: point.latitude, longitude: point.longitude,
+                                fromLatitude: tripOriginLatitude, fromLongitude: tripOriginLongitude
+                            ) else { return }
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Label(tr("Open the walk in Maps", "Åpne gåturen i Kart"), systemImage: "arrow.triangle.turn.up.right.diamond")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(studioAccent)
+                        .frame(minHeight: 32)
+                        .accessibilityIdentifier("athlth-training-place-maps")
+                    }
+                    Button(tr("Remove place", "Fjern sted")) {
+                        applyTrainingPlace(nil)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(studioAccent)
+                    .frame(minHeight: 32)
+                }
+            }
+            .accessibilityIdentifier("athlth-training-place-line")
+            .sheet(isPresented: $showingTripOriginPicker) {
+                ATHLTHCompetitionMeetingPointPicker(
+                    settings: .constant(.init()),
+                    onSaveSharedPoint: { origin in
+                        guard let origin else {
+                            return tr("Choose where you start.", "Velg hvor du starter.")
+                        }
+                        guard let destination = overviewTrainingPlace else {
+                            return tr("Choose the training place first.", "Velg treningsstedet først.")
+                        }
+                        choosingTripOrigin = false
+                        let start = CLLocationCoordinate2D(latitude: origin.latitude, longitude: origin.longitude)
+                        Task { await buildTripWarmup(to: destination, chosenOrigin: start) }
+                        return nil
+                    },
+                    confirmsNearbySelection: true,
+                    screenTitle: tr("Where do you start?", "Hvor starter du?"),
+                    removalTitle: tr("Clear start", "Tøm startsted")
+                )
+            }
         }
     }
 
@@ -10947,6 +11132,7 @@ struct WorkoutTemplateBuilderView: View {
         studioBasicWorkoutTitle = workout.title
         savedToMyWorkouts = false
         resequence()
+        releaseTripWarmupIfStrengthCannotCarryIt()
         persistWorkoutDraft()
     }
 
@@ -11680,6 +11866,127 @@ struct WorkoutTemplateBuilderView: View {
         blocks.removeAll { studioBasicOwnedBlockIDs.contains($0.editorDragID) }
         studioBasicOwnedBlockIDs.removeAll()
         resequence()
+    }
+
+    private var workoutCarriesStrength: Bool {
+        initialActivity == .strength || blocks.contains { $0.kind == .exercise }
+    }
+
+    private func applyTrainingPlace(_ point: PlannedWorkoutMeetingPoint?) {
+        let same = point != nil &&
+            point?.latitude == overviewTrainingPlace?.latitude &&
+            point?.longitude == overviewTrainingPlace?.longitude
+        overviewTrainingPlace = point
+        showsTrainingPlace = point != nil
+        if point == nil { showsTrainingPlace = false }
+        if !same {
+            trainingPlaceNotice = nil
+            choosingTripOrigin = false
+            tripOriginLatitude = nil
+            tripOriginLongitude = nil
+            removeTripWarmup()
+        }
+        persistWorkoutDraft()
+    }
+
+    private func buildTripWarmup(
+        to point: PlannedWorkoutMeetingPoint,
+        chosenOrigin: CLLocationCoordinate2D?
+    ) async {
+        buildingTripWarmup = true
+        defer { buildingTripWarmup = false }
+        let current = chosenOrigin == nil ? await ATHLTHTripOriginRequest().locate() : nil
+        let origin = ATHLTHTripWarmup.startCoordinate(chosen: chosenOrigin, current: current)
+        tripOriginLatitude = origin?.latitude
+        tripOriginLongitude = origin?.longitude
+        guard overviewTrainingPlace?.latitude == point.latitude,
+              overviewTrainingPlace?.longitude == point.longitude else { return }
+        guard let origin else {
+            trainingPlaceNotice = tr(
+                "The place is saved. Choose where you start, or open Maps from where you are.",
+                "Stedet er lagret. Velg hvor du starter, eller åpne Kart fra der du er."
+            )
+            return
+        }
+        guard ATHLTHTripWarmup.keepsRouteInsideWorkout(hasStrengthExercise: workoutCarriesStrength) else {
+            removeTripWarmup()
+            trainingPlaceNotice = tr(
+                "The walk there is the warm-up. Open it in Maps, then start the strength workout when you arrive.",
+                "Gåturen dit er oppvarmingen. Åpne den i Kart, og start styrkeøkten når du er fremme."
+            )
+            return
+        }
+        let running = initialActivity == .running
+        guard let route = await ATHLTHTripRouteBuilder.walkingRoute(
+            from: origin,
+            to: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
+            placeName: point.name, ownerID: session.profile.userID, running: running
+        ) else {
+            let straight = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+                .distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude))
+            trainingPlaceNotice = straight < ATHLTHTripWarmup.minimumMeters
+                ? tr("You are already there.", "Du er allerede der.")
+                : tr("Could not draw the walk. Open Maps for directions.",
+                     "Kunne ikke tegne gåturen. Åpne Kart for veibeskrivelse.")
+            if straight < ATHLTHTripWarmup.minimumMeters { removeTripWarmup() }
+            return
+        }
+        guard overviewTrainingPlace?.latitude == point.latitude else { return }
+        removeTripWarmup()
+        session.holdWorkoutRoute(route)
+        tripWarmupRouteID = route.id
+        var block = WorkoutTemplateBlock(
+            sequence: 0, kind: .run, title: route.title, exerciseSlug: nil,
+            distanceMeters: route.distanceKilometers * 1_000, repetitions: nil,
+            durationSeconds: nil, targetWeightKilograms: nil, loadNote: nil,
+            notes: nil, phase: .warmup
+        )
+        block.cardioActivity = running ? .running : .walking
+        block.routeID = route.id
+        block.isIndoor = false
+        studioVisiblePhases.insert(.warmup)
+        insertBlock(block, toGroup: nil)
+        if selectedRouteID == nil { selectedRouteID = route.id }
+        loadGuidanceDefaultsIfNeeded()
+        routeIsCustomized = true
+        routeGuardianDraft.enabled = true
+        let minutes = max(1, Int(((route.expectedTravelTimeSeconds ?? route.distanceKilometers * (running ? ATHLTHTripWarmup.easyRunSecondsPerKilometer : ATHLTHTripWarmup.walkingSecondsPerKilometer)) / 60).rounded()))
+        trainingPlaceNotice = tr(
+            "Warm-up to the place, about \(minutes) min. Navigation is on.",
+            "Oppvarming til stedet, omtrent \(minutes) min. Navigasjonen er på."
+        )
+        persistWorkoutDraft()
+    }
+
+    private func removeTripWarmup() {
+        guard tripWarmupRouteID != nil else { return }
+        stripTripWarmupBlocks()
+        persistWorkoutDraft()
+    }
+
+    private func stripTripWarmupBlocks() {
+        guard let id = tripWarmupRouteID else { return }
+        blocks.removeAll { $0.routeID == id }
+        if selectedRouteID == id { selectedRouteID = nil }
+        tripWarmupRouteID = nil
+        resequence()
+    }
+
+    /// iPhone strength cannot start while an outdoor route is part of the recipe.
+    private func releaseTripWarmupIfStrengthCannotCarryIt() {
+        guard let id = tripWarmupRouteID else { return }
+        guard blocks.contains(where: { $0.routeID == id }) else {
+            tripWarmupRouteID = nil
+            return
+        }
+        guard !ATHLTHTripWarmup.keepsRouteInsideWorkout(hasStrengthExercise: workoutCarriesStrength) else { return }
+        stripTripWarmupBlocks()
+        if showsTrainingPlace {
+            trainingPlaceNotice = tr(
+                "The walk there opens in Maps. The strength workout starts when you arrive.",
+                "Gåturen dit åpnes i Kart. Styrkeøkten starter når du er fremme."
+            )
+        }
     }
 
     private func useRoute(_ route: TrainingRoute, in phase: WorkoutPhaseKind) {
@@ -13189,6 +13496,7 @@ struct WorkoutTemplateBuilderView: View {
         savedToMyWorkouts = false
         // Flush immediately after importing a library recipe; the user may
         // close the app before the next SwiftUI onChange/scene callback.
+        releaseTripWarmupIfStrengthCannotCarryIt()
         persistWorkoutDraft()
     }
 
@@ -13590,6 +13898,9 @@ struct WorkoutTemplateBuilderView: View {
             expandedBlockIndex = position
         }
         resequence()
+        if block.kind == .exercise {
+            releaseTripWarmupIfStrengthCannotCarryIt()
+        }
     }
 
     private func addRunBlock(
@@ -13938,6 +14249,9 @@ struct WorkoutTemplateBuilderView: View {
             }
         } else {
             workout.workoutCategory = quickStartOpenStrength ? "strength" : category
+        }
+        if showsTrainingPlace, let overviewTrainingPlace {
+            workout.plannedTrainingPlace = ATHLTHTrainingPlaceMapping.place(from: overviewTrainingPlace)
         }
         return workout
     }

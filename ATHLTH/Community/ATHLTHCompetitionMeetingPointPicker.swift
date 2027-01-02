@@ -90,8 +90,9 @@ private final class ATHLTHCompetitionMeetingLocationRequest: NSObject, Observabl
     }
 }
 
-/// Training places around one point, twenty at a time. Apple returns a short
-/// list per search, so the radius grows as the athlete keeps scrolling.
+/// Training places around one point, twenty at a time. The radius grows only
+/// while the nearer ring is empty, and a failed lookup is not shown as
+/// "nothing nearby".
 @MainActor
 private final class ATHLTHNearbyPlacesLoader: ObservableObject {
     static let pageSize = 20
@@ -102,9 +103,6 @@ private final class ATHLTHNearbyPlacesLoader: ObservableObject {
     @Published private(set) var failed = false
     private var ring = 0
     private var seen: Set<String> = []
-    private let radii: [CLLocationDistance] = [6_000, 12_000, 25_000, 50_000, 100_000]
-    private let queries = ["treningssenter", "idrettshall", "idrettsbane", "stadion",
-                           "svømmehall", "utendørs trening", "klatresenter", "tennisbane"]
 
     func showMore(around anchor: CLLocationCoordinate2D) async {
         guard !loading, !exhausted else { return }
@@ -112,41 +110,25 @@ private final class ATHLTHNearbyPlacesLoader: ObservableObject {
         failed = false
         defer { loading = false }
         let target = visible + Self.pageSize
-        let origin = CLLocation(latitude: anchor.latitude, longitude: anchor.longitude)
-        func meters(_ item: MKMapItem) -> CLLocationDistance {
-            let point = item.placemark.coordinate
-            return origin.distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude))
-        }
+        let radii = ATHLTHNearbyTrainingPlacePolicy.radiiMeters
         while items.count < target && ring < radii.count {
-            let radius = radii[ring]
-            var found: [MKMapItem] = []
-            var answered = false
-            for query in queries {
-                guard !Task.isCancelled else { return }
-                let request = MKLocalSearch.Request()
-                request.naturalLanguageQuery = query
-                request.resultTypes = .pointOfInterest
-                request.region = MKCoordinateRegion(center: anchor,
-                    latitudinalMeters: radius * 2, longitudinalMeters: radius * 2)
-                do {
-                    found += try await MKLocalSearch(request: request).start().mapItems
-                    answered = true
-                } catch let error as MKError where error.code == .placemarkNotFound {
-                    answered = true
-                } catch {}
-            }
             guard !Task.isCancelled else { return }
-            guard answered else { failed = true; break }
-            let fresh = found.filter { meters($0) <= radius }
-                .sorted { meters($0) < meters($1) }
-                .filter {
-                    seen.insert(($0.name ?? "").lowercased() + "|" + ($0.placemark.title ?? "").lowercased()).inserted
-                }
-            items += fresh
+            let outcome = await ATHLTHNearbyTrainingPlaceSearch.collect(
+                around: anchor, radius: radii[ring], excluding: seen
+            )
+            guard !Task.isCancelled else { return }
+            if !outcome.answered && outcome.items.isEmpty {
+                failed = true
+                break
+            }
+            for item in outcome.items { seen.insert(ATHLTHNearbyTrainingPlaceSearch.key(item)) }
+            items += outcome.items
+            let found = outcome.items.count
             ring += 1
+            if found > 0 { break }
         }
         visible = min(target, items.count)
-        exhausted = ring >= radii.count && visible >= items.count
+        exhausted = !failed && ring >= radii.count && visible >= items.count
     }
 }
 
@@ -191,7 +173,7 @@ private struct ATHLTHNearbyPlacesSheet<Row: View>: View {
                 }
             } else if loader.exhausted {
                 Text(loader.items.isEmpty
-                     ? ATHLTHLocalization.choose(english: "No training places found nearby.", norwegian: "Fant ingen treningssteder i nærheten.")
+                     ? ATHLTHLocalization.choose(english: "No training places within 100 km.", norwegian: "Ingen treningssteder innen 100 km.")
                      : ATHLTHLocalization.choose(english: "No more places within 100 km.", norwegian: "Ingen flere steder innen 100 km."))
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
             } else {
@@ -216,6 +198,9 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     // Direct Train Together setup owns the remaining optional instructions.
     // Other consumers retain the explicit Done confirmation.
     var confirmsNearbySelection = false
+    /// Overview uses the same picker with its own title. Nil keeps "Choose meeting point".
+    var screenTitle: String? = nil
+    var removalTitle: String? = nil
     @State private var selectedSharedPoint: PlannedWorkoutMeetingPoint?
     @State private var savingSharedPoint = false
     @State private var sharedSaveError: String?
@@ -239,6 +224,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     @State private var nearbyMessage: String?
     @State private var selectsCurrentLocation = false
     @State private var showingAllPlaces = false
+    @State private var nearbyFailed = false
     @State private var placeFromList: MKMapItem?
 
     private var query: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -281,7 +267,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                     if let error = location.error {
                         Text(error).font(.caption).foregroundStyle(.orange)
                     }
-                    Button(lapPointOnly ? ATHLTHLocalization.choose(english: "Remove selected pin", norwegian: "Fjern valgt pinne") : ATHLTHLocalization.choose(english: "Remove meeting point", norwegian: "Fjern møtepunkt"), role: .destructive) {
+                    Button(removalTitle ?? (lapPointOnly ? ATHLTHLocalization.choose(english: "Remove selected pin", norwegian: "Fjern valgt pinne") : ATHLTHLocalization.choose(english: "Remove meeting point", norwegian: "Fjern møtepunkt")), role: .destructive) {
                         address = ""
                         instructions = ""
                         pin = nil
@@ -307,7 +293,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
             .background(ATHLTHArenaV3Style.cream.ignoresSafeArea())
             .foregroundStyle(ATHLTHArenaV3Style.ink)
             .tint(ATHLTHArenaV3Style.gold)
-            .navigationTitle(lapPointOnly ? ATHLTHLocalization.choose(english: "Choose lap checkpoint", norwegian: "Velg rundepassasje") : ATHLTHLocalization.choose(english: "Choose meeting point", norwegian: "Velg møtepunkt"))
+            .navigationTitle(screenTitle ?? (lapPointOnly ? ATHLTHLocalization.choose(english: "Choose lap checkpoint", norwegian: "Velg rundepassasje") : ATHLTHLocalization.choose(english: "Choose meeting point", norwegian: "Velg møtepunkt")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() }.disabled(savingSharedPoint) }
@@ -417,7 +403,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         MapReader { proxy in
             Map(position: $position) {
                 if let pin {
-                    Marker(lapPointOnly ? ATHLTHLocalization.choose(english: "Lap checkpoint", norwegian: "Rundepassasje") : ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtepunkt"), coordinate: pin)
+                    Marker(pinTitle, coordinate: pin)
                         .tint(ATHLTHArenaV3Style.gold)
                 }
                 if let userCoordinate {
@@ -465,7 +451,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
     private var nearbyCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Treningssteder i nærheten", systemImage: "mappin.and.ellipse")
+                Label(ATHLTHLocalization.choose(english: "Training places nearby", norwegian: "Treningssteder i nærheten"), systemImage: "mappin.and.ellipse")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ATHLTHArenaV3Style.gold)
                 Spacer(minLength: 8)
@@ -483,11 +469,18 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
                 }
             }
             if loadingNearby {
-                ProgressView("Henter steder i nærheten…").font(.caption)
+                ProgressView(ATHLTHLocalization.choose(english: "Loading places nearby…", norwegian: "Henter steder i nærheten…")).font(.caption)
             } else if nearby.isEmpty {
                 Text(nearbyMessage ?? ATHLTHLocalization.choose(english: "Tap the location button or choose an address to see gyms, sports halls and courts nearby.", norwegian: "Trykk på posisjonsknappen eller velg en adresse for å se treningssentre, idrettshaller og baner i nærheten."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHArenaV3Style.secondary)
+                if nearbyFailed, let anchor = searchAnchor {
+                    Button(ATHLTHLocalization.choose(english: "Could not load places. Try again", norwegian: "Kunne ikke hente steder. Prøv igjen")) {
+                        refreshNearby(around: anchor)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .frame(minHeight: 32)
+                }
             } else {
                 ForEach(Array(nearby.enumerated()), id: \.offset) { index, item in
                     placeRow(item, showDistance: true) {
@@ -520,7 +513,10 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
 
     private var instructionCard: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("Nærmere møtebeskrivelse").font(.subheadline.weight(.semibold))
+            Text(screenTitle == nil
+                 ? "Nærmere møtebeskrivelse"
+                 : ATHLTHLocalization.choose(english: "More detail", norwegian: "Nærmere beskrivelse"))
+                .font(.subheadline.weight(.semibold))
             TextField("F.eks. hovedinngangen, ved resepsjonen",
                       text: $instructions, axis: .vertical)
                 .lineLimit(2...4)
@@ -693,6 +689,7 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         searchAnchor = coordinate
         nearby = []
         nearbyMessage = nil
+        nearbyFailed = false
         nearbyRefresh = UUID()
     }
 
@@ -731,38 +728,48 @@ struct ATHLTHCompetitionMeetingPointPicker: View {
         let generation = nearbyRefresh
         loadingNearby = true
         defer { if generation == nearbyRefresh { loadingNearby = false } }
-        let categories = ["treningssenter", "idrettshall", "idrettsbane"]
-        var groups: [[MKMapItem]] = []
-        for category in categories {
-            guard !Task.isCancelled, generation == nearbyRefresh else { return }
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = category
-            request.resultTypes = .pointOfInterest
-            request.region = region(around: anchor)
-            let response = try? await MKLocalSearch(request: request).start()
-            let items = (response?.mapItems ?? []).filter {
-                distance(from: anchor, to: $0.placemark.coordinate) <= 12_000
-            }.sorted {
-                distance(from: anchor, to: $0.placemark.coordinate) < distance(from: anchor, to: $1.placemark.coordinate)
-            }
-            groups.append(items)
-        }
-        guard !Task.isCancelled, generation == nearbyRefresh else { return }
+        let radii = ATHLTHNearbyTrainingPlacePolicy.radiiMeters
         var result: [MKMapItem] = []
         var seen: Set<String> = []
-        func add(_ item: MKMapItem) {
-            let key = (item.name ?? "").lowercased() + "|" + (item.placemark.title ?? "").lowercased()
-            guard result.count < 3, seen.insert(key).inserted else { return }
-            result.append(item)
+        var answered = false
+        var reached = 0
+        for (index, radius) in radii.enumerated() {
+            guard !Task.isCancelled, generation == nearbyRefresh else { return }
+            let outcome = await ATHLTHNearbyTrainingPlaceSearch.collect(
+                around: anchor, radius: radius, excluding: seen
+            )
+            guard !Task.isCancelled, generation == nearbyRefresh else { return }
+            answered = answered || outcome.answered
+            reached = index
+            for item in outcome.items { seen.insert(ATHLTHNearbyTrainingPlaceSearch.key(item)) }
+            result += outcome.items
+            if !outcome.items.isEmpty || !ATHLTHNearbyTrainingPlacePolicy.shouldWiden(foundInRing: outcome.items.count, ring: index) {
+                break
+            }
         }
-        for group in groups {
-            if let first = group.first { add(first) }
+        guard !Task.isCancelled, generation == nearbyRefresh else { return }
+        nearby = Array(result.prefix(ATHLTHNearbyTrainingPlacePolicy.inlineLimit))
+        nearbyFailed = result.isEmpty && !answered
+        if result.isEmpty && answered {
+            let kilometers = Int((radii[min(reached, radii.count - 1)] / 1_000).rounded())
+            nearbyMessage = ATHLTHLocalization.choose(
+                english: "No training places within \(kilometers) km. You can still search or pick a spot on the map.",
+                norwegian: "Ingen treningssteder innen \(kilometers) km. Du kan fortsatt søke eller velge på kartet."
+            )
+        } else if nearbyFailed {
+            nearbyMessage = ATHLTHLocalization.choose(
+                english: "Could not load training places. You can still search or pick a spot on the map.",
+                norwegian: "Kunne ikke hente treningssteder. Du kan fortsatt søke eller velge på kartet."
+            )
+        } else {
+            nearbyMessage = nil
         }
-        for item in groups.flatMap({ $0 }).sorted(by: {
-            distance(from: anchor, to: $0.placemark.coordinate) < distance(from: anchor, to: $1.placemark.coordinate)
-        }) { add(item) }
-        nearby = result
-        nearbyMessage = result.isEmpty ? ATHLTHLocalization.choose(english: "No training spots found nearby. You can still search or pick a spot on the map.", norwegian: "Fant ingen treningssteder i nærheten. Du kan fortsatt søke eller velge på kartet.") : nil
+    }
+
+    private var pinTitle: String {
+        if lapPointOnly { return ATHLTHLocalization.choose(english: "Lap checkpoint", norwegian: "Rundepassasje") }
+        if screenTitle != nil { return ATHLTHLocalization.choose(english: "Training place", norwegian: "Treningssted") }
+        return ATHLTHLocalization.choose(english: "Meeting point", norwegian: "Møtepunkt")
     }
 
     private func resolveTappedAddress() async {
