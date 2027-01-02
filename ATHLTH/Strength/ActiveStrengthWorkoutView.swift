@@ -2446,7 +2446,7 @@ struct ActiveStrengthWorkoutView: View {
                 finishInProgress = false
                 return
             }
-            let endedAt = finishRequestedAt
+            let endedAt = finishRequestedAt ?? Date()
             if watchLinkLooksLost(workout, now: endedAt) {
                 // Apple Watch is not recording this session anymore. Saving
                 // here is the only way Avslutt can close the log. The hours

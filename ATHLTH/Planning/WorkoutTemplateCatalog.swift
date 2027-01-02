@@ -5711,7 +5711,7 @@ struct WorkoutTemplateBuilderView: View {
         manualEnvironmentStepIDs = Set((stored.manualEnvironmentBlockIndices ?? []).compactMap { index in
             blocks.indices.contains(index) ? blocks[index].editorDragID : nil
         })
-        showsTrainingPlace = stored.showsTrainingPlace ?? stored.trainingPlace != nil
+        showsTrainingPlace = stored.showsTrainingPlace ?? (stored.trainingPlace != nil)
         overviewTrainingPlace = stored.trainingPlace
         tripWarmupRouteID = stored.tripWarmupRouteID
         motionIncluded = stored.motionIncluded

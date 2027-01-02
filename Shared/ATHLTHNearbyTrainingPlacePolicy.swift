@@ -30,7 +30,7 @@ enum ATHLTHNearbyTrainingPlacePolicy {
     static let trainingCategories: Set<MKPointOfInterestCategory> = [
         .fitnessCenter, .stadium, .swimming,
         .tennis, .basketball, .soccer, .volleyball,
-        .rockClimbing, .skatePark, .iceSkating
+        .rockClimbing, .skatePark
     ]
     /// Food, shops and hotels are not training places, whatever they are called.
     static let excludedCategories: Set<MKPointOfInterestCategory> = [
@@ -42,7 +42,8 @@ enum ATHLTHNearbyTrainingPlacePolicy {
     static let nameHints = [
         "trening", "gym", "fitness", "idrett", "sats", "svom", "swim",
         "klatre", "climb", "crossfit", "stadion", "stadium", "arena",
-        "athletic", "anlegg", "sports hall", "sports center", "sports centre"
+        "athletic", "anlegg", "sports hall", "sports center", "sports centre",
+        "skoyte", "ice rink", "skating"
     ]
 
     static func looksLikeTrainingPlace(_ name: String) -> Bool {

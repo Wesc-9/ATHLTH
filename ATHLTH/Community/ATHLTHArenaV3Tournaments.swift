@@ -2425,9 +2425,11 @@ struct ATHLTHTournamentCreator: View {
         if measure.needsDuration, let seconds = competitionSettings.race.routeDurationSeconds {
             return .init(seconds: seconds, exact: true)
         }
-        return competitionRoute?.distanceKilometers.flatMap {
-            ATHLTHCompetitionTimeEstimate.route(kilometers: $0, walking: routeScoreActivity == .walking)
+        if let kilometers = competitionRoute?.distanceKilometers {
+            return ATHLTHCompetitionTimeEstimate.route(
+                kilometers: kilometers, walking: routeScoreActivity == .walking)
         }
+        return nil
     }
 
     private func editRouteMeasure() {

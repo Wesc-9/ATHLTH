@@ -558,3 +558,5 @@ ATHLTH 3.4.5 build 182 — one-time internal-only TestFlight requested by owner 
 ATHLTH 3.4.6 build 183 — one-time internal-only TestFlight requested by owner 2026-12-31 without extra tests; privacy checks, archive, signing and Apple validation retained.
 
 v3.4.7-build-184-internal-once
+
+v3.4.7-build-184-internal-retry
