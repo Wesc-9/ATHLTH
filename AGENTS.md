@@ -2,6 +2,8 @@
 - Current active development: `release/v3.4.7`, marketing version 3.4.7, build 184. All new code, fixes, tests and release workflow changes belong exclusively here.
 - 3.4.7 continues the external-tester line. The private Garmin test stays out of it: never add this branch to the Garmin allow lists, and never force an internal-only export.
 - No inherited TestFlight exceptions. Do not upload 3.4.7 without new explicit user authorization and the ordinary release gates.
+- 2027-01-02: The owner asked for one internal-only TestFlight upload of 3.4.7 build 184 as an exception, without extra tests, only for himself. The first archive (run 53290645458) failed to compile and uploaded nothing. The retry (run 53296277112) failed on a Swift 6 isolation error in the place search and uploaded nothing. The third attempt, exact parent 3071d517f69719a3a87c316d469419d72076822b, uploaded. Privacy/storage checks, archive, signing, Apple validation, exact-head and duplicate protections were retained. No external testers and no App Store release. A later upload needs a new build number (185 or later), new owner authorization and the ordinary gates.
+- 2027-01-02: 3.4.7 build 184 was uploaded to Apple (internal-only, TestFlight run 53300903218, commit 2f73b45). Backend regressions passed on that commit (run 53300903297). Build ATHLTH failed (run 53300903338). iPhone smoke, iPad smoke and hybrid XCTest were cancelled so a Mac could start the archive, and had not passed. The one-time request is used up.
 
 ---
 
