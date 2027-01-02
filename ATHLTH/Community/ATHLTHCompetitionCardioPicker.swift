@@ -131,8 +131,8 @@ struct ATHLTHCompetitionCardioPicker: View {
 
     private func activityRow(_ value: Selection) -> some View {
         let entry = value.choice.libraryEntry(walking: value.walking, entries: exerciseLibrary.selectableExercises)
-        // Outdoor running and walking need no library entry.
-        let available = entry != nil || (value.choice == .ordinary && !activityOnly)
+        // Outdoor running and walking need no library entry. Intervals use the same rows.
+        let available = entry != nil || value.choice == .ordinary
         return Button {
             if activityOnly {
                 onSetUp(value.activity, value.choice)

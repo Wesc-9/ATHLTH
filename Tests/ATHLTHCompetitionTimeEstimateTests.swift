@@ -21,6 +21,14 @@ final class ATHLTHCompetitionTimeEstimateTests: XCTestCase {
         XCTAssertEqual(ATHLTHCompetitionTimeEstimate.value(for: lift).minutes, 5)
     }
 
+    func testRouteTimeFollowsWalkOrRun() {
+        XCTAssertEqual(ATHLTHCompetitionTimeEstimate.route(kilometers: 5, walking: false),
+                       .init(seconds: 1_800, exact: false))
+        XCTAssertEqual(ATHLTHCompetitionTimeEstimate.route(kilometers: 5, walking: true),
+                       .init(seconds: 3_600, exact: false))
+        XCTAssertNil(ATHLTHCompetitionTimeEstimate.route(kilometers: 0, walking: false))
+    }
+
     func testLibraryTargets() {
         XCTAssertEqual(ATHLTHCompetitionTimeEstimate.value(metric: "duration", targetValue: 90, walking: false),
                        .init(seconds: 90, exact: true))

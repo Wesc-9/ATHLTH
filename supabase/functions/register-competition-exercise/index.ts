@@ -116,7 +116,6 @@ const native: Record<string,string> = {
   "hollow-body-hold": "Hollow Body Hold",
   "plank": "Plank",
   "side-plank": "Side Plank",
-  "wall-sit": "Wall Sit",
   "dead-bug": "Dead Bug",
   "hanging-knee-raise": "Hanging Knee Raise",
   "cable-crunch": "Cable Crunch",

@@ -173,6 +173,26 @@ final class ATHLTHArenaV3TournamentTests: ATHLTHNorwegianTextTestCase {
         XCTAssertFalse(wrongActivity.isValid)
     }
 
+    func testRouteScoreRoundTripsWithoutBlockingTheCompetition() throws {
+        var race = ATHLTHCompetitionRaceRules()
+        race.routeID = UUID()
+        race.routeName = "Turruter i Gvarv"
+        race.routeActivity = .walking
+        race.routeMeasure = .routeTime
+        XCTAssertTrue(race.plannedMeasures.isEmpty)
+        XCTAssertTrue(race.isOperational)
+        XCTAssertTrue(race.isValid)
+        let decoded = try JSONDecoder().decode(ATHLTHCompetitionRaceRules.self,
+            from: JSONEncoder().encode(race))
+        XCTAssertEqual(decoded.routeID, race.routeID)
+        XCTAssertEqual(decoded.routeName, race.routeName)
+        XCTAssertEqual(decoded.routeActivity, .walking)
+        XCTAssertEqual(decoded.routeMeasure, .routeTime)
+        XCTAssertNil(decoded.routeExerciseID)
+        XCTAssertTrue(decoded.plannedMeasures.isEmpty)
+        XCTAssertTrue(decoded.isOperational)
+    }
+
     func testConfiguredRouteDoesNotRequireInventedLibraryID() {
         var route = ATHLTHCompetitionMeasureDraft(activity: .running, measure: .routeSpeed,
             routeID: UUID(), routeName: "Runde")

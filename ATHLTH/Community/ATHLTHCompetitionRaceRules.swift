@@ -648,6 +648,14 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
     var sprintTarget: ATHLTHCompetitionSprintTarget = .distance
     var routeID: UUID? = nil
     var routeName: String = ""
+    /// Walk or run for the shared route. Nil keeps an older route as running.
+    var routeActivity: ATHLTHTournamentActivity? = nil
+    /// What the route is compared on. Nil means the route is only the course.
+    var routeMeasure: ATHLTHCompetitionMeasure? = nil
+    /// Time window for most completions and closest finish time.
+    var routeDurationSeconds: Int? = nil
+    /// Catalog template that scores fastest time over the route distance.
+    var routeExerciseID: UUID? = nil
     var recordingDevice: ATHLTHCompetitionRecordingDevice = .any
     var targetDistanceMeters: Int = 100
     var targetDurationSeconds: Int = 60
@@ -668,6 +676,7 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case discipline, sprintMode, sprintTarget, routeID, routeName,
+             routeActivity, routeMeasure, routeDurationSeconds, routeExerciseID,
              recordingDevice, targetDistanceMeters, targetDurationSeconds,
              lapCount, lapVerification, lapCourseName, lapCourseLatitude,
              lapCourseLongitude, countdownSeconds, allowOptInLiveLocation,
@@ -704,6 +713,10 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
                          forKey: .sprintTarget) ?? .distance
         routeID = try c.decodeIfPresent(UUID.self, forKey: .routeID)
         routeName = try c.decodeIfPresent(String.self, forKey: .routeName) ?? ""
+        routeActivity = try c.decodeIfPresent(ATHLTHTournamentActivity.self, forKey: .routeActivity)
+        routeMeasure = try c.decodeIfPresent(ATHLTHCompetitionMeasure.self, forKey: .routeMeasure)
+        routeDurationSeconds = try c.decodeIfPresent(Int.self, forKey: .routeDurationSeconds)
+        routeExerciseID = try c.decodeIfPresent(UUID.self, forKey: .routeExerciseID)
         recordingDevice = try c.decodeIfPresent(
             ATHLTHCompetitionRecordingDevice.self,
             forKey: .recordingDevice) ?? .any
@@ -764,6 +777,14 @@ struct ATHLTHCompetitionRaceRules: Codable, Hashable {
         else { return false }
         if discipline == .sprint && sprintTarget == .route && routeID == nil {
             return false
+        }
+        if let routeMeasure {
+            guard routeID != nil, ATHLTHCompetitionMeasure.route.contains(routeMeasure),
+                  routeActivity == nil || routeActivity == .running || routeActivity == .walking
+            else { return false }
+            if routeMeasure.needsDuration {
+                guard let routeDurationSeconds, (1...86_400).contains(routeDurationSeconds) else { return false }
+            }
         }
         return discipline != .laps ||
             !lapCourseName.trimmingCharacters(in: .whitespaces).isEmpty

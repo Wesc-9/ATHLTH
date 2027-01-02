@@ -39,6 +39,13 @@ enum ATHLTHCompetitionTimeEstimate {
         return Value(seconds: one * attempts, exact: false)
     }
 
+    /// A saved route, using the same pace as an ordinary run or walk.
+    /// The figure is planning only and is never a result.
+    static func route(kilometers: Double, walking: Bool) -> Value? {
+        guard kilometers.isFinite, kilometers > 0, kilometers <= 500 else { return nil }
+        return Value(seconds: cardioSeconds(meters: kilometers * 1_000, walking: walking), exact: false)
+    }
+
     /// A library exercise added with its own result target and one attempt.
     static func value(metric: String, targetValue: Double?, walking: Bool) -> Value? {
         let target = targetValue.flatMap { $0.isFinite && $0 > 0 && $0 <= 500_000 ? $0 : nil }

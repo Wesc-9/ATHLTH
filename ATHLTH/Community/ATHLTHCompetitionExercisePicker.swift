@@ -147,7 +147,7 @@ struct ATHLTHCompetitionExercisePicker: View {
         for slug in curatedCompetitionSlugs {
             let native = "athlth-native-" + slug
             let entry = bySource[native] ?? ATHLTHExerciseReferenceResolver.reviewedNativeDuplicates[native]
-                .flatMap { bySource[$0] }
+                .flatMap { bySource[$0] } ?? bySource[slug]
             if let entry, seen.insert(entry.id).inserted {
                 result.append(entry)
             }

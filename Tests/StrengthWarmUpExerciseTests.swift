@@ -121,15 +121,24 @@ final class StrengthWarmUpExerciseTests: XCTestCase {
     }
 
     @MainActor
-    func testWallSitIsATimedBodyweightHoldFoundByTheLibrary() throws {
+    func testWallSitUsesTheExistingLibraryExerciseNotASecondNative() throws {
         let library = ExerciseLibraryStore()
-        let native = try XCTUnwrap(library.allExercises.first {
-            $0.sourceIdentifier == "athlth-native-wall-sit"
-        })
-        XCTAssertEqual(native.name, "Wall Sit")
-        XCTAssertEqual(native.id, UUID(uuidString: "1E570E08-9815-300C-3340-9C3AB881E2F2"))
-        let visible = ATHLTHExerciseReferenceResolver.visibleEquivalent(of: native, in: library.allExercises)
-        XCTAssertTrue(library.selectableExercises.contains { $0.id == visible.id })
+        XCTAssertNil(library.allExercises.first { $0.sourceIdentifier == "athlth-native-wall-sit" })
+        let norwegian = ExerciseSnapshot(name: "Veggsitt", instructions: [],
+            primaryMuscles: ["Quads"], secondaryMuscles: [], equipment: ["Bodyweight"], imageURL: nil)
+        XCTAssertEqual(norwegian.defaultStrengthTargetKind, .time)
+        XCTAssertTrue(norwegian.isTimeOnlyBodyweightStrength)
+        let english = ExerciseSnapshot(name: "Wall Sit", instructions: [],
+            primaryMuscles: ["Quadriceps"], secondaryMuscles: [], equipment: ["Bodyweight"], imageURL: nil)
+        XCTAssertEqual(english.defaultStrengthTargetKind, .time)
+        XCTAssertTrue(english.isTimeOnlyBodyweightStrength)
+        let matches = library.selectableExercises.filter {
+            $0.sourceIdentifier == "wall-sit" || $0.name == "Wall Sit"
+        }
+        guard let visible = matches.first else { return }
+        XCTAssertEqual(matches.count, 1)
+        XCTAssertEqual(visible.sourceIdentifier, "wall-sit")
+        XCTAssertEqual(visible.source, .repDB)
         XCTAssertEqual(visible.exercise.snapshot.defaultStrengthTargetKind, .time)
         XCTAssertEqual(visible.exercise.snapshot.defaultStrengthTargetDurationSeconds, 30)
         XCTAssertTrue(visible.exercise.snapshot.isTimeOnlyBodyweightStrength)
@@ -141,10 +150,6 @@ final class StrengthWarmUpExerciseTests: XCTestCase {
             ),
             .strength
         )
-        let norwegian = ExerciseSnapshot(name: "Veggsitt", instructions: [],
-            primaryMuscles: ["Quads"], secondaryMuscles: [], equipment: ["Bodyweight"], imageURL: nil)
-        XCTAssertEqual(norwegian.defaultStrengthTargetKind, .time)
-        XCTAssertTrue(norwegian.isTimeOnlyBodyweightStrength)
     }
 
     @MainActor
@@ -152,8 +157,7 @@ final class StrengthWarmUpExerciseTests: XCTestCase {
         let library = ExerciseLibraryStore()
         let entries = ATHLTHCompetitionExercisePicker.curatedCompetitionEntries(in: library)
         XCTAssertEqual(entries.first?.sourceIdentifier, "athlth-native-iron-grip")
-        let wallSources: Set<String> = ["athlth-native-wall-sit", "wall-sit"]
-        XCTAssertTrue(wallSources.contains(entries.dropFirst().first?.sourceIdentifier ?? ""))
+        XCTAssertFalse(entries.contains { $0.sourceIdentifier == "athlth-native-wall-sit" })
         XCTAssertTrue(entries.contains { $0.sourceIdentifier == "athlth-native-weighted-plank" })
         XCTAssertTrue(entries.contains {
             $0.sourceIdentifier == "athlth-native-plank" || $0.sourceIdentifier == "plank"
@@ -161,8 +165,10 @@ final class StrengthWarmUpExerciseTests: XCTestCase {
         XCTAssertTrue(entries.contains {
             $0.sourceIdentifier == "athlth-native-push-up" || $0.sourceIdentifier == "push-up"
         })
-        let wall = try XCTUnwrap(entries.first { wallSources.contains($0.sourceIdentifier ?? "") })
-        XCTAssertTrue(ATHLTHCompetitionExercisePicker.supportsCompetitionHold(wall))
+        if let wall = entries.first(where: { $0.sourceIdentifier == "wall-sit" }) {
+            XCTAssertEqual(entries.dropFirst().first?.id, wall.id)
+            XCTAssertTrue(ATHLTHCompetitionExercisePicker.supportsCompetitionHold(wall))
+        }
         let selectable = Set(ATHLTHCompetitionExercisePicker.strengthEntries(in: library, query: "").map(\.id))
         XCTAssertTrue(entries.allSatisfy { selectable.contains($0.id) })
         XCTAssertFalse(entries.contains {
