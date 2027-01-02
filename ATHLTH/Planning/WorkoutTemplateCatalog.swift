@@ -6364,7 +6364,7 @@ struct WorkoutTemplateBuilderView: View {
     /// Sits at the bottom of the overview, right above the Coach actions.
     /// Type-erased: this editor is already at the limit of nested view types.
     private var workoutGearSection: AnyView {
-        guard basicHasStandaloneGear, !selectedWorkoutGearIDs.isEmpty else { return AnyView(EmptyView()) }
+        guard basicHasStandaloneGear else { return AnyView(EmptyView()) }
         return AnyView(
             ATHLTHOverviewGearCard(
                 selectedGearIDs: $selectedWorkoutGearIDs,

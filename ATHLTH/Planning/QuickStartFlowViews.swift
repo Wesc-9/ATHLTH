@@ -1524,7 +1524,7 @@ struct ATHLTHRouteQuickTrainSheet: View {
             trainingDeviceProvider: watchConnection.isReady ? .appleWatch : .none,
             watchConnected: watchConnection.isReady,
             initialRoute: route,
-            forceBasicSetup: true
+            forceBasicSetup: false
         ) { configuration in
             await startExistingQuickRun(configuration)
         }
@@ -1594,7 +1594,7 @@ struct ATHLTHWalkingRouteQuickTrainSheet: View {
             trainingDeviceProvider: watchConnection.isReady ? .appleWatch : .none,
             watchConnected: watchConnection.isReady,
             initialRoute: route,
-            forceBasicSetup: true
+            forceBasicSetup: false
         ) { configuration in
             let needsLobby = !configuration.friends.isEmpty
             if needsLobby {
@@ -1650,8 +1650,7 @@ struct RunQuickStartSheet: View {
     let trainingDeviceProvider: TrainingDeviceProvider
     let watchConnected: Bool
     let plannedSession: PlannedSession?
-    /// Route-card entry always uses Basic, regardless of the last-used mode
-    /// in ordinary Quick Train. This never rewrites the user's preference.
+    /// Kept for older launch contracts. Train here uses the shared builder.
     let forceBasicSetup: Bool
     let onStart: (RunQuickStartConfiguration) async -> String?
     @State private var launchInProgress = false
@@ -2229,7 +2228,7 @@ struct RunQuickStartSheet: View {
 
     private var directRunInitialExtras: ATHLTHWorkoutPlannerExtras {
         ATHLTHWorkoutPlannerExtras(
-            gearIDs: advancedWorkout?.gearIDs ?? (selectedGearIDs.isEmpty ? nil : Array(selectedGearIDs)),
+            gearIDs: advancedWorkout?.gearIDs,
             spotifyPlaylist: advancedWorkout?.spotifyPlaylist ?? selectedSpotifyPlaylist,
             spotifyAutoplayOnStart: advancedWorkout?.spotifyAutoplayOnStart ?? spotifyAutoplay,
             spotifyIntervalTrack: advancedWorkout?.spotifyIntervalTrack,
