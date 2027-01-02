@@ -580,7 +580,7 @@ struct WatchRunWorkoutExperienceView: View {
         } else if showsStartMain {
             metricsAction(ATHLTHLocalization.choose(english: "Start main section", norwegian: "Start hoveddel"),
                           icon: "arrow.right.circle.fill") { workoutManager.advanceStructuredRunningWorkoutManually() }
-                .handGestureShortcut(.primaryAction)
+                .athlthPinch(.running)
                 .accessibilityIdentifier("athlth-watch-start-main-first-page")
         }
         if workoutManager.isNearVerifiedRouteFinish {
@@ -1144,7 +1144,7 @@ struct WatchRunWorkoutExperienceView: View {
                         icon: "flag.fill",
                         accent: false
                     ) { workoutManager.markLap() }
-                    .handGestureShortcut(.primaryAction, isEnabled: workoutManager.state == .running && workoutManager.currentStructuredRunningStep == nil)
+                    .athlthPinch(.running, isEnabled: workoutManager.state == .running && workoutManager.currentStructuredRunningStep == nil)
                     .disabled(workoutManager.state != .running)
                 }
 

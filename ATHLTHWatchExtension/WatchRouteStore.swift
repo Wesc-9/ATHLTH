@@ -1217,6 +1217,12 @@ final class WatchRouteStore: NSObject, ObservableObject {
         return true
     }
 
+    nonisolated private static func flag(_ value: Any?) -> Bool? {
+        if let value = value as? Bool { return value }
+        if let value = value as? NSNumber { return value.boolValue }
+        return nil
+    }
+
     nonisolated private func receive(
         _ payload: [String: Any],
         replyHandler:
@@ -1245,6 +1251,15 @@ final class WatchRouteStore: NSObject, ObservableObject {
                     if let language,
                        (defaults.string(forKey: "settings.language") ?? "system") != language {
                         defaults.set(language, forKey: "settings.language")
+                    }
+                    if let enabled = Self.flag(payload["pinchEnabled"]) {
+                        defaults.set(enabled, forKey: ATHLTHWatchGesturePreferences.enabledKey)
+                    }
+                    if let running = Self.flag(payload["pinchRunning"]) {
+                        defaults.set(running, forKey: ATHLTHWatchGesturePreferences.runningKey)
+                    }
+                    if let strength = Self.flag(payload["pinchStrength"]) {
+                        defaults.set(strength, forKey: ATHLTHWatchGesturePreferences.strengthKey)
                     }
                 }
             }

@@ -5,6 +5,9 @@ import SwiftUI
 struct AppleWatchConnectionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var pinch = true
+    @AppStorage(ATHLTHWatchGesturePreferences.runningKey) private var pinchRunning = true
+    @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var pinchStrength = true
 
     private func tr(_ en: String, _ no: String) -> String {
         ATHLTHLocalization.choose(english: en, norwegian: no)
@@ -27,6 +30,24 @@ struct AppleWatchConnectionView: View {
                     statusRow("checkmark.shield", tr("Last verified", "Sist verifisert"), verificationText)
                 }
             }
+            ATHLTHSettingsGroup(title: tr("Double tap", "Knips")) {
+                PremiumSettingsCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(tr("Double tap", "Knips"), isOn: $pinch)
+                        Text(tr("On Apple Watch, pinch your thumb and index finger to press the main button. Turning it off leaves the buttons as they are.",
+                                "På Apple Watch knipser du med tommel og pekefinger for å trykke hovedknappen. Skrur du den av, virker knappene som før."))
+                            .font(.footnote).foregroundStyle(ATHLTHTheme.mutedText)
+                        Toggle(tr("While running", "Under løping"), isOn: $pinchRunning)
+                            .disabled(!pinch)
+                        Text(tr("Starts the main section, or marks a lap.", "Starter hoveddelen, eller markerer en runde."))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                        Toggle(tr("While lifting", "Under styrke"), isOn: $pinchStrength)
+                            .disabled(!pinch)
+                        Text(tr("Starts, finishes or counts a set.", "Starter, avslutter eller teller et sett."))
+                            .font(.caption).foregroundStyle(ATHLTHTheme.mutedText)
+                    }.padding(12)
+                }
+            }
             ATHLTHSettingsGroup(title: tr("Training sensors", "Treningssensorer")) {
                 PremiumSettingsCard {
                     VStack(alignment: .leading, spacing: 8) {
@@ -41,6 +62,9 @@ struct AppleWatchConnectionView: View {
             }
 
         }
+        .onChange(of: pinch) { _, _ in watchConnection.sendAppearanceTheme() }
+        .onChange(of: pinchRunning) { _, _ in watchConnection.sendAppearanceTheme() }
+        .onChange(of: pinchStrength) { _, _ in watchConnection.sendAppearanceTheme() }
         .task { watchConnection.connect() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }

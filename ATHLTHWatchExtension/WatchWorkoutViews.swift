@@ -749,7 +749,7 @@ struct WatchActiveWorkoutView: View {
                         .tint(
                             WatchTheme.liveAction
                         )
-                        .handGestureShortcut(.primaryAction, isEnabled: strengthMotionEnabled &&
+                        .athlthPinch(.strength, isEnabled: strengthMotionEnabled &&
                             !workoutManager.strengthActionPending && workoutManager.state == .running)
                         .disabled(
                             workoutManager
@@ -2636,7 +2636,7 @@ private struct WatchStrengthRestView: View {
                                     .frame(maxWidth: .infinity, minHeight: 32)
                             }
                             .buttonStyle(WatchStrengthRestButtonStyle(primary: false))
-                            .handGestureShortcut(.primaryAction, isEnabled:
+                            .athlthPinch(.strength, isEnabled:
                                 motionEnabled && handsFree && armedPrompt != nil &&
                                 remaining > 0 && scenePhase == .active && !luminanceReduced)
                         }
@@ -2673,7 +2673,7 @@ private struct WatchStrengthRestView: View {
                         }
                         .buttonStyle(WatchStrengthRestButtonStyle(primary: true))
                         // Never shorten a prescribed rest via an accidental gesture.
-                        .handGestureShortcut(.primaryAction, isEnabled: remaining <= 0 && armedPrompt == nil)
+                        .athlthPinch(.strength, isEnabled: remaining <= 0 && armedPrompt == nil)
                     }
                 } else {
                     Text(ATHLTHLocalization.choose(
@@ -2711,7 +2711,7 @@ private struct WatchStrengthRestView: View {
         guard allowsExtendRest, scenePhase == .active, !luminanceReduced,
               !(motionEnabled && motionVoice == ATHLTHRepMotionVoiceLevel.off.rawValue),
               workout.liveRestOfferIsCurrent(offer) else { return }
-        let doubleTap = motionEnabled && handsFree
+        let doubleTap = ATHLTHWatchGesturePreferences.allowsStrength() && motionEnabled && handsFree
         let owner = workout.motionHeadOwnerID
         let route = WatchHeadGestureSampler.routeUID
         let calibration = (motionEnabled && headAnswers)

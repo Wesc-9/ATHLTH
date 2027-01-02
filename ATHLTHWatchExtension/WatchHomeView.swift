@@ -1,7 +1,7 @@
 import SwiftUI
 
 private enum WatchShortcutDestination: Hashable {
-    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, motion
+    case routes, ghostRace, favoriteWorkouts, favoriteRoutes, sent, planned, recommendation, dailyForm, connection, walking, running, other, motion, pinch
 }
 
 /// Turn the Digital Crown to move between them.
@@ -120,6 +120,7 @@ struct WatchHomeView: View {
                 case .walking: activityPage(.walking)
                 case .running: activityPage(.running)
                 case .motion: WatchMotionSettingsView()
+                case .pinch: WatchPinchSettingsView()
                 }
             }
         }
@@ -434,6 +435,7 @@ struct WatchHomeView: View {
                 workoutsRow(.favoriteRoutes, icon: "map", title: tr("Routes", "Ruter"))
                 workoutsRow(.recommendation, icon: "bolt", title: tr("Recommended", "Anbefalt"))
                 workoutsRow(.motion, icon: "gyroscope", title: "ATHLTH Motion")
+                workoutsRow(.pinch, icon: "hand.pinch", title: tr("Double tap", "Knips"))
                 workoutsRow(.connection, icon: routeStore.companionLinked ? "iphone" : "iphone.slash",
                             title: tr("Connection", "Tilkobling"))
                     .accessibilityValue(routeStore.companionLinked

@@ -220,7 +220,7 @@ struct WatchStrengthSetPage: View {
                 WatchMotionStartSetButton(snapshot: snapshot) {
                     filled(tr("Start set", "Start sett"), icon: "play.fill", color: WatchTheme.liveAction)
                 }
-                .handGestureShortcut(.primaryAction, isEnabled: !manager.strengthActionPending)
+                .athlthPinch(.strength, isEnabled: !manager.strengthActionPending)
                 .disabled(manager.strengthActionPending)
             } else if let started = snapshot.setEffortStartedAt, !snapshot.isResting {
                 Text(started, style: .timer)

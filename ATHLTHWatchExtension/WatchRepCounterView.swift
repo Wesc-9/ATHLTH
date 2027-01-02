@@ -1,4 +1,27 @@
 import SwiftUI
+
+enum ATHLTHWatchPinchUse { case running, strength }
+
+extension View {
+    /// The finger pinch follows the setting. The button itself stays usable.
+    func athlthPinch(_ use: ATHLTHWatchPinchUse, isEnabled: Bool = true) -> some View {
+        modifier(ATHLTHWatchPinchShortcut(use: use, isEnabled: isEnabled))
+    }
+}
+
+private struct ATHLTHWatchPinchShortcut: ViewModifier {
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var enabled = true
+    @AppStorage(ATHLTHWatchGesturePreferences.runningKey) private var running = true
+    @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var strength = true
+    let use: ATHLTHWatchPinchUse
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        let allowed = enabled && (use == .running ? running : strength) && isEnabled
+        content.handGestureShortcut(.primaryAction, isEnabled: allowed)
+    }
+}
+
 import CoreMotion
 import AVFoundation
 import WatchKit
@@ -316,6 +339,38 @@ struct WatchMotionSettingsView: View {
     }
 }
 
+/// The finger pinch that presses the main button during a workout.
+struct WatchPinchSettingsView: View {
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var enabled = true
+    @AppStorage(ATHLTHWatchGesturePreferences.runningKey) private var running = true
+    @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var strength = true
+
+    private func tr(_ en: String, _ no: String) -> String { ATHLTHLocalization.choose(english: en, norwegian: no) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(tr("Double tap", "Knips"), isOn: $enabled)
+                Text(tr("Pinch your thumb and index finger to press the main button. The buttons still work when this is off.",
+                        "Knips med tommel og pekefinger for å trykke hovedknappen. Knappene virker fortsatt når dette er av."))
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
+                Toggle(tr("While running", "Under løping"), isOn: $running)
+                    .disabled(!enabled)
+                Text(tr("Starts the main section, or marks a lap.", "Starter hoveddelen, eller markerer en runde."))
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
+                Toggle(tr("While lifting", "Under styrke"), isOn: $strength)
+                    .disabled(!enabled)
+                Text(tr("Starts, finishes or counts a set.", "Starter, avslutter eller teller et sett."))
+                    .font(.caption2).foregroundStyle(WatchNightTheme.secondary)
+            }
+            .padding(.horizontal, 6)
+        }
+        .background(WatchNightTheme.canvas.ignoresSafeArea())
+        .foregroundStyle(WatchNightTheme.ink)
+        .navigationTitle(tr("Double tap", "Knips"))
+    }
+}
+
 /// Lives above the timer/start controls and the reduced-luminance layout.
 @MainActor
 final class WatchMotionPresentation: ObservableObject {
@@ -421,7 +476,7 @@ struct WatchMotionCompleteSetButton<Label: View>: View {
                 workout.completeStrengthSet()
             }
         } label: { label }
-        .handGestureShortcut(.primaryAction, isEnabled:
+        .athlthPinch(.strength, isEnabled:
             snapshot.setEffortStartedAt != nil && !snapshot.isResting &&
             !snapshot.currentExerciseComplete && !workout.strengthActionPending)
         .disabled(workout.strengthActionPending ||
@@ -452,6 +507,8 @@ struct WatchMotionSetSheet: View {
     @AppStorage(WatchMotionPreferences.headphoneContextKey) private var headphoneContext = false
     @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
     @AppStorage(WatchMotionPreferences.voiceKey) private var voice = ATHLTHRepMotionVoiceLevel.minimal.rawValue
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var pinch = true
+    @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var pinchStrength = true
     @State private var countdownIdentity = UUID()
     @State private var useCalibration = false
     @State private var calibrationKey: String?
@@ -641,7 +698,7 @@ struct WatchMotionSetSheet: View {
                     }
                     Button(tr("Confirm set", "Bekreft sett")) { confirm() }
                         .buttonStyle(.borderedProminent)
-                        .handGestureShortcut(.primaryAction, isEnabled: !editingDetails && reps > 0 && sameSet && gestureReady && !submissionInProgress && scenePhase == .active)
+                        .athlthPinch(.strength, isEnabled: !editingDetails && reps > 0 && sameSet && gestureReady && !submissionInProgress && scenePhase == .active)
                         .disabled(reps == 0 || !sameSet || submissionInProgress)
                         .accessibilityIdentifier("watch-motion-confirm-set")
                     if submissionFailed {
@@ -669,7 +726,7 @@ struct WatchMotionSetSheet: View {
                     }.disabled(!sameSet)
                     Button(tr("Review set", "Kontroller sett")) { openReview() }
                         .buttonStyle(.borderedProminent)
-                        .handGestureShortcut(.primaryAction, isEnabled: sameSet)
+                        .athlthPinch(.strength, isEnabled: sameSet)
                         .disabled(!sameSet)
                 } else {
                     if counter.unavailable {
@@ -692,17 +749,23 @@ struct WatchMotionSetSheet: View {
                         }
                     } label: { Label("+1", systemImage: "plus.circle") }
                         .buttonStyle(.borderedProminent)
-                        .handGestureShortcut(.primaryAction, isEnabled: sameSet && reps < 100)
+                        .athlthPinch(.strength, isEnabled: sameSet && reps < 100)
                         .disabled(!sameSet || reps >= 100)
                         .accessibilityIdentifier("watch-motion-increment")
                     Button(tr("Review set", "Kontroller sett")) { openReview() }
                         .disabled(!sameSet)
                 }
                 Text(reviewing
-                     ? tr("Correct the count before confirming. Double tap confirms.", "Korriger antallet før du bekrefter. Dobbeltrykk bekrefter.")
+                     ? (pinch && pinchStrength
+                        ? tr("Correct the count before confirming. Double tap confirms.", "Korriger antallet før du bekrefter. Dobbeltrykk bekrefter.")
+                        : tr("Correct the count before confirming.", "Korriger antallet før du bekrefter."))
                      : autoMode
-                         ? tr("Keep this view open. Double tap to review.", "Hold visningen åpen. Dobbeltrykk for kontroll.")
-                         : tr("Double tap adds one rep.", "Dobbeltrykk gir én rep."))
+                         ? (pinch && pinchStrength
+                            ? tr("Keep this view open. Double tap to review.", "Hold visningen åpen. Dobbeltrykk for kontroll.")
+                            : tr("Keep this view open, then review the set.", "Hold visningen åpen, og kontroller settet."))
+                         : (pinch && pinchStrength
+                            ? tr("Double tap adds one rep.", "Dobbeltrykk gir én rep.")
+                            : tr("Tap +1 to add one rep.", "Trykk +1 for én rep.")))
                     .font(.caption2).foregroundStyle(WatchTheme.muted)
                 Button(tr("Cancel", "Avbryt"), role: .cancel) {
                     discardDraft = true
