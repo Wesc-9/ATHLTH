@@ -2568,6 +2568,7 @@ struct ActiveStrengthWorkoutView: View {
         let owner = appSession.profile.userID
         guard appSession.signedIn, !appSession.previewModeEnabled,
               ATHLTHCoachQuestionListener.isEnabled(owner: owner),
+              ATHLTHMotionWorkoutDefault.asks(owner: owner),
               let workout = strength.activeWorkout, workout.captureDevice == .iPhone,
               let coach = workout.advancedConfiguration?.audioCoach, coach.enabled else { return }
         let all = motionQuestions(coach)
@@ -2651,6 +2652,7 @@ struct ActiveStrengthWorkoutView: View {
         guard let inProgress = setInProgress,
               appSession.signedIn, !appSession.previewModeEnabled,
               ATHLTHCoachQuestionListener.isEnabled(owner: owner),
+              ATHLTHMotionWorkoutDefault.asks(owner: owner),
               let set = strength.currentSet,
               let coach = strength.activeWorkout?.advancedConfiguration?.audioCoach, coach.enabled,
               let question = motionQuestions(coach).first(where: { $0.moment == .setDone }) else { return }

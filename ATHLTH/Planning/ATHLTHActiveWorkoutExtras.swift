@@ -47,24 +47,20 @@ enum ATHLTHActiveWorkoutExtraPolicy {
 struct ATHLTHActiveWorkoutExtrasCard: View {
     let extras: [ATHLTHActiveWorkoutExtra]
     let workoutIsEmpty: Bool
-    /// Nil when this account cannot use ATHLTH Motion.
-    let motionOwner: UUID?
+    /// This workout only. The AirPods setup stays on when this is turned off.
+    let motionIncluded: Bool
     let onOpen: (ATHLTHWorkoutExtraKind) -> Void
     let onRemove: (ATHLTHWorkoutExtraKind) -> Void
     let onOpenMotion: () -> Void
-    @AppStorage("athlth.motion.enabledOwner.v1") private var motionEnabledOwner = ""
+    let onRemoveMotion: () -> Void
 
     private func tr(_ english: String, _ norwegian: String) -> String {
         ATHLTHLocalization.choose(english: english, norwegian: norwegian)
     }
 
-    private var motionActive: Bool {
-        motionOwner.map { $0.uuidString == motionEnabledOwner } ?? false
-    }
-
     var body: some View {
         if ATHLTHActiveWorkoutExtraPolicy.showsCard(
-            workoutIsEmpty: workoutIsEmpty, hasActive: !extras.isEmpty || motionActive) {
+            workoutIsEmpty: workoutIsEmpty, hasActive: !extras.isEmpty || motionIncluded) {
             card
         }
     }
@@ -75,7 +71,7 @@ struct ATHLTHActiveWorkoutExtrasCard: View {
                 .font(.headline)
                 .foregroundStyle(ATHLTHPlanDesign.ink)
                 .accessibilityAddTraits(.isHeader)
-            if extras.isEmpty && !motionActive {
+            if extras.isEmpty && !motionIncluded {
                 Text(tr("None. Add them from the settings icon.", "Ingen. Legg til fra innstillingsikonet."))
                     .font(.caption)
                     .foregroundStyle(ATHLTHPlanDesign.secondaryInk)
@@ -85,9 +81,9 @@ struct ATHLTHActiveWorkoutExtrasCard: View {
                     identifier: extra.kind.rawValue,
                     open: { onOpen(extra.kind) }, remove: { onRemove(extra.kind) })
             }
-            if motionActive {
+            if motionIncluded {
                 row(title: "ATHLTH Motion", detail: nil, symbol: "gyroscope", identifier: "motion",
-                    open: onOpenMotion, remove: { motionEnabledOwner = "" })
+                    open: onOpenMotion, remove: onRemoveMotion)
             }
         }
         .padding(14)

@@ -102,6 +102,49 @@ final class ATHLTHTripWarmupTests: XCTestCase {
         )
         session.workoutBlocks = [trip, lift]
         XCTAssertFalse(ATHLTHHybridWorkoutLaunchPlan.isCandidate(session))
+        XCTAssertNil(ATHLTHTripWarmup.navigationRouteID(
+            blocks: [trip, lift], selectedRouteID: trip.routeID, workoutKind: .strength
+        ))
+    }
+
+    func testTheEnduranceRecorderFollowsTheTripWithoutStealingAnotherRoute() {
+        var trip = WorkoutTemplateBlock(
+            sequence: 0, kind: .run, title: "Til banen", exerciseSlug: nil,
+            distanceMeters: 1_800, repetitions: nil, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .warmup
+        )
+        trip.cardioActivity = .walking
+        trip.routeID = UUID()
+        trip.activityTag = ATHLTHTripWarmup.blockTag
+        XCTAssertEqual(ATHLTHTripWarmup.navigationRouteID(
+            blocks: [trip], selectedRouteID: nil, workoutKind: .running
+        ), trip.routeID)
+        XCTAssertEqual(ATHLTHTripWarmup.navigationRouteID(
+            blocks: [trip], selectedRouteID: nil, workoutKind: .walking
+        ), trip.routeID)
+        XCTAssertNil(ATHLTHTripWarmup.navigationRouteID(
+            blocks: [trip], selectedRouteID: nil, workoutKind: .custom
+        ))
+
+        let mainRoute = UUID()
+        var main = WorkoutTemplateBlock(
+            sequence: 1, kind: .run, title: "Intervaller", exerciseSlug: nil,
+            distanceMeters: 5_000, repetitions: nil, durationSeconds: nil,
+            targetWeightKilograms: nil, loadNote: nil, notes: nil, phase: .main
+        )
+        main.cardioActivity = .running
+        main.routeID = mainRoute
+        XCTAssertEqual(ATHLTHTripWarmup.navigationRouteID(
+            blocks: [trip, main], selectedRouteID: trip.routeID, workoutKind: .running
+        ), mainRoute)
+
+        var treadmill = main
+        treadmill.routeID = nil
+        treadmill.isIndoor = true
+        treadmill.treadmillInclinePercent = 1
+        XCTAssertNil(ATHLTHTripWarmup.navigationRouteID(
+            blocks: [trip, treadmill], selectedRouteID: nil, workoutKind: .running
+        ))
     }
 
     func testAPlannedTripCanStartSomewhereOtherThanHere() {

@@ -5163,6 +5163,7 @@ struct WorkoutTemplateBuilderView: View {
     @State private var showingTripOriginPicker = false
     @State private var tripOriginLatitude: Double?
     @State private var tripOriginLongitude: Double?
+    @State private var motionIncluded: Bool?
     @State private var tripWarmupRouteID: UUID?
     @State private var inlineFriendPlan = ATHLTHInlineWorkoutFriendPlan()
     @AppStorage("athlth.watch.preferredQuickRunCompetition")
@@ -5549,6 +5550,7 @@ struct WorkoutTemplateBuilderView: View {
         let showsTrainingPlace: Bool?
         let trainingPlace: PlannedWorkoutMeetingPoint?
         let tripWarmupRouteID: UUID?
+        let motionIncluded: Bool?
     }
 
     static func checkpointKey(userID: UUID, context: String) -> String {
@@ -5712,6 +5714,7 @@ struct WorkoutTemplateBuilderView: View {
         showsTrainingPlace = stored.showsTrainingPlace ?? stored.trainingPlace != nil
         overviewTrainingPlace = stored.trainingPlace
         tripWarmupRouteID = stored.tripWarmupRouteID
+        motionIncluded = stored.motionIncluded
         if environmentChosenManually, let chosen = stored.runningEnvironment {
             studioBasicRunEnvironment = chosen
         }
@@ -5908,7 +5911,8 @@ struct WorkoutTemplateBuilderView: View {
             },
             showsTrainingPlace: showsTrainingPlace,
             trainingPlace: overviewTrainingPlace,
-            tripWarmupRouteID: tripWarmupRouteID
+            tripWarmupRouteID: tripWarmupRouteID,
+            motionIncluded: motionIncluded
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults.standard.set(data, forKey: draftStorageKey)
@@ -6372,9 +6376,13 @@ struct WorkoutTemplateBuilderView: View {
             ATHLTHActiveWorkoutExtrasCard(
                 extras: activeWorkoutExtras,
                 workoutIsEmpty: blocks.isEmpty,
-                motionOwner: canOpenMotionSettings ? session.profile.userID : nil,
+                motionIncluded: canOpenMotionSettings && motionIncluded == true,
                 onOpen: openWorkoutExtra, onRemove: removeWorkoutExtra,
-                onOpenMotion: { selectedWorkoutExtra = .motion })
+                onOpenMotion: { selectedWorkoutExtra = .motion },
+                onRemoveMotion: {
+                    motionIncluded = false
+                    persistWorkoutDraft()
+                })
         )
     }
 
@@ -6405,7 +6413,11 @@ struct WorkoutTemplateBuilderView: View {
             watchStartingScreen: draftContext.hasPrefix("quick-run-")
                 ? $quickRunWatchCompetitionStart : nil,
             onQuickStartOptions: onQuickStartOptions,
-            onMotion: canOpenMotionSettings ? { selectedWorkoutExtra = .motion } : nil,
+            onMotion: canOpenMotionSettings ? {
+                motionIncluded = true
+                selectedWorkoutExtra = .motion
+                persistWorkoutDraft()
+            } : nil,
             usesCompactHeaderLabel: true
         )
     }
@@ -6507,6 +6519,9 @@ struct WorkoutTemplateBuilderView: View {
             .onAppear {
                 guard !draftActive else { return }
                 restoreWorkoutDraft()
+                if motionIncluded == nil {
+                    motionIncluded = ATHLTHMotionWorkoutDefault.accountDefault(owner: session.profile.userID)
+                }
                 blocks = ATHLTHIntervalCardioExercise.bindingMissingReferences(
                     ATHLTHCardioRecipePolicy.normalized(blocks),
                     entries: exerciseLibrary.selectableExercises, includeOrdinaryRuns: true)
@@ -14208,7 +14223,11 @@ struct WorkoutTemplateBuilderView: View {
             durationMinutes: resolvedDurationMinutes,
             targetDistanceKilometers: nil,
             targetPaceSecondsPerKilometer: nil,
-            routeID: hasOutdoorCardio ? activeRouteID : nil,
+            routeID: ATHLTHTripWarmup.navigationRouteID(
+                blocks: snapshotBlocks,
+                selectedRouteID: selectedRouteID,
+                workoutKind: basicFreeRunningKind
+            ),
             exercises: [],
             notes: nil
         )
@@ -14253,6 +14272,7 @@ struct WorkoutTemplateBuilderView: View {
         if showsTrainingPlace, let overviewTrainingPlace {
             workout.plannedTrainingPlace = ATHLTHTrainingPlaceMapping.place(from: overviewTrainingPlace)
         }
+        workout.includeMotion = motionIncluded ?? ATHLTHMotionWorkoutDefault.accountDefault(owner: session.profile.userID)
         return workout
     }
 

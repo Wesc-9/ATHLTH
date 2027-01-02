@@ -474,6 +474,9 @@ private struct ATHLTHSceneRootView: View {
                 )
                 notifications.scheduleAccountSync()
                 Task { await messaging.refreshPreferences() }
+                if ATHLTHMotionWorkoutDefault.publishDefaultIfUnset(owner: appSession.profile.userID) {
+                    watchConnection.updateWatchMotion(ownerID: appSession.profile.userID)
+                }
             }
         })
     }

@@ -43,6 +43,30 @@ extension ATHLTHTripWarmup {
     static func withoutJourneys(_ blocks: [WorkoutTemplateBlock]) -> [WorkoutTemplateBlock] {
         blocks.filter { !isJourney($0) }
     }
+
+    /// The route a running or walking recorder follows. A journey never
+    /// replaces a route that belongs to the workout, and it is not a session
+    /// route for strength or any other sport. Those workouts still start,
+    /// and the warm-up does not change their type.
+    static func navigationRouteID(
+        blocks: [WorkoutTemplateBlock],
+        selectedRouteID: UUID?,
+        workoutKind: WorkoutKind
+    ) -> UUID? {
+        let journeyIDs = Set(blocks.compactMap { isJourney($0) ? $0.routeID : nil })
+        let sportBlocks = withoutJourneys(blocks)
+        let selected = selectedRouteID.flatMap { journeyIDs.contains($0) ? nil : $0 }
+        if let own = ATHLTHPlannedRoutePreviewPolicy.activeRouteID(
+            selectedRouteID: selected, routeTitle: nil, blocks: sportBlocks
+        ) {
+            return own
+        }
+        guard workoutKind == .running || workoutKind == .walking,
+              journeyIDs.count == 1, let trip = journeyIDs.first else { return nil }
+        let sportRuns = sportBlocks.filter { $0.kind == .run && !$0.isActiveRecovery }
+        if !sportRuns.isEmpty && sportRuns.allSatisfy({ $0.isIndoor == true }) { return nil }
+        return trip
+    }
 }
 
  

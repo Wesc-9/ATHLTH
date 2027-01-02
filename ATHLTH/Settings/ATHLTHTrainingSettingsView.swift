@@ -48,6 +48,8 @@ struct ATHLTHTrainingSettingsView: View {
     private var messages: some View {
         ATHLTHSettingsGroup(title: tr("Voice and messages", "Lyd og beskjeder")) {
             PremiumSettingsCard {
+                ATHLTHMotionWorkoutDefaultRow()
+                SettingsDivider()
                 link("waveform", "Audio Coach",
                      tr("Voice, numbers and encouragement", "Stemme, tall og oppmuntring")) {
                     ATHLTHAudioCoachSettingsView()
@@ -351,6 +353,36 @@ private struct ATHLTHGuidanceDeliveryRows: View {
         change(&next)
         configuration = next
         watchConnection.sendLiveSurfaceConfiguration(next)
+    }
+}
+
+/// Per athlete. Off until they choose otherwise. Does not turn the AirPods
+/// setup itself off, and does not change a workout that is already running.
+private struct ATHLTHMotionWorkoutDefaultRow: View {
+    @EnvironmentObject private var session: AppSessionStore
+    @State private var included = false
+
+    private func tr(_ en: String, _ no: String) -> String {
+        ATHLTHLocalization.choose(english: en, norwegian: no)
+    }
+
+    var body: some View {
+        ATHLTHSettingsToggleRow(
+            icon: "gyroscope",
+            title: "ATHLTH Motion",
+            subtitle: tr("On by default in new workouts", "På som standard i nye økter"),
+            isOn: Binding(get: { included }, set: { on in
+                included = on
+                guard session.signedIn, !session.previewModeEnabled else { return }
+                ATHLTHMotionWorkoutDefault.setAccountDefault(on, owner: session.profile.userID)
+            })
+        )
+        .onAppear {
+            guard session.signedIn else { return }
+            included = ATHLTHMotionWorkoutDefault.accountDefault(owner: session.profile.userID)
+        }
+        .disabled(!session.signedIn || session.previewModeEnabled)
+        .accessibilityIdentifier("athlth-motion-default-for-new-workout")
     }
 }
 

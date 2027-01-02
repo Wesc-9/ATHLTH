@@ -38,9 +38,12 @@ enum ATHLTHCoachQuestionListener {
             ?? ATHLTHMotionQuestions.standard
     }
 
-    /// Nil when ATHLTH Motion is off, which also turns it off on the Watch.
+    /// Nil when ATHLTH Motion is off, or this workout did not include it.
+    /// That also turns it off on the Watch. Trying a question in Settings
+    /// uses `listen` and does not come through here.
     static func questionsForWatch(owner: UUID) -> [ATHLTHCoachQuestion]? {
-        isEnabled(owner: owner) ? everyWorkoutQuestions.filter(\.enabled) : nil
+        guard isEnabled(owner: owner), ATHLTHMotionWorkoutDefault.asks(owner: owner) else { return nil }
+        return everyWorkoutQuestions.filter(\.enabled)
     }
 
     /// Answers given while running or walking.

@@ -1205,6 +1205,9 @@ struct ATHLTHTrainingPlace: Identifiable, Codable, Hashable {
     var kind: ATHLTHTrainingPlaceKind
     var name: String
     var address: String
+    /// Optional so places saved before the map pin still decode.
+    var latitude: Double? = nil
+    var longitude: Double? = nil
 }
 
 /// Source-only reference pacing; never a personalized workout pace target.
@@ -1295,6 +1298,9 @@ struct PlannedSession: Identifiable, Codable, Hashable {
     var meetingPoint: PlannedWorkoutMeetingPoint? = nil
     /// Optional. No location is assumed for existing plans.
     var plannedTrainingPlace: ATHLTHTrainingPlace? = nil
+    /// Nil keeps older plans unchanged. A new workout stores false unless
+    /// this athlete asked for ATHLTH Motion on new workouts.
+    var includeMotion: Bool? = nil
     // nil/0 disables reminders; a local notification is scheduled only
     // when a valid future start time has been chosen.
     var reminderMinutesBefore: Int? = nil

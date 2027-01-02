@@ -872,6 +872,11 @@ enum WorkoutLaunchCoordinator {
         guard ATHLTHWorkoutRecordingArbiter.mayStartRunning(admissionID: launchID) else {
             throw ATHLTHWorkoutSessionLaunchError.alreadyRecording
         }
+        ATHLTHMotionWorkoutDefault.activate(
+            owner: session.profile.userID,
+            includeMotion: (plannedRunningWorkout ?? configuration.advancedWorkout)?.includeMotion
+        )
+        watchConnection.updateWatchMotion(ownerID: session.profile.userID)
 
         // Validate the shared timeline before handing a workout to iPad,
         // HealthKit, Apple Watch or the iPhone recording store.
@@ -1487,6 +1492,13 @@ enum WorkoutLaunchCoordinator {
         guard ATHLTHWorkoutRecordingArbiter.mayStartRunning(admissionID: launchID) else {
             throw ATHLTHWorkoutSessionLaunchError.alreadyRecording
         }
+        if let owner = session?.profile.userID {
+            ATHLTHMotionWorkoutDefault.activate(
+                owner: owner,
+                includeMotion: (plannedWalkingWorkout ?? configuration.advancedWorkout)?.includeMotion
+            )
+            watchConnection.updateWatchMotion(ownerID: owner)
+        }
         if ATHLTHDeviceRole.isIPad {
             var envelope =
                 WorkoutDeviceRelayEnvelope(
@@ -1835,6 +1847,8 @@ enum WorkoutLaunchCoordinator {
         guard ATHLTHWorkoutRecordingArbiter.mayStartStrength(admissionID: launchID) else {
             throw ATHLTHWorkoutSessionLaunchError.alreadyRecording
         }
+        ATHLTHMotionWorkoutDefault.activate(owner: session.profile.userID, includeMotion: workout.includeMotion)
+        watchConnection.updateWatchMotion(ownerID: session.profile.userID)
 
         // Carry the same resolved strength events into the phone-owned
         // recording path. Watch-owned workouts keep their existing transfer.

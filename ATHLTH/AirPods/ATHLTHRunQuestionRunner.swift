@@ -27,7 +27,8 @@ final class ATHLTHRunQuestionRunner {
     /// Called whenever the workout has moved on a little.
     func update(workoutID: String, owner: UUID, workoutQuestions: [ATHLTHCoachQuestion]?,
                 progress: ATHLTHQuestionSchedule.Progress, host: Host) {
-        guard ATHLTHCoachQuestionListener.isEnabled(owner: owner) else { return stop() }
+        guard ATHLTHCoachQuestionListener.isEnabled(owner: owner),
+              ATHLTHMotionWorkoutDefault.asks(owner: owner) else { return stop() }
         if self.workoutID != workoutID {
             stop()
             self.workoutID = workoutID
