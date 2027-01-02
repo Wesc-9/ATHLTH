@@ -116,7 +116,12 @@ enum ATHLTHNearbyTrainingPlaceSearch {
         sights.pointOfInterestFilter = MKPointOfInterestFilter(including: Array(
             ATHLTHNearbyTrainingPlacePolicy.trainingCategories
         ))
-        let poiResult = await Self.result { try await MKLocalSearch(request: sights).start() }
+        let poiResult: Result<MKLocalSearch.Response, Error>
+        do {
+            poiResult = .success(try await MKLocalSearch(request: sights).start())
+        } catch {
+            poiResult = .failure(error)
+        }
         guard !Task.isCancelled else { return Outcome(items: [], answered: answered) }
         take(poiResult, categorySearch: true)
 
@@ -128,8 +133,13 @@ enum ATHLTHNearbyTrainingPlaceSearch {
             // Do not restrict this to point-of-interest results. That filter
             // drops halls and tracks Apple has not filed under one category.
             request.region = region
-            let result = await Self.result { try await MKLocalSearch(request: request).start() }
-            take(result, categorySearch: false)
+            let named: Result<MKLocalSearch.Response, Error>
+            do {
+                named = .success(try await MKLocalSearch(request: request).start())
+            } catch {
+                named = .failure(error)
+            }
+            take(named, categorySearch: false)
         }
 
         let origin = CLLocation(latitude: anchor.latitude, longitude: anchor.longitude)
@@ -150,11 +160,6 @@ enum ATHLTHNearbyTrainingPlaceSearch {
                 < origin.distance(from: CLLocation(latitude: $1.placemark.coordinate.latitude, longitude: $1.placemark.coordinate.longitude))
         }
         return Outcome(items: kept, answered: answered)
-    }
-
-    private static func result<T>(_ body: () async throws -> T) async -> Result<T, Error> {
-        do { return .success(try await body()) }
-        catch { return .failure(error) }
     }
 
     static func key(_ item: MKMapItem) -> String {
