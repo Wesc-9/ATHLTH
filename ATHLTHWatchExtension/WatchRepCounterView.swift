@@ -10,7 +10,7 @@ extension View {
 }
 
 private struct ATHLTHWatchPinchShortcut: ViewModifier {
-    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var enabled = true
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var enabled = false
     @AppStorage(ATHLTHWatchGesturePreferences.runningKey) private var running = true
     @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var strength = true
     let use: ATHLTHWatchPinchUse
@@ -341,7 +341,7 @@ struct WatchMotionSettingsView: View {
 
 /// The finger pinch that presses the main button during a workout.
 struct WatchPinchSettingsView: View {
-    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var enabled = true
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var enabled = false
     @AppStorage(ATHLTHWatchGesturePreferences.runningKey) private var running = true
     @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var strength = true
 
@@ -507,7 +507,7 @@ struct WatchMotionSetSheet: View {
     @AppStorage(WatchMotionPreferences.headphoneContextKey) private var headphoneContext = false
     @AppStorage(WatchMotionPreferences.preparationKey) private var preparation = 3
     @AppStorage(WatchMotionPreferences.voiceKey) private var voice = ATHLTHRepMotionVoiceLevel.minimal.rawValue
-    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var pinch = true
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var pinch = false
     @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var pinchStrength = true
     @State private var countdownIdentity = UUID()
     @State private var useCalibration = false

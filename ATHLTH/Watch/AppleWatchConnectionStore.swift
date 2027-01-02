@@ -1150,7 +1150,7 @@ final class AppleWatchConnectionStore: NSObject, ObservableObject, @unchecked Se
             WatchTransferMetadataKey.kind: "appearanceTheme",
             "theme": ATHLTHAppearance.current.rawValue,
             "language": UserDefaults.standard.string(forKey: "settings.language") ?? "system",
-            "pinchEnabled": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.enabledKey) as? Bool ?? true,
+            "pinchEnabled": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.enabledKey) as? Bool ?? false,
             "pinchRunning": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.runningKey) as? Bool ?? true,
             "pinchStrength": UserDefaults.standard.object(forKey: ATHLTHWatchGesturePreferences.strengthKey) as? Bool ?? true,
             WatchTransferMetadataKey.sentAt: Date().timeIntervalSince1970

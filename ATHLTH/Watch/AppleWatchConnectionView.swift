@@ -5,7 +5,7 @@ import SwiftUI
 struct AppleWatchConnectionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var watchConnection: AppleWatchConnectionStore
-    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var pinch = true
+    @AppStorage(ATHLTHWatchGesturePreferences.enabledKey) private var pinch = false
     @AppStorage(ATHLTHWatchGesturePreferences.runningKey) private var pinchRunning = true
     @AppStorage(ATHLTHWatchGesturePreferences.strengthKey) private var pinchStrength = true
 
