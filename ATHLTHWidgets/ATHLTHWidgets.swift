@@ -907,136 +907,151 @@ private struct ATHLTHLockScreenWidgetView: View {
 
 }
 
-/// iOS 27 can place two Live Activities side by side with reduced width.
-/// Keep the readable training metric whenever there is room, rather than
-/// constraining the entire Dynamic Island to the smallest presentation.
-@available(iOS 27.0, *)
-private struct ATHLTHAdaptiveCompactMetric: View {
-    @Environment(\.isDynamicIslandLimitedInWidth)
-    private var isLimitedInWidth
-
-    let regular: String
-    let condensed: String
-
-    var body: some View {
-        if isLimitedInWidth {
-            Text(condensed)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                // Preserve "km" even when the system gives the workout
-                // only a narrow trailing slot beside another activity.
-                .allowsTightening(true)
-                .minimumScaleFactor(condensed.hasSuffix(" km") ? 0.60 : 0.75)
-                .frame(width: 28, height: 28)
-                .accessibilityLabel(regular)
-        } else {
-            Text(regular)
-                .font(.caption2.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-    }
-}
-
-/// Native timer keeps workout time moving smoothly between Watch snapshots.
-/// iOS decides whether another Live Activity reduces the available width.
-@available(iOS 27.0, *)
-private struct ATHLTHAdaptiveCompactClock: View {
-    @Environment(\.isDynamicIslandLimitedInWidth)
-    private var isLimitedInWidth
-
-    let elapsedAnchor: Date
-
-    var body: some View {
-        Text(elapsedAnchor, style: .timer)
-            .font(.system(
-                size: isLimitedInWidth ? 11 : 13,
-                weight: .bold,
-                design: .rounded
-            ))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(isLimitedInWidth ? 0.70 : 0.85)
-            .accessibilityLabel(Text(elapsedAnchor, style: .timer))
-    }
-}
-
-/// Keep the collapsed Island useful for outdoor and GPS-free indoor cardio.
-/// iOS may shrink it to one metric when another activity (music, calls, etc.)
-/// takes space; the expanded Island and Lock Screen retain all statistics.
-@available(iOS 27.0, *)
-private struct ATHLTHCompactCardioIslandReadout: View {
-    @Environment(\.isDynamicIslandLimitedInWidth)
-    private var isLimitedInWidth
-
-    let elapsedAtSnapshot: TimeInterval
-    let updatedAt: Date
-    let distanceMeters: Double
-    let isPaused: Bool
-
-    private var hasDistance: Bool {
-        distanceMeters.isFinite && distanceMeters > 0
-    }
-
-    private var elapsedLabel: String {
-        ATHLTHLiveActivityDisplayPolicy.compactDuration(
-            max(elapsedAtSnapshot.isFinite ? elapsedAtSnapshot : 0, 0)
-        )
-    }
-
-    private var distanceLabel: String {
-        if distanceMeters >= 1_000 {
-            return String(format: "%.1f km", distanceMeters / 1_000)
-        }
-        return "\(Int(max(distanceMeters, 0).rounded())) m"
-    }
-
-    @ViewBuilder
-    private var elapsedClock: some View {
-        if isPaused {
-            Text(elapsedLabel)
-        } else {
-            Text(updatedAt.addingTimeInterval(
-                -max(elapsedAtSnapshot.isFinite ? elapsedAtSnapshot : 0, 0)
-            ), style: .timer)
-        }
-    }
+/// Leading side of the workout pill. Wider islands show the mark beside the
+/// sport. Narrow islands, including a pill shared with another activity,
+/// keep a single symbol so it is never clipped.
+private struct ATHLTHCompactIslandIdentity: View {
+    let symbol: String
+    let accent: Color
+    let accessibilityLabel: String
+    var limitedWidth = false
 
     var body: some View {
         Group {
-            if isLimitedInWidth {
-                if hasDistance { Text(ATHLTHLiveActivityDisplayPolicy.compactDistance(distanceMeters)) }
-                else { elapsedClock }
+            if limitedWidth {
+                bareSymbol
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) {
-                        if hasDistance {
-                            Text(distanceLabel)
-                            Text("·").foregroundStyle(.white.opacity(0.45))
-                        }
-                        elapsedClock
-                    }.fixedSize(horizontal: true, vertical: false)
-                    if hasDistance { Text(ATHLTHLiveActivityDisplayPolicy.compactDistance(distanceMeters)) }
-                    else { elapsedClock }
+                    HStack(spacing: 5) {
+                        ATHLTHMarkShape()
+                            .fill(ATHLTHWidgetPalette.brandGold)
+                            .frame(width: 13, height: 10)
+                        circledSymbol
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    circledSymbol
+                    bareSymbol
+                }
+            }
+        }
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var circledSymbol: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(accent.opacity(0.22), in: Circle())
+            .overlay {
+                Circle().strokeBorder(accent, lineWidth: 1)
+            }
+    }
+
+    private var bareSymbol: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(accent)
+    }
+}
+
+@available(iOS 27.0, *)
+private struct ATHLTHCompactIslandIdentityAdaptive: View {
+    @Environment(\.isDynamicIslandLimitedInWidth)
+    private var isLimitedInWidth
+
+    let symbol: String
+    let accent: Color
+    let accessibilityLabel: String
+
+    var body: some View {
+        ATHLTHCompactIslandIdentity(
+            symbol: symbol,
+            accent: accent,
+            accessibilityLabel: accessibilityLabel,
+            limitedWidth: isLimitedInWidth
+        )
+    }
+}
+
+/// Trailing ear of the pill. Wide phones keep the gold label and the clock.
+/// Narrow phones, and a pill shared with music, keep only the sport's number.
+private struct ATHLTHPremiumPillRow<Primary: View, Companion: View>: View {
+    let caption: String
+    let showsCompanion: Bool
+    var limitedWidth: Bool
+    @ViewBuilder var primary: () -> Primary
+    @ViewBuilder var companion: () -> Companion
+
+    var body: some View {
+        let size: CGFloat = limitedWidth ? 11 : 13
+        Group {
+            if limitedWidth || (caption.isEmpty && !showsCompanion) {
+                styled(primary(), size: size)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    wideRow(size: size, includeCaption: !caption.isEmpty)
+                    if showsCompanion && !caption.isEmpty {
+                        wideRow(size: size, includeCaption: false)
+                    }
+                    styled(primary(), size: size)
                 }
             }
         }
         .lineLimit(1)
         .allowsTightening(true)
-        .font(.system(size: isLimitedInWidth ? 11 : 12,
-                      weight: .bold, design: .rounded))
-        .monospacedDigit()
-        .minimumScaleFactor(0.65)
-        .foregroundStyle(.white)
-        .accessibilityLabel(
-            (hasDistance ? distanceLabel + ", " : "") + elapsedLabel
-        )
+    }
+
+    private func wideRow(size: CGFloat, includeCaption: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if includeCaption && !caption.isEmpty {
+                Text(caption)
+                    .font(.system(size: 9, weight: .heavy))
+                    .tracking(0.7)
+                    .foregroundStyle(ATHLTHWidgetPalette.brandGold)
+                    .lineLimit(1)
+            }
+            styled(primary(), size: size)
+            if showsCompanion {
+                Text("·")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(ATHLTHWidgetPalette.brandGold.opacity(0.75))
+                styled(companion(), size: size)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func styled<V: View>(_ view: V, size: CGFloat) -> some View {
+        view
+            .font(.system(size: size, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
     }
 }
 
+@available(iOS 27.0, *)
+private struct ATHLTHPremiumPillRowAdaptive<Primary: View, Companion: View>: View {
+    @Environment(\.isDynamicIslandLimitedInWidth)
+    private var isLimitedInWidth
 
+    let caption: String
+    let showsCompanion: Bool
+    @ViewBuilder var primary: () -> Primary
+    @ViewBuilder var companion: () -> Companion
+
+    var body: some View {
+        ATHLTHPremiumPillRow(
+            caption: caption,
+            showsCompanion: showsCompanion && !isLimitedInWidth,
+            limitedWidth: isLimitedInWidth,
+            primary: primary,
+            companion: companion
+        )
+    }
+}
 
 /// The system, not ATHLTH, decides when the Lock Screen is in Always-On.
 private struct ATHLTHWorkoutReducedLuminanceLockScreen<Normal: View>: View {
@@ -1118,20 +1133,26 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(
-                        focusTitle(context),
-                        systemImage: primarySymbol(context)
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(focusTint(context))
-                    .lineLimit(1)
+                    HStack(spacing: 6) {
+                        ATHLTHMarkShape()
+                            .fill(ATHLTHWidgetPalette.brandGold)
+                            .frame(width: 18, height: 14)
+                            .accessibilityHidden(true)
+                        Text(focusTitle(context))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(.white)
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(compactValue(context))
-                        .font(.caption.weight(.bold))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .monospacedDigit()
+                        .foregroundStyle(ATHLTHWidgetPalette.brandGold)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
@@ -1156,34 +1177,154 @@ struct ATHLTHWorkoutLiveActivity: Widget {
             } compactLeading: {
                 compactActivityIdentity(context)
             } compactTrailing: {
-                compactIslandCardioOrMetric(context)
+                premiumCompactTrailing(context)
             } minimal: {
                 compactActivityIdentity(context)
             }
+            .keylineTint(ATHLTHWidgetPalette.brandGold)
         }
     }
 
 
+    /// One ear of the pill. The sport decides the number. A wide iPhone adds
+    /// a gold label and the clock; a narrow pill, or one beside music, keeps
+    /// only the number so it is never clipped.
     @ViewBuilder
-    private func compactIslandCardioOrMetric(_ context: Context) -> some View {
-        if (context.state.workoutKindRaw == "running" ||
-            context.state.workoutKindRaw == "walking"),
-            !hasCardioEndGoal(context),
-            !isOffRoute(context),
-            (context.state.phase == "running" ||
-             context.state.phase == "paused") {
-            if #available(iOS 27.0, *) {
-                ATHLTHCompactCardioIslandReadout(
-                    elapsedAtSnapshot: context.state.elapsedTime,
-                    updatedAt: context.state.updatedAt,
-                    distanceMeters: context.state.distanceMeters,
-                    isPaused: context.state.phase == "paused"
+    private func premiumCompactTrailing(_ context: Context) -> some View {
+        let plan = compactPillPlan(context)
+        let caption = pillCaption(plan.caption, context)
+        let showsCompanion = plan.wideCompanionIsElapsed && plan.primary != .elapsed
+        TimelineView(.periodic(from: .now, by: 1)) { tick in
+            let live = context.state.phase == "paused" ||
+                ATHLTHLiveActivityDisplayPolicy.isRecent(
+                    updatedAt: context.state.updatedAt, now: tick.date
                 )
+            if #available(iOS 27.0, *) {
+                ATHLTHPremiumPillRowAdaptive(
+                    caption: caption, showsCompanion: showsCompanion
+                ) {
+                    pillPrimary(plan, context, now: tick.date, live: live)
+                } companion: {
+                    pillClock(context, live: live)
+                }
             } else {
-                compactTrainingValue(context)
+                ATHLTHPremiumPillRow(
+                    caption: caption, showsCompanion: showsCompanion, limitedWidth: false
+                ) {
+                    pillPrimary(plan, context, now: tick.date, live: live)
+                } companion: {
+                    pillClock(context, live: live)
+                }
             }
-        } else {
-            compactTrainingValue(context)
+        }
+    }
+
+    private func compactPillPlan(_ context: Context) -> ATHLTHCompactPillPlan {
+        if ATHLTHLiveActivityDisplayPolicy.showsBrandMark(phase: context.state.phase) {
+            return ATHLTHCompactPillPlan(
+                primary: .transition, wideCompanionIsElapsed: false, caption: .none
+            )
+        }
+        return ATHLTHLiveActivityDisplayPolicy.compactPill(
+            focus: workoutFocus(context),
+            pace: context.state.currentPaceSecondsPerKilometer,
+            distanceMeters: context.state.distanceMeters,
+            setIndex: context.state.strengthSetIndex,
+            setCount: context.state.strengthSetCount,
+            reps: context.state.strengthReps
+        )
+    }
+
+    private func pillCaption(
+        _ caption: ATHLTHCompactPillCaption, _ context: Context
+    ) -> String {
+        switch caption {
+        case .none: return ""
+        case .paused: return localized("PAUSED", "PAUSE")
+        case .rest: return localized("REST", "PAUSE")
+        case .set: return localized("SET", "SETT")
+        case .remaining: return localized("LEFT", "IGJEN")
+        case .pace: return localized("PACE", "TEMPO")
+        case .distance:
+            return context.state.distanceMeters >= 1_000 ? "KM" : "M"
+        case .time: return localized("TIME", "ØKT")
+        }
+    }
+
+    @ViewBuilder
+    private func pillPrimary(
+        _ plan: ATHLTHCompactPillPlan,
+        _ context: Context,
+        now: Date,
+        live: Bool
+    ) -> some View {
+        switch plan.primary {
+        case .elapsed:
+            pillClock(context, live: live)
+        case .distance:
+            Text(live
+                 ? ATHLTHLiveActivityDisplayPolicy.compactDistance(context.state.distanceMeters)
+                 : "—")
+        case .pace:
+            Text(live
+                 ? (ATHLTHLiveActivityDisplayPolicy.compactPace(
+                    context.state.currentPaceSecondsPerKilometer
+                 ) ?? "—")
+                 : "—")
+        case .paused:
+            Text(localized("PAUSED", "PAUSE"))
+        case .transition:
+            Text(compactTransitionLabel(context.state.phase))
+        case .setFraction:
+            Text(live
+                 ? (ATHLTHLiveActivityDisplayPolicy.compactSetFraction(
+                    index: context.state.strengthSetIndex,
+                    count: context.state.strengthSetCount
+                 ) ?? "—")
+                 : "—")
+        case .repetitions:
+            Text(live
+                 ? ATHLTHLiveActivityDisplayPolicy.compactRepetitions(
+                    context.state.strengthReps
+                 )
+                 : "—")
+        case .restCountdown:
+            if let ends = context.state.strengthRestEndsAt {
+                let remaining = ceil(ends.timeIntervalSince(now))
+                Text(remaining > 0
+                     ? ATHLTHLiveActivityDisplayPolicy.compactDuration(remaining)
+                     : localized("READY", "KLAR"))
+            } else {
+                Text("—")
+            }
+        case .timedSetCountdown:
+            let left = ATHLTHLiveActivityDisplayPolicy.remainingTimedSet(
+                secondsAtSnapshot: context.state.strengthTimedSetSecondsAtSnapshot,
+                resumedAt: context.state.strengthTimedSetResumedAt,
+                now: now
+            )
+            Text(left.map {
+                $0 > 0
+                    ? ATHLTHLiveActivityDisplayPolicy.compactDuration(ceil($0))
+                    : localized("READY", "KLAR")
+            } ?? "—")
+        case .intervalRemaining:
+            if let seconds = context.state.runningStepRemainingSeconds, seconds.isFinite {
+                let spent = context.state.phase == "running"
+                    ? max(0, now.timeIntervalSince(context.state.updatedAt))
+                    : 0
+                Text(live
+                     ? ATHLTHLiveActivityDisplayPolicy.compactDuration(ceil(max(seconds - spent, 0)))
+                     : "—")
+            } else if let meters = context.state.runningStepRemainingMeters, meters.isFinite {
+                Text(live ? ATHLTHLiveActivityDisplayPolicy.compactDistance(meters) : "—")
+            } else if let progress = ATHLTHLiveActivityDisplayPolicy.safeProgress(
+                context.state.runningStepProgress
+            ) {
+                Text(live ? "\(Int((progress * 100).rounded()))%" : "—")
+            } else {
+                Text(localized("INT", "INT"))
+            }
         }
     }
 
@@ -1817,8 +1958,12 @@ struct ATHLTHWorkoutLiveActivity: Widget {
 
     /// Active or paused workouts use their sport icon. During transition
     /// phases the original ATHLTH mark appears instead of a generic spinner.
+    /// The pill width differs by iPhone, and shrinks again beside music.
+    /// The widest row keeps the mark; a narrow pill keeps only the symbol.
     @ViewBuilder
     private func compactActivityIdentity(_ context: Context) -> some View {
+        let label = context.state.workoutDisplayTitle ??
+            context.attributes.workoutTitle
         if ATHLTHLiveActivityDisplayPolicy.showsBrandMark(
             phase: context.state.phase
         ) {
@@ -1826,32 +1971,57 @@ struct ATHLTHWorkoutLiveActivity: Widget {
                 .fill(ATHLTHWidgetPalette.brandGold)
                 .frame(width: 23, height: 18)
                 .accessibilityLabel("ATHLTH")
+        } else if #available(iOS 27.0, *) {
+            ATHLTHCompactIslandIdentityAdaptive(
+                symbol: compactSportSymbol(context),
+                accent: islandAccent(context),
+                accessibilityLabel: label
+            )
         } else {
-            Image(systemName: compactSportSymbol(context))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(
-                    isOffRoute(context) || context.state.phase == "paused"
-                        ? Color.orange
-                        : focusTint(context)
-                )
-                .accessibilityLabel(
-                    context.state.workoutDisplayTitle ??
-                    context.attributes.workoutTitle
-                )
+            ATHLTHCompactIslandIdentity(
+                symbol: compactSportSymbol(context),
+                accent: islandAccent(context),
+                accessibilityLabel: label
+            )
         }
+    }
+
+    /// Gold while training. Orange only when the athlete must notice a pause
+    /// or that they have left the route. System green read as a generic glyph.
+    private func islandAccent(_ context: Context) -> Color {
+        if isOffRoute(context) || context.state.phase == "paused" {
+            return .orange
+        }
+        return ATHLTHWidgetPalette.brandGold
     }
 
     private func compactSportSymbol(_ context: Context) -> String {
         // A route warning takes priority, without changing the workout.
         if isOffRoute(context) { return "exclamationmark.triangle.fill" }
-        if context.state.workoutKindRaw == "strength" ||
-           context.state.strengthExerciseName != nil {
+        switch workoutFocus(context) {
+        case .strengthRest, .strengthTimedSet:
+            return "timer"
+        case .strengthSet:
             return "dumbbell.fill"
+        case .runningInterval, .running:
+            return "figure.run"
+        case .walking:
+            return "figure.walk"
+        case .cycling:
+            return "figure.outdoor.cycle"
+        case .paused, .elapsed:
+            break
         }
         switch context.state.workoutKindRaw {
         case "running": return "figure.run"
         case "walking": return "figure.walk"
+        case "strength": return "dumbbell.fill"
+        case "hiit": return "figure.highintensity.intervaltraining"
+        case "functional": return "figure.cross.training"
         case "cycling": return "figure.outdoor.cycle"
+        case "rowing": return "figure.rower"
+        case "stairClimbing": return "figure.stair.stepper"
+        case "yoga": return "figure.yoga"
         default: return context.attributes.systemImage
         }
     }
@@ -2026,76 +2196,6 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The compact Island must coexist with music and other system
-    /// activities. Expanded and Lock Screen views keep full descriptions.
-    private func compactIslandValue(_ context: Context) -> String {
-        switch workoutFocus(context) {
-        case .paused:
-            return "PAUSE"
-        case .strengthRest:
-            return localized("REST", "PAUSE")
-        case .strengthTimedSet:
-            return localized("TIME", "TID")
-        case .strengthSet:
-            if let reps = context.state.strengthReps {
-                return ATHLTHLiveActivityDisplayPolicy.compactRepetitions(reps)
-            }
-            if let set = context.state.strengthSetIndex,
-               let count = context.state.strengthSetCount, count > 0 {
-                return "\(min(max(set, 1), count))/\(count)"
-            }
-            return "—"
-        case .runningInterval:
-            if let seconds = context.state.runningStepRemainingSeconds,
-               seconds.isFinite {
-                return ATHLTHLiveActivityDisplayPolicy
-                    .compactDuration(ceil(max(seconds, 0)))
-            }
-            if let meters = context.state.runningStepRemainingMeters {
-                return ATHLTHLiveActivityDisplayPolicy.compactDistance(meters)
-            }
-            if let progress = ATHLTHLiveActivityDisplayPolicy.safeProgress(
-                context.state.runningStepProgress
-            ) {
-                return "\(Int((progress * 100).rounded()))%"
-            }
-            return "INT"
-        case .running:
-            return context.state.distanceMeters.isFinite && context.state.distanceMeters > 0
-                ? ATHLTHLiveActivityDisplayPolicy.compactDistance(context.state.distanceMeters)
-                : ATHLTHLiveActivityDisplayPolicy.compactDuration(context.state.elapsedTime)
-        case .walking, .cycling:
-            return ATHLTHLiveActivityDisplayPolicy.compactDistance(
-                context.state.distanceMeters
-            )
-        case .elapsed:
-            return ATHLTHLiveActivityDisplayPolicy.compactDuration(
-                context.state.elapsedTime
-            )
-        }
-    }
-
-    /// Use the full value in a normal compact Island. Only reduce it when
-    /// iOS reports that adjacent Live Activities make the Island narrower.
-    @ViewBuilder
-    private func compactIslandText(
-        _ regular: String,
-        condensed: String
-    ) -> some View {
-        if #available(iOS 27.0, *) {
-            ATHLTHAdaptiveCompactMetric(
-                regular: regular,
-                condensed: condensed
-            )
-        } else {
-            Text(regular)
-                .font(.caption2.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-    }
-
     /// Text(status) is used only while the Live Activity is preparing,
     /// ending or finished. No ongoing activity is created just for branding.
     private func compactTransitionLabel(_ phase: String) -> String {
@@ -2108,135 +2208,26 @@ struct ATHLTHWorkoutLiveActivity: Widget {
         }
     }
 
+    /// Digits only. The pill row sets the size, so a narrow ear and a wide
+    /// ear share one clock. A stale snapshot must not keep counting.
     @ViewBuilder
-    private func compactElapsedClock(_ context: Context) -> some View {
-        // Keep snapshot freshness checks on a one-second cadence. The
-        // anchored system timer renders its digits independently of network
-        // and Watch snapshot delivery, without requiring a new HK update.
-        TimelineView(.periodic(from: .now, by: 1)) { tick in
-            if context.state.phase == "paused" ||
-               context.state.phase == "ending" ||
-               context.state.phase == "completed" {
-                // Never leave a system timer running after pause or finish.
-                compactIslandText(
-                    ATHLTHLiveActivityDisplayPolicy.compactDuration(
-                        context.state.elapsedTime
-                    ),
-                    condensed: ATHLTHLiveActivityDisplayPolicy.compactDuration(
-                        context.state.elapsedTime
-                    )
-                )
-            } else if context.state.phase == "running",
-                      ATHLTHLiveActivityDisplayPolicy.isRecent(
-                          updatedAt: context.state.updatedAt,
-                          now: tick.date
-                      ), context.state.elapsedTime.isFinite,
-                      context.state.elapsedTime >= 0 {
-                // Anchored to the latest captured workout elapsed time, not
-                // wall-clock workout start (which can include paused time).
-                let anchor = context.state.updatedAt.addingTimeInterval(
-                    -context.state.elapsedTime
-                )
-                if #available(iOS 27.0, *) {
-                    ATHLTHAdaptiveCompactClock(elapsedAnchor: anchor)
-                } else {
-                    Text(anchor, style: .timer)
-                        .font(.caption2.weight(.bold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-            } else {
-                compactIslandText("—", condensed: "—")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func compactTrainingValue(_ context: Context) -> some View {
-        let metric = ATHLTHLiveActivityDisplayPolicy.compactMetric(
-            focus: workoutFocus(context),
-            pace: context.state.currentPaceSecondsPerKilometer,
-            distanceMeters: context.state.distanceMeters
-        )
-
-        if ATHLTHLiveActivityDisplayPolicy.showsBrandMark(
-            phase: context.state.phase
-        ) {
-            compactIslandText(
-                compactTransitionLabel(context.state.phase),
-                condensed: compactTransitionLabel(context.state.phase)
+    private func pillClock(_ context: Context, live: Bool) -> some View {
+        if context.state.phase == "paused" ||
+           context.state.phase == "ending" ||
+           context.state.phase == "completed" {
+            Text(ATHLTHLiveActivityDisplayPolicy.compactDuration(
+                context.state.elapsedTime
+            ))
+        } else if live,
+                  context.state.phase == "running",
+                  context.state.elapsedTime.isFinite,
+                  context.state.elapsedTime >= 0 {
+            let anchor = context.state.updatedAt.addingTimeInterval(
+                -context.state.elapsedTime
             )
-        } else if metric == .paused {
-            compactIslandText(
-                localized("PAUSED", "PAUSE"),
-                condensed: "PAUSE"
-            )
-        } else if metric == .strengthRest,
-                  let ends = context.state.strengthRestEndsAt {
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let remaining = ceil(ends.timeIntervalSince(timeline.date))
-                compactIslandText(
-                    remaining > 0
-                        ? duration(remaining)
-                        : localized("READY", "KLAR"),
-                    condensed: remaining > 0
-                        ? ATHLTHLiveActivityDisplayPolicy.compactDuration(
-                            remaining
-                        )
-                        : localized("READY", "KLAR")
-                )
-            }
-        } else if metric == .strengthTimedSet {
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let left = ATHLTHLiveActivityDisplayPolicy.remainingTimedSet(
-                    secondsAtSnapshot:
-                        context.state.strengthTimedSetSecondsAtSnapshot,
-                    resumedAt: context.state.strengthTimedSetResumedAt,
-                    now: timeline.date
-                )
-                compactIslandText(
-                    left.map { $0 > 0
-                        ? duration(ceil($0))
-                        : localized("READY", "KLAR")
-                    } ?? "—",
-                    condensed: left.map { $0 > 0
-                        ? ATHLTHLiveActivityDisplayPolicy.compactDuration(
-                            ceil($0)
-                        )
-                        : localized("READY", "KLAR")
-                    } ?? "—"
-                )
-            }
-        } else if metric == .elapsed || metric == .strengthRest {
-            compactElapsedClock(context)
-        } else if metric == .runningInterval,
-                  let remaining = context.state.runningStepRemainingSeconds,
-                  remaining.isFinite {
-            TimelineView(.periodic(from: .now, by: 1)) { tick in
-                let isCurrent = ATHLTHLiveActivityDisplayPolicy.isRecent(
-                    updatedAt: context.state.updatedAt, now: tick.date
-                )
-                let spent = context.state.phase == "running"
-                    ? max(0, tick.date.timeIntervalSince(context.state.updatedAt))
-                    : 0
-                let left = max(0, remaining - spent)
-                let value = isCurrent
-                    ? ATHLTHLiveActivityDisplayPolicy.compactDuration(ceil(left))
-                    : "—"
-                compactIslandText(value, condensed: value)
-            }
+            Text(anchor, style: .timer)
         } else {
-            TimelineView(.periodic(from: .now, by: 15)) { tick in
-                let isCurrent = ATHLTHLiveActivityDisplayPolicy.isRecent(
-                    updatedAt: context.state.updatedAt,
-                    now: tick.date
-                )
-                compactIslandText(
-                    isCurrent ? compactValue(context) : "—",
-                    condensed: isCurrent ? compactIslandValue(context) : "—"
-                )
-            }
+            Text("—")
         }
     }
 

@@ -24,6 +24,38 @@ enum ATHLTHCompactIslandMetric: Equatable {
     case elapsed
 }
 
+enum ATHLTHCompactPillCaption: Equatable {
+    case none
+    case paused
+    case rest
+    case set
+    case remaining
+    case pace
+    case distance
+    case time
+}
+
+/// What the collapsed pill should lead with. The wide companion, when set,
+/// is elapsed time and is dropped when the iPhone's pill ear is narrow.
+enum ATHLTHCompactPillPrimary: Equatable {
+    case elapsed
+    case distance
+    case pace
+    case restCountdown
+    case timedSetCountdown
+    case intervalRemaining
+    case setFraction
+    case repetitions
+    case paused
+    case transition
+}
+
+struct ATHLTHCompactPillPlan: Equatable {
+    var primary: ATHLTHCompactPillPrimary
+    var wideCompanionIsElapsed: Bool
+    var caption: ATHLTHCompactPillCaption
+}
+
 enum ATHLTHLiveActivityDisplayPolicy {
     /// Stable presentation identity for an interval transition. Numeric
     /// distance/time values deliberately stay out of the key: the native
@@ -92,8 +124,8 @@ enum ATHLTHLiveActivityDisplayPolicy {
         phase != "running" && phase != "paused"
     }
 
-    /// Choose one glanceable metric; details belong in the expanded Island.
-    /// Strength defaults to elapsed workout time, never reps in the pill.
+    /// Older single-metric choice. The collapsed pill uses compactPill, which
+    /// can show the set, the pace or the distance for the sport in progress.
     static func compactMetric(
         focus: ATHLTHLiveActivityDisplayFocus,
         pace: TimeInterval? = nil,
@@ -116,6 +148,94 @@ enum ATHLTHLiveActivityDisplayPolicy {
             }
             return .elapsed
         }
+    }
+
+    /// The collapsed pill changes with the sport. A run leads with pace, a
+    /// walk or ride with distance, strength with the set, the rest or the
+    /// timed hold. A wide iPhone may add the elapsed clock beside that
+    /// number. A narrow pill, or one shared with music, keeps only it.
+    static func compactPill(
+        focus: ATHLTHLiveActivityDisplayFocus,
+        pace: TimeInterval? = nil,
+        distanceMeters: Double? = nil,
+        setIndex: Int? = nil,
+        setCount: Int? = nil,
+        reps: Int? = nil
+    ) -> ATHLTHCompactPillPlan {
+        switch focus {
+        case .paused:
+            return ATHLTHCompactPillPlan(
+                primary: .paused, wideCompanionIsElapsed: true, caption: .none
+            )
+        case .strengthRest:
+            return ATHLTHCompactPillPlan(
+                primary: .restCountdown, wideCompanionIsElapsed: false, caption: .rest
+            )
+        case .strengthTimedSet:
+            return ATHLTHCompactPillPlan(
+                primary: .timedSetCountdown, wideCompanionIsElapsed: false, caption: .set
+            )
+        case .strengthSet:
+            if compactSetFraction(index: setIndex, count: setCount) != nil {
+                return ATHLTHCompactPillPlan(
+                    primary: .setFraction, wideCompanionIsElapsed: true, caption: .set
+                )
+            }
+            if let reps, reps > 0 {
+                return ATHLTHCompactPillPlan(
+                    primary: .repetitions, wideCompanionIsElapsed: true, caption: .set
+                )
+            }
+            return ATHLTHCompactPillPlan(
+                primary: .elapsed, wideCompanionIsElapsed: false, caption: .time
+            )
+        case .runningInterval:
+            return ATHLTHCompactPillPlan(
+                primary: .intervalRemaining, wideCompanionIsElapsed: false, caption: .remaining
+            )
+        case .running:
+            // Pace is the run. Distance is the fallback until a real pace
+            // exists, and walking must never borrow this branch.
+            if compactPace(pace) != nil {
+                return ATHLTHCompactPillPlan(
+                    primary: .pace, wideCompanionIsElapsed: true, caption: .pace
+                )
+            }
+            if let meters = distanceMeters, meters.isFinite, meters > 0 {
+                return ATHLTHCompactPillPlan(
+                    primary: .distance, wideCompanionIsElapsed: true, caption: .none
+                )
+            }
+            return ATHLTHCompactPillPlan(
+                primary: .elapsed, wideCompanionIsElapsed: false, caption: .time
+            )
+        case .walking, .cycling:
+            if let meters = distanceMeters, meters.isFinite, meters > 0 {
+                return ATHLTHCompactPillPlan(
+                    primary: .distance, wideCompanionIsElapsed: true, caption: .none
+                )
+            }
+            return ATHLTHCompactPillPlan(
+                primary: .elapsed, wideCompanionIsElapsed: false, caption: .time
+            )
+        case .elapsed:
+            return ATHLTHCompactPillPlan(
+                primary: .elapsed, wideCompanionIsElapsed: false, caption: .time
+            )
+        }
+    }
+
+    /// Pace belongs on a run, never as a borrowed walking number.
+    /// Values outside a human running range stay off the pill.
+    static func compactPace(_ seconds: TimeInterval?) -> String? {
+        guard let seconds, seconds.isFinite, (120...1_800).contains(seconds) else { return nil }
+        let whole = Int(seconds.rounded())
+        return String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+
+    static func compactSetFraction(index: Int?, count: Int?) -> String? {
+        guard let index, let count, count > 0 else { return nil }
+        return "\(min(max(index, 1), count))/\(count)"
     }
 
     /// A title and a zero progress fraction do not establish an end goal.
