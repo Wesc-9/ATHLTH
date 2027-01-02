@@ -4396,13 +4396,14 @@ struct TrainingPlanLibraryView: View {
     @ViewBuilder
     private func planChoice<Label: View>(_ entry: TrainingPlanCatalogEntry,
                                          @ViewBuilder label: () -> Label) -> some View {
+        let choice = label()
         if let onSelectEntry {
-            Button { onSelectEntry(entry) } label: { label() }
+            Button { onSelectEntry(entry) } label: { choice }
         } else {
             ATHLTHStudioLibraryDetailLink(id: entry.id.uuidString) {
                 TrainingPlanCatalogDetailView(entry: entry, onPlanCreated: onPlanCreated)
             } label: {
-                label()
+                choice
             }
         }
     }

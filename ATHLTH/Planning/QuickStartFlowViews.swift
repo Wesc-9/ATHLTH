@@ -2343,10 +2343,10 @@ struct RunQuickStartSheet: View {
             initialRouteID: advancedWorkout?.routeID ?? selectedWorkout?.routeID ?? selectedRoute?.id,
             initialExtras: directRunInitialExtras,
             draftContext: "quick-run-advanced",
+            plannedDate: openingStart,
             initialActivity: .running,
             onValidateSave: { ATHLTHQuickRunTimelineAdapter.validationError(for: $0) },
             initialRunEnvironment: environment,
-            plannedDate: openingStart,
             quickStartFooter: { canStart, advanced, snapshot in
                 AnyView(runStartBar(canStartOverride: canStart, prepare: {
                     guard let workout = snapshot() else { return false }
@@ -3623,6 +3623,7 @@ struct WalkQuickStartSheet: View {
                 routeAlertConfiguration: customWalk?.routeAlertConfiguration
             ),
             draftContext: "quick-walk-overview",
+            plannedDate: openingStart,
             initialActivity: .walking,
             onValidateSave: { workout in
                 validQuickWalk(workout) ? nil : ATHLTHLocalization.choose(
@@ -3630,7 +3631,6 @@ struct WalkQuickStartSheet: View {
                     norwegian: "Bruk gådeler og pauser i en gåøkt.")
             },
             initialRunEnvironment: walkEnvironment,
-            plannedDate: openingStart,
             quickStartFooter: { canStart, _, snapshot in
                 AnyView(VStack(alignment: .leading, spacing: 9) {
                     if let launchFailure {

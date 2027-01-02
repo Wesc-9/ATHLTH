@@ -253,7 +253,7 @@ struct ATHLTHCompetitionSprintDistanceEditor: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
-                Text(resolved.map { ATHLTHCompetitionCardioTarget(activity: .running, metric: .distance, value: $0).competitionValueText } ?? "—")
+                Text(resolved.map { ATHLTHCompetitionCardioTarget(activity: .running, treadmill: false, metric: .distance, value: $0).competitionValueText } ?? "—")
                     .font(.system(size: 40, weight: .semibold, design: .rounded))
                     .foregroundStyle(ATHLTHArenaV3Style.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
